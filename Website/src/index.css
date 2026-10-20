@@ -1,0 +1,114 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: hsl(225 30% 98%);
+  --foreground: hsl(230 25% 9%);
+  --card: hsl(0 0% 100%);
+  --muted: hsl(228 20% 95%);
+  --muted-foreground: hsl(230 10% 40%);
+  --border: hsl(230 15% 87%);
+  --neon: hsl(280 85% 55%);
+  --neon-2: hsl(190 95% 38%);
+  --picture: #f4f5f7;
+  --glow-1: hsl(280 100% 65% / 0.12);
+  --glow-2: hsl(190 100% 55% / 0.12);
+}
+
+.dark {
+  --background: hsl(230 25% 4%);
+  --foreground: hsl(210 40% 98%);
+  --card: hsl(230 22% 7%);
+  --muted: hsl(230 18% 11%);
+  --muted-foreground: hsl(220 12% 64%);
+  --border: hsl(0 0% 100% / 0.1);
+  --neon: hsl(280 100% 65%);
+  --neon-2: hsl(190 100% 55%);
+  --picture: #14161c;
+  --glow-1: hsl(280 100% 65% / 0.15);
+  --glow-2: hsl(190 100% 55% / 0.12);
+}
+
+@theme inline {
+  --font-sans: 'Jost', ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-picture: var(--picture);
+  --color-neon: var(--neon);
+  --color-neon-2: var(--neon-2);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--background);
+    background-image:
+      radial-gradient(1200px 600px at 80% 10%, var(--glow-1), transparent 60%),
+      radial-gradient(900px 500px at 10% 90%, var(--glow-2), transparent 60%);
+    background-attachment: fixed;
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  /* Round, translucent header buttons as on caznic.xyz */
+  .pill {
+    @apply inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-foreground/10 bg-foreground/5 px-3 text-sm text-foreground/80 backdrop-blur transition hover:border-foreground/30 hover:text-foreground;
+  }
+
+  .pill-active {
+    @apply border-foreground/30 text-foreground;
+  }
+
+  .panel {
+    @apply rounded-2xl border border-border bg-card/70 backdrop-blur;
+  }
+
+  .eyebrow {
+    @apply inline-flex w-fit items-center gap-2 rounded-full border border-foreground/10 bg-foreground/5 px-3 py-1 text-xs tracking-[0.2em] text-foreground/70 uppercase backdrop-blur;
+  }
+
+  .btn {
+    @apply inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground transition hover:bg-muted disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply border-transparent bg-foreground text-background hover:bg-foreground/85;
+  }
+
+  .btn-danger {
+    @apply text-red-600 hover:bg-red-500/10 dark:text-red-400;
+  }
+
+  .btn-icon {
+    @apply inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40;
+  }
+
+  .input {
+    @apply w-full rounded-lg border border-border bg-background/60 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-neon/60 focus:ring-2 focus:ring-neon/20 focus:outline-none;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-medium tracking-wide text-muted-foreground uppercase;
+  }
+
+  .text-gradient {
+    @apply bg-linear-to-br from-neon to-neon-2 bg-clip-text text-transparent;
+  }
+}

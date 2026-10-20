@@ -1,0 +1,15 @@
+# Coolify / Nixpacks — base directory: Website
+# Set EDITOR_PASSWORD and mount a persistent volume at DATA_DIR.
+
+providers = ["node"]
+
+[variables]
+HOST = "0.0.0.0"
+DATA_DIR = "/app/data"
+NIXPACKS_NODE_VERSION = "22"
+
+[phases.build]
+cmds = ["npm run build"]
+
+[start]
+cmd = "node server/index.mjs"

@@ -1,0 +1,523 @@
+{
+  "id": "ctrl0001",
+  "slug": "controller-board-assembly",
+  "title": "Controller board assembly",
+  "product": "caznic ξ v1",
+  "summary": "Prepare the caznic controller board: break off the button and LED boards, wire them up and mount the board in its housing.",
+  "introduction": "This guide covers the **benchtop prototype** controller board. Work on an ESD-safe surface and keep the battery disconnected until the very end.\n\n*Example content created from the PCB renders — edit or replace it in the [editor](/edit).*",
+  "difficulty": "moderate",
+  "duration": "45–60 min",
+  "coverImage": "",
+  "published": true,
+  "components": [
+    {
+      "id": "c-pcb",
+      "kind": "part",
+      "name": "Controller board",
+      "quantity": 1,
+      "note": "PCB Bench Prototype, fully assembled"
+    },
+    {
+      "id": "c-wire",
+      "kind": "part",
+      "name": "Silicone wire, 26 AWG",
+      "quantity": 1,
+      "note": "About 1 m, ideally in three colors"
+    },
+    {
+      "id": "c-screw",
+      "kind": "part",
+      "name": "M3×6 screw",
+      "quantity": 4,
+      "note": "Socket head"
+    },
+    {
+      "id": "c-housing",
+      "kind": "part",
+      "name": "Controller housing",
+      "quantity": 1,
+      "note": "3D-printed"
+    },
+    {
+      "id": "t-pliers",
+      "kind": "tool",
+      "name": "Flat-nose pliers",
+      "quantity": 1,
+      "note": ""
+    },
+    {
+      "id": "t-file",
+      "kind": "tool",
+      "name": "Needle file",
+      "quantity": 1,
+      "note": ""
+    },
+    {
+      "id": "t-iron",
+      "kind": "tool",
+      "name": "Soldering iron & solder",
+      "quantity": 1,
+      "note": ""
+    },
+    {
+      "id": "t-hex",
+      "kind": "tool",
+      "name": "Hex key 2.5 mm",
+      "quantity": 1,
+      "note": ""
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "title": "Get to know the controller board",
+      "images": [
+        {
+          "id": "s1i1",
+          "src": "/uploads/board-front.jpg",
+          "width": 1600,
+          "height": 1011,
+          "annotations": [
+            {
+              "id": "s1a1",
+              "type": "rect",
+              "color": "blue",
+              "x": 0.286,
+              "y": 0.19,
+              "w": 0.163,
+              "h": 0.12
+            },
+            {
+              "id": "s1a2",
+              "type": "circle",
+              "color": "red",
+              "cx": 0.322,
+              "cy": 0.738,
+              "r": 0.04
+            },
+            {
+              "id": "s1a3",
+              "type": "rect",
+              "color": "green",
+              "x": 0.383,
+              "y": 0.465,
+              "w": 0.133,
+              "h": 0.315
+            },
+            {
+              "id": "s1a4",
+              "type": "circle",
+              "color": "yellow",
+              "cx": 0.533,
+              "cy": 0.582,
+              "r": 0.028
+            }
+          ]
+        }
+      ],
+      "bullets": [
+        {
+          "id": "s1b1",
+          "kind": "step",
+          "color": "neutral",
+          "level": 0,
+          "text": "Unpack the controller board and place it component side up on an ESD-safe mat."
+        },
+        {
+          "id": "s1b2",
+          "kind": "step",
+          "color": "blue",
+          "level": 0,
+          "text": "The **screw terminal** connects the motor (M+ / M−) and the battery pack (B+ / B−)."
+        },
+        {
+          "id": "s1b3",
+          "kind": "step",
+          "color": "red",
+          "level": 0,
+          "text": "The **USB-C port** is used to flash the firmware and for serial debugging."
+        },
+        {
+          "id": "s1b4",
+          "kind": "step",
+          "color": "green",
+          "level": 0,
+          "text": "The **ESP32-S3 module** runs the firmware. Keep metal tools away from its antenna at the bottom edge."
+        },
+        {
+          "id": "s1b5",
+          "kind": "step",
+          "color": "yellow",
+          "level": 0,
+          "text": "**RESET** restarts the board — you will need it after flashing."
+        },
+        {
+          "id": "s1b6",
+          "kind": "warning",
+          "color": "neutral",
+          "level": 0,
+          "text": "Check the battery polarity (B+ / B−) before connecting a pack. Reversed polarity can destroy the board."
+        }
+      ],
+      "parts": [
+        {
+          "componentId": "c-pcb",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "title": "Break off the button and LED boards",
+      "images": [
+        {
+          "id": "s2i1",
+          "src": "/uploads/board-front.jpg",
+          "width": 1600,
+          "height": 1011,
+          "annotations": [
+            {
+              "id": "s2a1",
+              "type": "rect",
+              "color": "orange",
+              "x": 0.612,
+              "y": 0.165,
+              "w": 0.122,
+              "h": 0.255
+            },
+            {
+              "id": "s2a2",
+              "type": "rect",
+              "color": "cyan",
+              "x": 0.606,
+              "y": 0.425,
+              "w": 0.128,
+              "h": 0.35
+            },
+            {
+              "id": "s2a3",
+              "type": "rect",
+              "color": "violet",
+              "x": 0.738,
+              "y": 0.145,
+              "w": 0.125,
+              "h": 0.68
+            },
+            {
+              "id": "s2a4",
+              "type": "arrow",
+              "color": "pink",
+              "x1": 0.55,
+              "y1": 0.07,
+              "x2": 0.603,
+              "y2": 0.225
+            },
+            {
+              "id": "s2a5",
+              "type": "arrow",
+              "color": "pink",
+              "x1": 0.79,
+              "y1": 0.93,
+              "x2": 0.737,
+              "y2": 0.68
+            }
+          ]
+        }
+      ],
+      "bullets": [
+        {
+          "id": "s2b1",
+          "kind": "step",
+          "color": "orange",
+          "level": 0,
+          "text": "Snap off the **upper button board** (SW8) by bending it along its perforated tabs."
+        },
+        {
+          "id": "s2b2",
+          "kind": "step",
+          "color": "cyan",
+          "level": 0,
+          "text": "Snap off the **lower button board** (SW6 and SW7) the same way."
+        },
+        {
+          "id": "s2b3",
+          "kind": "step",
+          "color": "violet",
+          "level": 0,
+          "text": "Snap off the **LED board** (LED1–LED5)."
+        },
+        {
+          "id": "s2b4",
+          "kind": "step",
+          "color": "pink",
+          "level": 1,
+          "text": "Break the tabs one at a time with flat-nose pliers — never twist the whole panel."
+        },
+        {
+          "id": "s2b5",
+          "kind": "tip",
+          "color": "neutral",
+          "level": 0,
+          "text": "Smooth the leftover tab nubs with a needle file so the boards sit flush in their housings."
+        }
+      ],
+      "parts": [
+        {
+          "componentId": "t-pliers",
+          "quantity": 1
+        },
+        {
+          "componentId": "t-file",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "title": "Wire the button and LED boards",
+      "images": [
+        {
+          "id": "s3i1",
+          "src": "/uploads/board-back.jpg",
+          "width": 1600,
+          "height": 1011,
+          "annotations": [
+            {
+              "id": "s3a1",
+              "type": "rect",
+              "color": "yellow",
+              "x": 0.383,
+              "y": 0.268,
+              "w": 0.066,
+              "h": 0.06
+            },
+            {
+              "id": "s3a2",
+              "type": "rect",
+              "color": "yellow",
+              "x": 0.314,
+              "y": 0.268,
+              "w": 0.066,
+              "h": 0.06
+            },
+            {
+              "id": "s3a3",
+              "type": "rect",
+              "color": "cyan",
+              "x": 0.357,
+              "y": 0.562,
+              "w": 0.068,
+              "h": 0.093
+            },
+            {
+              "id": "s3a4",
+              "type": "rect",
+              "color": "cyan",
+              "x": 0.283,
+              "y": 0.562,
+              "w": 0.068,
+              "h": 0.093
+            },
+            {
+              "id": "s3a5",
+              "type": "rect",
+              "color": "violet",
+              "x": 0.371,
+              "y": 0.38,
+              "w": 0.075,
+              "h": 0.085
+            },
+            {
+              "id": "s3a6",
+              "type": "rect",
+              "color": "violet",
+              "x": 0.201,
+              "y": 0.38,
+              "w": 0.072,
+              "h": 0.085
+            }
+          ]
+        }
+      ],
+      "bullets": [
+        {
+          "id": "s3b1",
+          "kind": "step",
+          "color": "neutral",
+          "level": 0,
+          "text": "Turn all boards over. Each pad group is labelled the same on both sides of the cut."
+        },
+        {
+          "id": "s3b2",
+          "kind": "step",
+          "color": "yellow",
+          "level": 0,
+          "text": "Connect **B3** and **GND** of the upper button board to the matching pads on the controller."
+        },
+        {
+          "id": "s3b3",
+          "kind": "step",
+          "color": "cyan",
+          "level": 0,
+          "text": "Connect **B1**, **B2** and **GND** of the lower button board."
+        },
+        {
+          "id": "s3b4",
+          "kind": "step",
+          "color": "violet",
+          "level": 0,
+          "text": "Connect **+5V**, **SIG** and **GND** of the LED board."
+        },
+        {
+          "id": "s3b5",
+          "kind": "note",
+          "color": "neutral",
+          "level": 1,
+          "text": "Tin the pads first, then solder the pre-tinned wire ends — it is much faster."
+        },
+        {
+          "id": "s3b6",
+          "kind": "warning",
+          "color": "neutral",
+          "level": 0,
+          "text": "Double-check **+5V** and **GND** on the LED board. Swapping them destroys the WS2812B LEDs."
+        }
+      ],
+      "parts": [
+        {
+          "componentId": "c-wire",
+          "quantity": 1
+        },
+        {
+          "componentId": "t-iron",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "title": "Mount the controller board",
+      "images": [
+        {
+          "id": "s4i1",
+          "src": "/uploads/board-pcb.jpg",
+          "width": 1600,
+          "height": 936,
+          "annotations": [
+            {
+              "id": "s4a1",
+              "type": "circle",
+              "color": "cyan",
+              "cx": 0.115,
+              "cy": 0.175,
+              "r": 0.036
+            },
+            {
+              "id": "s4a2",
+              "type": "circle",
+              "color": "cyan",
+              "cx": 0.592,
+              "cy": 0.172,
+              "r": 0.036
+            },
+            {
+              "id": "s4a3",
+              "type": "circle",
+              "color": "cyan",
+              "cx": 0.115,
+              "cy": 0.818,
+              "r": 0.036
+            },
+            {
+              "id": "s4a4",
+              "type": "circle",
+              "color": "cyan",
+              "cx": 0.594,
+              "cy": 0.821,
+              "r": 0.036
+            }
+          ]
+        },
+        {
+          "id": "s4i2",
+          "src": "/uploads/board-front.jpg",
+          "width": 1600,
+          "height": 1011,
+          "annotations": [
+            {
+              "id": "s4a5",
+              "type": "circle",
+              "color": "cyan",
+              "cx": 0.223,
+              "cy": 0.24,
+              "r": 0.03
+            },
+            {
+              "id": "s4a6",
+              "type": "circle",
+              "color": "cyan",
+              "cx": 0.575,
+              "cy": 0.212,
+              "r": 0.03
+            },
+            {
+              "id": "s4a7",
+              "type": "circle",
+              "color": "cyan",
+              "cx": 0.168,
+              "cy": 0.698,
+              "r": 0.03
+            },
+            {
+              "id": "s4a8",
+              "type": "circle",
+              "color": "cyan",
+              "cx": 0.548,
+              "cy": 0.735,
+              "r": 0.03
+            }
+          ]
+        }
+      ],
+      "bullets": [
+        {
+          "id": "s4b1",
+          "kind": "step",
+          "color": "neutral",
+          "level": 0,
+          "text": "Place the controller board in its housing with the screw terminal facing the cable opening."
+        },
+        {
+          "id": "s4b2",
+          "kind": "step",
+          "color": "cyan",
+          "level": 0,
+          "text": "Fasten the board with four **M3×6 screws** through the mounting holes."
+        },
+        {
+          "id": "s4b3",
+          "kind": "note",
+          "color": "neutral",
+          "level": 1,
+          "text": "Tighten only until snug — over-tightening can crack printed screw bosses."
+        }
+      ],
+      "parts": [
+        {
+          "componentId": "c-screw",
+          "quantity": 4
+        },
+        {
+          "componentId": "c-housing",
+          "quantity": 1
+        },
+        {
+          "componentId": "t-hex",
+          "quantity": 1
+        }
+      ]
+    }
+  ],
+  "createdAt": "2026-10-16T09:00:00.000Z",
+  "updatedAt": "2026-10-16T09:00:00.000Z"
+}

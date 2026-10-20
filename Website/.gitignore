@@ -1,0 +1,7 @@
+node_modules
+dist
+# Runtime content (guides + uploaded images). Seed content lives in seed/.
+data
+*.tsbuildinfo
+# STEP conversion workspace (venv, 44 MB model, renders)
+.step-work
