@@ -2,7 +2,7 @@ name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [gh_pages_deploy]
     paths:
       - 'Firmware/ui/**'
       - '.github/workflows/pages.yml'
