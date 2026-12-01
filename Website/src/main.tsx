@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createBrowserRouter, Link, Outlet, RouterProvider, ScrollRestoration } from 'react-router-dom'
+import { createBrowserRouter, Link, Outlet, redirect, RouterProvider, ScrollRestoration } from 'react-router-dom'
 import { PageShell } from './components/Layout'
 import { EditorGate } from './editor/EditorGate'
 import { ThemeProvider } from './lib/theme'
@@ -37,6 +37,7 @@ const router = createBrowserRouter([
     element: <Root />,
     children: [
       { path: '/', element: <GuideList /> },
+      { path: '/pcb', loader: () => redirect('/', 301) },
       { path: '/guide/:slug', element: <GuideView /> },
       { path: '/guide/:slug/v/:version', element: <GuideView /> },
       {

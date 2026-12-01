@@ -236,6 +236,9 @@ export async function createApp() {
   await initStorage()
 
   const app = express()
+  // Placeholder until the PCB page exists.
+  app.get('/pcb', (_req, res) => res.redirect(301, '/'))
+
   const api = express.Router()
   api.use(express.json({ limit: '5mb' }))
 
