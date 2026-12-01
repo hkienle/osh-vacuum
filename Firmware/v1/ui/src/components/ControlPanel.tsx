@@ -2,8 +2,10 @@ import { useState, useEffect, useMemo } from 'react';
 import { useTheme } from 'next-themes';
 import { Link2 } from 'lucide-react';
 import { DataGraph } from '@/components/DataGraph';
+import { LedBarPreview } from '@/components/LedBarPreview';
 import { useWebSocketContext } from '@/contexts/WebSocketContext';
 import { useDataHistory } from '@/hooks/useDataHistory';
+import { useDeviceSettings } from '@/contexts/DeviceSettingsContext';
 import { markUserMotorStart, markUserMotorStop } from '@/services/deviceNotifications';
 import { chartColors } from '@/lib/themeColors';
 import { cn } from '@/lib/utils';
@@ -27,6 +29,7 @@ export function ControlPanel({ onConnect }: ControlPanelProps) {
   const [speed, setSpeed] = useState(0);
   const [isStarted, setIsStarted] = useState(false);
   const { connected, sendMessage, lastMessage } = useWebSocketContext();
+  const { values: deviceSettings } = useDeviceSettings();
   const { addDataPoint, clear: clearHistory, getRpmData, getTemperatureData, getVoltageData } = useDataHistory();
   const { resolvedTheme } = useTheme();
   const colors = useMemo(() => chartColors(), [resolvedTheme]);
@@ -135,6 +138,16 @@ export function ControlPanel({ onConnect }: ControlPanelProps) {
     ? String(speed)
     : undefined;
 
+  const ledBarPercent = useMemo(() => {
+    if (isStarted) return speed;
+    const soc = lastMessage?.battery_soc;
+    return typeof soc === 'number' && soc >= 0 ? soc : 0;
+  }, [isStarted, lastMessage?.battery_soc, speed]);
+
+  const ledBarTheme = deviceSettings.led_theme ?? 1;
+  const ledBarDim = deviceSettings.led_dim ?? 0;
+  const ledBarOn = deviceSettings.led_on ?? 100;
+
   if (!connected) {
     return (
       <Card className="border-dashed">
@@ -210,6 +223,15 @@ export function ControlPanel({ onConnect }: ControlPanelProps) {
             <span className="font-mono text-3xl font-bold tabular-nums">{speed}</span>
             <span className="text-sm text-muted-foreground">%</span>
           </div>
+          {connected && (
+            <LedBarPreview
+              percent={ledBarPercent}
+              theme={ledBarTheme}
+              dimPercent={ledBarDim}
+              onPercent={ledBarOn}
+              className="mt-2"
+            />
+          )}
         </CardHeader>
         <CardContent className="flex flex-1 flex-col justify-between gap-4">
           <div className="space-y-2">

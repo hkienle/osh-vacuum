@@ -1,4 +1,5 @@
 import { BookOpen } from 'lucide-react';
+import { HostedWifiNotice } from '@/components/HostedWifiNotice';
 import { FormRow } from '@/components/ui/form-row';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -78,9 +79,12 @@ export function WebUiSettingsPanel({ onShowOnboarding }: WebUiSettingsPanelProps
               </RadioGroup>
             </FormRow>
           ) : (
-            <FormRow label="Connection" subline="This hosted app connects via Bluetooth only">
-              <p className="text-sm text-muted-foreground">Bluetooth (Chrome or Edge)</p>
-            </FormRow>
+            <>
+              <FormRow label="Connection" subline="Hosted app — Bluetooth only">
+                <p className="text-sm text-muted-foreground">Bluetooth (Chrome or Edge)</p>
+              </FormRow>
+              <HostedWifiNotice className="mb-2" />
+            </>
           )}
 
           {!bleSupported && transport === 'ble' && bleUnavailableReason && (

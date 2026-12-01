@@ -4,6 +4,8 @@ import { ControlPanel } from '@/components/ControlPanel';
 import { ConnectionPanel } from '@/components/ConnectionPanel';
 import { TestModal } from '@/components/TestModal';
 import { OnboardingModal } from '@/components/onboarding/OnboardingModal';
+import { SetupWizardModal } from '@/components/setup/SetupWizardModal';
+import { FirmwareUpdateBanner } from '@/components/FirmwareUpdateBanner';
 import { SettingsModal } from '@/components/settings/SettingsModal';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
@@ -13,14 +15,28 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useDeviceConnectionContext } from '@/contexts/DeviceConnectionContext';
 import { useOnboarding } from '@/hooks/useOnboarding';
+import { useSetupWizard } from '@/hooks/useSetupWizard';
 
 export default function App() {
   const [connectionOpen, setConnectionOpen] = useState(false);
   const [testModalOpen, setTestModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const { connected, transport } = useDeviceConnectionContext();
+  const { connected, transport, lastMessage } = useDeviceConnectionContext();
   const { open: onboardingOpen, complete: completeOnboarding, skip: skipOnboarding, reopen: reopenOnboarding } =
     useOnboarding();
+  const {
+    open: setupWizardOpen,
+    complete: completeSetupWizard,
+    skip: skipSetupWizard,
+    reopen: reopenSetupWizard,
+    settings: setupSettings,
+  } = useSetupWizard();
+
+  useEffect(() => {
+    if (setupWizardOpen && onboardingOpen) {
+      completeOnboarding();
+    }
+  }, [setupWizardOpen, onboardingOpen, completeOnboarding]);
 
   useEffect(() => {
     if (!connected) {
@@ -106,6 +122,8 @@ export default function App() {
           </div>
         </header>
 
+        <FirmwareUpdateBanner connected={connected} lastMessage={lastMessage} />
+
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
           <ControlPanel onConnect={() => setConnectionOpen(true)} />
         </main>
@@ -128,6 +146,18 @@ export default function App() {
           setSettingsOpen(false);
           reopenOnboarding();
         }}
+        onShowSetupWizard={() => {
+          setSettingsOpen(false);
+          reopenSetupWizard();
+        }}
+      />
+      <SetupWizardModal
+        open={setupWizardOpen}
+        schema={setupSettings.schema}
+        values={setupSettings.values}
+        onFieldChange={setupSettings.setField}
+        onComplete={completeSetupWizard}
+        onSkip={skipSetupWizard}
       />
       <OnboardingModal
         open={onboardingOpen}

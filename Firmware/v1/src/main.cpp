@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <ESP.h>
+#include <esp_system.h>
 #include <stdio.h>
 #include "wifi/wifi.h"
 #include "led/led.h"
@@ -21,6 +22,7 @@
 #include "mcu_temp/mcu_temp.h"
 #include "power/power.h"
 #include "maximum_stats/maximum_stats.h"
+#include "firmware_version.h"
 
 long nextBroadcastTime = 0;
 int broadcastInterval = 250;
@@ -29,6 +31,26 @@ namespace {
 void onRuntimeSettingsChanged(const RuntimeSettings& settings) {
   applyDisplayContrast(settings.displayContrastPercent);
   deviceLinkRequestSettingsBroadcast();
+}
+
+// Print why the previous boot ended. BROWNOUT => motor-start inrush sags the
+// shared battery rail (power problem); PANIC / *_WDT => a software fault.
+void logResetReason() {
+  const esp_reset_reason_t rr = esp_reset_reason();
+  const char* s = "other";
+  switch (rr) {
+    case ESP_RST_POWERON:   s = "power-on"; break;
+    case ESP_RST_SW:        s = "sw-restart"; break;
+    case ESP_RST_PANIC:     s = "PANIC (software crash)"; break;
+    case ESP_RST_INT_WDT:   s = "INT watchdog"; break;
+    case ESP_RST_TASK_WDT:  s = "TASK watchdog"; break;
+    case ESP_RST_WDT:       s = "other watchdog"; break;
+    case ESP_RST_BROWNOUT:  s = "BROWNOUT (power sag / inrush)"; break;
+    case ESP_RST_DEEPSLEEP: s = "deep-sleep wake"; break;
+    case ESP_RST_EXT:       s = "external reset"; break;
+    default: break;
+  }
+  Serial.printf("[Boot] Reset reason: %s (%d)\n", s, static_cast<int>(rr));
 }
 }  // namespace
 
@@ -42,6 +64,8 @@ void setup() {
 
   Serial.begin(115200);
   delay(1000);  // Blocking wait only in setup() (Serial/USB attach)
+  logResetReason();
+  Serial.printf("[Boot] Firmware %s\n", FIRMWARE_VERSION);
 
   initButtons();
   initTemperature();
@@ -124,7 +148,9 @@ void loop() {
         static_cast<uint8_t>(rsLed.ledIdleDisplayMode),
         static_cast<uint8_t>(rsLed.ledDisplayMode),
         rsLed.ledDimPercent,
+        rsLed.ledOnPercent,
         static_cast<uint8_t>(rsLed.ledTheme),
+        rsLed.ledBarReversed != 0,
         isOtaUpdateActive(),
         getOtaProgressPercent());
   }
@@ -184,17 +210,22 @@ void loop() {
             setMotorState(false);
             motorRunStartMs = 0;
             undervoltageBelowSinceMs = 0;
-            Serial.printf("[Main] Motor stopped: pack undervoltage (%.2f V, %.2f V/cell)\n",
+            triggerUndervoltageOffBlink();
+            const float cutoffPackV = minCellV * static_cast<float>(cells);
+            Serial.printf("[Main] Motor stopped: battery too low %.2f V (%.2f V/cell), below %.2f V/cell cutoff (%.2f V pack)\n",
                           static_cast<double>(packV),
-                          static_cast<double>(cellV));
+                          static_cast<double>(cellV),
+                          static_cast<double>(minCellV),
+                          static_cast<double>(cutoffPackV));
             if (deviceLinkHasActiveClients()) {
               String notifyJson;
-              char text[96];
+              char text[128];
               snprintf(text,
                        sizeof(text),
-                       "Motor stopped: battery undervoltage (%.2f V, %.2f V/cell)",
+                       "Motor shut off: battery too low — %.2f V (%.2f V/cell), below %.2f V/cell cutoff",
                        static_cast<double>(packV),
-                       static_cast<double>(cellV));
+                       static_cast<double>(cellV),
+                       static_cast<double>(minCellV));
               deviceProtocolBuildNotifyJson(notifyJson, "undervoltage_stop", text, "warning");
               deviceLinkBroadcast(notifyJson.c_str());
             }

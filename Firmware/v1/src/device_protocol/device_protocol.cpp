@@ -7,11 +7,14 @@
 
 #include "../motor/motor.h"
 #include "../button/button.h"
+#include "../power/power.h"
+#include "../led/led.h"
 #include "../settings/dev_menu.h"
 #include "../settings/settings.h"
 #include "../settings/settings_api.h"
 #include "../wifi/wifi.h"
 #include "../wifi/wifi_credentials.h"
+#include "../firmware_version.h"
 
 namespace {
 constexpr size_t kSettingsJsonCapacity = 8192;
@@ -78,6 +81,23 @@ DeviceCommandResult deviceProtocolHandleJson(const char* json, size_t len) {
     }
     if (strcmp(command, "heartbeat") == 0) {
       handleMotorHeartbeat();
+      result.handled = true;
+      return result;
+    }
+    if (strcmp(command, "setup_wizard") == 0) {
+      setSetupWizardActive(doc["active"] | false);
+      result.handled = true;
+      return result;
+    }
+    if (strcmp(command, "led_preview") == 0) {
+      if (isSetupWizardActive()) {
+        const bool previewActive = doc["active"] | false;
+        uint8_t percent = static_cast<uint8_t>(doc["percent"] | 0);
+        if (percent > 100) {
+          percent = 100;
+        }
+        setLedBarPreview(previewActive, percent);
+      }
       result.handled = true;
       return result;
     }
@@ -230,17 +250,18 @@ void deviceProtocolBuildTelemetryJson(String& out,
       break;
   }
 
-  char buffer[384];
+  char buffer[448];
   const int n = snprintf(buffer,
                          sizeof(buffer),
-                         "{\"temp\":%.2f,\"battery\":%.2f,\"rpm\":%.0f,\"speed\":%u,\"motor_active\":%s,\"battery_soc\":%d,\"wifi_role\":\"%s\"}",
+                         "{\"temp\":%.2f,\"battery\":%.2f,\"rpm\":%.0f,\"speed\":%u,\"motor_active\":%s,\"battery_soc\":%d,\"wifi_role\":\"%s\",\"firmware_version\":\"%s\"}",
                          tempC,
                          batteryV,
                          rpm,
                          static_cast<unsigned>(speedPercent),
                          motorActive ? "true" : "false",
                          static_cast<int>(batterySoc),
-                         roleStr);
+                         roleStr,
+                         FIRMWARE_VERSION);
   if (n > 0 && static_cast<size_t>(n) < sizeof(buffer)) {
     out = buffer;
   } else {

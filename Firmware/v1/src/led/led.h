@@ -34,16 +34,22 @@ void enableLEDBarDisplay(uint8_t ledThemeForBootGlow);
 // Feed live values for bar graph (call each loop before updateLED()).
 void updateLEDBarGraph(int8_t socPercent, float rpm, bool rpmReady, uint32_t maxRecordedRpm, bool hasMaxRecordedRpm,
                        uint8_t speedPercent, float temperatureC, bool tempReady, uint8_t tempLimitC, bool motorActive,
-                       uint8_t ledIdleDisplayMode, uint8_t ledMotorDisplayMode, uint8_t ledDimPercent, uint8_t ledTheme,
-                       bool otaActive, uint8_t otaProgressPercent);
+                       uint8_t ledIdleDisplayMode, uint8_t ledMotorDisplayMode, uint8_t ledDimPercent, uint8_t ledOnPercent,
+                       uint8_t ledTheme, bool ledBarReversed, bool otaActive, uint8_t otaProgressPercent);
 
 // Motor stopped due to thermal limit: blink all LEDs red for 5 s @ 200 ms, then resume bar.
 void triggerThermalOffBlink();
+
+// Motor stopped due to battery undervoltage: blink all LEDs 3 times, then resume bar.
+void triggerUndervoltageOffBlink();
 
 // Immediately turn all LEDs off and push to strip.
 void turnOffLEDsNow();
 
 // Call from ArduinoOTA callbacks so the strip updates even when loop() is not running.
 void ledNotifyOtaProgressFromCallback(bool active, uint8_t progressPercent);
+
+/** Setup wizard: drive the physical bar to an explicit fill level (uses current led_rev). */
+void setLedBarPreview(bool active, uint8_t percent);
 
 #endif  // LED_H

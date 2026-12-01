@@ -71,13 +71,19 @@ struct RuntimeSettings {
   uint8_t maxDutyPercent = 100;
   MotorDisplayMode motorDisplayMode = MotorDisplayMode::Rpm;
   TriggerMode triggerMode = TriggerMode::Hold;
+  /** 0 = GPIO41 up / GPIO40 down; 1 = swapped. */
+  uint8_t buttonsReversed = 0;
   LedIdleDisplayMode ledIdleDisplayMode = LedIdleDisplayMode::Soc;
   LedDisplayMode ledDisplayMode = LedDisplayMode::Soc;
   /** Inactive bar segments: 0–10 % in 1 % steps, then 15–50 % in 5 % steps. */
   uint8_t ledDimPercent = 0;
+  /** Lit bar segments: 10–100 % in 5 % steps. */
+  uint8_t ledOnPercent = 100;
   /** OLED contrast / perceived brightness (10–100 % in 10 % steps). */
   uint8_t displayContrastPercent = 20;
   LedTheme ledTheme = LedTheme::White;
+  /** 0 = default fill direction; 1 = bar fills from the opposite end. */
+  uint8_t ledBarReversed = 0;
   MotorType motorType = MotorType::GenericPwm;
 };
 

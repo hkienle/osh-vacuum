@@ -4,7 +4,7 @@ import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'rec
 import { useWebSocketContext } from '@/contexts/WebSocketContext';
 import { getRampSteps, useMotorRampTest, type MotorRampConfig } from '@/hooks/useMotorRampTest';
 import { formatRampSequence, isMotorRampOffStep, isXiaomiGMotor, rampStepLabel } from '@/lib/motorProfiles';
-import { useDeviceSettings } from '@/hooks/useDeviceSettings';
+import { useDeviceSettings } from '@/contexts/DeviceSettingsContext';
 import {
   downloadMotorRampJson,
   downloadMotorRampPng,
@@ -49,7 +49,7 @@ export function MotorRampTestPanel({ onBusyChange }: MotorRampTestPanelProps) {
   const [exportNote, setExportNote] = useState<string | null>(null);
   const autoExportedLogRef = useRef<string | null>(null);
 
-  const { motorType: settingsMotorType, values: settingsValues } = useDeviceSettings({ enabled: connected });
+  const { motorType: settingsMotorType, values: settingsValues } = useDeviceSettings();
   const motorType =
     typeof lastMessage?.motor_type === 'number'
       ? lastMessage.motor_type

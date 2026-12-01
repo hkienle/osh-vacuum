@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "settings_schema.h"
+#include "../firmware_version.h"
 
 namespace {
 
@@ -90,12 +91,15 @@ void settingsApiWriteValues(JsonObject outValues, const RuntimeSettings& rs) {
   outValues["bat_cells"] = rs.batterySeriesCells;
   outValues["sleep_tmr"] = rs.sleepTimerMinutes;
   outValues["trig_mode"] = static_cast<uint8_t>(rs.triggerMode);
+  outValues["btn_rev"] = rs.buttonsReversed;
   outValues["mtr_disp"] = static_cast<uint8_t>(rs.motorDisplayMode);
   outValues["led_idle"] = static_cast<uint8_t>(rs.ledIdleDisplayMode);
   outValues["led_disp"] = static_cast<uint8_t>(rs.ledDisplayMode);
   outValues["led_dim"] = rs.ledDimPercent;
+  outValues["led_on"] = rs.ledOnPercent;
   outValues["disp_contrast"] = rs.displayContrastPercent;
   outValues["led_theme"] = static_cast<uint8_t>(rs.ledTheme);
+  outValues["led_rev"] = rs.ledBarReversed;
   outValues["mtr_type"] = static_cast<uint8_t>(rs.motorType);
 }
 
@@ -104,6 +108,7 @@ void settingsApiWritePayload(JsonObject out) {
   settingsApiWriteValues(out.createNestedObject("settings"), rs);
   writeSchema(out.createNestedObject("schema"), rs);
   out["motor_type"] = static_cast<uint8_t>(rs.motorType);
+  out["firmware_version"] = FIRMWARE_VERSION;
 }
 
 bool settingsApiApplySetting(RuntimeSettings& rs, const char* key, JsonVariantConst value) {
@@ -127,6 +132,8 @@ bool settingsApiApplySetting(RuntimeSettings& rs, const char* key, JsonVariantCo
     rs.sleepTimerMinutes = parseNumeric(value, rs.sleepTimerMinutes);
   } else if (strcmp(key, "trig_mode") == 0) {
     rs.triggerMode = static_cast<TriggerMode>(parseNumeric(value, static_cast<uint8_t>(rs.triggerMode)));
+  } else if (strcmp(key, "btn_rev") == 0) {
+    rs.buttonsReversed = parseNumeric(value, rs.buttonsReversed) ? 1U : 0U;
   } else if (strcmp(key, "mtr_disp") == 0) {
     rs.motorDisplayMode = static_cast<MotorDisplayMode>(parseNumeric(value, static_cast<uint8_t>(rs.motorDisplayMode)));
   } else if (strcmp(key, "led_idle") == 0) {
@@ -135,10 +142,14 @@ bool settingsApiApplySetting(RuntimeSettings& rs, const char* key, JsonVariantCo
     rs.ledDisplayMode = static_cast<LedDisplayMode>(parseNumeric(value, static_cast<uint8_t>(rs.ledDisplayMode)));
   } else if (strcmp(key, "led_dim") == 0) {
     rs.ledDimPercent = parseNumeric(value, rs.ledDimPercent);
+  } else if (strcmp(key, "led_on") == 0) {
+    rs.ledOnPercent = parseNumeric(value, rs.ledOnPercent);
   } else if (strcmp(key, "disp_contrast") == 0) {
     rs.displayContrastPercent = parseNumeric(value, rs.displayContrastPercent);
   } else if (strcmp(key, "led_theme") == 0) {
     rs.ledTheme = static_cast<LedTheme>(parseNumeric(value, static_cast<uint8_t>(rs.ledTheme)));
+  } else if (strcmp(key, "led_rev") == 0) {
+    rs.ledBarReversed = parseNumeric(value, rs.ledBarReversed) ? 1U : 0U;
   } else if (strcmp(key, "mtr_type") == 0) {
     rs.motorType = parseMotorType(parseNumeric(value, static_cast<uint8_t>(rs.motorType)));
   } else {

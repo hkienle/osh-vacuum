@@ -31,6 +31,7 @@ NimBLECharacteristic* txCharacteristic = nullptr;
 bool bleInitialized = false;
 bool clientConnected = false;
 bool mtuReady = false;
+bool notifySubscribed = false;
 uint16_t peerMtu = 23;
 
 char rxBuffer[kRxBufferSize];
@@ -38,8 +39,12 @@ size_t rxLength = 0;
 
 String activeTxJson;
 String pendingTxJson;
-String pendingRxLine;
-bool pendingRxReady = false;
+// RX hand-off from the NimBLE host task (onWrite) to the main loop. A fixed
+// buffer + spinlock avoids sharing a non-thread-safe Arduino String across
+// tasks/cores (which corrupts the heap and causes intermittent crashes).
+char pendingRxBuffer[kRxBufferSize];
+volatile bool pendingRxReady = false;
+portMUX_TYPE rxMux = portMUX_INITIALIZER_UNLOCKED;
 bool txInProgress = false;
 uint8_t txFragIndex = 0;
 uint8_t txTotalFrags = 0;
@@ -80,7 +85,7 @@ void configureTxFraming(size_t totalLen) {
 }
 
 bool notifyPacket(const uint8_t* data, size_t len) {
-  if (!txCharacteristic || !clientConnected || len == 0 || len > notifyPayloadMax()) {
+  if (!txCharacteristic || !clientConnected || !notifySubscribed || len == 0 || len > notifyPayloadMax()) {
     return false;
   }
   for (uint8_t attempt = 0; attempt < kMaxNotifyAttempts; ++attempt) {
@@ -116,7 +121,7 @@ void finishTx() {
 }
 
 void startPendingTx() {
-  if (!clientConnected || !mtuReady || txInProgress || pendingTxJson.length() == 0) {
+  if (!clientConnected || !mtuReady || !notifySubscribed || txInProgress || pendingTxJson.length() == 0) {
     return;
   }
 
@@ -188,11 +193,15 @@ bool sendCurrentTxFragment() {
 }
 
 class BleServerCallbacks : public NimBLEServerCallbacks {
-  void onConnect(NimBLEServer* /*server*/, NimBLEConnInfo& connInfo) override {
+  void onConnect(NimBLEServer* server, NimBLEConnInfo& connInfo) override {
     clientConnected = true;
     mtuReady = false;
+    notifySubscribed = false;
     peerMtu = connInfo.getMTU();
     Serial.printf("[BLE] Client connected (mtu=%u)\n", peerMtu);
+    // macOS Web Bluetooth can take >1s to discover services; extend supervision
+    // timeout so the link is not dropped before notifications are enabled.
+    server->updateConnParams(connInfo.getConnHandle(), 24, 40, 0, 600);
   }
 
   void onMTUChange(uint16_t mtu, NimBLEConnInfo& /*connInfo*/) override {
@@ -202,20 +211,30 @@ class BleServerCallbacks : public NimBLEServerCallbacks {
                   static_cast<unsigned>(attPayloadMax()), static_cast<unsigned>(chunkPayloadMax()));
   }
 
-  void onDisconnect(NimBLEServer* server, NimBLEConnInfo& /*connInfo*/, int /*reason*/) override {
+  void onDisconnect(NimBLEServer* server, NimBLEConnInfo& /*connInfo*/, int reason) override {
     clientConnected = false;
     mtuReady = false;
+    notifySubscribed = false;
     peerMtu = 23;
     rxLength = 0;
     txInProgress = false;
     activeTxJson = "";
     pendingTxJson = "";
-    pendingRxLine = "";
+    portENTER_CRITICAL(&rxMux);
     pendingRxReady = false;
+    portEXIT_CRITICAL(&rxMux);
     txFragIndex = 0;
     txTotalFrags = 0;
-    Serial.println("[BLE] Client disconnected");
+    Serial.printf("[BLE] Client disconnected (reason=%d)\n", reason);
     server->startAdvertising();
+  }
+};
+
+class BleTxCallbacks : public NimBLECharacteristicCallbacks {
+  void onSubscribe(NimBLECharacteristic* /*characteristic*/, NimBLEConnInfo& /*connInfo*/, uint16_t subValue) override {
+    // 1 = notifications, 2 = indications, 3 = both, 0 = unsubscribed
+    notifySubscribed = subValue != 0;
+    Serial.printf("[BLE] TX subscription: %u\n", subValue);
   }
 };
 
@@ -237,8 +256,17 @@ class BleRxCallbacks : public NimBLECharacteristicCallbacks {
         rxBuffer[rxLength - 1] = '\0';
         if (rxLength > 1) {
           Serial.printf("[BLE] Received: %s\n", rxBuffer);
-          pendingRxLine = rxBuffer;
-          pendingRxReady = true;
+          // rxLength bytes cover the line plus the '\0' just written.
+          portENTER_CRITICAL(&rxMux);
+          const bool busy = pendingRxReady;
+          if (!busy) {
+            memcpy(pendingRxBuffer, rxBuffer, rxLength);
+            pendingRxReady = true;
+          }
+          portEXIT_CRITICAL(&rxMux);
+          if (busy) {
+            Serial.println("[BLE] RX busy, dropping line");
+          }
         }
         rxLength = 0;
       }
@@ -247,17 +275,24 @@ class BleRxCallbacks : public NimBLECharacteristicCallbacks {
 };
 
 BleServerCallbacks bleServerCallbacks;
+BleTxCallbacks bleTxCallbacks;
 BleRxCallbacks bleRxCallbacks;
 
 void processPendingBleRx() {
   if (!pendingRxReady) {
     return;
   }
+  static char line[kRxBufferSize];
+  portENTER_CRITICAL(&rxMux);
+  if (!pendingRxReady) {
+    portEXIT_CRITICAL(&rxMux);
+    return;
+  }
+  memcpy(line, pendingRxBuffer, kRxBufferSize);
   pendingRxReady = false;
-  const String line = pendingRxLine;
-  pendingRxLine = "";
+  portEXIT_CRITICAL(&rxMux);
 
-  DeviceCommandResult result = deviceProtocolHandleJson(line.c_str(), line.length());
+  DeviceCommandResult result = deviceProtocolHandleJson(line, strlen(line));
   if (result.hasUnicast) {
     Serial.printf("[BLE] Scheduling TX response (%u bytes)\n", static_cast<unsigned>(result.unicastJson.length()));
     bleTransportSendJson(result.unicastJson.c_str());
@@ -283,6 +318,7 @@ void initBleTransport() {
       service->createCharacteristic(kRxUuid, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
   rxCharacteristic->setCallbacks(&bleRxCallbacks);
   txCharacteristic = service->createCharacteristic(kTxUuid, NIMBLE_PROPERTY::NOTIFY);
+  txCharacteristic->setCallbacks(&bleTxCallbacks);
 
   service->start();
 

@@ -8,6 +8,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { HostedWifiNotice } from '@/components/HostedWifiNotice';
+import { InfoBox } from '@/components/ui/info-box';
 import { OnboardingScreenshot } from '@/components/onboarding/OnboardingScreenshot';
 import { getOnboardingSteps } from '@/components/onboarding/onboardingSteps';
 import { cn } from '@/lib/utils';
@@ -72,6 +74,12 @@ export function OnboardingModal({ open, onComplete, onSkip, onConnect }: Onboard
               {step.description}
             </DialogDescription>
           </DialogHeader>
+
+          {step.showHostedWifiNotice ? <HostedWifiNotice className="mt-4" /> : null}
+
+          {step.notice ? (
+            <InfoBox className={step.showHostedWifiNotice ? 'mt-3' : 'mt-4'}>{step.notice}</InfoBox>
+          ) : null}
 
           <div className="mt-4">
             <OnboardingScreenshot src={step.screenshotSrc} alt={step.screenshotAlt} />

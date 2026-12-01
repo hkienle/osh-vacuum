@@ -5,14 +5,16 @@ interface StepperProps {
   value: number;
   values: number[];
   onChange: (value: number) => void;
+  formatDisplay?: (value: number) => string;
 }
 
-export function Stepper({ value, values, onChange }: StepperProps) {
+export function Stepper({ value, values, onChange, formatDisplay }: StepperProps) {
   const index = values.indexOf(value);
   const displayValue = index >= 0 ? value : values[0];
   const displayIndex = index >= 0 ? index : 0;
   const canDec = displayIndex > 0;
   const canInc = displayIndex < values.length - 1;
+  const label = formatDisplay ? formatDisplay(displayValue) : String(displayValue);
 
   return (
     <div className="flex items-center gap-2">
@@ -27,7 +29,7 @@ export function Stepper({ value, values, onChange }: StepperProps) {
       >
         <ChevronLeft className="size-4" />
       </Button>
-      <span className="min-w-12 text-center font-mono text-sm tabular-nums">{displayValue}</span>
+      <span className="min-w-[4.5rem] text-center font-mono text-sm tabular-nums">{label}</span>
       <Button
         type="button"
         variant="outline"

@@ -5,6 +5,7 @@
 #include "../motor/motor.h"
 #include "../battery_soc/battery_soc.h"
 #include "../maximum_stats/maximum_stats.h"
+#include "../power/power.h"
 
 static uint8_t speedPercent = 0;
 static bool motorActive = false;
@@ -36,6 +37,16 @@ constexpr unsigned long DOUBLE_PRESS_WINDOW_MS = 300;
 constexpr unsigned long MAX_STATS_CLEAR_HOLD_MS = 2000UL;
 static unsigned long maxStatsClearHoldStartMs = 0;
 static bool maxStatsClearLatched = false;
+
+void mapSpeedButtons(bool physUp, bool physDown, bool* upReading, bool* downReading) {
+  if (getRuntimeSettings().buttonsReversed) {
+    *upReading = physDown;
+    *downReading = physUp;
+  } else {
+    *upReading = physUp;
+    *downReading = physDown;
+  }
+}
 
 void cycleDevSettingAndSave(uint8_t page) {
   if (page < kDevMenuInfoPageCount) {
@@ -93,8 +104,11 @@ void updateButtons() {
   const unsigned long currentTime = millis();
 
   const bool triggerReading = !digitalRead(TRIGGER_PIN);
-  const bool upReading = !digitalRead(UP_PIN);
-  const bool downReading = !digitalRead(DOWN_PIN);
+  const bool physUp = !digitalRead(UP_PIN);
+  const bool physDown = !digitalRead(DOWN_PIN);
+  bool upReading = false;
+  bool downReading = false;
+  mapSpeedButtons(physUp, physDown, &upReading, &downReading);
   const bool bothHeld = upReading && downReading;
   if (triggerReading != triggerLastState || upReading != upLastState || downReading != downLastState) {
     hadButtonActivity = true;
@@ -187,7 +201,7 @@ void updateButtons() {
     return;
   }
 
-  if (bothHeld) {
+  if (bothHeld && !isSetupWizardActive()) {
     if (dualButtonHoldStart == 0) {
       dualButtonHoldStart = currentTime;
     } else if (currentTime - dualButtonHoldStart >= INFO_MODE_HOLD_MS) {
@@ -374,6 +388,25 @@ void setMotorState(bool active) {
 
 bool isDisplayInfoMode() {
   return displayInfoMode;
+}
+
+void buttonExitDisplayInfoMode() {
+  if (!displayInfoMode) {
+    return;
+  }
+  displayInfoMode = false;
+  displayInfoPage = 0;
+  devMenuExitArmed = false;
+  infoModeExitHoldStart = 0;
+  dualButtonHoldStart = 0;
+  maxStatsClearHoldStartMs = 0;
+  maxStatsClearLatched = false;
+  upState = false;
+  downState = false;
+  upLastState = !digitalRead(UP_PIN);
+  downLastState = !digitalRead(DOWN_PIN);
+  lastDebounceTime = millis();
+  Serial.println("[Button] Display info mode OFF (setup wizard)");
 }
 
 uint8_t getDisplayInfoPage() {

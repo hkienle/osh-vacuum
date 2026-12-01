@@ -37,6 +37,8 @@ void setMotorState(bool active); // true = motor_start, false = motor_stop
 // TRIGGER on settings pages cycles value and saves NVS; on info pages TRIGGER does nothing.
 bool isDisplayInfoMode();
 uint8_t getDisplayInfoPage();  // 0–5 info pages, 6+ settings (see devMenuTotalPageCount)
+/** Leave display info / dev menu (e.g. when Web UI setup wizard starts). */
+void buttonExitDisplayInfoMode();
 // Reset runtime button/motor mode state while keeping the saved speed setting.
 void resetButtonRuntimeStateKeepSpeed();
 

@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "led.h"
+#include "../power/power.h"
 #include <math.h>
 
 #define LED_PIN 39
@@ -37,9 +38,13 @@ bool barMotorActive = false;
 uint8_t barLedIdleMode = 0;
 uint8_t barLedDisplayMode = 0;
 uint8_t barLedDimPercent = 0;
+uint8_t barLedOnPercent = 100;
 uint8_t barLedTheme = 1;
+bool barLedReversed = false;
 bool barOtaActive = false;
 uint8_t barOtaProgressPercent = 0;
+bool barPreviewActive = false;
+uint8_t barPreviewPercent = 0;
 
 bool bootGlowActive = false;
 uint32_t bootGlowStartMs = 0;
@@ -50,7 +55,16 @@ uint32_t thermalBlinkStartMs = 0;
 constexpr uint32_t THERMAL_BLINK_TOTAL_MS = 5000UL;
 constexpr uint32_t THERMAL_BLINK_INTERVAL_MS = 200UL;
 
+// Undervoltage cutoff: a fixed number of distinct blinks (orange) so it reads
+// differently from the continuous red thermal blink.
+bool undervoltageBlinkActive = false;
+uint32_t undervoltageBlinkLastMs = 0;
+uint8_t undervoltageBlinkPhase = 0;  // 0..(2*count): even = on, odd = off
+constexpr uint8_t UNDERVOLTAGE_BLINK_COUNT = 3;
+constexpr uint32_t UNDERVOLTAGE_BLINK_INTERVAL_MS = 200UL;
+
 constexpr CRGB kRedFull(255, 0, 0);
+constexpr CRGB kUndervoltageColor(255, 60, 0);
 /** Keep in sync with OLED splash total: BOOT_APPEAR_MS + BOOT_HOLD_MS + BOOT_MOVE_OUT_MS + UI_MOVE_IN_MS. */
 constexpr uint32_t kBootLedGlowDurationMs = 1000U + 1000U + 250U + 250U;
 
@@ -117,6 +131,24 @@ uint8_t ledsOnFromPercent(uint8_t percent) {
   return 5;
 }
 
+int barPhysicalIndex(int slot) {
+  return barLedReversed ? slot : (NUM_LEDS - 1 - slot);
+}
+
+CRGB scaleColor(const CRGB& base, uint8_t percent) {
+  if (percent >= 100) {
+    return base;
+  }
+  if (percent == 0) {
+    return CRGB::Black;
+  }
+  const uint8_t scale = static_cast<uint8_t>((255U * static_cast<uint16_t>(percent)) / 100U);
+  return CRGB(
+      static_cast<uint8_t>((static_cast<uint16_t>(base.r) * static_cast<uint16_t>(scale)) / 255U),
+      static_cast<uint8_t>((static_cast<uint16_t>(base.g) * static_cast<uint16_t>(scale)) / 255U),
+      static_cast<uint8_t>((static_cast<uint16_t>(base.b) * static_cast<uint16_t>(scale)) / 255U));
+}
+
 CRGB barInactiveColor() {
   if (barLedDimPercent == 0) {
     return CRGB::Black;
@@ -155,18 +187,16 @@ void renderBootGlow(uint32_t elapsedMs) {
 void renderThemeBar(uint8_t percent) {
   const uint8_t n = ledsOnFromPercent(percent);
   const CRGB off = barInactiveColor();
-  const CRGB on = barThemeForeground(barLedTheme);
+  const CRGB on = scaleColor(barThemeForeground(barLedTheme), barLedOnPercent);
   for (int i = 0; i < NUM_LEDS; ++i) {
-    const int idx = NUM_LEDS - 1 - i;
-    leds[idx] = (i < static_cast<int>(n)) ? on : off;
+    leds[barPhysicalIndex(i)] = (i < static_cast<int>(n)) ? on : off;
   }
   FastLED.show();
 }
 
 void renderOtaBar(unsigned long nowMs) {
   const unsigned p = static_cast<unsigned>(barOtaProgressPercent > 100 ? 100 : barOtaProgressPercent);
-  // 20% steps along the bar (matches display L→R). Strip order is opposite renderThemeBar
-  // (idx 4 lights first there), so slot 0 = first from left maps to phy = NUM_LEDS - 1 - slot.
+  // 20% steps along the bar (left-to-right in UI). Physical index follows LED Direction setting.
   const unsigned step = (p >= 100U) ? 5U : (p / 20U);
   const CRGB on = otaBlueOn();
   const CRGB dim = otaBlueDim();
@@ -174,7 +204,7 @@ void renderOtaBar(unsigned long nowMs) {
   const bool blinkOn = ((nowMs / kOtaLeadBlinkPhaseMs) & 1U) != 0U;
 
   for (int slot = 0; slot < NUM_LEDS; ++slot) {
-    const int phy = NUM_LEDS - 1 - slot;
+    const int phy = barPhysicalIndex(slot);
     if (step >= 5U) {
       leds[phy] = on;
       continue;
@@ -227,6 +257,9 @@ uint8_t mapTempToPercent(float tempC, uint8_t tempLimitC) {
 }
 
 uint8_t idleBarPercent() {
+  if (isSetupWizardActive()) {
+    return barSpeedPercent > 100 ? 100 : barSpeedPercent;
+  }
   switch (barLedIdleMode) {
     case 1:  // Speed
       return barSpeedPercent > 100 ? 100 : barSpeedPercent;
@@ -333,6 +366,24 @@ void runBarDisplay(unsigned long currentTime) {
     return;
   }
 
+  if (undervoltageBlinkActive) {
+    if (currentTime - undervoltageBlinkLastMs >= UNDERVOLTAGE_BLINK_INTERVAL_MS) {
+      undervoltageBlinkLastMs = currentTime;
+      const bool on = (undervoltageBlinkPhase % 2U) == 0U;
+      const CRGB c = on ? kUndervoltageColor : CRGB::Black;
+      for (int i = 0; i < NUM_LEDS; ++i) {
+        leds[i] = c;
+      }
+      FastLED.show();
+      ++undervoltageBlinkPhase;
+      if (undervoltageBlinkPhase >= static_cast<uint8_t>(UNDERVOLTAGE_BLINK_COUNT * 2U)) {
+        undervoltageBlinkActive = false;
+        lastUpdate = 0;  // force the normal bar to redraw on the next cycle
+      }
+    }
+    return;
+  }
+
   if (barOtaActive) {
     renderOtaBar(currentTime);
     return;
@@ -347,6 +398,15 @@ void runBarDisplay(unsigned long currentTime) {
       renderBootGlow(elapsed);
       return;
     }
+  }
+
+  if (barPreviewActive && isSetupWizardActive()) {
+    if (currentTime - lastUpdate < 50) {
+      return;
+    }
+    lastUpdate = currentTime;
+    renderThemeBar(barPreviewPercent);
+    return;
   }
 
   if (currentTime - lastUpdate < 50) {
@@ -396,8 +456,8 @@ void enableLEDBarDisplay(uint8_t ledThemeForBootGlow) {
 
 void updateLEDBarGraph(int8_t socPercent, float rpm, bool rpmReady, uint32_t maxRecordedRpm, bool hasMaxRecordedRpm,
                        uint8_t speedPercent, float temperatureC, bool tempReady, uint8_t tempLimitC, bool motorActive,
-                       uint8_t ledIdleDisplayMode, uint8_t ledMotorDisplayMode, uint8_t ledDimPercent, uint8_t ledTheme,
-                       bool otaActive, uint8_t otaProgressPercent) {
+                       uint8_t ledIdleDisplayMode, uint8_t ledMotorDisplayMode, uint8_t ledDimPercent, uint8_t ledOnPercent,
+                       uint8_t ledTheme, bool ledBarReversed, bool otaActive, uint8_t otaProgressPercent) {
   barSuspendedBySleep = false;
   barSocPercent = socPercent;
   barRpm = rpm;
@@ -412,6 +472,7 @@ void updateLEDBarGraph(int8_t socPercent, float rpm, bool rpmReady, uint32_t max
   barLedIdleMode = (ledIdleDisplayMode > 2) ? 0 : ledIdleDisplayMode;
   barLedDisplayMode = ledMotorDisplayMode;
   barLedTheme = ledTheme > 6U ? 1U : ledTheme;
+  barLedReversed = ledBarReversed;
   barOtaActive = otaActive;
   barOtaProgressPercent = otaProgressPercent > 100U ? 100U : otaProgressPercent;
   if (otaActive) {
@@ -428,6 +489,18 @@ void updateLEDBarGraph(int8_t socPercent, float rpm, bool rpmReady, uint32_t max
   } else {
     barLedDimPercent = 0;
   }
+  uint8_t on = ledOnPercent;
+  if (on < 10) {
+    on = 10;
+  }
+  if (on > 100) {
+    on = 100;
+  }
+  if (on >= 10 && (on - 10) % 5 == 0) {
+    barLedOnPercent = on;
+  } else {
+    barLedOnPercent = 100;
+  }
 }
 
 void triggerThermalOffBlink() {
@@ -435,6 +508,14 @@ void triggerThermalOffBlink() {
   bootGlowActive = false;
   thermalBlinkStartMs = millis();
   lastUpdate = 0;
+}
+
+void triggerUndervoltageOffBlink() {
+  undervoltageBlinkActive = true;
+  thermalBlinkActive = false;
+  bootGlowActive = false;
+  undervoltageBlinkPhase = 0;
+  undervoltageBlinkLastMs = 0;  // fire the first blink immediately
 }
 
 void updateLED() {
@@ -469,8 +550,17 @@ void turnOffLEDsNow() {
   barSuspendedBySleep = true;
   thermalBlinkActive = false;
   bootGlowActive = false;
+  barPreviewActive = false;
   for (int i = 0; i < NUM_LEDS; ++i) {
     leds[i] = CRGB::Black;
   }
   FastLED.show();
+}
+
+void setLedBarPreview(bool active, uint8_t percent) {
+  barPreviewActive = active;
+  barPreviewPercent = percent > 100U ? 100U : percent;
+  if (active) {
+    lastUpdate = 0;
+  }
 }

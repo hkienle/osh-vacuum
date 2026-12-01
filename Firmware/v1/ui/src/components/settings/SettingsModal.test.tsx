@@ -6,6 +6,7 @@ import { SettingsModal } from './SettingsModal';
 const mocked = vi.hoisted(() => ({
   useDeviceSettings: vi.fn(),
   connected: true,
+  lastMessage: null as { firmware_version?: string } | null,
   webUi: {
     mounted: true,
     theme: 'system',
@@ -22,14 +23,14 @@ const mocked = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../../hooks/useDeviceSettings', () => ({
+vi.mock('@/contexts/DeviceSettingsContext', () => ({
   useDeviceSettings: mocked.useDeviceSettings,
 }));
 
 vi.mock('../../contexts/DeviceConnectionContext', () => ({
   useDeviceConnectionContext: () => ({
     connected: mocked.connected,
-    lastMessage: null,
+    lastMessage: mocked.lastMessage,
     sendMessage: vi.fn(),
   }),
 }));
@@ -46,6 +47,7 @@ describe('SettingsModal', () => {
   beforeEach(() => {
     localStorage.setItem('oshvac_settings_tab', 'vac');
     mocked.connected = true;
+    mocked.lastMessage = { firmware_version: '1.1.0' };
     mocked.useDeviceSettings.mockReturnValue({
       ready: true,
       loadError: false,
@@ -109,15 +111,46 @@ describe('SettingsModal', () => {
     expect(screen.getByText('OLED Contrast')).toBeInTheDocument();
   });
 
-  it('requests settings when modal is open and connected', () => {
+  it('uses shared device settings on vac tab when connected', () => {
     render(<SettingsModal isOpen={true} onClose={() => undefined} />);
-    expect(mocked.useDeviceSettings).toHaveBeenCalledWith({ enabled: true });
+    expect(mocked.useDeviceSettings).toHaveBeenCalled();
   });
 
-  it('shows connect hint on vac tab when disconnected', () => {
+  it('shows connect hint on vac tab when disconnected', async () => {
+    const user = userEvent.setup();
     mocked.connected = false;
     render(<SettingsModal isOpen={true} onClose={() => undefined} />);
+    await user.click(screen.getByRole('tab', { name: 'Vacuum Settings' }));
     expect(screen.getByText(/Connect your vacuum to view and edit device settings/)).toBeInTheDocument();
+    expect(screen.queryByText('Hardware setup wizard')).not.toBeInTheDocument();
     expect(screen.queryByText('Auto-Off')).not.toBeInTheDocument();
+  });
+
+  it('shows vacuum firmware version on the vac tab when connected', async () => {
+    const user = userEvent.setup();
+    mocked.lastMessage = { firmware_version: '1.1.0' };
+    render(<SettingsModal isOpen={true} onClose={() => undefined} />);
+    await user.click(screen.getByRole('tab', { name: 'Vacuum Settings' }));
+    expect(screen.getByText('Vacuum firmware 1.1.0')).toBeInTheDocument();
+  });
+
+  it('shows highlighted setup wizard card on the vac tab when handler is provided', async () => {
+    const user = userEvent.setup();
+    const onShowSetupWizard = vi.fn();
+    render(
+      <SettingsModal
+        isOpen={true}
+        onClose={() => undefined}
+        onShowSetupWizard={onShowSetupWizard}
+      />,
+    );
+
+    expect(screen.getByText('Hardware setup wizard')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Caznic Connect Settings' }));
+    expect(screen.queryByText('Hardware setup wizard')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Vacuum Settings' }));
+    expect(screen.getByText('Hardware setup wizard')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open setup wizard' }));
+    expect(onShowSetupWizard).toHaveBeenCalledTimes(1);
   });
 });

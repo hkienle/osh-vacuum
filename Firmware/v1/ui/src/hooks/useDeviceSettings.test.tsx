@@ -1,6 +1,7 @@
 import { renderHook, act } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { useDeviceSettings } from './useDeviceSettings';
+import { useDeviceSettingsState } from './useDeviceSettings';
+import { resetSettingsRequestDedupeForTests } from '../services/settingsBridge';
 
 const mocked = vi.hoisted(() => ({
   ctx: {
@@ -17,6 +18,7 @@ vi.mock('../contexts/DeviceConnectionContext', () => ({
 describe('useDeviceSettings', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    resetSettingsRequestDedupeForTests();
     mocked.ctx.connected = true;
     mocked.ctx.lastMessage = null;
     mocked.ctx.sendMessage.mockClear();
@@ -27,7 +29,7 @@ describe('useDeviceSettings', () => {
   });
 
   it('edits locally and saves batched changes', () => {
-    const { result, rerender } = renderHook(() => useDeviceSettings({ enabled: true }));
+    const { result, rerender } = renderHook(() => useDeviceSettingsState({ enabled: true }));
     expect(mocked.ctx.sendMessage).toHaveBeenCalledWith({ command: 'get_settings' });
 
     mocked.ctx.lastMessage = {
@@ -57,7 +59,7 @@ describe('useDeviceSettings', () => {
   });
 
   it('stages factory defaults on reset', () => {
-    const { result, rerender } = renderHook(() => useDeviceSettings({ enabled: true }));
+    const { result, rerender } = renderHook(() => useDeviceSettingsState({ enabled: true }));
     mocked.ctx.lastMessage = {
       schema: {
         entries: [
@@ -76,7 +78,7 @@ describe('useDeviceSettings', () => {
   });
 
   it('retries until schema arrives', () => {
-    renderHook(() => useDeviceSettings({ enabled: true }));
+    renderHook(() => useDeviceSettingsState({ enabled: true }));
     expect(mocked.ctx.sendMessage).toHaveBeenCalledTimes(1);
 
     act(() => {

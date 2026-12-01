@@ -1,5 +1,11 @@
+import { createElement } from 'react';
 import { toast } from 'sonner';
 import type { DeviceMessage, DeviceNotify, DeviceNotifyLevel } from '../types/deviceTransport';
+import { LogSnippetToast } from '../components/LogSnippetToast';
+import { snapshotSince } from './logBuffer';
+
+/** How much context to capture before an error for the collapsible toast snippet. */
+const SNIPPET_WINDOW_MS = 3000;
 
 const NOTIFY_DEBOUNCE_MS = 8000;
 const NOTIFY_GRACE_AFTER_DEVICE_MS = 4000;
@@ -8,6 +14,13 @@ const USER_MOTOR_STOP_GRACE_MS = 2500;
 const lastShownAtById = new Map<string, number>();
 let recentNotifyGraceUntil = 0;
 let userRequestedMotorStopUntil = 0;
+let standbySleepNotifyUntil = 0;
+
+const STANDBY_SLEEP_TOAST_MS = 20000;
+const STANDBY_SLEEP_CONNECTION_LOST_GRACE_MS = 25000;
+
+/** Connection toasts are noisy in the log buffer — keep them text-only. */
+const SKIP_SNIPPET_NOTIFY_IDS = new Set(['connection_lost', 'ble_reconnect_manual']);
 
 function normalizeLevel(value: unknown): DeviceNotifyLevel {
   if (value === 'error' || value === 'warning' || value === 'info') {
@@ -20,6 +33,12 @@ export function resetDeviceNotifications(): void {
   lastShownAtById.clear();
   recentNotifyGraceUntil = 0;
   userRequestedMotorStopUntil = 0;
+  standbySleepNotifyUntil = 0;
+}
+
+/** Suppress generic "connection lost" toasts right after a planned standby-sleep notify. */
+export function shouldSuppressConnectionLostNotify(): boolean {
+  return Date.now() < standbySleepNotifyUntil;
 }
 
 /** Call before sending motor_stop from the Web UI (control panel, battery test, …). */
@@ -116,7 +135,38 @@ export function showDeviceNotification(notify: DeviceNotify): boolean {
 
   recentNotifyGraceUntil = Date.now() + NOTIFY_GRACE_AFTER_DEVICE_MS;
 
-  const options = { duration: 8000 };
+  if (notify.id === 'standby_sleep') {
+    standbySleepNotifyUntil = Date.now() + STANDBY_SLEEP_CONNECTION_LOST_GRACE_MS;
+  }
+
+  if (notify.id === 'ble_reconnect_manual') {
+    toast.dismiss('connection_lost');
+  }
+
+  const includeSnippet = !SKIP_SNIPPET_NOTIFY_IDS.has(notify.id);
+  const snippet = includeSnippet ? snapshotSince(SNIPPET_WINDOW_MS) : [];
+  const hasSnippet = snippet.length > 0;
+  const options: {
+    id: string;
+    duration: number;
+    description?: ReturnType<typeof createElement>;
+    dismissible?: boolean;
+    closeButton?: boolean;
+    classNames?: { toast?: string; description?: string };
+  } = {
+    id: notify.id,
+    duration: notify.id === 'standby_sleep' ? STANDBY_SLEEP_TOAST_MS : 8000,
+  };
+  if (hasSnippet) {
+    options.description = createElement(LogSnippetToast, { lines: snippet, message: notify.text });
+    options.dismissible = false;
+    options.closeButton = true;
+    options.classNames = {
+      toast: '!items-start',
+      description: '!w-full',
+    };
+  }
+
   switch (notify.level) {
     case 'error':
       toast.error(notify.text, options);

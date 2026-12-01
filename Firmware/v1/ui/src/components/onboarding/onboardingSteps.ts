@@ -1,4 +1,4 @@
-import { supportsWifiTransport } from '@/types/deviceTransport';
+import { getBleAvailability, supportsWifiTransport } from '@/types/deviceTransport';
 
 export interface OnboardingStep {
   id: string;
@@ -8,6 +8,22 @@ export interface OnboardingStep {
   screenshotAlt: string;
   /** Path under public/, e.g. /onboarding/welcome.png */
   screenshotSrc?: string;
+  /** Optional callout (e.g. Web Bluetooth browser support). */
+  notice?: string;
+  /** Show self-hosted WiFi notice (GitHub Pages / static HTTPS). */
+  showHostedWifiNotice?: boolean;
+}
+
+/** Browser-specific Web Bluetooth guidance for the Connect onboarding step. */
+export function getBleOnboardingNotice(): string {
+  const availability = getBleAvailability();
+  if (!availability.ok) {
+    return availability.reason;
+  }
+  if (supportsWifiTransport()) {
+    return 'Bluetooth works in Chrome and Edge on desktop and Android. Safari does not support Web Bluetooth — use Wi‑Fi there instead.';
+  }
+  return 'Bluetooth works in Chrome and Edge on desktop and Android. Safari and Firefox do not support Web Bluetooth.';
 }
 
 const BASE_ONBOARDING_STEPS: OnboardingStep[] = [
@@ -50,8 +66,10 @@ export function getOnboardingSteps(): OnboardingStep[] {
       id: 'connection',
       title: 'Connect',
       description: wifiAvailable
-        ? 'WiFi or Bluetooth — pick a transport and connect.'
-        : 'Pair your vacuum via Bluetooth in Chrome or Edge.',
+        ? 'WiFi or Bluetooth — pick a transport and connect. Both need the vacuum on the same network (Wi‑Fi) or in Bluetooth range.'
+        : 'Pair your vacuum via Bluetooth in Chrome or Edge on this hosted site.',
+      showHostedWifiNotice: !wifiAvailable,
+      notice: getBleOnboardingNotice(),
       screenshotAlt: wifiAvailable
         ? 'Connection panel, ready to connect via WiFi'
         : 'Connection panel, ready to pair via Bluetooth',

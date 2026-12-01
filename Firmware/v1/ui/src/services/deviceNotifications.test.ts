@@ -7,11 +7,13 @@ import {
   resetDeviceNotifications,
   showDeviceNotification,
 } from './deviceNotifications';
+import { clearLogBuffer, recordLogEntry } from './logBuffer';
 
 const toastMock = vi.hoisted(() => ({
   info: vi.fn(),
   warning: vi.fn(),
   error: vi.fn(),
+  dismiss: vi.fn(),
 }));
 
 vi.mock('sonner', () => ({
@@ -21,6 +23,7 @@ vi.mock('sonner', () => ({
 describe('deviceNotifications', () => {
   afterEach(() => {
     resetDeviceNotifications();
+    clearLogBuffer();
     vi.clearAllMocks();
   });
 
@@ -52,8 +55,48 @@ describe('deviceNotifications', () => {
     expect(toastMock.warning).toHaveBeenCalledTimes(1);
     expect(toastMock.warning).toHaveBeenCalledWith(
       'Motor stopped due to over-temperature (limit 80 °C)',
-      { duration: 8000 },
+      { id: 'thermal_stop', duration: 8000 },
     );
+  });
+
+  it('attaches a non-dismissible collapsible snippet when recent log context exists', () => {
+    recordLogEntry('V=14.20  RPM=0  motor=off');
+    const notify = {
+      id: 'undervoltage_stop',
+      text: 'Motor stopped: battery undervoltage',
+      level: 'warning' as const,
+    };
+
+    showDeviceNotification(notify);
+
+    expect(toastMock.warning).toHaveBeenCalledWith(
+      'Motor stopped: battery undervoltage',
+      expect.objectContaining({
+        id: 'undervoltage_stop',
+        duration: 8000,
+        dismissible: false,
+        closeButton: true,
+        description: expect.anything(),
+        classNames: {
+          toast: '!items-start',
+          description: '!w-full',
+        },
+      }),
+    );
+  });
+
+  it('skips log snippets on connection toasts', () => {
+    recordLogEntry('Sent: {"command":"heartbeat"}');
+    showDeviceNotification({
+      id: 'connection_lost',
+      text: 'Connection lost. Reconnecting…',
+      level: 'warning',
+    });
+
+    expect(toastMock.warning).toHaveBeenCalledWith('Connection lost. Reconnecting…', {
+      id: 'connection_lost',
+      duration: 8000,
+    });
   });
 
   it('handles incoming device messages', () => {
@@ -67,6 +110,7 @@ describe('deviceNotifications', () => {
 
     expect(shown?.text).toBe('Motor stopped: auto-off after 15 min');
     expect(toastMock.info).toHaveBeenCalledWith('Motor stopped: auto-off after 15 min', {
+      id: 'auto_off',
       duration: 8000,
     });
   });

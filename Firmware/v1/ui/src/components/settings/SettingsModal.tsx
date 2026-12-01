@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { WebUiSettingsPanel } from '@/components/settings/WebUiSettingsPanel';
 import { WifiProvisionPanel } from '@/components/settings/WifiProvisionPanel';
 import { VacSettingsPanel } from '@/components/settings/VacSettingsPanel';
-import { useDeviceSettings } from '@/hooks/useDeviceSettings';
+import { useDeviceSettings } from '@/contexts/DeviceSettingsContext';
 import { useDeviceConnectionContext } from '@/contexts/DeviceConnectionContext';
 import { getStoredSettingsTab, SETTINGS_TAB_KEY, type SettingsTab } from '@/hooks/useWebUiSettings';
 
@@ -17,12 +17,13 @@ interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onShowOnboarding?: () => void;
+  onShowSetupWizard?: () => void;
 }
 
-export function SettingsModal({ isOpen, onClose, onShowOnboarding }: SettingsModalProps) {
+export function SettingsModal({ isOpen, onClose, onShowOnboarding, onShowSetupWizard }: SettingsModalProps) {
   const [tab, setTab] = useState<SettingsTab>(() => getStoredSettingsTab());
   const { connected } = useDeviceConnectionContext();
-  const vacSettings = useDeviceSettings({ enabled: isOpen && connected });
+  const vacSettings = useDeviceSettings();
 
   useEffect(() => {
     if (isOpen) {
@@ -49,7 +50,7 @@ export function SettingsModal({ isOpen, onClose, onShowOnboarding }: SettingsMod
             <TabsTrigger value="vac">Vacuum Settings</TabsTrigger>
           </TabsList>
 
-          <div className="h-[min(60vh,32rem)] overflow-y-auto pr-2">
+          <div className="h-[min(60vh,32rem)] overflow-y-auto scrollbar-gutter-stable pl-1 pt-1 pr-3">
             <TabsContent value="webui" className="mt-0 h-full">
               <WebUiSettingsPanel onShowOnboarding={onShowOnboarding} />
               <WifiProvisionPanel />
@@ -66,6 +67,7 @@ export function SettingsModal({ isOpen, onClose, onShowOnboarding }: SettingsMod
                 onSave={vacSettings.save}
                 onResetToDefault={vacSettings.resetToDefault}
                 onRetry={vacSettings.retry}
+                onShowSetupWizard={onShowSetupWizard}
               />
             </TabsContent>
           </div>

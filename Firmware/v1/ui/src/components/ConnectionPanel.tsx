@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useDeviceConnectionContext } from '@/contexts/DeviceConnectionContext';
 import { getStoredIP } from '@/hooks/useDeviceConnection';
 import {
@@ -20,6 +20,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { HostedWifiNotice } from '@/components/HostedWifiNotice';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ConsoleBox } from '@/components/ConsoleBox';
 
@@ -42,6 +43,14 @@ export function ConnectionPanel({ open, onOpenChange }: ConnectionPanelProps) {
   } = useDeviceConnectionContext();
 
   const [wifiIp, setWifiIp] = useState(() => getStoredIP());
+  const wasConnectedRef = useRef(connected);
+
+  useEffect(() => {
+    if (!wasConnectedRef.current && connected && open) {
+      onOpenChange(false);
+    }
+    wasConnectedRef.current = connected;
+  }, [connected, open, onOpenChange]);
 
   const embeddedUi = isEmbeddedDeviceUi();
   const wifiAvailable = supportsWifiTransport();
@@ -68,7 +77,7 @@ export function ConnectionPanel({ open, onOpenChange }: ConnectionPanelProps) {
           <SheetDescription>
             {wifiAvailable
               ? 'Connect to your vacuum via WiFi or Bluetooth.'
-              : 'Connect to your vacuum via Bluetooth.'}
+              : 'Bluetooth only on this hosted site — self-host from GitHub for WiFi.'}
           </SheetDescription>
         </SheetHeader>
 
@@ -76,6 +85,8 @@ export function ConnectionPanel({ open, onOpenChange }: ConnectionPanelProps) {
           <StatusBadge connected={connected} transport={transport} variant="detail" />
 
           <div className="space-y-3">
+            {!wifiAvailable && <HostedWifiNotice />}
+
             {wifiAvailable && (
               <>
                 <Label>Transport</Label>

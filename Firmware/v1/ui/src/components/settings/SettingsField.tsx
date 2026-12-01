@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { SettingDescriptor } from '@/types/settings';
+import { formatSettingDisplayValue } from '@/lib/settingDisplay';
 
 interface SettingsFieldProps {
   descriptor: SettingDescriptor;
@@ -18,6 +19,8 @@ interface SettingsFieldProps {
 
 export function SettingsField({ descriptor, value, onChange }: SettingsFieldProps) {
   const subline = descriptor.subline_dynamic ?? descriptor.subline;
+  const formatValue = (v: number) =>
+    formatSettingDisplayValue(descriptor.key, v, descriptor.enum_options);
 
   if (descriptor.enum_options && descriptor.enum_options.length > 0) {
     return (
@@ -41,7 +44,12 @@ export function SettingsField({ descriptor, value, onChange }: SettingsFieldProp
   if (descriptor.allowed_values && descriptor.allowed_values.length > 0) {
     return (
       <FormRow label={descriptor.title} subline={subline}>
-        <Stepper value={value} values={descriptor.allowed_values} onChange={onChange} />
+        <Stepper
+          value={value}
+          values={descriptor.allowed_values}
+          onChange={onChange}
+          formatDisplay={formatValue}
+        />
       </FormRow>
     );
   }
@@ -57,7 +65,7 @@ export function SettingsField({ descriptor, value, onChange }: SettingsFieldProp
             value={[value]}
             onValueChange={(v) => onChange(v[0] ?? value)}
           />
-          <span className="w-8 font-mono text-sm tabular-nums">{value}</span>
+          <span className="min-w-[4.5rem] font-mono text-sm tabular-nums">{formatValue(value)}</span>
         </div>
       </FormRow>
     );

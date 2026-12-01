@@ -26,6 +26,7 @@ export interface DeviceMessage {
   schema?: SettingsSchema;
   settings?: SettingsValues;
   motor_type?: number;
+  firmware_version?: string;
   ack?: string;
   ok?: boolean;
   key?: string;
@@ -53,6 +54,9 @@ export interface DeviceConnectionState {
 export const TRANSPORT_STORAGE_KEY = 'oshvac_transport';
 export const IP_STORAGE_KEY = 'esp32_ip_address';
 export const DEFAULT_VACUUM_HOST = 'caznic.local';
+
+/** Source repo for self-hosting caznic connect (WiFi + BLE via local server). */
+export const OSH_VACUUM_GITHUB_REPO = 'https://github.com/hkienle/osh-vacuum';
 
 export const NUS_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 export const NUS_RX_UUID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
@@ -214,5 +218,10 @@ export function mergeDeviceMessage(prev: DeviceMessage | null, data: DeviceMessa
   else if (prev?.wifi_role) next.wifi_role = prev.wifi_role;
   if ('ap_ssid' in data && typeof data.ap_ssid === 'string') next.ap_ssid = data.ap_ssid;
   else if (prev?.ap_ssid) next.ap_ssid = prev.ap_ssid;
+  if ('firmware_version' in data && typeof data.firmware_version === 'string') {
+    next.firmware_version = data.firmware_version;
+  } else if (prev?.firmware_version) {
+    next.firmware_version = prev.firmware_version;
+  }
   return next;
 }

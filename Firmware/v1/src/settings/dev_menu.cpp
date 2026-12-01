@@ -30,19 +30,24 @@ void formatMaxDutyVal(char* out, size_t n) { settingsFormatValue(DevSettingId::M
 void formatBatteryCellsVal(char* out, size_t n) { settingsFormatValue(DevSettingId::BatteryCells, getRuntimeSettings(), out, n); }
 void formatSleepTmrVal(char* out, size_t n) { settingsFormatValue(DevSettingId::SleepTimer, getRuntimeSettings(), out, n); }
 void formatTrigModeVal(char* out, size_t n) { settingsFormatValue(DevSettingId::TriggerMode, getRuntimeSettings(), out, n); }
+void formatButtonsReverseVal(char* out, size_t n) { settingsFormatValue(DevSettingId::ButtonsReverse, getRuntimeSettings(), out, n); }
 void formatMotorDispVal(char* out, size_t n) { settingsFormatValue(DevSettingId::MotorDisplayMode, getRuntimeSettings(), out, n); }
 void formatLedIdleVal(char* out, size_t n) { settingsFormatValue(DevSettingId::LedIdle, getRuntimeSettings(), out, n); }
 void formatLedMotorVal(char* out, size_t n) { settingsFormatValue(DevSettingId::LedDisplay, getRuntimeSettings(), out, n); }
 void formatLedDimVal(char* out, size_t n) { settingsFormatValue(DevSettingId::LedDim, getRuntimeSettings(), out, n); }
+void formatLedOnVal(char* out, size_t n) { settingsFormatValue(DevSettingId::LedOn, getRuntimeSettings(), out, n); }
 void formatLedThemeVal(char* out, size_t n) { settingsFormatValue(DevSettingId::LedTheme, getRuntimeSettings(), out, n); }
+void formatLedReverseVal(char* out, size_t n) { settingsFormatValue(DevSettingId::LedReverse, getRuntimeSettings(), out, n); }
 void formatDisplayContrastVal(char* out, size_t n) { settingsFormatValue(DevSettingId::DisplayContrast, getRuntimeSettings(), out, n); }
 void formatMotorTypeVal(char* out, size_t n) { settingsFormatValue(DevSettingId::MotorType, getRuntimeSettings(), out, n); }
 void formatBatteryCellsSub(char* out, size_t n) { settingsFormatSubline(DevSettingId::BatteryCells, getRuntimeSettings(), out, n); }
 void formatTrigModeSub(char* out, size_t n) { settingsFormatSubline(DevSettingId::TriggerMode, getRuntimeSettings(), out, n); }
+void formatButtonsReverseSub(char* out, size_t n) { settingsFormatSubline(DevSettingId::ButtonsReverse, getRuntimeSettings(), out, n); }
 void formatMotorDispSub(char* out, size_t n) { settingsFormatSubline(DevSettingId::MotorDisplayMode, getRuntimeSettings(), out, n); }
 void formatLedIdleSub(char* out, size_t n) { settingsFormatSubline(DevSettingId::LedIdle, getRuntimeSettings(), out, n); }
 void formatLedMotorSub(char* out, size_t n) { settingsFormatSubline(DevSettingId::LedDisplay, getRuntimeSettings(), out, n); }
 void formatLedThemeSub(char* out, size_t n) { settingsFormatSubline(DevSettingId::LedTheme, getRuntimeSettings(), out, n); }
+void formatLedReverseSub(char* out, size_t n) { settingsFormatSubline(DevSettingId::LedReverse, getRuntimeSettings(), out, n); }
 void formatMotorTypeSub(char* out, size_t n) { settingsFormatSubline(DevSettingId::MotorType, getRuntimeSettings(), out, n); }
 
 void cycleAndSave(DevSettingId id) {
@@ -59,11 +64,14 @@ void cycleMaxDuty() { cycleAndSave(DevSettingId::MaxDuty); }
 void cycleBatteryCells() { cycleAndSave(DevSettingId::BatteryCells); }
 void cycleSleepTimer() { cycleAndSave(DevSettingId::SleepTimer); }
 void cycleTriggerMode() { cycleAndSave(DevSettingId::TriggerMode); }
+void cycleButtonsReverse() { cycleAndSave(DevSettingId::ButtonsReverse); }
 void cycleMotorDisp() { cycleAndSave(DevSettingId::MotorDisplayMode); }
 void cycleLedIdle() { cycleAndSave(DevSettingId::LedIdle); }
 void cycleLedDisp() { cycleAndSave(DevSettingId::LedDisplay); }
 void cycleLedDim() { cycleAndSave(DevSettingId::LedDim); }
+void cycleLedOn() { cycleAndSave(DevSettingId::LedOn); }
 void cycleLedTheme() { cycleAndSave(DevSettingId::LedTheme); }
+void cycleLedReverse() { cycleAndSave(DevSettingId::LedReverse); }
 void cycleDisplayContrast() { cycleAndSave(DevSettingId::DisplayContrast); }
 void cycleMotorType() { cycleAndSave(DevSettingId::MotorType); }
 
@@ -76,11 +84,14 @@ static DevSettingDescriptor kGlobalDescriptors[] = {
     {true, DevSettingId::BatteryCells, nullptr, "Battery Cells", formatBatteryCellsVal, nullptr, formatBatteryCellsSub, cycleBatteryCells},
     {true, DevSettingId::SleepTimer, nullptr, "Sleep Timer", formatSleepTmrVal, "UI + Controller", nullptr, cycleSleepTimer},
     {true, DevSettingId::TriggerMode, nullptr, "Trigger Mode", formatTrigModeVal, nullptr, formatTrigModeSub, cycleTriggerMode},
+    {true, DevSettingId::ButtonsReverse, nullptr, "Button Direction", formatButtonsReverseVal, "Up / Down swap", formatButtonsReverseSub, cycleButtonsReverse},
     {true, DevSettingId::MotorDisplayMode, nullptr, "Live-Display", formatMotorDispVal, nullptr, formatMotorDispSub, cycleMotorDisp},
     {true, DevSettingId::LedIdle, nullptr, "LED (Idle)", formatLedIdleVal, nullptr, formatLedIdleSub, cycleLedIdle},
     {true, DevSettingId::LedDisplay, nullptr, "LED (Motor On)", formatLedMotorVal, nullptr, formatLedMotorSub, cycleLedDisp},
-    {true, DevSettingId::LedDim, nullptr, "Off-Led", formatLedDimVal, "Brightness", nullptr, cycleLedDim},
+    {true, DevSettingId::LedDim, nullptr, "LED Baseline", formatLedDimVal, "Inactive segments (%)", nullptr, cycleLedDim},
+    {true, DevSettingId::LedOn, nullptr, "LED On", formatLedOnVal, "Lit segments (%)", nullptr, cycleLedOn},
     {true, DevSettingId::LedTheme, nullptr, "LED Theme", formatLedThemeVal, nullptr, formatLedThemeSub, cycleLedTheme},
+    {true, DevSettingId::LedReverse, nullptr, "LED Direction", formatLedReverseVal, "Bar fill side", formatLedReverseSub, cycleLedReverse},
     {true, DevSettingId::DisplayContrast, nullptr, "Display Brightness", formatDisplayContrastVal, "OLED Contrast", nullptr, cycleDisplayContrast},
     {true, DevSettingId::MotorType, nullptr, "Motor Type", formatMotorTypeVal, nullptr, formatMotorTypeSub, cycleMotorType},
 };

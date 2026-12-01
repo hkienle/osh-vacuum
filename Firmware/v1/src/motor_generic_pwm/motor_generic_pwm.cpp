@@ -10,8 +10,14 @@ namespace {
 constexpr uint8_t PWM_PIN = 5;
 constexpr int PWM_RES_BITS = 8;
 constexpr int PWM_FREQ_HZ = 1000;
+// Soft-start: ramp 0 -> full duty over this window on the off->on transition to
+// limit inrush current (avoids battery sag / ESP32 brown-out resets at start).
+// 0 disables the ramp (instant full duty). Speed *decreases* are always instant.
+constexpr uint32_t PWM_SOFT_START_MS = 300;
 
-static int duty = 0;
+static int duty = 0;        // target duty (what the UI requested / we report)
+static int outputDuty = 0;  // duty actually written to the PWM (ramped at start)
+static uint32_t rampLastMs = 0;
 static bool running = false;
 static bool pinAttached = false;
 
@@ -35,6 +41,8 @@ void applyDutyFromSpeedPercent(uint8_t speedPct) {
 void pwmInit() {
   running = false;
   duty = 0;
+  outputDuty = 0;
+  rampLastMs = 0;
   pinAttached = false;
   pinMode(PWM_PIN, OUTPUT);
   digitalWrite(PWM_PIN, LOW);
@@ -44,7 +52,28 @@ void pwmDeinit() {
   motorGenericPwmStop();
 }
 
-void pwmUpdate() {}
+void pwmUpdate() {
+  if (!running || !pinAttached) {
+    return;
+  }
+  const uint32_t now = millis();
+  if (PWM_SOFT_START_MS == 0 || outputDuty >= duty) {
+    // Ramp disabled, target reached, or a speed decrease: apply immediately.
+    outputDuty = duty;
+  } else {
+    const uint32_t dt = now - rampLastMs;
+    int step = static_cast<int>((255UL * dt) / PWM_SOFT_START_MS);
+    if (step < 1 && dt > 0) {
+      step = 1;  // guarantee forward progress at sub-ms loop granularity
+    }
+    outputDuty += step;
+    if (outputDuty > duty) {
+      outputDuty = duty;
+    }
+  }
+  rampLastMs = now;
+  ledcWrite(PWM_PIN, outputDuty);
+}
 
 void pwmOnPowerOn() {}
 
@@ -139,16 +168,14 @@ void motorGenericPwmSetDuty(int newDuty) {
     }
     pinMode(PWM_PIN, OUTPUT);
     digitalWrite(PWM_PIN, LOW);
+    outputDuty = 0;
     running = false;
-  } else {
-    if (!pinAttached) {
-      ledcAttach(PWM_PIN, PWM_FREQ_HZ, PWM_RES_BITS);
-      pinAttached = true;
-    }
-    if (running) {
-      ledcWrite(PWM_PIN, duty);
-    }
+  } else if (!pinAttached) {
+    ledcAttach(PWM_PIN, PWM_FREQ_HZ, PWM_RES_BITS);
+    pinAttached = true;
   }
+  // The applied duty is driven toward `duty` by pwmUpdate() (soft-start ramp);
+  // we intentionally do not write the full duty here.
 }
 
 void motorGenericPwmStart() {
@@ -156,14 +183,21 @@ void motorGenericPwmStart() {
     ledcAttach(PWM_PIN, PWM_FREQ_HZ, PWM_RES_BITS);
     pinAttached = true;
   }
-  running = true;
-  if (duty > 0) {
-    ledcWrite(PWM_PIN, duty);
+  if (!running) {
+    // Begin the soft-start ramp from zero only on the off->on transition;
+    // startMotor() is called every loop while the motor is active.
+    outputDuty = 0;
+    rampLastMs = millis();
+    if (pinAttached) {
+      ledcWrite(PWM_PIN, 0);
+    }
   }
+  running = true;
 }
 
 void motorGenericPwmStop() {
   running = false;
+  outputDuty = 0;
   if (pinAttached) {
     ledcWrite(PWM_PIN, 0);
     ledcDetach(PWM_PIN);

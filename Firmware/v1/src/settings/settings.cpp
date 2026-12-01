@@ -16,11 +16,14 @@ constexpr char KEY_MIN_DUTY[] = "min_duty";
 constexpr char KEY_MAX_DUTY[] = "max_duty";
 constexpr char KEY_MTR_DISP[] = "mtr_disp";
 constexpr char KEY_TRIG_MODE[] = "trig_mode";
+constexpr char KEY_BTN_REV[] = "btn_rev";
 constexpr char KEY_LED_DISP[] = "led_disp";
 constexpr char KEY_LED_IDLE[] = "led_idle";
 constexpr char KEY_LED_DIM[] = "led_dim";
+constexpr char KEY_LED_ON[] = "led_on";
 constexpr char KEY_DISP_CONTRAST[] = "disp_contrast";
 constexpr char KEY_LED_THEME[] = "led_theme";
+constexpr char KEY_LED_REV[] = "led_rev";
 constexpr char KEY_MTR_TYPE[] = "mtr_type";
 constexpr char DISPLAY_091[] = "0.91-I2C-Waveshare";
 constexpr char DISPLAY_15[] = "1.5-I2C-Waveshare";
@@ -102,6 +105,22 @@ uint8_t clampLedDimPercent(uint8_t v) {
   return SettingsConfig::DEFAULT_LED_DIM_PERCENT;
 }
 
+uint8_t clampLedOnPercent(uint8_t v) {
+  if (v < 10) {
+    return 10;
+  }
+  if (v > 100) {
+    return 100;
+  }
+  if (v <= 10) {
+    return 10;
+  }
+  if ((v - 10) % 5 == 0) {
+    return v;
+  }
+  return SettingsConfig::DEFAULT_LED_ON_PERCENT;
+}
+
 uint8_t clampDisplayContrastPercent(uint8_t v) {
   if (v >= 10 && v <= 100 && (v % 10) == 0) {
     return v;
@@ -114,6 +133,14 @@ LedTheme clampLedTheme(uint8_t v) {
     return static_cast<LedTheme>(v);
   }
   return static_cast<LedTheme>(SettingsConfig::DEFAULT_LED_THEME);
+}
+
+uint8_t clampLedBarReversed(uint8_t v) {
+  return v ? 1U : 0U;
+}
+
+uint8_t clampButtonsReversed(uint8_t v) {
+  return v ? 1U : 0U;
 }
 
 MotorType clampMotorType(uint8_t v) {
@@ -215,11 +242,14 @@ RuntimeSettings& loadRuntimeSettings() {
   s_rt.maxDutyPercent = SettingsConfig::DEFAULT_MAX_DUTY_PERCENT;
   s_rt.motorDisplayMode = clampMotorDisp(SettingsConfig::DEFAULT_MOTOR_DISPLAY_MODE);
   s_rt.triggerMode = clampTriggerMode(SettingsConfig::DEFAULT_TRIGGER_MODE);
+  s_rt.buttonsReversed = clampButtonsReversed(SettingsConfig::DEFAULT_BUTTONS_REVERSED);
   s_rt.ledIdleDisplayMode = clampLedIdle(SettingsConfig::DEFAULT_LED_IDLE_DISPLAY_MODE);
   s_rt.ledDisplayMode = clampLedDisp(SettingsConfig::DEFAULT_LED_DISPLAY_MODE);
   s_rt.ledDimPercent = clampLedDimPercent(SettingsConfig::DEFAULT_LED_DIM_PERCENT);
+  s_rt.ledOnPercent = clampLedOnPercent(SettingsConfig::DEFAULT_LED_ON_PERCENT);
   s_rt.displayContrastPercent = clampDisplayContrastPercent(SettingsConfig::DEFAULT_DISPLAY_CONTRAST_PERCENT);
   s_rt.ledTheme = clampLedTheme(SettingsConfig::DEFAULT_LED_THEME);
+  s_rt.ledBarReversed = clampLedBarReversed(SettingsConfig::DEFAULT_LED_BAR_REVERSED);
   s_rt.motorType = clampMotorType(SettingsConfig::DEFAULT_MOTOR_TYPE);
 
   Preferences prefs;
@@ -242,11 +272,14 @@ RuntimeSettings& loadRuntimeSettings() {
   s_rt.maxDutyPercent = clampMaxDutyPercent(prefs.getUChar(KEY_MAX_DUTY, s_rt.maxDutyPercent), s_rt.minDutyPercent);
   s_rt.motorDisplayMode = clampMotorDisp(prefs.getUChar(KEY_MTR_DISP, static_cast<uint8_t>(s_rt.motorDisplayMode)));
   s_rt.triggerMode = clampTriggerMode(prefs.getUChar(KEY_TRIG_MODE, static_cast<uint8_t>(s_rt.triggerMode)));
+  s_rt.buttonsReversed = clampButtonsReversed(prefs.getUChar(KEY_BTN_REV, s_rt.buttonsReversed));
   s_rt.ledIdleDisplayMode = clampLedIdle(prefs.getUChar(KEY_LED_IDLE, static_cast<uint8_t>(s_rt.ledIdleDisplayMode)));
   s_rt.ledDisplayMode = clampLedDisp(prefs.getUChar(KEY_LED_DISP, static_cast<uint8_t>(s_rt.ledDisplayMode)));
   s_rt.ledDimPercent = clampLedDimPercent(prefs.getUChar(KEY_LED_DIM, s_rt.ledDimPercent));
+  s_rt.ledOnPercent = clampLedOnPercent(prefs.getUChar(KEY_LED_ON, s_rt.ledOnPercent));
   s_rt.displayContrastPercent = clampDisplayContrastPercent(prefs.getUChar(KEY_DISP_CONTRAST, s_rt.displayContrastPercent));
   s_rt.ledTheme = clampLedTheme(prefs.getUChar(KEY_LED_THEME, static_cast<uint8_t>(s_rt.ledTheme)));
+  s_rt.ledBarReversed = clampLedBarReversed(prefs.getUChar(KEY_LED_REV, s_rt.ledBarReversed));
   s_rt.motorType = clampMotorType(prefs.getUChar(KEY_MTR_TYPE, static_cast<uint8_t>(s_rt.motorType)));
 
   prefs.end();
@@ -278,20 +311,27 @@ bool saveRuntimeSettings(const RuntimeSettings& settings) {
   const bool okDisp = prefs.putUChar(KEY_MTR_DISP, md) > 0;
   const uint8_t tm = static_cast<uint8_t>(clampTriggerMode(static_cast<uint8_t>(settings.triggerMode)));
   const bool okTrigMode = prefs.putUChar(KEY_TRIG_MODE, tm) > 0;
+  const uint8_t br = clampButtonsReversed(settings.buttonsReversed);
+  const bool okBtnRev = prefs.putUChar(KEY_BTN_REV, br) > 0;
   const uint8_t li = static_cast<uint8_t>(clampLedIdle(static_cast<uint8_t>(settings.ledIdleDisplayMode)));
   const bool okLedIdle = prefs.putUChar(KEY_LED_IDLE, li) > 0;
   const uint8_t ld = static_cast<uint8_t>(clampLedDisp(static_cast<uint8_t>(settings.ledDisplayMode)));
   const bool okLedDisp = prefs.putUChar(KEY_LED_DISP, ld) > 0;
   const uint8_t dim = clampLedDimPercent(settings.ledDimPercent);
   const bool okLedDim = prefs.putUChar(KEY_LED_DIM, dim) > 0;
+  const uint8_t on = clampLedOnPercent(settings.ledOnPercent);
+  const bool okLedOn = prefs.putUChar(KEY_LED_ON, on) > 0;
   const uint8_t dispContrast = clampDisplayContrastPercent(settings.displayContrastPercent);
   const bool okDispContrast = prefs.putUChar(KEY_DISP_CONTRAST, dispContrast) > 0;
   const uint8_t th = static_cast<uint8_t>(clampLedTheme(static_cast<uint8_t>(settings.ledTheme)));
   const bool okLedTheme = prefs.putUChar(KEY_LED_THEME, th) > 0;
+  const uint8_t lr = clampLedBarReversed(settings.ledBarReversed);
+  const bool okLedRev = prefs.putUChar(KEY_LED_REV, lr) > 0;
   const uint8_t mt = static_cast<uint8_t>(clampMotorType(static_cast<uint8_t>(settings.motorType)));
   const bool okMotorType = prefs.putUChar(KEY_MTR_TYPE, mt) > 0;
   const bool ok = okDisplay && okCells && okAuto && okSleep && okTemp && okStep && okMin && okMaxDuty && okDisp &&
-                  okTrigMode && okLedIdle && okLedDisp && okLedDim && okDispContrast && okLedTheme && okMotorType;
+                  okTrigMode && okBtnRev && okLedIdle && okLedDisp && okLedDim && okLedOn && okDispContrast &&
+                  okLedTheme && okLedRev && okMotorType;
   prefs.end();
   if (ok && s_changedCallback) {
     s_changedCallback(settings);

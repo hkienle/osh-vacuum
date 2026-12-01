@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BleTransport } from '../transports/bleTransport';
+import { isBleManualReconnectError } from '../transports/bleReconnect';
 import { WifiTransport } from '../transports/wifiTransport';
 import {
   detectUnexpectedMotorStop,
@@ -8,7 +9,9 @@ import {
   onMotorBecameActive,
   resetDeviceNotifications,
   showDeviceNotification,
+  shouldSuppressConnectionLostNotify,
 } from '../services/deviceNotifications';
+import { recordLogEntry, recordTelemetrySample } from '../services/logBuffer';
 import {
   IP_STORAGE_KEY,
   TRANSPORT_STORAGE_KEY,
@@ -25,8 +28,11 @@ import {
 } from '../types/deviceTransport';
 
 const RECONNECT_DELAY_MS = 3000;
+const BLE_RECONNECT_DELAY_MS = 1500;
 const CONNECTION_TIMEOUT_MS = 10_000;
+const BLE_FIRST_MESSAGE_TIMEOUT_MS = 20_000;
 const CONNECTION_CHECK_INTERVAL_MS = 2000;
+const BLE_MAX_AUTO_RECONNECTS = 2;
 
 export function useDeviceConnection(): DeviceConnectionState {
   const [connected, setConnected] = useState(false);
@@ -50,6 +56,8 @@ export function useDeviceConnection(): DeviceConnectionState {
   const reconnectTimerRef = useRef<number | null>(null);
   const lastMessageAtRef = useRef(0);
   const isReconnectingRef = useRef(false);
+  const isConnectingRef = useRef(false);
+  const bleReconnectAttemptsRef = useRef(0);
   const transportRef = useRef<TransportKind>(transport);
   const attemptReconnectRef = useRef<() => Promise<void>>(async () => undefined);
 
@@ -69,6 +77,7 @@ export function useDeviceConnection(): DeviceConnectionState {
   const bleUnavailableReason = bleAvailability.reason;
 
   const addConsoleMessage = useCallback((message: string) => {
+    recordLogEntry(message);
     setConsoleMessages((prev) => [...prev, `${new Date().toLocaleTimeString()}: ${message}`]);
   }, []);
 
@@ -82,6 +91,7 @@ export function useDeviceConnection(): DeviceConnectionState {
   const onMessage = useCallback(
     (data: DeviceMessage) => {
       lastMessageAtRef.current = Date.now();
+      recordTelemetrySample(data);
 
       const prevMessage = prevMessageRef.current;
       const prevMotorActive = prevMessage?.motor_active;
@@ -118,37 +128,63 @@ export function useDeviceConnection(): DeviceConnectionState {
 
   const handleTransportConnect = useCallback(() => {
     isReconnectingRef.current = false;
+    bleReconnectAttemptsRef.current = 0;
     lastMessageAtRef.current = Date.now();
     clearReconnectTimer();
     setConnected(true);
   }, [clearReconnectTimer]);
 
+  const showBleManualReconnect = useCallback(() => {
+    bleRef.current?.forgetDevice();
+    showDeviceNotification({
+      id: 'ble_reconnect_manual',
+      text: 'Bluetooth disconnected. Open Connect and pair with the vacuum again.',
+      level: 'info',
+    });
+  }, []);
+
   const scheduleReconnect = useCallback(
     (reason: string) => {
-      if (userDisconnectedRef.current || reconnectTimerRef.current !== null) {
+      if (userDisconnectedRef.current || reconnectTimerRef.current !== null || isReconnectingRef.current || isConnectingRef.current) {
         return;
       }
 
       setConnected(false);
-      addConsoleMessage(`${reason} Reconnecting in ${RECONNECT_DELAY_MS / 1000} seconds...`);
-      showDeviceNotification({
-        id: 'connection_lost',
-        text: 'Connection lost. Reconnecting…',
-        level: 'warning',
-      });
 
+      if (transportRef.current === 'ble') {
+        bleReconnectAttemptsRef.current += 1;
+        if (bleReconnectAttemptsRef.current > BLE_MAX_AUTO_RECONNECTS) {
+          addConsoleMessage('Bluetooth reconnect failed. Pair again from Connect.');
+          showBleManualReconnect();
+          return;
+        }
+        addConsoleMessage(`${reason} Retrying Bluetooth in ${BLE_RECONNECT_DELAY_MS / 1000} seconds...`);
+      } else {
+        addConsoleMessage(`${reason} Reconnecting in ${RECONNECT_DELAY_MS / 1000} seconds...`);
+        if (!shouldSuppressConnectionLostNotify()) {
+          showDeviceNotification({
+            id: 'connection_lost',
+            text: 'Connection lost. Reconnecting…',
+            level: 'warning',
+          });
+        }
+      }
+
+      const delayMs = transportRef.current === 'ble' ? BLE_RECONNECT_DELAY_MS : RECONNECT_DELAY_MS;
       reconnectTimerRef.current = window.setTimeout(() => {
         reconnectTimerRef.current = null;
         void attemptReconnectRef.current();
-      }, RECONNECT_DELAY_MS);
+      }, delayMs);
     },
-    [addConsoleMessage],
+    [addConsoleMessage, showBleManualReconnect],
   );
 
   const handleTransportDisconnect = useCallback(
     (unexpected: boolean) => {
       setConnected(false);
-      isReconnectingRef.current = false;
+      if (isReconnectingRef.current || isConnectingRef.current || bleRef.current?.isSettingUp) {
+        return;
+      }
       if (unexpected && !userDisconnectedRef.current) {
         scheduleReconnect('Connection lost.');
       }
@@ -199,11 +235,6 @@ export function useDeviceConnection(): DeviceConnectionState {
           return;
         }
         await ble.reconnect();
-        window.setTimeout(() => {
-          if (bleRef.current?.connected) {
-            void bleRef.current.send({ command: 'get_settings' });
-          }
-        }, 600);
         return;
       }
 
@@ -216,25 +247,23 @@ export function useDeviceConnection(): DeviceConnectionState {
       isReconnectingRef.current = false;
       const message = error instanceof Error ? error.message : String(error);
       addConsoleMessage(`Reconnect failed: ${message}`);
-      const bleNeedsPicker =
-        transportRef.current === 'ble' && !bleRef.current?.hasPairedDevice;
-      if (bleNeedsPicker) {
-        showDeviceNotification({
-          id: 'ble_reconnect_manual',
-          text: 'Bluetooth reconnect needs you to choose the device again.',
-          level: 'info',
-        });
+
+      if (transportRef.current === 'ble') {
+        if (isBleManualReconnectError(message) || !bleRef.current?.hasPairedDevice) {
+          showBleManualReconnect();
+          return;
+        }
+        if (!userDisconnectedRef.current && reconnectTimerRef.current === null) {
+          scheduleReconnect('Reconnect failed.');
+        }
         return;
       }
+
       if (!userDisconnectedRef.current && reconnectTimerRef.current === null) {
-        addConsoleMessage(`Retrying in ${RECONNECT_DELAY_MS / 1000} seconds...`);
-        reconnectTimerRef.current = window.setTimeout(() => {
-          reconnectTimerRef.current = null;
-          void attemptReconnectRef.current();
-        }, RECONNECT_DELAY_MS);
+        scheduleReconnect('Reconnect failed.');
       }
     }
-  }, [addConsoleMessage, ensureBle, ensureWifi, handleTransportConnect]);
+  }, [addConsoleMessage, ensureBle, ensureWifi, handleTransportConnect, scheduleReconnect, showBleManualReconnect]);
 
   useEffect(() => {
     attemptReconnectRef.current = attemptReconnect;
@@ -262,17 +291,32 @@ export function useDeviceConnection(): DeviceConnectionState {
       userDisconnectedRef.current = false;
       clearReconnectTimer();
       isReconnectingRef.current = false;
+      bleReconnectAttemptsRef.current = 0;
 
       if (transport === 'ble') {
         if (!bleSupported) {
           addConsoleMessage(bleUnavailableReason || 'Web Bluetooth is not available');
           return;
         }
-        const ble = ensureBle();
-        await ble.connect();
-        window.setTimeout(() => {
-          sendMessage({ command: 'get_settings' });
-        }, 600);
+        isConnectingRef.current = true;
+        try {
+          const ble = ensureBle();
+          await ble.connect();
+        } catch (error) {
+          clearReconnectTimer();
+          const message = error instanceof Error ? error.message : String(error);
+          addConsoleMessage(`BLE connect failed: ${message}`);
+          if (/user cancelled/i.test(message)) {
+            return;
+          }
+          if (bleRef.current?.hasPairedDevice) {
+            scheduleReconnect('BLE connect failed.');
+          } else {
+            showBleManualReconnect();
+          }
+        } finally {
+          isConnectingRef.current = false;
+        }
         return;
       }
 
@@ -299,6 +343,8 @@ export function useDeviceConnection(): DeviceConnectionState {
       ensureBle,
       ensureWifi,
       sendMessage,
+      showBleManualReconnect,
+      scheduleReconnect,
       transport,
     ],
   );
@@ -346,13 +392,15 @@ export function useDeviceConnection(): DeviceConnectionState {
         return;
       }
 
+      const timeoutMs =
+        transportRef.current === 'ble' ? BLE_FIRST_MESSAGE_TIMEOUT_MS : CONNECTION_TIMEOUT_MS;
       const elapsed = Date.now() - lastMessageAtRef.current;
-      if (elapsed < CONNECTION_TIMEOUT_MS) {
+      if (elapsed < timeoutMs) {
         return;
       }
 
       addConsoleMessage(
-        `No data received for ${CONNECTION_TIMEOUT_MS / 1000} seconds. Dropping connection…`,
+        `No data received for ${timeoutMs / 1000} seconds. Dropping connection…`,
       );
 
       if (transportRef.current === 'ble') {

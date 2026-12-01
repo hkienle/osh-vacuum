@@ -4,7 +4,7 @@ import { requestSettings, setSettings } from '../services/settingsBridge';
 import { useDeviceConnectionContext } from '../contexts/DeviceConnectionContext';
 
 interface UseDeviceSettingsOptions {
-  /** When true, requests fresh settings from the device (e.g. modal open). */
+  /** When true, requests fresh settings from the device while connected. */
   enabled?: boolean;
 }
 
@@ -37,7 +37,8 @@ function valuesEqual(a: SettingsValues, b: SettingsValues): boolean {
   return aKeys.every((key) => a[key] === b[key]);
 }
 
-export function useDeviceSettings(options: UseDeviceSettingsOptions = {}): UseDeviceSettingsReturn {
+/** Internal hook — use `useDeviceSettings` from `DeviceSettingsContext` in app code. */
+export function useDeviceSettingsState(options: UseDeviceSettingsOptions = {}): UseDeviceSettingsReturn {
   const { enabled = true } = options;
   const { connected, sendMessage, lastMessage, transport } = useDeviceConnectionContext();
   const [schema, setSchema] = useState<SettingsSchema | null>(null);
