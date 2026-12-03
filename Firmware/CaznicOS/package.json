@@ -1,0 +1,33 @@
+{
+  "name": "caznicos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CaznicOS – firmware and configuration app for the open-source vacuum controller (Main PCB V2)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "sim/js",
+    "app",
+    "shells/web",
+    "shells/desktop"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @caznic/web",
+    "dev:desktop": "npm run tauri -w @caznic/desktop -- dev",
+    "build": "npm run sim:build && npm run build -w @caznic/web",
+    "build:desktop": "npm run tauri -w @caznic/desktop -- build",
+    "test": "npm run test:core && npm run check:drivers && npm run test --workspaces --if-present",
+    "test:core": "sim/run-tests.sh",
+    "check:drivers": "node tools/check-drivers.mjs",
+    "sim:build": "sim/wasm/build.sh",
+    "firmware:build": "firmware/build.sh",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1"
+  }
+}
