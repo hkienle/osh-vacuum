@@ -7,10 +7,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import s from './connect.module.css';
 import { Button, Dialog, Meter, Select } from '../components';
-import { act } from '../../api';
+import { act, run } from '../../api';
 import { useFlash } from '../../state/flash';
 import { getProvider } from '../../device/transports';
 import { usePlatform } from '../platform-context';
+import { toAppError } from '../../protocol/errors';
 import type { DeviceHint, FirmwareManifest, FlashProgress } from '../../platform';
 
 const STAGE_LABEL: Record<FlashProgress['stage'], string> = {
@@ -23,7 +24,13 @@ const STAGE_LABEL: Record<FlashProgress['stage'], string> = {
   done: 'Done',
 };
 
-export function FlashFlow({ open, onOpenChange }: { open: boolean; onOpenChange(open: boolean): void }) {
+/** The flash dialog, mounted once for the whole app; opened with `openFlashDialog()` or by a flash an AI started. */
+export function FlashHost() {
+  const open = useFlash((st) => st.dialog || st.running);
+  return <FlashFlow open={open} onOpenChange={(next) => useFlash.setState({ dialog: next })} />;
+}
+
+function FlashFlow({ open, onOpenChange }: { open: boolean; onOpenChange(open: boolean): void }) {
   const platform = usePlatform();
   const flash = useFlash();
   const [manifest, setManifest] = useState<FirmwareManifest | null>(null);
@@ -37,7 +44,11 @@ export function FlashFlow({ open, onOpenChange }: { open: boolean; onOpenChange(
   }, [open, platform]);
 
   const done = flash.progress?.stage === 'done';
-  const start = () => void act('firmware.flash', { erase, ...(ports.chosen ? { port: ports.chosen } : {}) });
+  // The dialog shows a failure itself, so no error toast on top.
+  const start = () =>
+    void run('firmware.flash', { erase, ...(ports.chosen ? { port: ports.chosen } : {}) }).catch((error: unknown) => {
+      if (!useFlash.getState().error) useFlash.setState({ error: toAppError(error).message });
+    });
   const ready = Boolean(manifest) && (!ports.listable || Boolean(ports.chosen));
   const connect = () => {
     onOpenChange(false);

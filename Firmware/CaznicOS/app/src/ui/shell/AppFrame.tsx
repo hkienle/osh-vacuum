@@ -7,6 +7,7 @@ import s from './shell.module.css';
 import { useStore } from '../../state/store';
 import { ConfirmHost, EmptyState, Toaster, TooltipProvider } from '../components';
 import { ConnectScreen } from '../connect/ConnectScreen';
+import { FlashHost } from '../connect/FlashFlow';
 import { Header } from './Header';
 import { Footer } from './Footer';
 import { useShortcuts } from './shortcuts';
@@ -27,6 +28,7 @@ export function App({ platform }: { platform: Platform }) {
     <PlatformProvider platform={platform}>
       <TooltipProvider>
         <Screens version={platform.version} />
+        <FlashHost />
         <ConfirmHost />
         <Toaster />
       </TooltipProvider>

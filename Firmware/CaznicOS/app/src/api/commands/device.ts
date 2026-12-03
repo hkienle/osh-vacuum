@@ -1,12 +1,13 @@
 /** The device itself: status, device settings (protection, power, Bluetooth), stop latch, arming, reboot, log. */
 import { z } from 'zod';
-import { defineCommand } from '../registry';
+import { defineCommand, type CommandContext } from '../registry';
 import { Empty } from './common';
 import { isUnsaved } from './graph';
 import { getSession, requireSession } from '../../device/session';
 import { AppError } from '../../protocol/errors';
 import { getState } from '../../state/store';
 import { askUser } from '../../state/confirm';
+import { releaseAllHolds } from '../../device/holds';
 
 const Ok = z.looseObject({});
 
@@ -25,6 +26,19 @@ const SettingsInput = z
     ble: z.object({ mode: z.enum(['always', 'button', 'off']).optional().describe('always = advertise all the time; button = only for 2 min after a long button press; off') }).optional(),
   })
   .describe('Any subset of the device settings');
+
+/** Turning Bluetooth off (or to button-only) over a Bluetooth link ends that link: ask first. */
+async function confirmBluetoothChange(ctx: CommandContext, mode: string | undefined): Promise<void> {
+  if (!mode || mode === 'always' || getSession()?.kind !== 'ble') return;
+  const ok = await askUser({
+    title: mode === 'off' ? 'Turn Bluetooth off?' : 'Bluetooth only after a button press?',
+    body: 'This app is connected over Bluetooth, so the connection ends. Change it back over USB, or (button mode) hold a button to advertise again.',
+    confirm: mode === 'off' ? 'Turn off' : 'Change',
+    danger: true,
+    requestedBy: ctx.source,
+  });
+  if (!ok) throw new AppError('cancelled', 'Cancelled');
+}
 
 export const deviceCommands = {
   status: defineCommand({
@@ -71,10 +85,11 @@ export const deviceCommands = {
   setSettings: defineCommand({
     name: 'device.set_settings',
     title: 'Change device settings',
-    description: 'Changes device settings (stored immediately on the device).',
+    description: 'Changes device settings (stored immediately on the device). Changing the Bluetooth mode over a Bluetooth connection asks the user first.',
     input: SettingsInput,
     needs: 'control',
-    run: async (_ctx, input) => {
+    run: async (ctx, input) => {
+      await confirmBluetoothChange(ctx, input.ble?.mode);
       const session = requireSession();
       await session.client.request('sys.set', input, { schema: Ok });
       await session.refreshSettings();
@@ -89,8 +104,10 @@ export const deviceCommands = {
     description: 'Stops motor and brush immediately and latches until reset. Works without control.',
     input: Empty,
     needs: 'device',
+    urgent: true,
     run: async () => {
-      await requireSession().client.request('safety.stop', {}, { schema: Ok, timeoutMs: 1500 });
+      const stop = requireSession().client.request('safety.stop', {}, { schema: Ok, timeoutMs: 1500 });
+      await Promise.all([stop, releaseAllHolds()]);
       return {};
     },
   }),

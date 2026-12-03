@@ -53,13 +53,17 @@ export class LiveData {
   private pixels: string[] = [];
   private readonly displays = new Map<string, DispFrame>();
 
-  /** Sets the port map of a telemetry subscription (from `sub.set` or a `sub.map` event). */
+  /**
+   * Sets the port map of a telemetry subscription (from `sub.set` or a `sub.map` event). Values and history of ports
+   * that are gone are dropped; app-side keys ("@btn:…", "@vbtn:…") are not ports and stay.
+   */
   setMap(generation: number, map: string[]): void {
     this.generation = generation;
     this.map = map;
-    for (const key of [...this.latest.keys()]) {
-      if (!map.includes(key)) this.latest.delete(key);
-    }
+    const keep = new Set(map);
+    const gone = (key: string) => !key.startsWith('@') && !keep.has(key);
+    for (const key of [...this.latest.keys()]) if (gone(key)) this.latest.delete(key);
+    for (const key of [...this.rings.keys()]) if (gone(key)) this.rings.delete(key);
     this.markAll();
   }
 
@@ -176,9 +180,10 @@ export class LiveData {
     const keys = [...this.dirty];
     this.dirty.clear();
     for (const key of keys) {
-      for (const listener of this.listeners.get(key) ?? []) listener();
-      for (const listener of this.listeners.get('*') ?? []) listener();
+      if (key !== '*') for (const listener of this.listeners.get(key) ?? []) listener();
     }
+    // "*" listeners want to know that something changed, once per frame however many keys did.
+    if (keys.length > 0) for (const listener of this.listeners.get('*') ?? []) listener();
   }
 }
 

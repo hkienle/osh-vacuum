@@ -10,7 +10,6 @@ import { defineCommand } from '../registry';
 import { Empty } from './common';
 import { driverGuide, driverSchema } from '../docs';
 import { getSession, requireSession } from '../../device/session';
-import { downloadText } from '../../device/transfer';
 import { addToLibrary, driverHeader, getOfflineDriverChecker, readLibrary, removeFromLibrary } from '../../device/drivers';
 import { AppError } from '../../protocol/errors';
 import { DriverCheckResult, DriverTestResult, XferHandle } from '../../protocol/messages';
@@ -24,9 +23,7 @@ const DriverId = z.string().regex(/^[a-z][a-z0-9_]{1,23}$/).describe('Driver id,
 const asText = (json: string | Record<string, unknown>) => (typeof json === 'string' ? json : JSON.stringify(json, null, 2));
 
 async function readDriver(id: string): Promise<string> {
-  const session = requireSession();
-  const handle = await session.client.request('drv.read', { id }, { schema: XferHandle });
-  return downloadText(session.client, handle);
+  return (await requireSession().fetchDocument('drv.read', { id }, XferHandle)).text;
 }
 
 export const driverCommands = {
@@ -152,7 +149,8 @@ export const driverCommands = {
         z.looseObject({ id: z.string(), version: z.string(), replaced: z.boolean().optional() }),
       );
       await addToLibrary(ctx.platform, text);
-      await requireSession().refreshCatalog(getState().device.hello?.catalog_hash);
+      // The catalog changed with the driver: download it again instead of trusting the cached version.
+      await requireSession().refreshCatalog();
       return { ...result, type: `drv:${header.id}` };
     },
     summarize: (_input, result) => `${result.id} ${result.version}`,
@@ -176,7 +174,8 @@ export const driverCommands = {
       if (!ok) throw new AppError('cancelled', 'Cancelled');
       await requireSession().client.request('drv.remove', { id: input.id }, { schema: z.looseObject({}) });
       if (input.from_library) await removeFromLibrary(ctx.platform, input.id);
-      await requireSession().refreshCatalog(getState().device.hello?.catalog_hash);
+      // The catalog changed with the driver: download it again instead of trusting the cached version.
+      await requireSession().refreshCatalog();
       return {};
     },
     summarize: (input) => input.id,
@@ -204,6 +203,8 @@ export const driverCommands = {
     description: 'Saves a driver as <id>.json, ready to contribute to the drivers/ folder of the repository.',
     input: z.object({ id: DriverId }),
     needs: 'none',
+    // A save dialog is for the person at the screen; an AI reads the file with drivers_get and writes it itself.
+    mcp: false,
     run: async (ctx, input) => {
       const text = getSession() ? await readDriver(input.id) : (await readLibrary(ctx.platform))[input.id];
       if (!text) throw new AppError('not_found', `No driver "${input.id}"`);

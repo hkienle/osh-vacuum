@@ -4,15 +4,19 @@
  */
 import s from './editor.module.css';
 import { act } from '../../api';
-import { useProblems } from '../hooks';
+import { useStore } from '../../state/store';
+import { useHasControl, useHasErrors, useProblems } from '../hooks';
+import { Button } from '../components';
 import type { Problem } from '../../protocol/messages';
 
 export function ProblemsBar() {
   const problems = useProblems();
+  const behind = useStore((st) => st.graph.behind && st.connection.status === 'ready');
   return (
     <footer className={s.problems} aria-label="Problems" aria-live="polite">
       <span className="label">Problems</span>
-      {problems.length === 0 ? (
+      {behind && <BehindNote />}
+      {problems.length === 0 && behind ? null : problems.length === 0 ? (
         <span className={s.problemsNone}>none</span>
       ) : (
         <ul className={s.problemList}>
@@ -24,6 +28,21 @@ export function ProblemsBar() {
         </ul>
       )}
     </footer>
+  );
+}
+
+/** The device runs an older graph than the editor shows: it skipped edits with errors, or the link dropped. */
+function BehindNote() {
+  const errors = useHasErrors();
+  const control = useHasControl();
+  if (errors) return <span className={s.behind}>The device keeps the last version without errors</span>;
+  return (
+    <span className={s.behind}>
+      Not on the device yet
+      <Button size="s" disabled={!control} onClick={() => void act('graph.send', {})}>
+        Send
+      </Button>
+    </span>
   );
 }
 

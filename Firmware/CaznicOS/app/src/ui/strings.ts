@@ -6,6 +6,7 @@ export const INFO = {
   preview: 'The device runs your edits live, but they are not stored. Apply stores them; without Apply the device returns to the stored configuration 10 s after the app disconnects.',
   apply: 'Stores the working configuration on the device and makes it the one that runs at power-on.',
   revert: 'Drops the unsaved changes; the device runs the stored configuration again. Undo brings them back.',
+  safeMode: 'Safe mode: no configuration runs. Fix or switch the configuration, then restart the device normally (Device panel → Firmware).',
   outputsArmed: 'During a preview the motor and brush stay off until armed. Arming lasts until Apply, Revert or disconnect.',
   stop: 'Stops motor and brush at once and keeps them off until released. Works from any connection.',
 

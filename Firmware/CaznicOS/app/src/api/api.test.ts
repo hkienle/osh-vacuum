@@ -74,6 +74,16 @@ describe('App API without a device', () => {
     await run('graph.set_params', { node: 'motor', params: { max_speed: 60 } }, 'ai');
     expect(getState().ui.tab).toBe('configuration');
   });
+
+  it('marks the modules an AI changed, and only those', async () => {
+    await run('graph.set_params', { node: 'motor', params: { max_speed: 60 } }, 'ai');
+    expect(getState().ui.aiChanged?.ids).toEqual(['motor']);
+    const added = await run('graph.add_node', { type: 'map_range' }, 'ai');
+    await run('graph.connect', { from: 'speed.value', to: `${added.id}.in` }, 'ai');
+    expect(getState().ui.aiChanged?.ids.sort()).toEqual([added.id, 'speed'].sort());
+    await run('graph.set_params', { node: 'motor', params: { max_speed: 50 } });
+    expect(getState().ui.aiChanged?.ids.sort()).toEqual([added.id, 'speed'].sort());
+  });
 });
 
 describe('MCP manifest', () => {
@@ -82,6 +92,9 @@ describe('MCP manifest', () => {
     const names = tools.map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(['graph_connect', 'configs_save', 'drivers_validate', 'live_watch', 'app_status']));
     expect(names).not.toContain('graph_move_nodes');
+    expect(names).toContain('graph_send');
+    expect(names).not.toContain('graph_reconnect');
+    expect(getRegistry().commandForTool('live_button_down')).toBeNull();
     for (const tool of tools) expect(tool.inputSchema.type).toBe('object');
     expect(getRegistry().commandForTool('graph_add_node')).toBe('graph.add_node');
   });
@@ -112,6 +125,126 @@ describe('connecting', () => {
     expect(JSON.parse(device.uploaded(write.args.x)).nodes.find((n: { id: string }) => n.id === 'motor').params).toEqual({ max_speed: 55 });
   });
 });
+
+describe('things happening at the same time', () => {
+  it('cancels a connection attempt that hangs in the handshake', async () => {
+    const device = new FakeDevice(fakeFirmware());
+    device.answering = false;
+    setProviders([{ id: 'usb', availability: () => ({ ok: true }), pick: async () => device }]);
+    const connecting = run('connection.connect', { transport: 'usb' }).catch((e: { code: string }) => e.code);
+    await until(() => getState().connection.step === 'Handshake');
+    await run('connection.cancel', {});
+    expect(await connecting).toBe('cancelled');
+    expect(getState().connection).toMatchObject({ status: 'idle', error: null });
+  });
+
+  it('sends STOP at once while a long button press runs, and ends the press', async () => {
+    const device = await connectFake();
+    const started = Date.now();
+    const press = run('live.press_button', { button: 'trig', duration_ms: 10_000 }, 'ai');
+    await until(() => device.requests.some((r) => r.cmd === 'input.button'));
+    await run('device.stop', {});
+    expect(device.requests.map((r) => r.cmd)).toContain('safety.stop');
+    await press;
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(device.requests.filter((r) => r.cmd === 'input.button').at(-1)!.args.down).toBe(false);
+  });
+
+  it('drops a preview that has not gone out when Revert comes first', async () => {
+    const device = await connectFake();
+    await run('graph.add_node', { type: 'map_range' });
+    await run('configs.revert', {});
+    await new Promise((r) => setTimeout(r, 250));
+    expect(device.requests.map((r) => r.cmd)).not.toContain('graph.load');
+  });
+
+  it('lets a preview upload under way finish before Revert', async () => {
+    const device = await connectFake();
+    slowDown(device);
+    await run('graph.add_node', { type: 'map_range' });
+    await until(() => device.requests.some((r) => r.cmd === 'xfer.put'));
+    await run('configs.revert', {});
+    const cmds = device.requests.map((r) => r.cmd);
+    expect(cmds.indexOf('graph.load')).toBeGreaterThan(-1);
+    expect(cmds.indexOf('graph.load')).toBeLessThan(cmds.indexOf('cfg.revert'));
+  });
+
+  it('does not download the graph again for its own change', async () => {
+    const device = await connectFake();
+    device.overrides.set('graph.param', () => {
+      device.emit({ t: 'evt', k: 'graph.changed', g: 2 });
+      return { g: 2 };
+    });
+    await run('graph.set_params', { node: 'motor', params: { max_speed: 55 } });
+    await until(() => getState().graph.generation === 2);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(device.requests.filter((r) => r.cmd === 'graph.get')).toHaveLength(1);
+  });
+
+  it('becomes view-only when another app takes control, and takes it back', async () => {
+    const device = await connectFake();
+    device.emit({ t: 'evt', k: 'session' });
+    await until(() => getState().device.hello?.control === false);
+    await expect(run('configs.save', {})).rejects.toMatchObject({ code: 'busy' });
+    await run('connection.take_control', {});
+    expect(getState().device.hello?.control).toBe(true);
+  });
+
+  it('keeps unsaved edits across a reconnect and sends them on request', async () => {
+    const device = await connectFake();
+    await run('graph.set_params', { node: 'motor', params: { max_speed: 55 } });
+    device.drop();
+    await until(() => getState().connection.status === 'reconnecting');
+    await until(() => getState().connection.status === 'ready', 3000);
+    const motor = () => getState().graph.doc.nodes.find((n) => n.id === 'motor')!;
+    expect(motor().params).toEqual({ max_speed: 55 });
+    expect(getState().graph.behind).toBe(true);
+    await run('graph.send', {});
+    expect(getState().graph.behind).toBe(false);
+    expect(device.requests.map((r) => r.cmd)).toContain('graph.load');
+  });
+
+  it('marks the device as behind while the graph has errors, then catches up', async () => {
+    const device = await connectFake();
+    const motorType = getState().graph.doc.nodes.find((n) => n.id === 'motor')!.type;
+    const second = await run('graph.add_node', { type: motorType });
+    await until(() => getState().graph.behind);
+    // While behind, a parameter change is not sent on its own: the device lacks the edits before it.
+    await run('graph.set_params', { node: 'motor', params: { max_speed: 40 } });
+    await new Promise((r) => setTimeout(r, 250));
+    expect(device.requests.map((r) => r.cmd)).not.toContain('graph.param');
+    await run('graph.remove_nodes', { nodes: [second.id] });
+    await until(() => !getState().graph.behind && device.requests.some((r) => r.cmd === 'graph.load'));
+    // The reload carries the parameter change made while the device was behind.
+    const load = device.requests.filter((r) => r.cmd === 'graph.load').at(-1)!;
+    const sent = JSON.parse(device.uploaded(load.args.x)) as { nodes: { id: string; params?: object }[] };
+    expect(sent.nodes.find((n) => n.id === 'motor')!.params).toEqual({ max_speed: 40 });
+  });
+});
+
+async function connectFake(): Promise<FakeDevice> {
+  const device = new FakeDevice(fakeFirmware());
+  setProviders([{ id: 'usb', availability: () => ({ ok: true }), pick: async () => device }]);
+  await run('connection.connect', { transport: 'usb' });
+  return device;
+}
+
+/** Makes every line take a few milliseconds on the way to the device, like a real link. */
+function slowDown(device: FakeDevice): void {
+  const write = device.write.bind(device);
+  device.write = async (bytes) => {
+    await new Promise((r) => setTimeout(r, 5));
+    return write(bytes);
+  };
+}
+
+async function until(condition: () => boolean, timeoutMs = 1000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error('condition not met in time');
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
 
 /** Just enough firmware to connect: answers the handshake from the fixture catalog and the default configuration. */
 function fakeFirmware(): Handler {

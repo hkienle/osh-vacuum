@@ -29,15 +29,15 @@ export function webFlasher(): Flasher {
     },
     manifest,
     async flash({ erase }, onProgress) {
-      const info = await manifest();
-      if (!info) throw new Error('No firmware is bundled with this site');
-      const images = await Promise.all(info.parts.map(async (part) => ({ address: part.offset, data: await fetchImage(part) })));
-
+      // The chooser needs the click that started this: ask for the port before anything that waits on the network.
+      const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] });
       const progress = (stage: FlashProgress['stage'], fraction: number, message?: string) =>
         onProgress({ stage, fraction, ...(message ? { message } : {}) });
 
-      progress('connect', 0);
-      const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] });
+      progress('connect', 0, 'Loading the firmware');
+      const info = await manifest();
+      if (!info) throw new Error('No firmware is bundled with this site');
+      const images = await Promise.all(info.parts.map(async (part) => ({ address: part.offset, data: await fetchImage(part) })));
       // esptool-js carries the flasher stubs of every chip; it is loaded only when someone flashes.
       const esptool = await import('esptool-js');
       const transport = new esptool.Transport(port, false);
@@ -47,7 +47,9 @@ export function webFlasher(): Flasher {
         const chip = await loader.main();
         if (!/ESP32-S3/i.test(chip)) throw new Error(`This is a ${chip}. CaznicOS needs an ESP32-S3.`);
         const size = await loader.detectFlashSize();
-        if (size && loader.flashSizeBytes(size as Parameters<ESPLoader['flashSizeBytes']>[0]) < MIN_FLASH_BYTES) throw new Error(`The chip has ${size} flash. CaznicOS needs 16 MB.`);
+        // An unknown size is refused too: writing a 16 MB layout to a smaller chip would corrupt it.
+        if (!size) throw new Error('The flash size of this chip could not be read. CaznicOS needs 16 MB.');
+        if (loader.flashSizeBytes(size as Parameters<ESPLoader['flashSizeBytes']>[0]) < MIN_FLASH_BYTES) throw new Error(`The chip has ${size} flash. CaznicOS needs 16 MB.`);
 
         if (erase) {
           progress('erase', 0, 'This takes up to a minute');
@@ -82,7 +84,8 @@ async function fetchImage(part: FirmwareManifest['parts'][number]): Promise<Uint
   const response = await fetch(`firmware/${part.file}`);
   if (!response.ok) throw new Error(`Missing firmware file ${part.file}`);
   const data = new Uint8Array(await response.arrayBuffer());
-  if (part.sha256 && (await sha256Hex(data)) !== part.sha256.toLowerCase()) throw new Error(`The firmware file ${part.file} is damaged. Reload the page and try again.`);
+  if (!part.sha256) throw new Error(`The manifest has no checksum for ${part.file}. Reload the page and try again.`);
+  if ((await sha256Hex(data)) !== part.sha256.toLowerCase()) throw new Error(`The firmware file ${part.file} is damaged. Reload the page and try again.`);
   return data;
 }
 

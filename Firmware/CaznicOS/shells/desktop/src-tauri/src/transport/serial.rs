@@ -1,7 +1,8 @@
 //! USB link (PLAN §6.1): the ESP32-S3's USB-Serial-JTAG port (VID 0x303A, PID 0x1001), a plain byte stream.
 //!
 //! A reader thread forwards whatever arrives; the 5 ms read timeout batches bytes that arrive close together and lets
-//! the thread notice a requested stop. Opening must not reset the chip: see `release_reset_lines`.
+//! the thread notice a requested stop. Writes go through a second handle with a longer timeout, so a device that is
+//! briefly busy does not fail a write. Opening must not reset the chip: see `release_reset_lines`.
 
 use std::io::{ErrorKind, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +18,7 @@ pub const ESPRESSIF_VID: u16 = 0x303a;
 pub const USB_JTAG_PID: u16 = 0x1001;
 const BAUD: u32 = 115_200;
 const READ_TIMEOUT: Duration = Duration::from_millis(5);
+const WRITE_TIMEOUT: Duration = Duration::from_millis(500);
 const UNPLUGGED: &str = "The USB cable was unplugged";
 
 /// Espressif USB serial ports, for the device list and the flasher.
@@ -51,7 +53,7 @@ pub struct SerialLink {
     name: String,
     port: Mutex<Box<dyn SerialPort>>,
     stop: Arc<AtomicBool>,
-    reader: JoinHandle<()>,
+    reader: Mutex<Option<JoinHandle<()>>>,
     sink: Arc<Sink>,
 }
 
@@ -59,9 +61,12 @@ pub fn open(name: &str, sink: Arc<Sink>) -> Result<SerialLink, String> {
     let mut port = serialport::new(name, BAUD).timeout(READ_TIMEOUT).open().map_err(|e| open_error(name, &e))?;
     release_reset_lines(port.as_mut());
     let reader = port.try_clone().map_err(|e| open_error(name, &e))?;
+    // On macOS and Linux the timeout belongs to the handle, so the reader keeps its 5 ms. On Windows it belongs to the
+    // port: the reader then waits up to the write timeout for the first byte, which only slows down closing.
+    port.set_timeout(WRITE_TIMEOUT).map_err(|e| open_error(name, &e))?;
     let stop = Arc::new(AtomicBool::new(false));
     let reader = spawn_reader(reader, Arc::clone(&sink), Arc::clone(&stop));
-    Ok(SerialLink { name: name.to_owned(), port: Mutex::new(port), stop, reader, sink })
+    Ok(SerialLink { name: name.to_owned(), port: Mutex::new(port), stop, reader: Mutex::new(Some(reader)), sink })
 }
 
 impl SerialLink {
@@ -71,11 +76,15 @@ impl SerialLink {
     }
 
     /// Stops the reader thread and closes the port. Waits for the thread (at most one read timeout), so the port is
-    /// free again when this returns: the flasher opens it right after.
-    pub fn close(self) {
+    /// free again when this returns: the flasher opens it right after. The port itself closes when the last handle
+    /// to this link is dropped.
+    pub fn close(&self) {
         self.stop.store(true, Ordering::SeqCst);
         self.sink.end(CLOSED_BY_APP);
-        let _ = self.reader.join();
+        let reader = self.reader.lock().ok().and_then(|mut slot| slot.take());
+        if let Some(reader) = reader {
+            let _ = reader.join();
+        }
     }
 
     pub fn port_name(&self) -> &str {

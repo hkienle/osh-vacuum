@@ -26,6 +26,10 @@ const DEVICE_HINTS: Record<string, string> = {
   internal: 'The firmware hit a bug. The device log has details.',
   timeout: 'The device did not answer in time. Check the connection.',
   disconnected: 'The device is not connected.',
+  app_error: 'Something went wrong in the app, not on the device. Reload the app if it keeps happening.',
+  protocol: 'The device answered something the app did not expect. Update the app or the firmware.',
+  fw_too_old: 'Update the firmware.',
+  fw_too_new: 'Update the app.',
 };
 
 /** An error with a stable code. Thrown by the device client and by App API commands. */
@@ -53,9 +57,9 @@ export class AppError extends Error {
   }
 }
 
-/** Normalises anything thrown into an AppError. */
+/** Normalises anything thrown into an AppError. Errors that did not come from the device are the app's own. */
 export function toAppError(error: unknown): AppError {
   if (error instanceof AppError) return error;
-  if (error instanceof Error) return new AppError('internal', error.message);
-  return new AppError('internal', String(error));
+  if (error instanceof Error) return new AppError('app_error', error.message);
+  return new AppError('app_error', String(error));
 }

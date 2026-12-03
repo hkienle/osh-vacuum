@@ -234,6 +234,15 @@
   background: var(--ok);
 }
 
+.link[data-state='viewonly'] {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.link[data-state='viewonly'] .linkDot {
+  background: var(--warn);
+}
+
 .link[data-state='reconnecting'] .linkDot {
   background: var(--warn);
   animation: blink 1s steps(2) infinite;

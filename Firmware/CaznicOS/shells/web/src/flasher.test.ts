@@ -103,10 +103,33 @@ describe('browser flasher', () => {
     expect(esp.loader.writeFlash).not.toHaveBeenCalled();
   });
 
-  it('refuses a damaged image before touching the device', async () => {
+  it('refuses a chip whose flash size cannot be read', async () => {
+    esp.loader.detectFlashSize.mockResolvedValueOnce(undefined as unknown as string);
+    await expect(flash()).rejects.toThrow(/could not be read/);
+    expect(esp.loader.writeFlash).not.toHaveBeenCalled();
+  });
+
+  it('asks for the port before loading anything, while the click still counts', async () => {
+    const order: string[] = [];
+    stubBrowser({ serial: { requestPort: vi.fn(async () => (order.push('port'), {})) } });
+    const fetch = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string) => (order.push('fetch'), fetch(url)));
+    await flash();
+    expect(order[0]).toBe('port');
+  });
+
+  it('refuses a damaged image before touching the chip', async () => {
     serveFirmware(manifest({ '1.0.0/bootloader.bin': '00'.repeat(32) }));
     await expect(flash()).rejects.toThrow(/damaged/);
-    expect((navigator as unknown as { serial: { requestPort: ReturnType<typeof vi.fn> } }).serial.requestPort).not.toHaveBeenCalled();
+    expect(esp.loader.main).not.toHaveBeenCalled();
+  });
+
+  it('refuses an image without a checksum', async () => {
+    const body = manifest();
+    delete (body.parts[0] as { sha256?: string }).sha256;
+    serveFirmware(body);
+    await expect(flash()).rejects.toThrow(/no checksum/);
+    expect(esp.loader.main).not.toHaveBeenCalled();
   });
 
   it('reports when no firmware is bundled', async () => {

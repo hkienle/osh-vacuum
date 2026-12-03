@@ -71,4 +71,5 @@ MCP client ──HTTP──▶ rmcp server (Rust) ──"mcp:call" event──�
 
 `shells/desktop/src-tauri/src/mcp/` holds the server (`server.rs`), the bridge with timeouts (`bridge.rs`, 30 s per
 call, 180 s for flashing), client setup (`install.rs`) and the stdio proxy (`stdio.rs`);
-`shells/desktop/src/mcp-host.ts` is the webview half.
+`shells/desktop/src/mcp-host.ts` is the webview half. When a call times out, the bridge sends "mcp:cancel" and the
+webview withdraws a confirmation the call is still waiting for, so the action cannot run later.

@@ -5,6 +5,7 @@
 import { useEffect } from 'react';
 import { act } from '../../api';
 import { getState } from '../../state/store';
+import { applyBlockerNow } from '../hooks';
 
 export function useShortcuts(): void {
   useEffect(() => {
@@ -14,7 +15,7 @@ export function useShortcuts(): void {
       const key = e.key.toLowerCase();
       if (mod && key === 's') {
         e.preventDefault();
-        void act('configs.save', {});
+        if (applyBlockerNow() === null) void act('configs.save', {});
       } else if (mod && key === 'z') {
         e.preventDefault();
         if (e.shiftKey ? getState().graph.canRedo : getState().graph.canUndo) void act(e.shiftKey ? 'graph.redo' : 'graph.undo', {});

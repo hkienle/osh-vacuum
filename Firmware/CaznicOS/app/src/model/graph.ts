@@ -359,6 +359,17 @@ export function sameValue(a: unknown, b: unknown): boolean {
   return a === b;
 }
 
+/** Modules that are new or changed in `after` (parameters, type, label, links into or out of them). */
+export function changedNodeIds(before: ConfigDoc, after: ConfigDoc): string[] {
+  const old = new Map(before.nodes.map((n) => [n.id, JSON.stringify({ ...n, ui: { label: n.ui?.label } })]));
+  const changed = new Set(after.nodes.filter((n) => old.get(n.id) !== JSON.stringify({ ...n, ui: { label: n.ui?.label } })).map((n) => n.id));
+  const oldLinks = new Set(before.links.map((l) => l.join('>')));
+  for (const [from, to] of after.links) {
+    if (!oldLinks.has(`${from}>${to}`)) [nodeOf(from), nodeOf(to)].forEach((id) => changed.add(id));
+  }
+  return [...changed].filter((id) => after.nodes.some((n) => n.id === id));
+}
+
 /** Canonical JSON of a document without canvas positions, for "is it different from the stored one?". */
 export function behaviourKey(doc: ConfigDoc): string {
   const nodes = doc.nodes.map(({ id, type, params }) => ({ id, type, params: params ?? {} }));

@@ -49,6 +49,10 @@ impl Webview for TauriWebview {
     fn status(&self, status: &Status) {
         let _ = self.0.emit("mcp:status", status);
     }
+
+    fn cancel(&self, call_id: u64) {
+        let _ = self.0.emit("mcp:cancel", serde_json::json!({ "callId": call_id }));
+    }
 }
 
 /// Creates the bridge and starts the server in the background.

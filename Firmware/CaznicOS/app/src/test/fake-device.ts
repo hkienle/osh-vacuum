@@ -8,6 +8,11 @@ import { crc32Hex, fromBase64, toBase64, utf8 } from '../protocol/codec';
 
 export type Handler = (cmd: string, args: Record<string, unknown>, device: FakeDevice) => unknown;
 
+/** Returned by an override to leave a request unanswered (the answer got lost on the way). */
+export const NO_REPLY = Symbol('no reply');
+
+export type Override = (args: Record<string, unknown>, builtIn: () => unknown) => unknown;
+
 export class DeviceErrorReply extends Error {
   constructor(
     readonly code: string,
@@ -27,6 +32,8 @@ export class FakeDevice implements Transport {
   private nextBuffer = 1;
   /** Requests are answered only while true (set false to test timeouts). */
   answering = true;
+  /** Replaces the answer to a command, e.g. to play a misbehaving device. `builtIn` gives the normal answer. */
+  readonly overrides = new Map<string, Override>();
 
   constructor(private readonly handler: Handler) {}
 
@@ -79,7 +86,9 @@ export class FakeDevice implements Transport {
     if (!this.answering) return;
     let reply: Record<string, unknown>;
     try {
-      reply = { req, ok: true, r: this.dispatch(cmd, args) ?? {} };
+      const result = this.dispatch(cmd, args);
+      if (result === NO_REPLY) return;
+      reply = { req, ok: true, r: result ?? {} };
     } catch (error) {
       const code = error instanceof DeviceErrorReply ? error.code : 'internal';
       reply = { req, ok: false, err: { code, msg: (error as Error).message } };
@@ -88,6 +97,11 @@ export class FakeDevice implements Transport {
   }
 
   private dispatch(cmd: string, args: Record<string, unknown>): unknown {
+    const override = this.overrides.get(cmd);
+    return override ? override(args, () => this.builtIn(cmd, args)) : this.builtIn(cmd, args);
+  }
+
+  private builtIn(cmd: string, args: Record<string, unknown>): unknown {
     switch (cmd) {
       case 'ping':
         return { ms: 0 };

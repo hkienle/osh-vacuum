@@ -215,6 +215,31 @@
   line-height: 16px;
 }
 
+.aiFlash {
+  position: absolute;
+  inset: -3px;
+  border-radius: calc(var(--radius) + 3px);
+  pointer-events: none;
+  animation: aiFlash 1.4s ease-out forwards;
+}
+
+@keyframes aiFlash {
+  0% {
+    box-shadow: 0 0 0 2px var(--accent);
+    opacity: 1;
+  }
+  100% {
+    box-shadow: 0 0 0 8px var(--accent);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aiFlash {
+    animation-duration: 0.01s;
+  }
+}
+
 .node[data-selected='true'] {
   outline: 1.5px solid var(--accent);
   outline-offset: 1px;
@@ -806,6 +831,16 @@
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-muted);
+}
+
+.behind {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s2);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--warn);
 }
 
 .problemsNone {

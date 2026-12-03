@@ -46,6 +46,18 @@ describe('serial transport', () => {
     expect(text(port.written)).toBe('{"req":1,"cmd":"hello"}\n');
   });
 
+  it('queues overlapping writes instead of failing on the locked stream', async () => {
+    const { port, transport } = await connected();
+    port.writable = new WritableStream({
+      write: async (chunk) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        port.written.push(chunk);
+      },
+    });
+    await Promise.all([transport.write(bytes('first\n')), transport.write(bytes('second\n'))]);
+    expect(text(port.written)).toBe('first\nsecond\n');
+  });
+
   it('reports an unplugged cable, but not another port being unplugged', async () => {
     const { serial, port, closed } = await connected();
     serial.unplug(new FakeSerialPort());

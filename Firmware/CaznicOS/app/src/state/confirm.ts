@@ -44,3 +44,9 @@ export function askUser(request: ConfirmRequest): Promise<boolean> {
     });
   });
 }
+
+/** Withdraws a question an AI caused (its MCP call timed out): answered "no", so the action never runs later. */
+export function dismissAiQuestion(): void {
+  const pending = useConfirm.getState().pending;
+  if (pending?.requestedBy === 'ai') pending.resolve(false);
+}

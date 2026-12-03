@@ -1405,7 +1405,8 @@ vector into the file, open a pull request with the single file.
 7. `drivers_install {json}` → stored on the device and in the app's local driver library; the node type appears in
    the palette, visibly, while the user watches.
 8. `graph_add_node {type: "drv:<id>"}` and wire it; `live_read` to confirm values.
-9. `drivers_export {id}` → writes the file to the app's driver folder and returns the path, ready for a pull request.
+9. `drivers_get {id}` → the finished file; the AI writes it into `drivers/` of the repository for a pull request.
+   (People use Export in the Drivers panel, which opens a save dialog; that is not an MCP tool.)
 
 ---
 
@@ -1870,8 +1871,9 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `connection_list` | Devices that can be connected | `transport`: usb \| ble \| sim |
 | `connection_connect` | Connect | `transport`, `device`? (id from the list) |
 | `connection_disconnect` | Disconnect | – |
+| `connection_take_control` | Take control back after another app took it (the app is view-only meanwhile) | – |
 | `device_status` | Name, firmware, safety state, motor state, rails, battery, temperatures, active configuration, preview flag | – |
-| `device_get_settings` · `device_set_settings` | Device settings: name, protection limits, sleep, Bluetooth mode | subset of settings |
+| `device_get_settings` · `device_set_settings` | Device settings: name, protection limits, sleep, Bluetooth mode. Turning Bluetooth off over a Bluetooth link asks the user | subset of settings |
 | `device_stop` · `device_reset_stop` | Stop latch | – |
 | `device_arm_outputs` | Allow motor and brush during preview | `armed` |
 | `device_reboot` | Reboot | `mode`: normal \| safe |
@@ -1880,8 +1882,8 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `catalog_get` | Full descriptor(s): ports, parameters with ranges and info | `types` |
 | `configs_list` | Stored configurations and the active one | – |
 | `configs_get` | A stored configuration as JSON | `id` |
-| `configs_activate` | Switch the device to a stored configuration | `id` |
-| `configs_save` | Apply: store the working graph | `id`?, `name`? (new id = save as) |
+| `configs_activate` | Switch the device to a stored configuration; asks the user first when unsaved edits would be lost | `id` |
+| `configs_save` | Apply: store the working graph. Replacing another stored configuration asks the user | `id`?, `name`? (new id = save as) |
 | `configs_revert` | Drop the preview | – |
 | `configs_rename` · `configs_delete` · `configs_duplicate` | Manage | `id`, … |
 | `configs_import` | Store a configuration given as JSON | `json`, `activate`? |
@@ -1894,7 +1896,8 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `graph_rename_node` | Change id and/or label | `node`, `id`?, `label`? |
 | `graph_layout` | Tidy the canvas automatically | `nodes`? |
 | `graph_pin_settings` | Choose which parameters appear in the Settings tab | `settings` list |
-| `graph_validate` | Validate the working graph (local + device) | – |
+| `graph_validate` | Validate the working graph (local + device); `device_behind` says the device runs an older graph | – |
+| `graph_send` | Send the whole working graph to the device (after a reconnect, or when `device_behind`) | – |
 | `graph_undo` · `graph_redo` | History | – |
 | `settings_get` · `settings_set` | Read / change the derived Settings tab values | `values` |
 | `live_read` | Current values of ports | `ports`? (default all) |
@@ -1908,13 +1911,12 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `drivers_validate` | Check a driver and run its test vectors (no device needed) | `json` |
 | `drivers_test` | Run a driver from RAM on the device with a bus trace | `json` or `id`, `addr`, `mux_ch`?, `params`?, `polls`?, `as_test_vector`? |
 | `drivers_install` · `drivers_remove` | Install on the device and in the local library; remove | `json` / `id` |
-| `drivers_export` | Write a driver file to the app's driver folder | `id` → path |
 | `firmware_info` | Firmware bundled with the app vs. on the device | – |
 | `firmware_flash` | Flash the bundled firmware. Asks the user to confirm in the app | `port`, `erase`? |
 | `simulator_set` | Simulator only: plant values, fake devices, injected values, faults | see `sim.*` |
 
-Resources (for clients that support them): `caznic://docs/drivers`, `caznic://schema/driver`, `caznic://schema/config`,
-`caznic://catalog`. Everything in resources is also reachable through tools.
+No MCP resources: everything an AI needs is a tool (`drivers_guide` with section "schema", `catalog_get`, `graph_get`),
+and tools work in every client, while resource support varies.
 
 ### 8.5 Client setup shown on the start screen
 

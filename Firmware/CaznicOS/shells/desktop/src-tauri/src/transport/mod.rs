@@ -79,7 +79,7 @@ impl Link {
         }
     }
 
-    async fn close(self) {
+    async fn close(&self) {
         match self {
             Link::Serial(link) => link.close(),
             Link::Ble(link) => link.close().await,
@@ -95,28 +95,35 @@ impl Link {
     }
 }
 
-/// The one open link, if any.
+/// The one open link, if any. The lock is held only to look the link up or swap it, never across a write or a
+/// close: a write that hangs (Bluetooth) must not keep `transport_close` waiting.
 #[derive(Default)]
 pub struct Links {
-    current: Mutex<Option<Link>>,
+    current: Mutex<Option<Arc<Link>>>,
 }
 
 impl Links {
     /// Closes the open link, if any.
     pub async fn close(&self) {
-        if let Some(link) = self.current.lock().await.take() {
+        let link = self.current.lock().await.take();
+        if let Some(link) = link {
             link.close().await;
         }
     }
 
     /// Closes the open link if it uses `port`.
     pub async fn release_port(&self, port: &str) {
-        let mut current = self.current.lock().await;
-        if current.as_ref().and_then(Link::serial_port) == Some(port)
-            && let Some(link) = current.take()
-        {
+        let link = {
+            let mut current = self.current.lock().await;
+            if current.as_deref().and_then(Link::serial_port) == Some(port) { current.take() } else { None }
+        };
+        if let Some(link) = link {
             link.close().await;
         }
+    }
+
+    async fn current(&self) -> Option<Arc<Link>> {
+        self.current.lock().await.clone()
     }
 }
 
@@ -145,7 +152,7 @@ pub async fn transport_open(
         Kind::Usb => Link::Serial(serial::open(&id, sink)?),
         Kind::Ble => Link::Ble(central.open(&id, sink).await?),
     };
-    *links.current.lock().await = Some(link);
+    *links.current.lock().await = Some(Arc::new(link));
     Ok(())
 }
 
@@ -155,7 +162,7 @@ pub async fn transport_write(request: Request<'_>, links: State<'_, Links>) -> R
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("transport_write expects raw bytes".into());
     };
-    match links.current.lock().await.as_ref() {
+    match links.current().await {
         Some(link) => link.write(bytes).await,
         None => Err("No device is connected".into()),
     }

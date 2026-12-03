@@ -15,6 +15,7 @@ class SerialTransport implements Transport {
   private receiver: ((bytes: Uint8Array) => void) | null = null;
   private closer: ((reason?: string) => void) | null = null;
   private closing = false;
+  private writing: Promise<void> = Promise.resolve();
   private readonly onDisconnect = (event: Event) => {
     if ((event as Event & { target: SerialPort }).target === this.port) this.finish('The USB cable was unplugged');
   };
@@ -39,14 +40,19 @@ class SerialTransport implements Transport {
     this.finish('closed');
   }
 
-  async write(bytes: Uint8Array): Promise<void> {
-    const writer = this.port.writable?.getWriter();
-    if (!writer) throw new Error('The port is not open');
-    try {
-      await writer.write(bytes);
-    } finally {
-      writer.releaseLock();
-    }
+  /** Writes are serialised: the stream allows one writer at a time, and pieces of two lines must not interleave. */
+  write(bytes: Uint8Array): Promise<void> {
+    const next = this.writing.then(async () => {
+      const writer = this.port.writable?.getWriter();
+      if (!writer) throw new Error('The port is not open');
+      try {
+        await writer.write(bytes);
+      } finally {
+        writer.releaseLock();
+      }
+    });
+    this.writing = next.catch(() => undefined);
+    return next;
   }
 
   onData(cb: (bytes: Uint8Array) => void): void {

@@ -112,6 +112,26 @@ export const graphCommands = {
     summarize: (input) => input.nodes.join(', '),
   }),
 
+  remove: defineCommand({
+    name: 'graph.remove',
+    title: 'Delete the selection',
+    description: 'Removes modules (with their links) and single links in one step, as the Delete key does.',
+    input: z.object({
+      nodes: z.array(NodeIdText).default([]),
+      links: z.array(z.object({ from: PortRefText, to: PortRefText })).default([]),
+    }),
+    needs: 'none',
+    mcp: false,
+    run: async (_ctx, input) => {
+      let next = input.nodes.length ? graph.removeNodes(doc(), input.nodes) : doc();
+      for (const link of input.links) next = graph.disconnect(next, ref(link.to), ref(link.from));
+      const problems = commitEdit(next, { kind: 'structure' });
+      patch('graph', { selection: getState().graph.selection.filter((id) => !input.nodes.includes(id)) });
+      return EditResult(problems);
+    },
+    summarize: (input) => [...input.nodes, ...input.links.map((l) => `${l.from} ✕ ${l.to}`)].join(', '),
+  }),
+
   setParams: defineCommand({
     name: 'graph.set_params',
     title: 'Set module parameters',
@@ -160,6 +180,23 @@ export const graphCommands = {
       return EditResult(commitEdit(next, { kind: 'structure' }));
     },
     summarize: (input) => `${input.from ?? '…'} ✕ ${input.to}`,
+  }),
+
+  reconnect: defineCommand({
+    name: 'graph.reconnect',
+    title: 'Move a link',
+    description: 'Moves one end of a link (dragging a wire end) in one step.',
+    input: z.object({ old_from: PortRefText, old_to: PortRefText, from: PortRefText, to: PortRefText }),
+    needs: 'none',
+    mcp: false,
+    run: async (_ctx, input) => {
+      const from = ref(input.from);
+      const to = ref(input.to);
+      assertCompatible(from.node, from.port, to.node, to.port);
+      const next = graph.connect(graph.disconnect(doc(), ref(input.old_to), ref(input.old_from)), from, to);
+      return EditResult(commitEdit(next, { kind: 'structure' }));
+    },
+    summarize: (input) => `${input.from} → ${input.to}`,
   }),
 
   insertBetween: defineCommand({
@@ -274,7 +311,8 @@ export const graphCommands = {
     needs: 'none',
     run: async (ctx, input) => {
       follow(ctx, 'settings');
-      return EditResult(commitEdit(graph.setSettingPins(doc(), input.settings), { kind: 'structure' }));
+      // Pins are app metadata stored by Apply; the running graph does not change.
+      return EditResult(commitEdit(graph.setSettingPins(doc(), input.settings), { kind: 'layout' }));
     },
     summarize: (input) => `${input.settings.length} settings`,
   }),
@@ -287,7 +325,7 @@ export const graphCommands = {
     needs: 'none',
     mcp: false,
     run: async (_ctx, input) => {
-      commitEdit(graph.togglePin(doc(), input.node, input.param), { kind: 'structure' });
+      commitEdit(graph.togglePin(doc(), input.node, input.param), { kind: 'layout' });
       return { pinned: graph.isPinned(doc(), input.node, input.param) };
     },
     summarize: (input, result) => `${input.node}.${input.param} ${result.pinned ? 'pinned' : 'unpinned'}`,
@@ -296,17 +334,32 @@ export const graphCommands = {
   validate: defineCommand({
     name: 'graph.validate',
     title: 'Validate the working graph',
-    description: 'Checks the working graph in the app and, when connected, on the device. Returns all problems.',
+    description: 'Checks the working graph in the app and, when connected, on the device. Returns all problems, and whether the device runs an older graph than this one (then graph_send sends it).',
     input: Empty,
     needs: 'none',
     readOnly: true,
     run: async () => {
       const local = validateConfig(doc(), catalog());
       const session = getSession();
-      if (!session || hasErrors(local)) return { ok: !hasErrors(local), problems: local };
+      const device_behind = Boolean(session) && getState().graph.behind;
+      if (!session || hasErrors(local)) return { ok: !hasErrors(local), problems: local, device_behind };
       const device = await session.sendDocument('graph.load', JSON.stringify(doc()), { dry: true }, GraphLoadResult);
       const problems = [...local.filter((p) => p.severity === 'warning'), ...device.problems];
-      return { ok: !hasErrors(problems), problems };
+      return { ok: !hasErrors(problems), problems, device_behind };
+    },
+  }),
+
+  send: defineCommand({
+    name: 'graph.send',
+    title: 'Send the graph to the device',
+    description: 'Sends the whole working graph to the device as a preview. Needed when the device runs an older graph (graph_validate reports device_behind), for example after a reconnect.',
+    input: Empty,
+    needs: 'control',
+    run: async () => {
+      if (hasErrors(getState().graph.problems)) throw new AppError('invalid_graph', 'Fix the problems first', { details: getState().graph.problems });
+      await preview.resend();
+      const { behind, deviceProblems } = getState().graph;
+      return { sent: !behind, problems: deviceProblems };
     },
   }),
 
@@ -386,18 +439,4 @@ export function isUnsaved(): boolean {
   const { graph: g, configs } = getState();
   if (!configs.stored) return g.doc.nodes.length > 0;
   return JSON.stringify(g.doc) !== JSON.stringify(configs.stored);
-}
-
-/** Exposed for the Apply command: make sure the device runs exactly the working graph. */
-export async function syncWorkingGraph(): Promise<void> {
-  const session = getSession();
-  if (!session) return;
-  if (hasErrors(getState().graph.problems)) throw new AppError('invalid_graph', 'Fix the problems before applying');
-  preview.reset();
-  const result = await session.sendDocument('graph.load', JSON.stringify(doc()), {}, GraphLoadResult);
-  if (hasErrors(result.problems)) {
-    patch('graph', { deviceProblems: result.problems });
-    throw new AppError('invalid_graph', 'The device reports problems', { details: result.problems });
-  }
-  patch('graph', { deviceProblems: result.problems, ...(result.g !== undefined ? { generation: result.g } : {}) });
 }

@@ -12,6 +12,7 @@ import { initApi, getRegistry } from './api';
 import { setProviders } from './device/transports';
 import { patch, type Mode, type ThemeChoice } from './state/store';
 import { App } from './ui/shell/AppFrame';
+import { dismissAiQuestion } from './state/confirm';
 
 export type * from './platform';
 export { getRegistry } from './api';
@@ -61,4 +62,6 @@ export const mcpBridge = {
     if (!command) return Promise.reject(new Error(`Unknown tool ${tool}`));
     return getRegistry().execute(command, input, 'ai');
   },
+  /** An MCP call timed out on the server side: a question it is still waiting on must not be answered later. */
+  cancelPending: () => dismissAiQuestion(),
 };

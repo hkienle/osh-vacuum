@@ -15,6 +15,8 @@ import { ResponseFrame } from '../protocol/messages';
 export interface ClientOptions {
   /** Default timeout per request. */
   timeoutMs?: number;
+  /** Heartbeats in a row without any frame from the device before the link counts as lost. */
+  maxSilentPings?: number;
   /** A ping is sent when no request went out for this long (device considers the link lost after 3 s). */
   heartbeatMs?: number;
   /** Requests in flight at once (device limit: 4). */
@@ -58,6 +60,9 @@ export class DeviceClient {
   private readonly queue: Pending[] = [];
   private nextId = 1;
   private lastSendAt = 0;
+  private silentPings = 0;
+  /** Writes go out one after another, so two lines never interleave on any transport. */
+  private writing: Promise<void> = Promise.resolve();
   private heartbeat: ReturnType<typeof setInterval> | undefined;
   private closed = false;
   private readonly opts: Required<ClientOptions>;
@@ -67,7 +72,7 @@ export class DeviceClient {
     private readonly transport: Transport,
     options: ClientOptions = {},
   ) {
-    this.opts = { timeoutMs: 4000, heartbeatMs: 1000, maxInFlight: 4, ...options };
+    this.opts = { timeoutMs: 4000, heartbeatMs: 1000, maxInFlight: 4, maxSilentPings: 3, ...options };
     this.decoder = new LineDecoder((message) => this.handleMessage(message));
   }
 
@@ -86,7 +91,12 @@ export class DeviceClient {
     if (this.closed) return Promise.reject(new AppError('disconnected', 'Not connected'));
     const id = this.nextId++;
     // "req" numbers the request; arguments sit beside it, so an argument may itself be called "id".
-    const line = encodeLine({ req: id, cmd, ...args });
+    let line: Uint8Array;
+    try {
+      line = encodeLine({ req: id, cmd, ...args });
+    } catch (error) {
+      return Promise.reject(new AppError('too_large', `"${cmd}" is too long for one message: ${(error as Error).message}`));
+    }
     return new Promise<unknown>((resolve, reject) => {
       const pending: Pending = {
         id,
@@ -136,16 +146,25 @@ export class DeviceClient {
     this.lastSendAt = Date.now();
     this.counters.bytesOut += line.length;
     this.counters.requests++;
-    this.transport.write(line).catch((error: unknown) => {
-      this.shutdown(error instanceof Error ? error.message : 'write failed');
-    });
+    this.writing = this.writing
+      .then(() => (this.closed ? undefined : this.transport.write(line)))
+      .catch((error: unknown) => {
+        this.shutdown(error instanceof Error ? error.message : 'write failed');
+      });
   }
 
+  /** Pings an idle link; a device that answers nothing at all for several pings is treated as gone. */
   private beat(): void {
     if (this.closed) return;
     const idle = this.inFlight.size === 0 && this.queue.length === 0;
     if (idle && Date.now() - this.lastSendAt >= this.opts.heartbeatMs) {
-      this.request('ping', {}, { timeoutMs: 3000 }).catch(() => undefined);
+      this.request('ping', {}, { timeoutMs: 3000 }).catch((error: unknown) => {
+        if (error instanceof AppError && error.code === 'timeout' && ++this.silentPings >= this.opts.maxSilentPings) {
+          // Shut down first, so the reason given is this one and not the transport's "closed".
+          this.shutdown('The device stopped answering');
+          void this.transport.close().catch(() => undefined);
+        }
+      });
     }
   }
 
@@ -159,6 +178,7 @@ export class DeviceClient {
   }
 
   private handleMessage(message: Record<string, unknown>): void {
+    this.silentPings = 0;
     if (typeof message.t === 'string') {
       this.emitter.emit('frame', message);
       return;

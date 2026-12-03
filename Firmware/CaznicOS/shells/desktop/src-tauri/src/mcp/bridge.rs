@@ -81,6 +81,8 @@ pub trait Webview: Send + Sync + 'static {
     fn call(&self, request: &CallRequest) -> Result<(), String>;
     /// Reports a change of the AI access status.
     fn status(&self, status: &Status);
+    /// Tells the webview that a call timed out, so a question it still waits on is withdrawn and never runs later.
+    fn cancel(&self, call_id: u64);
 }
 
 pub type Outcome = Result<Value, ToolError>;
@@ -156,6 +158,7 @@ impl Bridge {
             Ok(Err(_)) => Err(ToolError::new("not_ready", "The CaznicOS window closed during the call.", None)),
             Err(_) => {
                 self.pending().remove(&call_id);
+                self.webview.cancel(call_id);
                 Err(ToolError::new(
                     "timeout",
                     format!("{name} did not finish in time."),
@@ -226,6 +229,7 @@ pub mod tests {
     pub struct FakeWebview {
         pub calls: Arc<Mutex<Vec<CallRequest>>>,
         pub statuses: Arc<Mutex<Vec<Status>>>,
+        pub cancelled: Arc<Mutex<Vec<u64>>>,
     }
 
     impl Webview for FakeWebview {
@@ -235,6 +239,9 @@ pub mod tests {
         }
         fn status(&self, status: &Status) {
             self.statuses.lock().unwrap().push(status.clone());
+        }
+        fn cancel(&self, call_id: u64) {
+            self.cancelled.lock().unwrap().push(call_id);
         }
     }
 
@@ -295,6 +302,7 @@ pub mod tests {
         let error = bridge.call("device_status", json!({}), None).await.unwrap_err();
         assert_eq!(error.code, "timeout");
         let call_id = webview.calls.lock().unwrap()[0].call_id;
+        assert_eq!(*webview.cancelled.lock().unwrap(), [call_id]);
         assert!(!bridge.resolve(call_id, Ok(Value::Null)), "a late answer is dropped");
     }
 

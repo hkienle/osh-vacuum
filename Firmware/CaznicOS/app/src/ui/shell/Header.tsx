@@ -7,7 +7,7 @@ import { useStore, type Tab } from '../../state/store';
 import { act } from '../../api';
 import { LABEL, INFO } from '../strings';
 import { Badge, Button, InfoDot, Tooltip } from '../components';
-import { useHasErrors, useOnline, useUnsaved } from '../hooks';
+import { applyBlocker, useHasControl, useHasErrors, useOnline, useUnsaved } from '../hooks';
 import { ConfigSwitcher } from './ConfigSwitcher';
 import { BatteryChip } from './BatteryChip';
 import { LinkChip, AiChip } from './LinkChip';
@@ -54,12 +54,22 @@ function ConfigGroup() {
   const hasErrors = useHasErrors();
   const preview = useStore((st) => st.graph.preview);
   const syncing = useStore((st) => st.graph.syncing);
-  const canApply = online && unsaved && !hasErrors && !syncing;
-  const applyHint = !unsaved ? 'Everything is stored' : hasErrors ? 'Fix the problems first' : INFO.apply;
+  const control = useHasControl();
+  const blocker = applyBlocker({ online, control, unsaved, hasErrors, syncing });
+  const safeMode = useStore((st) => (st.device.hello?.safe_mode ? (st.device.hello.boot_note ?? INFO.safeMode) : null));
 
   return (
     <div className={s.group}>
       <ConfigSwitcher />
+      {safeMode && (
+        <Tooltip content={safeMode}>
+          <span>
+            <Badge tone="error" dot>
+              Safe mode
+            </Badge>
+          </span>
+        </Tooltip>
+      )}
       {(preview || unsaved) && (
         <span className={s.group}>
           <Badge tone="warn" dot>
@@ -69,12 +79,12 @@ function ConfigGroup() {
         </span>
       )}
       <Tooltip content={INFO.revert}>
-        <Button mono disabled={!online || !(preview || unsaved)} onClick={() => void act('configs.revert', {})}>
+        <Button mono disabled={!online || !control || !(preview || unsaved)} onClick={() => void act('configs.revert', {})}>
           Revert
         </Button>
       </Tooltip>
-      <Tooltip content={applyHint}>
-        <Button mono variant="primary" disabled={!canApply} onClick={() => void act('configs.save', {})}>
+      <Tooltip content={blocker ?? INFO.apply}>
+        <Button mono variant="primary" disabled={blocker !== null} onClick={() => void act('configs.save', {})}>
           Apply
         </Button>
       </Tooltip>

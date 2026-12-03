@@ -3,7 +3,7 @@
  * (pointer down = held, tagged "virtual"); they light when the real button is pressed. The LED strip is mirrored
  * pixel by pixel. OUTPUTS ARMED appears only during a preview, when motor and brush are held off.
  */
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import s from './dashboard.module.css';
 import { useStore } from '../../state/store';
 import { useLivePixels, useLiveValue } from '../../state/live';
@@ -53,18 +53,42 @@ function HardwareButton({ id, label, glyph, inConfig }: { id: ButtonId; label: s
   const pressed = useLiveValue(`@btn:${id}`) === true;
   const remote = useLiveValue(`@vbtn:${id}`) === true;
   const [holding, setHolding] = useState(false);
+  const held = useRef(false);
   const enabled = online && control && inConfig;
 
   const down = () => {
-    if (!enabled || holding) return;
+    if (!enabled || held.current) return;
+    held.current = true;
     setHolding(true);
     void act('live.button_down', { button: id });
   };
   const up = () => {
-    if (!holding) return;
+    if (!held.current) return;
+    held.current = false;
     setHolding(false);
     void act('live.button_up', { button: id });
   };
+
+  // A hold must never outlive the button: let go when the view changes (tab switch, Follow AI) or the window hides.
+  useEffect(() => {
+    const letGo = () => {
+      if (!held.current) return;
+      held.current = false;
+      setHolding(false);
+      void act('live.button_up', { button: id });
+    };
+    const onVisibility = () => {
+      if (document.hidden) letGo();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('blur', letGo);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('blur', letGo);
+      letGo();
+    };
+  }, [id]);
+
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
       e.preventDefault();

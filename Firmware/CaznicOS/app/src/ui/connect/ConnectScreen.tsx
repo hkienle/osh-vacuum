@@ -7,13 +7,14 @@ import { useEffect, useState } from 'react';
 import s from './connect.module.css';
 import { useStore } from '../../state/store';
 import { act, run } from '../../api';
+import { toAppError } from '../../protocol/errors';
+import { openFlashDialog } from '../../state/flash';
 import { getProvider } from '../../device/transports';
 import { LAST_DEVICE_KEY } from '../../api/commands/connection';
 import { Button, InfoDot } from '../components';
 import { INFO, LABEL } from '../strings';
 import { usePlatform } from '../platform-context';
 import type { DeviceHint, TransportKind } from '../../platform';
-import { FlashFlow } from './FlashFlow';
 import { McpPanel } from './McpPanel';
 
 const STEPS = ['Choosing', 'Opening', 'Handshake', 'Catalog', 'Configurations', 'Running graph', 'Live data'];
@@ -24,7 +25,8 @@ export function ConnectScreen() {
   const [expanded, setExpanded] = useState<TransportKind | null>(null);
   /** Devices found on desktop; null while a search runs (a Bluetooth scan takes a few seconds). */
   const [devices, setDevices] = useState<DeviceHint[] | null>(null);
-  const [flashing, setFlashing] = useState(false);
+  /** Why the last search failed (Bluetooth off, permission denied), shown in place of the list. */
+  const [listError, setListError] = useState<string | null>(null);
   const busy = connection.status === 'connecting';
 
   useAutoReconnect();
@@ -35,7 +37,13 @@ export function ConnectScreen() {
     if (provider.list && kind !== 'sim') {
       setExpanded(kind);
       setDevices(null);
-      setDevices((await run('connection.list', { transport: kind }).catch(() => ({ devices: [] }))).devices);
+      setListError(null);
+      try {
+        setDevices((await run('connection.list', { transport: kind })).devices);
+      } catch (error) {
+        setListError(toAppError(error).message);
+        setDevices([]);
+      }
       return;
     }
     await act('connection.connect', { transport: kind });
@@ -56,20 +64,29 @@ export function ConnectScreen() {
             verb="Install firmware"
             info={INFO.connectFlash}
             disabledReason={platform.flasher?.availability().ok === false ? platform.flasher.availability().reason : platform.flasher ? undefined : 'Not available in this app'}
-            onClick={() => setFlashing(true)}
+            onClick={openFlashDialog}
           />
         </div>
+
+        {busy && (
+          <div className={s.row}>
+            <Button size="s" onClick={() => void act('connection.cancel', {})}>
+              Cancel
+            </Button>
+          </div>
+        )}
 
         {expanded && (
           <DeviceList
             kind={expanded}
             devices={devices}
+            error={listError}
             onPick={(hint) => void act('connection.connect', { transport: expanded, device: hint.id })}
             onRefresh={() => void choose(expanded)}
           />
         )}
 
-        {connection.error && <ConnectError onFlash={() => setFlashing(true)} />}
+        {connection.error && <ConnectError onFlash={openFlashDialog} />}
 
         <div className={s.row}>
           <button className={s.sim} disabled={busy} onClick={() => void act('connection.connect', { transport: 'sim' })}>
@@ -80,7 +97,6 @@ export function ConnectScreen() {
 
         {platform.mcp && <McpPanel />}
       </div>
-      <FlashFlow open={flashing} onOpenChange={setFlashing} />
     </div>
   );
 }
@@ -138,7 +154,15 @@ function Steps({ current }: { current: string }) {
   );
 }
 
-function DeviceList({ kind, devices, onPick, onRefresh }: { kind: TransportKind; devices: DeviceHint[] | null; onPick(h: DeviceHint): void; onRefresh(): void }) {
+interface DeviceListProps {
+  kind: TransportKind;
+  devices: DeviceHint[] | null;
+  error: string | null;
+  onPick(h: DeviceHint): void;
+  onRefresh(): void;
+}
+
+function DeviceList({ kind, devices, error, onPick, onRefresh }: DeviceListProps) {
   if (!devices) {
     return (
       <div className={s.devices} aria-live="polite">
@@ -151,8 +175,8 @@ function DeviceList({ kind, devices, onPick, onRefresh }: { kind: TransportKind;
   return (
     <div className={s.devices}>
       {devices.length === 0 && (
-        <div className={s.device}>
-          <span className={`${s.deviceName} muted`}>No {LABEL.transports[kind]} device found</span>
+        <div className={s.device} role={error ? 'alert' : undefined}>
+          <span className={`${s.deviceName} muted`}>{error ?? `No ${LABEL.transports[kind]} device found`}</span>
           <Button size="s" onClick={onRefresh}>Search again</Button>
         </div>
       )}
@@ -169,7 +193,8 @@ function DeviceList({ kind, devices, onPick, onRefresh }: { kind: TransportKind;
 
 function ConnectError({ onFlash }: { onFlash(): void }) {
   const error = useStore((st) => st.connection.error)!;
-  const firmware = error.code === 'unsupported' && /firmware/i.test(error.message);
+  // Only old firmware gets the button: a device newer than the app needs an app update, not a downgrade.
+  const firmware = error.code === 'fw_too_old';
   return (
     <div className={s.error} role="alert">
       <span className={s.errorText}>

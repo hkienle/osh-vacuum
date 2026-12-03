@@ -45,17 +45,19 @@ export function McpPanel() {
       </div>
       <div className={s.clients}>
         {clients.map((client) => (
-          <div key={client.id} className={s.client} title={client.note}>
+          <div key={client.id} className={s.client}>
             <span className={s.clientName}>{client.name}</span>
-            {client.install ? (
-              <Button size="s" mono onClick={() => void install(client)}>
-                Install
-              </Button>
-            ) : (
+            <span className={s.clientActions}>
+              {client.install && (
+                <Button size="s" mono variant="primary" onClick={() => void install(client)}>
+                  Install
+                </Button>
+              )}
               <Button size="s" mono onClick={() => void copyText(client.snippet, `${client.name} setup`)}>
                 Copy
               </Button>
-            )}
+            </span>
+            {client.note && <span className={`muted ${s.clientNote}`}>{client.note}</span>}
           </div>
         ))}
       </div>

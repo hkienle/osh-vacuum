@@ -33,6 +33,7 @@ export const NodeView = memo(function NodeView({ id, selected }: NodeProps<Modul
   const links = useStore((st) => st.graph.doc.links);
   const catalog = useStore((st) => st.catalog.index);
   const status = useStore((st) => st.device.nodeStatus[id]?.state);
+  const aiAt = useStore((st) => (st.ui.aiChanged?.ids.includes(id) ? st.ui.aiChanged.at : null));
   const dragFrom = useDragOrigin();
   if (!node) return null;
   if (!descriptor) return <UnknownNode node={node} selected={selected} />;
@@ -57,6 +58,8 @@ export const NodeView = memo(function NodeView({ id, selected }: NodeProps<Modul
         ))}
       </div>
       <InlineFields nodeId={id} params={inline} values={values} />
+      {/* Keyed by time: every new AI change mounts it again, so the flash runs once per change. */}
+      {aiAt !== null && <span key={aiAt} className={s.aiFlash} aria-hidden />}
     </div>
   );
 });

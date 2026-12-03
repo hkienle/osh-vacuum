@@ -90,6 +90,8 @@ export interface AppState {
     generation: number;
     /** The device is running a preview that differs from its stored active configuration. */
     preview: boolean;
+    /** The device runs an older graph than the editor shows: an edit could not be sent (problems, link loss). */
+    behind: boolean;
     syncing: boolean;
     selection: string[];
     canUndo: boolean;
@@ -103,6 +105,8 @@ export interface AppState {
     followAi: boolean;
     /** Node to centre in the editor once (set by "Show in Configuration" and by MCP). */
     focusNode: string | null;
+    /** Modules an AI just changed; the editor flashes them once (`at` tells repeated changes apart). */
+    aiChanged: { ids: string[]; at: number } | null;
   };
   mcp: {
     running: boolean;
@@ -124,6 +128,7 @@ export const initialState = (): AppState => ({
     deviceProblems: [],
     generation: 0,
     preview: false,
+    behind: false,
     syncing: false,
     selection: [],
     canUndo: false,
@@ -136,6 +141,7 @@ export const initialState = (): AppState => ({
     devicePanel: null,
     followAi: true,
     focusNode: null,
+    aiChanged: null,
   },
   mcp: { running: false, clients: 0, lastCallAt: null, url: null },
   activity: [],

@@ -10,6 +10,7 @@ import type { Platform } from '../platform';
 import { AppError, toAppError } from '../protocol/errors';
 import { getState, useStore, type ActivityEntry, type ActivitySource } from '../state/store';
 import { getSession } from '../device/session';
+import { noteAiEdit } from './edit';
 
 /** What a command needs before it can run. */
 export type Needs = 'none' | 'device' | 'control';
@@ -31,6 +32,8 @@ export interface CommandDef<I extends z.ZodType = z.ZodType, O = unknown, N exte
   mcp?: boolean;
   /** Reads only: runs immediately instead of waiting in the queue, never logged. */
   readOnly?: boolean;
+  /** Safety: runs immediately, ahead of whatever the queue is busy with (STOP must never wait for a long command). */
+  urgent?: boolean;
   /** Irreversible or affects stored data (MCP `destructiveHint`). */
   destructive?: boolean;
   /** Logging: "always" (default for mutating commands), "mcp" (only calls from an AI), "never". */
@@ -86,7 +89,7 @@ export class Registry {
       throw new AppError('bad_args', `${name}: ${issue?.path.join('.') || 'input'} ${issue?.message ?? 'is invalid'}`);
     }
     const run = () => this.runOne(def, parsed.data, source);
-    if (def.readOnly) return run();
+    if (def.readOnly || def.urgent) return run();
     const result = this.tail.then(run, run);
     this.tail = result.catch(() => undefined);
     return result;
@@ -110,9 +113,11 @@ export class Registry {
       }));
   }
 
-  /** Resolves an MCP tool name ("graph_connect") to a command name ("graph.connect"). */
+  /** Resolves an MCP tool name ("graph_connect") to a command name ("graph.connect"); UI-only commands have none. */
   commandForTool(tool: string): string | null {
-    for (const def of this.commands.values()) if (def.name.replace(/\./g, '_') === tool) return def.name;
+    for (const def of this.commands.values()) {
+      if (def.mcp !== false && def.name.replace(/\./g, '_') === tool) return def.name;
+    }
     return null;
   }
 
@@ -121,7 +126,9 @@ export class Registry {
   private async runOne(def: CommandDef, input: unknown, source: ActivitySource): Promise<unknown> {
     try {
       checkNeeds(def.needs);
+      const before = getState().graph.doc;
       const result = await def.run({ source, platform: this.platform }, input);
+      if (source === 'ai') noteAiEdit(before, getState().graph.doc);
       this.log(def, input, result, source, null);
       return result;
     } catch (error) {

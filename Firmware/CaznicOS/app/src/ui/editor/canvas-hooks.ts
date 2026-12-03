@@ -151,12 +151,14 @@ export function useWiring(openMenu: (request: AddMenuRequest) => void) {
   return { isValidConnection, onConnect, onConnectEnd, onReconnectStart, onReconnect, onReconnectEnd };
 }
 
-/** A link into an input replaces the previous one, so only a move to another input needs a disconnect first. */
+/** Moving a wire end is one command, so it is one undo step and one reload on the device. */
 async function reconnect(old: Wire, c: Connection): Promise<void> {
-  const oldTo = portRef(old.target, old.targetHandle);
-  const to = portRef(c.target, c.targetHandle);
-  if (oldTo !== to) await act('graph.disconnect', { to: oldTo, from: portRef(old.source, old.sourceHandle) });
-  await act('graph.connect', { from: portRef(c.source, c.sourceHandle), to });
+  await act('graph.reconnect', {
+    old_from: portRef(old.source, old.sourceHandle),
+    old_to: portRef(old.target, old.targetHandle),
+    from: portRef(c.source, c.sourceHandle),
+    to: portRef(c.target, c.targetHandle),
+  });
 }
 
 /** Delete / Backspace: modules (with their links) and selected wires go through commands; React Flow removes nothing
@@ -164,9 +166,10 @@ async function reconnect(old: Wire, c: Connection): Promise<void> {
 export function useDeletion() {
   return useCallback(async ({ nodes, edges }: { nodes: ModuleNode[]; edges: Wire[] }) => {
     const ids = nodes.map((n) => n.id);
-    if (ids.length) await act('graph.remove_nodes', { nodes: ids });
-    const loose = edges.filter((e) => !ids.includes(e.source) && !ids.includes(e.target));
-    for (const wire of loose) await act('graph.disconnect', { to: portRef(wire.target, wire.targetHandle), from: portRef(wire.source, wire.sourceHandle) });
+    const links = edges
+      .filter((e) => !ids.includes(e.source) && !ids.includes(e.target))
+      .map((wire) => ({ from: portRef(wire.source, wire.sourceHandle), to: portRef(wire.target, wire.targetHandle) }));
+    if (ids.length || links.length) await act('graph.remove', { nodes: ids, links });
     return false;
   }, []);
 }

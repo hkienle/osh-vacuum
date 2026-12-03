@@ -19,8 +19,13 @@ const platform: Platform = {
   files: { save: downloadFile, open: pickFile },
   prefs: {
     async get<T>(key: string) {
-      const raw = localStorage.getItem(PREFS_PREFIX + key);
-      return raw === null ? undefined : (JSON.parse(raw) as T);
+      try {
+        const raw = localStorage.getItem(PREFS_PREFIX + key);
+        return raw === null ? undefined : (JSON.parse(raw) as T);
+      } catch {
+        // A damaged or blocked entry counts as missing; the app must start anyway.
+        return undefined;
+      }
     },
     async set(key, value) {
       try {

@@ -75,10 +75,7 @@ pub async fn flash_start(
     let dir = firmware_dir(&app).ok_or("No firmware is bundled with this app.")?;
     let manifest = read_manifest(&dir).map_err(|_| "No firmware is bundled with this app.".to_string())?;
     let images = load_images(&dir, &manifest)?;
-    let port = match port {
-        Some(port) => port,
-        None => only_board()?,
-    };
+    let port = board_port(port, serial::list()?)?;
     // The port must be free: close a session that still holds it.
     links.release_port(&port).await;
     tauri::async_runtime::spawn_blocking(move || {
@@ -117,10 +114,10 @@ pub fn load_images(dir: &Path, manifest: &Manifest) -> Result<Vec<Image>, String
         .iter()
         .map(|part| {
             let damaged = || format!("The bundled firmware ({}) is damaged. Reinstall the app.", part.file);
+            // Without a checksum an image cannot be trusted, so it counts as damaged too.
+            let expected = part.sha256.as_deref().ok_or_else(damaged)?;
             let data = fs::read(dir.join(&part.file)).map_err(|_| damaged())?;
-            if let Some(expected) = &part.sha256
-                && hex::encode(Sha256::digest(&data)) != expected.to_ascii_lowercase()
-            {
+            if hex::encode(Sha256::digest(&data)) != expected.to_ascii_lowercase() {
                 return Err(damaged());
             }
             Ok(Image { offset: part.offset, data })
@@ -128,8 +125,16 @@ pub fn load_images(dir: &Path, manifest: &Manifest) -> Result<Vec<Image>, String
         .collect()
 }
 
-fn only_board() -> Result<String, String> {
-    let mut boards = serial::list()?;
+/// The port to flash. A requested port must be one of the listed Espressif boards, so no caller (an AI over MCP
+/// included) can make espflash toggle the lines of some other serial device. Without one, the only board plugged in.
+pub fn board_port(requested: Option<String>, mut boards: Vec<crate::transport::DeviceHint>) -> Result<String, String> {
+    if let Some(port) = requested {
+        return if boards.iter().any(|b| b.id == port) {
+            Ok(port)
+        } else {
+            Err(format!("{port} is not a connected ESP32-S3 board. Search again and pick it from the list."))
+        };
+    }
     match boards.len() {
         0 => Err("No board found. Connect it over USB; if it still does not show up, follow the steps below.".into()),
         1 => Ok(boards.remove(0).id),
@@ -207,11 +212,17 @@ fn check_chip(flasher: &mut Flasher) -> Result<(), String> {
         return Err(format!("CaznicOS needs an ESP32-S3; this board has an {chip}."));
     }
     let size = flasher.flash_detect().map_err(|e| format!("Could not read the flash size: {e}"))?;
-    match size {
-        Some(size) if size.size() < MIN_FLASH_BYTES => {
-            Err(format!("CaznicOS needs 16 MB of flash; this board has {} MB.", size.size() / (1024 * 1024)))
+    check_flash_size(size.map(|s| s.size()))
+}
+
+/// An unknown size is refused like a small one: a 16 MB layout written to a smaller chip would corrupt it.
+fn check_flash_size(bytes: Option<u32>) -> Result<(), String> {
+    match bytes {
+        None => Err("The flash size of this board could not be read. CaznicOS needs 16 MB.".into()),
+        Some(bytes) if bytes < MIN_FLASH_BYTES => {
+            Err(format!("CaznicOS needs 16 MB of flash; this board has {} MB.", bytes / (1024 * 1024)))
         }
-        _ => Ok(()),
+        Some(_) => Ok(()),
     }
 }
 
@@ -308,6 +319,38 @@ mod tests {
         let manifest = bundle(dir.path(), Some("00".repeat(32)));
         let error = load_images(dir.path(), &manifest).err().unwrap();
         assert!(error.contains("damaged"), "{error}");
+    }
+
+    #[test]
+    fn refuses_an_image_without_a_checksum() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manifest = bundle(dir.path(), None);
+        manifest.parts[1].sha256 = None;
+        let error = load_images(dir.path(), &manifest).err().unwrap();
+        assert!(error.contains("caznicos.bin"), "{error}");
+    }
+
+    #[test]
+    fn refuses_unknown_or_small_flash() {
+        assert!(check_flash_size(None).is_err());
+        assert!(check_flash_size(Some(4 * 1024 * 1024)).is_err());
+        assert!(check_flash_size(Some(16 * 1024 * 1024)).is_ok());
+    }
+
+    #[test]
+    fn flashes_only_listed_boards() {
+        let board = |id: &str| crate::transport::DeviceHint {
+            id: id.into(),
+            label: "ESP32-S3".into(),
+            detail: None,
+            rssi: None,
+        };
+        let listed = vec![board("/dev/cu.usbmodem1101")];
+        assert_eq!(board_port(Some("/dev/cu.usbmodem1101".into()), listed.clone()).unwrap(), "/dev/cu.usbmodem1101");
+        assert!(board_port(Some("/dev/cu.Bluetooth-Incoming-Port".into()), listed.clone()).is_err());
+        assert_eq!(board_port(None, listed).unwrap(), "/dev/cu.usbmodem1101");
+        assert!(board_port(None, vec![board("a"), board("b")]).is_err());
+        assert!(board_port(None, vec![]).is_err());
     }
 
     #[test]

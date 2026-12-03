@@ -23,11 +23,9 @@ export async function uploadText(client: DeviceClient, text: string): Promise<st
   const put = await client.request('xfer.put', { size: bytes.length, crc: crc32Hex(bytes) }, { schema: PutResult });
   let offset = 0;
   while (offset < bytes.length) {
-    const chunk = bytes.subarray(offset, offset + put.chunk);
-    const next = await withRetry(() =>
-      client.request('xfer.data', { x: put.x, o: offset, d: toBase64(chunk) }, { schema: DataResult }),
-    );
-    offset = next.o;
+    const end = Math.min(offset + put.chunk, bytes.length);
+    offset = await sendChunk(client, put.x, offset, bytes.subarray(offset, end));
+    if (offset !== end) throw new AppError('protocol', `The device expected offset ${offset} instead of ${end}`);
   }
   return put.x;
 }
@@ -40,8 +38,13 @@ export async function downloadText(client: DeviceClient, handle: XferHandle): Pr
   while (!done) {
     const res = await withRetry(() => client.request('xfer.read', { x: handle.x, o: offset }, { schema: ReadResult }));
     const chunk = fromBase64(res.d);
+    // Every answer must move forward and stay inside the announced size, or a confused device could loop forever.
+    const next = offset + chunk.length;
+    if (res.o !== next || next > handle.size || (chunk.length === 0 && !res.done)) {
+      throw new AppError('protocol', `The device sent a chunk that does not fit at offset ${offset}`);
+    }
     parts.push(chunk);
-    offset = res.o;
+    offset = next;
     done = res.done;
   }
   const bytes = concat(parts);
@@ -49,6 +52,25 @@ export async function downloadText(client: DeviceClient, handle: XferHandle): Pr
     throw new AppError('crc', 'The downloaded document is damaged');
   }
   return utf8.decode(bytes);
+}
+
+/**
+ * Sends one chunk and returns the device's next offset. A chunk is retried after a timeout; if the retry is refused as
+ * out of order, the timed-out attempt did arrive and counts as sent. The CRC checked by the device catches anything else.
+ */
+async function sendChunk(client: DeviceClient, x: string | number, offset: number, chunk: Uint8Array): Promise<number> {
+  const args = { x, o: offset, d: toBase64(chunk) };
+  let retried = false;
+  return withRetry(async () => {
+    try {
+      return (await client.request('xfer.data', args, { schema: DataResult })).o;
+    } catch (error) {
+      if (retried && error instanceof AppError && error.code === 'bad_args') return offset + chunk.length;
+      throw error;
+    } finally {
+      retried = true;
+    }
+  });
 }
 
 async function withRetry<T>(fn: () => Promise<T>): Promise<T> {

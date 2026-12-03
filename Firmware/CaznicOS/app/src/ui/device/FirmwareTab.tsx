@@ -2,13 +2,12 @@
  * Firmware (PLAN §7.8, §9.5): the version on the device against the one bundled with this app, the update, what the
  * device reports about itself, restart (normal or safe mode) and erasing everything.
  */
-import { useState } from 'react';
 import s from './device.module.css';
 import { act } from '../../api';
 import { useStore } from '../../state/store';
 import { useExpert, useHasControl, useQuery } from '../hooks';
 import { Badge, Button } from '../components';
-import { FlashFlow } from '../connect/FlashFlow';
+import { openFlashDialog } from '../../state/flash';
 
 export function FirmwareTab() {
   return (
@@ -24,7 +23,6 @@ export function FirmwareTab() {
 function FirmwareVersions() {
   const fw = useStore((st) => st.device.hello?.fw);
   const info = useQuery('firmware.info', {}, fw);
-  const [flashing, setFlashing] = useState(false);
   const data = info.data;
   const blocked = !data ? null : !data.bundled ? 'No firmware is bundled with this app.' : data.flashing.ok ? null : (data.flashing.reason ?? 'Flashing is not available here.');
 
@@ -42,12 +40,11 @@ function FirmwareVersions() {
         <dd>{data?.bundled ? `CaznicOS ${data.bundled}` : 'none'}</dd>
       </dl>
       <div className={s.actions}>
-        <Button variant={data?.update_available ? 'primary' : 'default'} disabled={!data || Boolean(blocked)} onClick={() => setFlashing(true)}>
+        <Button variant={data?.update_available ? 'primary' : 'default'} disabled={!data || Boolean(blocked)} onClick={openFlashDialog}>
           {data?.update_available ? `Update to ${data.bundled}` : 'Flash firmware…'}
         </Button>
       </div>
       {data && <p className={s.note}>{blocked ?? 'Flashing keeps configurations, drivers and device settings. It needs a USB cable.'}</p>}
-      <FlashFlow open={flashing} onOpenChange={setFlashing} />
     </section>
   );
 }

@@ -106,6 +106,7 @@ export const NodeTypeDescriptor = z.looseObject({
 export type NodeTypeDescriptor = z.infer<typeof NodeTypeDescriptor>;
 
 export const Catalog = z.array(NodeTypeDescriptor);
+export type Catalog = z.infer<typeof Catalog>;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Configuration documents (PLAN §4.7)

@@ -5,7 +5,7 @@
  * the active configuration, so what was previewed is what is stored.
  */
 import { z } from 'zod';
-import { defineCommand } from '../registry';
+import { defineCommand, type CommandContext } from '../registry';
 import { applyDoc, commitEdit, history } from '../edit';
 import { ConfigIdText, Empty, follow } from './common';
 import { isUnsaved } from './graph';
@@ -27,9 +27,40 @@ async function writeConfig(doc: ConfigDoc, activate: boolean): Promise<void> {
   const problems = validateConfig(doc, getState().catalog.index);
   if (hasErrors(problems)) throw new AppError('invalid_graph', 'The configuration has problems', { details: problems });
   const session = requireSession();
-  const result = await session.sendDocument('cfg.write', JSON.stringify(doc), { activate }, GraphLoadResult);
-  if (hasErrors(result.problems)) throw new AppError('invalid_graph', 'The device reports problems', { details: result.problems });
+  const write = async () => {
+    const result = await session.sendDocument('cfg.write', JSON.stringify(doc), { activate }, GraphLoadResult);
+    if (hasErrors(result.problems)) throw new AppError('invalid_graph', 'The device reports problems', { details: result.problems });
+    if (activate && result.g !== undefined) patch('graph', { generation: result.g });
+  };
+  await (activate ? session.ownChange(write) : write());
   await session.refreshConfigs();
+}
+
+/** Asks before a command drops unsaved edits of the working graph; throws `cancelled` when the person says no. */
+async function confirmDiscard(ctx: CommandContext, action: { doing: string; verb: string }): Promise<void> {
+  if (!isUnsaved()) return;
+  const ok = await askUser({
+    title: 'Discard unsaved changes?',
+    body: `The changes to "${getState().graph.doc.name}" are not stored. ${action.doing} drops them.`,
+    confirm: `Discard and ${action.verb}`,
+    danger: true,
+    requestedBy: ctx.source,
+  });
+  if (!ok) throw new AppError('cancelled', 'Cancelled: the working graph has unsaved changes');
+}
+
+/** Asks before Apply overwrites a different stored configuration. */
+async function confirmOverwrite(ctx: CommandContext, id: string): Promise<void> {
+  const target = getState().configs.items.find((c) => c.id === id);
+  if (!target || id === getState().configs.active) return;
+  const ok = await askUser({
+    title: `Replace "${target.name}"?`,
+    body: `A configuration with the id "${id}" is already stored. Saving replaces it; this cannot be undone.`,
+    confirm: 'Replace',
+    danger: true,
+    requestedBy: ctx.source,
+  });
+  if (!ok) throw new AppError('cancelled', 'Cancelled');
 }
 
 /** An id not used by a stored configuration, derived from `base`. */
@@ -43,13 +74,16 @@ function freeConfigId(base: string): string {
   }
 }
 
-/** After the device switched configuration: load its graph as the new working graph. */
-async function reloadWorkingGraph(): Promise<void> {
-  preview.reset();
-  history.reset();
+/** Switches the device to a stored configuration and loads it as the new working graph. */
+async function activateStored(id: string): Promise<void> {
   const session = requireSession();
+  await preview.reset();
+  await session.ownChange(async () => {
+    await session.client.request('cfg.activate', { id }, { schema: CfgOk });
+    await session.refreshGraph();
+  });
+  history.reset();
   await session.refreshConfigs();
-  await session.refreshGraph();
   await session.refreshStatus();
   patch('graph', { canUndo: false, canRedo: false });
 }
@@ -82,12 +116,12 @@ export const configCommands = {
   activate: defineCommand({
     name: 'configs.activate',
     title: 'Switch configuration',
-    description: 'Makes a stored configuration active and runs it. Unsaved changes of the working graph are discarded.',
+    description: 'Makes a stored configuration active and runs it. When the working graph has unsaved changes the user is asked first.',
     input: z.object({ id: ConfigIdText }),
     needs: 'control',
     run: async (ctx, input) => {
-      await requireSession().client.request('cfg.activate', { id: input.id }, { schema: CfgOk });
-      await reloadWorkingGraph();
+      await confirmDiscard(ctx, { doing: 'Switching', verb: 'switch' });
+      await activateStored(input.id);
       follow(ctx, 'dashboard');
       return { active: input.id };
     },
@@ -97,17 +131,18 @@ export const configCommands = {
   save: defineCommand({
     name: 'configs.save',
     title: 'Apply (save the working graph)',
-    description: 'Stores the working graph on the device and makes it the active configuration. Give a new id (and name) to save as a new configuration.',
+    description: 'Stores the working graph on the device and makes it the active configuration. Give a new id (and name) to save as a new configuration; replacing another stored configuration asks the user.',
     input: z.object({ id: ConfigIdText.optional(), name: z.string().min(1).max(40).optional() }),
     needs: 'control',
-    run: async (_ctx, input) => {
+    run: async (ctx, input) => {
+      await confirmOverwrite(ctx, input.id ?? getState().graph.doc.id);
       await preview.flush();
       const working = getState().graph.doc;
       const doc = ConfigDoc.parse({ ...working, ...(input.id ? { id: input.id } : {}), ...(input.name ? { name: input.name } : {}) });
       await writeConfig(doc, true);
       patch('configs', { stored: doc, active: doc.id });
       if (input.id || input.name) applyDoc(doc, { kind: 'layout' });
-      patch('graph', { preview: false });
+      patch('graph', { preview: false, behind: false });
       return { id: doc.id, name: doc.name };
     },
     summarize: (_input, result) => `${result.name} (${result.id})`,
@@ -121,9 +156,12 @@ export const configCommands = {
     needs: 'control',
     run: async () => {
       const before = getState().graph.doc;
-      preview.reset();
-      await requireSession().client.request('cfg.revert', {}, { schema: CfgOk });
-      await requireSession().refreshGraph();
+      const session = requireSession();
+      await preview.reset();
+      await session.ownChange(async () => {
+        await session.client.request('cfg.revert', {}, { schema: CfgOk });
+        await session.refreshGraph();
+      });
       history.record(before);
       patch('graph', { canUndo: history.canUndo, canRedo: history.canRedo });
       return {};
@@ -211,19 +249,20 @@ export const configCommands = {
   import: defineCommand({
     name: 'configs.import',
     title: 'Import a configuration',
-    description: 'Stores a configuration given as JSON on the device (under a free id unless replace is set); optionally activates it.',
+    description: 'Stores a configuration given as JSON on the device (under a free id unless replace is set); optionally activates it, asking the user first when that drops unsaved changes.',
     input: z.object({
       json: z.union([z.string(), z.record(z.string(), z.unknown())]),
       activate: z.boolean().optional(),
       replace: z.boolean().optional().describe('Overwrite a stored configuration with the same id'),
     }),
     needs: 'control',
-    run: async (_ctx, input) => {
+    run: async (ctx, input) => {
       let doc = typeof input.json === 'string' ? parseConfigText(input.json) : migrateConfig(input.json);
       if (!input.replace && getState().configs.items.some((c) => c.id === doc.id)) doc = { ...doc, id: freeConfigId(doc.id) };
       if (!doc.nodes.every((n) => n.ui)) doc = moveNodes(doc, tidyLayout(doc, getState().catalog.index));
-      await writeConfig(doc, Boolean(input.activate));
-      if (input.activate) await reloadWorkingGraph();
+      if (input.activate) await confirmDiscard(ctx, { doing: 'Activating the import', verb: 'activate' });
+      await writeConfig(doc, false);
+      if (input.activate) await activateStored(doc.id);
       return { id: doc.id, name: doc.name };
     },
     summarize: (_input, result) => `"${result.name}" (${result.id})`,

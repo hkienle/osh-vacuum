@@ -107,7 +107,7 @@ impl BleLink {
         Ok(())
     }
 
-    pub async fn close(self) {
+    pub async fn close(&self) {
         self.sink.end(CLOSED_BY_APP);
         self.watcher.abort();
         let _ = self.peripheral.disconnect().await;

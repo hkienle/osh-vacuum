@@ -14,7 +14,7 @@ export function ConfigSwitcher() {
   const items = useStore((st) => st.configs.items);
   const active = useStore((st) => st.configs.active);
   const working = useStore((st) => st.graph.doc);
-  const [naming, setNaming] = useState<null | 'new' | 'duplicate'>(null);
+  const [naming, setNaming] = useState<null | 'new' | 'copy'>(null);
 
   return (
     <>
@@ -40,9 +40,9 @@ export function ConfigSwitcher() {
               <span className={s.check} />
               New…
             </DropdownMenu.Item>
-            <DropdownMenu.Item className={s.menuItem} onSelect={() => setNaming('duplicate')}>
+            <DropdownMenu.Item className={s.menuItem} onSelect={() => setNaming('copy')}>
               <span className={s.check} />
-              Duplicate…
+              New from current…
             </DropdownMenu.Item>
             <DropdownMenu.Item className={s.menuItem} onSelect={() => void act('configs.import_file', {})}>
               <span className={s.check} />
@@ -63,12 +63,12 @@ export function ConfigSwitcher() {
 
       <NameDialog
         open={naming !== null}
-        title={naming === 'new' ? 'New configuration' : 'Duplicate configuration'}
-        confirm={naming === 'new' ? 'Create' : 'Duplicate'}
-        initial={naming === 'duplicate' ? `${working.name} copy` : ''}
+        title={naming === 'new' ? 'New configuration' : 'New configuration from the current one'}
+        confirm="Create"
+        initial={naming === 'copy' ? `${working.name} copy` : ''}
         onCancel={() => setNaming(null)}
         onConfirm={(name) => {
-          const copy = naming === 'duplicate';
+          const copy = naming === 'copy';
           setNaming(null);
           void act('configs.new', { name, copy });
         }}

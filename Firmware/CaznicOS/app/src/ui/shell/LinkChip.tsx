@@ -16,6 +16,19 @@ export function LinkChip() {
   const panelOpen = useStore((st) => st.ui.devicePanel !== null);
   const Icon = kind ? ICONS[kind] : Usb;
 
+  const control = useStore((st) => st.device.hello?.control ?? true);
+  if (status === 'ready' && !control) {
+    return (
+      <Tooltip content="Another app controls the device. You see everything but cannot change it.">
+        <button className={s.link} data-state="viewonly" onClick={() => void act('connection.take_control', {})}>
+          <Icon size={14} strokeWidth={1.5} />
+          <span className="label" style={{ color: 'inherit' }}>View only · Take control</span>
+          <span className={s.linkDot} />
+        </button>
+      </Tooltip>
+    );
+  }
+
   if (status === 'lost') {
     return (
       <button className={s.link} data-state="lost" onClick={() => kind && void act('connection.connect', { transport: kind })}>

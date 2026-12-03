@@ -1,7 +1,8 @@
 /** Derived selectors used across screens. Kept here so the derivations are written once. */
 import { useEffect, useMemo, useState } from 'react';
-import { useStore } from '../state/store';
+import { getState, useStore } from '../state/store';
 import { hasErrors } from '../model/validate';
+import { isUnsaved } from '../api/commands/graph';
 import { run, type CommandName, type InputOf, type OutputOf } from '../api';
 
 /** The working graph differs from the stored active configuration. */
@@ -43,6 +44,36 @@ export function useExpert(): boolean {
 /** The device holds control (another app may have taken it). */
 export function useHasControl(): boolean {
   return useStore((s) => Boolean(s.device.hello?.control));
+}
+
+interface ApplyInputs {
+  online: boolean;
+  control: boolean;
+  unsaved: boolean;
+  hasErrors: boolean;
+  syncing: boolean;
+}
+
+/** Why Apply is not possible right now, or null when it is. One rule for the Apply button and ⌘S. */
+export function applyBlocker(st: ApplyInputs): string | null {
+  if (!st.online) return 'Not connected';
+  if (!st.control) return 'Another app controls the device';
+  if (!st.unsaved) return 'Everything is stored';
+  if (st.hasErrors) return 'Fix the problems first';
+  if (st.syncing) return 'Sending to the device…';
+  return null;
+}
+
+/** `applyBlocker` for the current state, outside React (keyboard shortcut). */
+export function applyBlockerNow(): string | null {
+  const st = getState();
+  return applyBlocker({
+    online: st.connection.status === 'ready',
+    control: Boolean(st.device.hello?.control),
+    unsaved: isUnsaved(),
+    hasErrors: hasErrors([...st.graph.problems, ...st.graph.deviceProblems]),
+    syncing: st.graph.syncing,
+  });
 }
 
 export interface Query<T> {

@@ -5,6 +5,7 @@
  */
 import type { ConfigDoc, ParamValue } from '../protocol/messages';
 import { validateConfig } from '../model/validate';
+import { changedNodeIds } from '../model/graph';
 import { History } from '../state/history';
 import { getState, patch } from '../state/store';
 import { preview } from '../device/preview';
@@ -49,6 +50,13 @@ export function applyDoc(doc: ConfigDoc, edit: EditKind) {
   patch('graph', { doc, problems, canUndo: history.canUndo, canRedo: history.canRedo });
   if (getSession()) sendPreview(doc, edit);
   return problems;
+}
+
+/** Marks the modules an AI command changed, so the editor can show where the AI worked. */
+export function noteAiEdit(before: ConfigDoc, after: ConfigDoc): void {
+  if (before === after) return;
+  const ids = changedNodeIds(before, after);
+  if (ids.length) patch('ui', { aiChanged: { ids, at: Date.now() } });
 }
 
 function sendPreview(doc: ConfigDoc, edit: EditKind): void {
