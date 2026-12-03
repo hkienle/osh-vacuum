@@ -1,0 +1,50 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "veml7700", "version": "1.0.0",
+  "name": "VEML7700", "summary": "Ambient light in lux", "category": "sensor",
+  "vendor": "Vishay",
+  "links": { "product": "https://www.adafruit.com/product/4162", "datasheet": "https://www.vishay.com/docs/84286/veml7700.pdf" },
+  "i2c": { "addr": ["0x10"], "current_ma": 1 },
+  "params": [
+    { "id": "gain", "name": "Gain", "type": "enum", "default": 0,
+      "options": [ { "v": 2, "label": "×1/8" }, { "v": 3, "label": "×1/4" }, { "v": 0, "label": "×1" }, { "v": 1, "label": "×2" } ],
+      "info": "Lower gain for bright light (sunlight), higher gain for dim rooms.", "expert": true },
+    { "id": "it_ms", "name": "Integration time", "type": "enum", "default": 100, "unit": "ms",
+      "options": [ { "v": 25, "label": "25 ms" }, { "v": 50, "label": "50 ms" }, { "v": 100, "label": "100 ms" },
+                   { "v": 200, "label": "200 ms" }, { "v": 400, "label": "400 ms" }, { "v": 800, "label": "800 ms" } ],
+      "info": "Longer times resolve dimmer light; the value updates once per integration time.", "expert": true }
+  ],
+  "outputs": [
+    { "id": "lux", "name": "Illuminance", "type": "num", "unit": "lx", "range": [0, 120000], "decimals": 1, "widget": "gauge" }
+  ],
+  "detect": [ { "w": "07", "r": 2, "to": "id" }, { "check": "u8(id,0) == 0x81" } ],
+  "init": [
+    { "w": "07", "r": 2, "to": "id" }, { "check": "u8(id,0) == 0x81", "else": "wrong device id" },
+    { "set": { "itbits": "it_ms == 25 ? 12 : it_ms == 50 ? 8 : it_ms == 100 ? 0 : it_ms == 200 ? 1 : it_ms == 400 ? 2 : 3" } },
+    { "w": "00 {(gain << 11) | (itbits << 6):u16le}" },
+    { "w": "03 00 00" },
+    { "wait": 3 }
+  ],
+  "poll": { "every_ms": 200, "ops": [
+    { "w": "04", "r": 2, "to": "d" },
+    { "set": { "gf": "gain == 0 ? 1 : gain == 1 ? 2 : gain == 2 ? 0.125 : 0.25" } },
+    { "set": { "lux": "u16le(d,0) * 0.0042 * (800 / it_ms) * (2 / gf)" } }
+  ] },
+  "deinit": [ { "w": "00 01 00" } ],
+  "tests": [
+    { "name": "office light, defaults",
+      "init": ["w 07", "r 81 C4", "w 00 00 00", "w 03 00 00"],
+      "poll": ["w 04", "r E8 03"],
+      "expect": { "lux": [67.2, 0.01] } },
+    { "name": "dim room, gain ×2, 800 ms",
+      "params": { "gain": 1, "it_ms": 800 },
+      "init": ["w 07", "r 81 C4", "w 00 C0 08", "w 03 00 00"],
+      "poll": ["w 04", "r 34 12"],
+      "expect": { "lux": [19.572, 0.001] } },
+    { "name": "sunlight, gain ×1/8, 25 ms",
+      "params": { "gain": 2, "it_ms": 25 },
+      "init": ["w 07", "r 81 C4", "w 00 00 13", "w 03 00 00"],
+      "poll": ["w 04", "r 10 27"],
+      "expect": { "lux": [21504, 0.5] } }
+  ]
+}

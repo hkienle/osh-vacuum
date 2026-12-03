@@ -1499,5 +1499,1945 @@
     "inputs": [],
     "resources": [],
     "source": "native"
+  },
+  {
+    "type": "drv:icm20948",
+    "rev": 1,
+    "name": "ICM-20948",
+    "category": "device",
+    "summary": "9-axis motion sensor",
+    "driver": {
+      "id": "icm20948",
+      "version": "1.0.0",
+      "kind": "sensor",
+      "vendor": "TDK InvenSense",
+      "links": {
+        "product": "https://www.adafruit.com/product/4554",
+        "datasheet": "https://invensense.tdk.com/products/motion-tracking/9-axis/icm-20948/"
+      },
+      "i2c": {
+        "addr": [
+          "0x69",
+          "0x68"
+        ],
+        "aux": [
+          "0x0C"
+        ],
+        "current_ma": 4
+      }
+    },
+    "inputs": [],
+    "outputs": [
+      {
+        "id": "pitch",
+        "name": "Pitch",
+        "type": "num",
+        "unit": "°",
+        "range": [
+          -90,
+          90
+        ],
+        "decimals": 0
+      },
+      {
+        "id": "roll",
+        "name": "Roll",
+        "type": "num",
+        "unit": "°",
+        "range": [
+          -180,
+          180
+        ],
+        "decimals": 0
+      },
+      {
+        "id": "ax",
+        "name": "Accel X",
+        "type": "num",
+        "unit": "g",
+        "range": [
+          -2,
+          2
+        ],
+        "decimals": 2
+      },
+      {
+        "id": "ay",
+        "name": "Accel Y",
+        "type": "num",
+        "unit": "g",
+        "range": [
+          -2,
+          2
+        ],
+        "decimals": 2
+      },
+      {
+        "id": "az",
+        "name": "Accel Z",
+        "type": "num",
+        "unit": "g",
+        "range": [
+          -2,
+          2
+        ],
+        "decimals": 2
+      },
+      {
+        "id": "gx",
+        "name": "Gyro X",
+        "type": "num",
+        "unit": "°/s",
+        "range": [
+          -250,
+          250
+        ],
+        "decimals": 0
+      },
+      {
+        "id": "gy",
+        "name": "Gyro Y",
+        "type": "num",
+        "unit": "°/s",
+        "range": [
+          -250,
+          250
+        ],
+        "decimals": 0
+      },
+      {
+        "id": "gz",
+        "name": "Gyro Z",
+        "type": "num",
+        "unit": "°/s",
+        "range": [
+          -250,
+          250
+        ],
+        "decimals": 0
+      },
+      {
+        "id": "mx",
+        "name": "Mag X",
+        "type": "num",
+        "unit": "µT",
+        "range": [
+          -100,
+          100
+        ],
+        "decimals": 0
+      },
+      {
+        "id": "my",
+        "name": "Mag Y",
+        "type": "num",
+        "unit": "µT",
+        "range": [
+          -100,
+          100
+        ],
+        "decimals": 0
+      },
+      {
+        "id": "mz",
+        "name": "Mag Z",
+        "type": "num",
+        "unit": "µT",
+        "range": [
+          -100,
+          100
+        ],
+        "decimals": 0
+      },
+      {
+        "id": "temperature",
+        "name": "Temperature",
+        "type": "num",
+        "unit": "°C",
+        "range": [
+          -40,
+          85
+        ],
+        "decimals": 1
+      }
+    ],
+    "params": [
+      {
+        "id": "accel_range",
+        "name": "Acceleration range",
+        "type": "enum",
+        "default": 0,
+        "options": [
+          {
+            "v": 0,
+            "label": "±2 g"
+          },
+          {
+            "v": 1,
+            "label": "±4 g"
+          },
+          {
+            "v": 2,
+            "label": "±8 g"
+          },
+          {
+            "v": 3,
+            "label": "±16 g"
+          }
+        ]
+      },
+      {
+        "id": "gyro_range",
+        "name": "Rotation range",
+        "type": "enum",
+        "default": 0,
+        "options": [
+          {
+            "v": 0,
+            "label": "±250 °/s"
+          },
+          {
+            "v": 1,
+            "label": "±500 °/s"
+          },
+          {
+            "v": 2,
+            "label": "±1000 °/s"
+          },
+          {
+            "v": 3,
+            "label": "±2000 °/s"
+          }
+        ]
+      },
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x69",
+            "label": "0x69"
+          },
+          {
+            "v": "0x68",
+            "label": "0x68"
+          }
+        ],
+        "default": "0x69",
+        "rebuild": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}",
+      "i2c:{mux_ch}:0x0C"
+    ],
+    "dashboard": {
+      "widget": "imu",
+      "ports": {
+        "pitch": "pitch",
+        "roll": "roll"
+      }
+    },
+    "source": "driver"
+  },
+  {
+    "type": "drv:lps33hw",
+    "rev": 1,
+    "name": "LPS33HW",
+    "category": "device",
+    "summary": "Air pressure and temperature, water resistant",
+    "driver": {
+      "id": "lps33hw",
+      "version": "1.0.0",
+      "kind": "sensor",
+      "vendor": "STMicroelectronics",
+      "links": {
+        "product": "https://www.adafruit.com/product/4414",
+        "datasheet": "https://www.st.com/resource/en/datasheet/lps33hw.pdf"
+      },
+      "i2c": {
+        "addr": [
+          "0x5D",
+          "0x5C"
+        ],
+        "current_ma": 1
+      }
+    },
+    "inputs": [],
+    "outputs": [
+      {
+        "id": "pressure",
+        "name": "Pressure",
+        "type": "num",
+        "unit": "hPa",
+        "range": [
+          260,
+          1260
+        ],
+        "decimals": 1,
+        "widget": "gauge"
+      },
+      {
+        "id": "temperature",
+        "name": "Temperature",
+        "type": "num",
+        "unit": "°C",
+        "range": [
+          -40,
+          85
+        ],
+        "decimals": 1,
+        "widget": "thermo"
+      }
+    ],
+    "params": [
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x5D",
+            "label": "0x5D"
+          },
+          {
+            "v": "0x5C",
+            "label": "0x5C"
+          }
+        ],
+        "default": "0x5D",
+        "rebuild": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
+    "source": "driver"
+  },
+  {
+    "type": "drv:mpr121",
+    "rev": 1,
+    "name": "MPR121",
+    "category": "device",
+    "summary": "12 capacitive touch pads",
+    "driver": {
+      "id": "mpr121",
+      "version": "1.0.0",
+      "kind": "input",
+      "vendor": "NXP",
+      "links": {
+        "product": "https://www.adafruit.com/product/4830",
+        "datasheet": "https://www.nxp.com/docs/en/data-sheet/MPR121.pdf"
+      },
+      "i2c": {
+        "addr": [
+          "0x5A",
+          "0x5B",
+          "0x5C",
+          "0x5D"
+        ],
+        "current_ma": 1
+      }
+    },
+    "inputs": [],
+    "outputs": [
+      {
+        "id": "touched",
+        "name": "Touched pads",
+        "type": "num",
+        "range": [
+          0,
+          4095
+        ],
+        "decimals": 0,
+        "info": "Bit mask of the touched pads: pad 0 = 1, pad 1 = 2, pad 2 = 4, …"
+      },
+      {
+        "id": "pad0",
+        "name": "Pad 0",
+        "type": "bool",
+        "widget": "touch"
+      },
+      {
+        "id": "pad1",
+        "name": "Pad 1",
+        "type": "bool",
+        "widget": "touch"
+      },
+      {
+        "id": "pad2",
+        "name": "Pad 2",
+        "type": "bool",
+        "widget": "touch"
+      },
+      {
+        "id": "pad3",
+        "name": "Pad 3",
+        "type": "bool",
+        "widget": "touch"
+      },
+      {
+        "id": "pad4",
+        "name": "Pad 4",
+        "type": "bool",
+        "widget": "touch"
+      },
+      {
+        "id": "pad5",
+        "name": "Pad 5",
+        "type": "bool",
+        "widget": "touch"
+      },
+      {
+        "id": "pad6",
+        "name": "Pad 6",
+        "type": "bool",
+        "widget": "touch"
+      },
+      {
+        "id": "pad7",
+        "name": "Pad 7",
+        "type": "bool",
+        "widget": "touch"
+      },
+      {
+        "id": "pad8",
+        "name": "Pad 8",
+        "type": "bool",
+        "widget": "touch"
+      },
+      {
+        "id": "pad9",
+        "name": "Pad 9",
+        "type": "bool",
+        "widget": "touch"
+      },
+      {
+        "id": "pad10",
+        "name": "Pad 10",
+        "type": "bool",
+        "widget": "touch"
+      },
+      {
+        "id": "pad11",
+        "name": "Pad 11",
+        "type": "bool",
+        "widget": "touch"
+      }
+    ],
+    "params": [
+      {
+        "id": "touch",
+        "name": "Touch threshold",
+        "type": "num",
+        "min": 1,
+        "max": 255,
+        "step": 1,
+        "default": 12,
+        "expert": true,
+        "info": "Lower values react to lighter touches and through thicker material."
+      },
+      {
+        "id": "release",
+        "name": "Release threshold",
+        "type": "num",
+        "min": 1,
+        "max": 255,
+        "step": 1,
+        "default": 6,
+        "expert": true,
+        "info": "Keep it below the touch threshold."
+      },
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x5A",
+            "label": "0x5A"
+          },
+          {
+            "v": "0x5B",
+            "label": "0x5B"
+          },
+          {
+            "v": "0x5C",
+            "label": "0x5C"
+          },
+          {
+            "v": "0x5D",
+            "label": "0x5D"
+          }
+        ],
+        "default": "0x5A",
+        "rebuild": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
+    "dashboard": {
+      "widget": "touchpad",
+      "ports": {
+        "mask": "touched"
+      }
+    },
+    "source": "driver"
+  },
+  {
+    "type": "drv:pcf8574",
+    "rev": 1,
+    "name": "PCF8574",
+    "category": "device",
+    "summary": "8 digital pins: read switches, sink LEDs or relays",
+    "driver": {
+      "id": "pcf8574",
+      "version": "1.0.0",
+      "kind": "io",
+      "vendor": "NXP / TI",
+      "links": {
+        "product": "https://www.adafruit.com/product/5545",
+        "datasheet": "https://www.ti.com/lit/ds/symlink/pcf8574.pdf"
+      },
+      "i2c": {
+        "addr": [
+          "0x20",
+          "0x21",
+          "0x22",
+          "0x23",
+          "0x24",
+          "0x25",
+          "0x26",
+          "0x27"
+        ],
+        "current_ma": 1
+      }
+    },
+    "inputs": [
+      {
+        "id": "low0",
+        "name": "Pull pin 0 low",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "low1",
+        "name": "Pull pin 1 low",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "low2",
+        "name": "Pull pin 2 low",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "low3",
+        "name": "Pull pin 3 low",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "low4",
+        "name": "Pull pin 4 low",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "low5",
+        "name": "Pull pin 5 low",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "low6",
+        "name": "Pull pin 6 low",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "low7",
+        "name": "Pull pin 7 low",
+        "type": "bool",
+        "default": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "pin0",
+        "name": "Pin 0",
+        "type": "bool"
+      },
+      {
+        "id": "pin1",
+        "name": "Pin 1",
+        "type": "bool"
+      },
+      {
+        "id": "pin2",
+        "name": "Pin 2",
+        "type": "bool"
+      },
+      {
+        "id": "pin3",
+        "name": "Pin 3",
+        "type": "bool"
+      },
+      {
+        "id": "pin4",
+        "name": "Pin 4",
+        "type": "bool"
+      },
+      {
+        "id": "pin5",
+        "name": "Pin 5",
+        "type": "bool"
+      },
+      {
+        "id": "pin6",
+        "name": "Pin 6",
+        "type": "bool"
+      },
+      {
+        "id": "pin7",
+        "name": "Pin 7",
+        "type": "bool"
+      }
+    ],
+    "params": [
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x20",
+            "label": "0x20"
+          },
+          {
+            "v": "0x21",
+            "label": "0x21"
+          },
+          {
+            "v": "0x22",
+            "label": "0x22"
+          },
+          {
+            "v": "0x23",
+            "label": "0x23"
+          },
+          {
+            "v": "0x24",
+            "label": "0x24"
+          },
+          {
+            "v": "0x25",
+            "label": "0x25"
+          },
+          {
+            "v": "0x26",
+            "label": "0x26"
+          },
+          {
+            "v": "0x27",
+            "label": "0x27"
+          }
+        ],
+        "default": "0x20",
+        "rebuild": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
+    "source": "driver"
+  },
+  {
+    "type": "drv:seesaw_encoder",
+    "rev": 1,
+    "name": "Rotary encoder",
+    "category": "device",
+    "summary": "Rotary encoder with push button and RGB pixel",
+    "driver": {
+      "id": "seesaw_encoder",
+      "version": "1.0.0",
+      "kind": "input",
+      "vendor": "Adafruit",
+      "links": {
+        "product": "https://www.adafruit.com/product/4991"
+      },
+      "i2c": {
+        "addr": [
+          "0x36",
+          "0x37",
+          "0x38",
+          "0x39",
+          "0x3A",
+          "0x3B",
+          "0x3C",
+          "0x3D"
+        ],
+        "current_ma": 15
+      }
+    },
+    "inputs": [
+      {
+        "id": "color",
+        "name": "Pixel color",
+        "type": "color",
+        "default": "#000000"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "position",
+        "name": "Position",
+        "type": "num",
+        "unit": "steps",
+        "decimals": 0,
+        "widget": "dial",
+        "info": "Counts up clockwise, 20 steps per turn; starts at 0 when the device starts."
+      },
+      {
+        "id": "button",
+        "name": "Button",
+        "type": "bool",
+        "widget": "toggle"
+      }
+    ],
+    "params": [
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x36",
+            "label": "0x36"
+          },
+          {
+            "v": "0x37",
+            "label": "0x37"
+          },
+          {
+            "v": "0x38",
+            "label": "0x38"
+          },
+          {
+            "v": "0x39",
+            "label": "0x39"
+          },
+          {
+            "v": "0x3A",
+            "label": "0x3A"
+          },
+          {
+            "v": "0x3B",
+            "label": "0x3B"
+          },
+          {
+            "v": "0x3C",
+            "label": "0x3C"
+          },
+          {
+            "v": "0x3D",
+            "label": "0x3D"
+          }
+        ],
+        "default": "0x36",
+        "rebuild": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
+    "source": "driver"
+  },
+  {
+    "type": "drv:seesaw_neoslider",
+    "rev": 1,
+    "name": "NeoSlider",
+    "category": "device",
+    "summary": "Slide potentiometer with 4 RGB pixels",
+    "driver": {
+      "id": "seesaw_neoslider",
+      "version": "1.0.0",
+      "kind": "input",
+      "vendor": "Adafruit",
+      "links": {
+        "product": "https://www.adafruit.com/product/5295"
+      },
+      "i2c": {
+        "addr": [
+          "0x30",
+          "0x31",
+          "0x32",
+          "0x33",
+          "0x34",
+          "0x35",
+          "0x36",
+          "0x37"
+        ],
+        "current_ma": 45
+      }
+    },
+    "inputs": [
+      {
+        "id": "color",
+        "name": "Pixel color",
+        "type": "color",
+        "default": "#000000"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "position",
+        "name": "Position",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "decimals": 0,
+        "widget": "slider"
+      }
+    ],
+    "params": [
+      {
+        "id": "reverse",
+        "name": "Reverse direction",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x30",
+            "label": "0x30"
+          },
+          {
+            "v": "0x31",
+            "label": "0x31"
+          },
+          {
+            "v": "0x32",
+            "label": "0x32"
+          },
+          {
+            "v": "0x33",
+            "label": "0x33"
+          },
+          {
+            "v": "0x34",
+            "label": "0x34"
+          },
+          {
+            "v": "0x35",
+            "label": "0x35"
+          },
+          {
+            "v": "0x36",
+            "label": "0x36"
+          },
+          {
+            "v": "0x37",
+            "label": "0x37"
+          }
+        ],
+        "default": "0x30",
+        "rebuild": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
+    "source": "driver"
+  },
+  {
+    "type": "drv:sh1107_128x128",
+    "rev": 1,
+    "name": "OLED 128×128",
+    "category": "device",
+    "summary": "Monochrome display, 1.12 inch",
+    "driver": {
+      "id": "sh1107_128x128",
+      "version": "1.0.0",
+      "kind": "display",
+      "vendor": "Adafruit (SH1107)",
+      "links": {
+        "product": "https://www.adafruit.com/product/5297"
+      },
+      "i2c": {
+        "addr": [
+          "0x3D",
+          "0x3C"
+        ],
+        "current_ma": 20
+      },
+      "display": {
+        "width": 128,
+        "height": 128
+      }
+    },
+    "inputs": [
+      {
+        "id": "line1",
+        "name": "Line 1",
+        "type": "text"
+      },
+      {
+        "id": "line2",
+        "name": "Line 2",
+        "type": "text"
+      },
+      {
+        "id": "line3",
+        "name": "Line 3",
+        "type": "text"
+      },
+      {
+        "id": "line4",
+        "name": "Line 4",
+        "type": "text"
+      },
+      {
+        "id": "bar",
+        "name": "Bar",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "info": "Draws a bar along the bottom edge while connected."
+      },
+      {
+        "id": "on",
+        "name": "On",
+        "type": "bool",
+        "default": true
+      }
+    ],
+    "outputs": [],
+    "params": [
+      {
+        "id": "contrast",
+        "name": "Brightness",
+        "type": "num",
+        "min": 0,
+        "max": 255,
+        "step": 1,
+        "default": 79,
+        "live": true,
+        "setting": true
+      },
+      {
+        "id": "flip",
+        "name": "Rotate 180°",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x3D",
+            "label": "0x3D"
+          },
+          {
+            "v": "0x3C",
+            "label": "0x3C"
+          }
+        ],
+        "default": "0x3D",
+        "rebuild": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true
+      },
+      {
+        "id": "text_size",
+        "name": "Text size",
+        "type": "enum",
+        "info": "Large text shows fewer characters per line.",
+        "options": [
+          {
+            "v": 1,
+            "label": "Small"
+          },
+          {
+            "v": 2,
+            "label": "Large"
+          }
+        ],
+        "default": 1
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
+    "dashboard": {
+      "widget": "display"
+    },
+    "source": "driver"
+  },
+  {
+    "type": "drv:sht40",
+    "rev": 1,
+    "name": "SHT40",
+    "category": "device",
+    "summary": "Temperature and humidity",
+    "driver": {
+      "id": "sht40",
+      "version": "1.0.0",
+      "kind": "sensor",
+      "vendor": "Sensirion",
+      "links": {
+        "product": "https://www.adafruit.com/product/4885",
+        "datasheet": "https://sensirion.com/products/catalog/SHT40"
+      },
+      "i2c": {
+        "addr": [
+          "0x44"
+        ],
+        "current_ma": 1
+      }
+    },
+    "inputs": [],
+    "outputs": [
+      {
+        "id": "temperature",
+        "name": "Temperature",
+        "type": "num",
+        "unit": "°C",
+        "range": [
+          -40,
+          125
+        ],
+        "decimals": 1,
+        "widget": "thermo"
+      },
+      {
+        "id": "humidity",
+        "name": "Humidity",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "decimals": 0,
+        "widget": "bar"
+      }
+    ],
+    "params": [
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x44",
+            "label": "0x44"
+          }
+        ],
+        "default": "0x44",
+        "rebuild": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
+    "source": "driver"
+  },
+  {
+    "type": "drv:ssd1306_128x32",
+    "rev": 1,
+    "name": "OLED 128×32",
+    "category": "device",
+    "summary": "Monochrome display, 0.91 inch",
+    "driver": {
+      "id": "ssd1306_128x32",
+      "version": "1.0.0",
+      "kind": "display",
+      "vendor": "Adafruit (SSD1306)",
+      "links": {
+        "product": "https://www.adafruit.com/product/4440"
+      },
+      "i2c": {
+        "addr": [
+          "0x3C"
+        ],
+        "current_ma": 10
+      },
+      "display": {
+        "width": 128,
+        "height": 32
+      }
+    },
+    "inputs": [
+      {
+        "id": "line1",
+        "name": "Line 1",
+        "type": "text"
+      },
+      {
+        "id": "line2",
+        "name": "Line 2",
+        "type": "text"
+      },
+      {
+        "id": "line3",
+        "name": "Line 3",
+        "type": "text"
+      },
+      {
+        "id": "line4",
+        "name": "Line 4",
+        "type": "text"
+      },
+      {
+        "id": "bar",
+        "name": "Bar",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "info": "Draws a bar along the bottom edge while connected."
+      },
+      {
+        "id": "on",
+        "name": "On",
+        "type": "bool",
+        "default": true
+      }
+    ],
+    "outputs": [],
+    "params": [
+      {
+        "id": "contrast",
+        "name": "Brightness",
+        "type": "num",
+        "min": 0,
+        "max": 255,
+        "step": 1,
+        "default": 143,
+        "live": true,
+        "setting": true
+      },
+      {
+        "id": "flip",
+        "name": "Rotate 180°",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x3C",
+            "label": "0x3C"
+          }
+        ],
+        "default": "0x3C",
+        "rebuild": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true
+      },
+      {
+        "id": "text_size",
+        "name": "Text size",
+        "type": "enum",
+        "info": "Large text shows fewer characters per line.",
+        "options": [
+          {
+            "v": 1,
+            "label": "Small"
+          },
+          {
+            "v": 2,
+            "label": "Large"
+          }
+        ],
+        "default": 1
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
+    "dashboard": {
+      "widget": "display"
+    },
+    "source": "driver"
+  },
+  {
+    "type": "drv:ssd1306_128x64",
+    "rev": 1,
+    "name": "OLED 128×64",
+    "category": "device",
+    "summary": "Monochrome display, 1.3 inch",
+    "driver": {
+      "id": "ssd1306_128x64",
+      "version": "1.0.0",
+      "kind": "display",
+      "vendor": "Adafruit (SSD1306)",
+      "links": {
+        "product": "https://www.adafruit.com/product/938"
+      },
+      "i2c": {
+        "addr": [
+          "0x3D",
+          "0x3C"
+        ],
+        "current_ma": 20
+      },
+      "display": {
+        "width": 128,
+        "height": 64
+      }
+    },
+    "inputs": [
+      {
+        "id": "line1",
+        "name": "Line 1",
+        "type": "text"
+      },
+      {
+        "id": "line2",
+        "name": "Line 2",
+        "type": "text"
+      },
+      {
+        "id": "line3",
+        "name": "Line 3",
+        "type": "text"
+      },
+      {
+        "id": "line4",
+        "name": "Line 4",
+        "type": "text"
+      },
+      {
+        "id": "bar",
+        "name": "Bar",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "info": "Draws a bar along the bottom edge while connected."
+      },
+      {
+        "id": "on",
+        "name": "On",
+        "type": "bool",
+        "default": true
+      }
+    ],
+    "outputs": [],
+    "params": [
+      {
+        "id": "contrast",
+        "name": "Brightness",
+        "type": "num",
+        "min": 0,
+        "max": 255,
+        "step": 1,
+        "default": 207,
+        "live": true,
+        "setting": true
+      },
+      {
+        "id": "flip",
+        "name": "Rotate 180°",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x3D",
+            "label": "0x3D"
+          },
+          {
+            "v": "0x3C",
+            "label": "0x3C"
+          }
+        ],
+        "default": "0x3D",
+        "rebuild": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true
+      },
+      {
+        "id": "text_size",
+        "name": "Text size",
+        "type": "enum",
+        "info": "Large text shows fewer characters per line.",
+        "options": [
+          {
+            "v": 1,
+            "label": "Small"
+          },
+          {
+            "v": 2,
+            "label": "Large"
+          }
+        ],
+        "default": 1
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
+    "dashboard": {
+      "widget": "display"
+    },
+    "source": "driver"
+  },
+  {
+    "type": "drv:st25dv16k",
+    "rev": 1,
+    "name": "ST25DV16K",
+    "category": "device",
+    "summary": "NFC tag: detects a phone held against it",
+    "driver": {
+      "id": "st25dv16k",
+      "version": "1.0.0",
+      "kind": "input",
+      "vendor": "STMicroelectronics",
+      "links": {
+        "product": "https://www.adafruit.com/product/4701",
+        "datasheet": "https://www.st.com/resource/en/datasheet/st25dv04k.pdf"
+      },
+      "i2c": {
+        "addr": [
+          "0x53"
+        ],
+        "aux": [
+          "0x57"
+        ],
+        "current_ma": 1
+      }
+    },
+    "inputs": [],
+    "outputs": [
+      {
+        "id": "field",
+        "name": "Phone near",
+        "type": "bool",
+        "widget": "toggle",
+        "info": "True while an NFC reader (a phone) powers the tag with its RF field."
+      }
+    ],
+    "params": [
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x53",
+            "label": "0x53"
+          }
+        ],
+        "default": "0x53",
+        "rebuild": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}",
+      "i2c:{mux_ch}:0x57"
+    ],
+    "source": "driver"
+  },
+  {
+    "type": "drv:veml7700",
+    "rev": 1,
+    "name": "VEML7700",
+    "category": "device",
+    "summary": "Ambient light in lux",
+    "driver": {
+      "id": "veml7700",
+      "version": "1.0.0",
+      "kind": "sensor",
+      "vendor": "Vishay",
+      "links": {
+        "product": "https://www.adafruit.com/product/4162",
+        "datasheet": "https://www.vishay.com/docs/84286/veml7700.pdf"
+      },
+      "i2c": {
+        "addr": [
+          "0x10"
+        ],
+        "current_ma": 1
+      }
+    },
+    "inputs": [],
+    "outputs": [
+      {
+        "id": "lux",
+        "name": "Illuminance",
+        "type": "num",
+        "unit": "lx",
+        "range": [
+          0,
+          120000
+        ],
+        "decimals": 1,
+        "widget": "gauge"
+      }
+    ],
+    "params": [
+      {
+        "id": "gain",
+        "name": "Gain",
+        "type": "enum",
+        "default": 0,
+        "options": [
+          {
+            "v": 2,
+            "label": "×1/8"
+          },
+          {
+            "v": 3,
+            "label": "×1/4"
+          },
+          {
+            "v": 0,
+            "label": "×1"
+          },
+          {
+            "v": 1,
+            "label": "×2"
+          }
+        ],
+        "info": "Lower gain for bright light (sunlight), higher gain for dim rooms.",
+        "expert": true
+      },
+      {
+        "id": "it_ms",
+        "name": "Integration time",
+        "type": "enum",
+        "default": 100,
+        "unit": "ms",
+        "options": [
+          {
+            "v": 25,
+            "label": "25 ms"
+          },
+          {
+            "v": 50,
+            "label": "50 ms"
+          },
+          {
+            "v": 100,
+            "label": "100 ms"
+          },
+          {
+            "v": 200,
+            "label": "200 ms"
+          },
+          {
+            "v": 400,
+            "label": "400 ms"
+          },
+          {
+            "v": 800,
+            "label": "800 ms"
+          }
+        ],
+        "info": "Longer times resolve dimmer light; the value updates once per integration time.",
+        "expert": true
+      },
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x10",
+            "label": "0x10"
+          }
+        ],
+        "default": "0x10",
+        "rebuild": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
+    "source": "driver"
+  },
+  {
+    "type": "drv:vl6180x",
+    "rev": 1,
+    "name": "VL6180X",
+    "category": "device",
+    "summary": "Laser distance, 5–200 mm",
+    "driver": {
+      "id": "vl6180x",
+      "version": "1.0.0",
+      "kind": "sensor",
+      "vendor": "STMicroelectronics",
+      "links": {
+        "product": "https://www.adafruit.com/product/3316",
+        "datasheet": "https://www.st.com/resource/en/datasheet/vl6180x.pdf"
+      },
+      "i2c": {
+        "addr": [
+          "0x29"
+        ],
+        "current_ma": 25
+      }
+    },
+    "inputs": [],
+    "outputs": [
+      {
+        "id": "distance",
+        "name": "Distance",
+        "type": "num",
+        "unit": "mm",
+        "range": [
+          0,
+          200
+        ],
+        "decimals": 0,
+        "widget": "bar",
+        "info": "No value when nothing is in range."
+      }
+    ],
+    "params": [
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x29",
+            "label": "0x29"
+          }
+        ],
+        "default": "0x29",
+        "rebuild": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
+    "source": "driver"
   }
 ]

@@ -68,3 +68,8 @@ void            runtimeTickStatsReset( void );
 // The graph whose I/O hooks the io task may run until runtimeIoLeave (NULL when none).
 graph_t * runtimeIoEnter( void );
 void      runtimeIoLeave( void );
+
+// The replaced graph while its I/O nodes still need their stop hooks (NULL otherwise). The io task runs them and then
+// calls runtimeIoRetiredDone; until then the graph is not freed.
+graph_t * runtimeIoRetired( void );
+void      runtimeIoRetiredDone( void );

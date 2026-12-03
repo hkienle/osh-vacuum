@@ -25,6 +25,7 @@ static volatile bool     m_ioBusy;
 static volatile uint32_t m_ioEpoch;
 static uint32_t          m_retireEpoch;
 static bool              m_retireBusy;
+static volatile bool     m_retireNeedsIo;  // the io task must run stop hooks of the retired graph before it is freed
 
 void runtimeLock( void ) { halMutexLock( m_mutex ); }
 
@@ -103,6 +104,8 @@ static void carry( node_ctx_t * t_old, node_ctx_t * t_new ) {
   t_new->ioNextMs     = t_old->ioNextMs;
   t_new->ioLastPollMs = t_old->ioLastPollMs;
   t_new->ioLastWriteMs = t_old->ioLastWriteMs;
+  t_new->ioWritePending = t_old->ioWritePending;
+  t_new->ioRestart    = t_old->ioRestart;
   t_old->carried      = true;
   t_new->carried      = true;
   for ( uint8_t k = 0; k < t_new->desc->paramCount; ++k ) {  // changed live parameters: tell the node
@@ -150,6 +153,20 @@ static void transition( graph_t * t_old, graph_t * t_new ) {
   }
 }
 
+// True if a leaving graph has started I/O nodes whose stop hook must run in the io task.
+static bool needsIoStop( const graph_t * t_g ) {
+
+  for ( uint16_t k = 0; t_g && k < t_g->count; ++k ) {
+
+    const node_ctx_t * n = &t_g->nodes[k];
+    if ( n->type->io && n->type->io->stop && !n->carried && !n->failed ) {
+
+      return true;
+    }
+  }
+  return false;
+}
+
 static void applyPending( void ) {
 
   if ( !m_pending || m_retired ) {
@@ -161,10 +178,11 @@ static void applyPending( void ) {
   m_pending      = NULL;
   transition( prev, next );
   halCriticalEnter();
-  m_active      = next;
-  m_retired     = prev;
-  m_retireEpoch = m_ioEpoch;
-  m_retireBusy  = m_ioBusy;
+  m_active        = next;
+  m_retired       = prev;
+  m_retireEpoch   = m_ioEpoch;
+  m_retireBusy    = m_ioBusy;
+  m_retireNeedsIo = needsIoStop( prev );
   halCriticalExit();
   overridesBind( next );
 }
@@ -243,7 +261,8 @@ err_t runtimeLoadText( const char * t_text, size_t t_len, problems_t * t_problem
 void runtimeCollect( void ) {
 
   halCriticalEnter();
-  graph_t * done = ( m_retired && ( !m_retireBusy || m_ioEpoch != m_retireEpoch ) ) ? m_retired : NULL;
+  bool      left = !m_retireBusy || m_ioEpoch != m_retireEpoch;
+  graph_t * done = ( m_retired && !m_retireNeedsIo && left ) ? m_retired : NULL;
   if ( done ) {
 
     m_retired = NULL;
@@ -262,9 +281,10 @@ void runtimeShutdown( void ) {
   graphFree( m_active );
   graphFree( m_pending );
   graphFree( m_retired );
-  m_active  = NULL;
-  m_pending = NULL;
-  m_retired = NULL;
+  m_active        = NULL;
+  m_pending       = NULL;
+  m_retired       = NULL;
+  m_retireNeedsIo = false;
   overridesReset();
   runtimeUnlock();
 }
@@ -424,3 +444,13 @@ void runtimeIoLeave( void ) {
   m_ioEpoch++;
   halCriticalExit();
 }
+
+graph_t * runtimeIoRetired( void ) {
+
+  halCriticalEnter();
+  graph_t * g = m_retireNeedsIo ? m_retired : NULL;
+  halCriticalExit();
+  return g;
+}
+
+void runtimeIoRetiredDone( void ) { m_retireNeedsIo = false; }

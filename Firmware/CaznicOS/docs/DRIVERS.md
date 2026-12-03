@@ -1,0 +1,280 @@
+# CaznicOS drivers
+
+A driver teaches CaznicOS one I2C device. It is a single JSON file in `drivers/`; the device loads it, checks it,
+compiles it and offers it as the node type `drv:<id>` in the editor. No firmware build is needed: drivers can be
+installed at runtime from the app (Device panel → Drivers) and the bundled ones are compiled into the firmware image.
+
+The same loader and interpreter run on the ESP32, in `caznic-tool` (CI) and inside the app (WebAssembly), so a file
+that passes `caznic-tool check-driver` behaves identically everywhere.
+
+Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-templates) ·
+[Expressions](#expressions) · [Runtime behaviour](#runtime-behaviour) · [Displays](#displays) ·
+[Test vectors](#test-vectors) · [The node type a driver becomes](#the-node-type-a-driver-becomes) ·
+[Limits](#limits) · [Checking](#checking) · [Contributing a driver](#contributing-a-driver) ·
+[Bundled drivers](#bundled-drivers)
+
+## File layout
+
+```json
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "sht40", "version": "1.0.0",
+  "name": "SHT40", "summary": "Temperature and humidity", "category": "sensor",
+  "vendor": "Sensirion", "links": { "product": "https://www.adafruit.com/product/4885" },
+  "i2c": { "addr": ["0x44"], "current_ma": 1 },
+  "outputs": [
+    { "id": "temperature", "name": "Temperature", "type": "num", "unit": "°C", "range": [-40, 125], "decimals": 1 }
+  ],
+  "init": [ { "w": "94" }, { "wait": 1 } ],
+  "poll": { "every_ms": 500, "ops": [
+    { "w": "FD" }, { "wait": 10 }, { "r": 6, "to": "d" },
+    { "set": { "temperature": "-45 + 175 * u16be(d,0) / 65535" } }
+  ] },
+  "tests": [ { "name": "25 °C", "init": ["w 94"], "poll": ["w FD", "r 66 66 93 72 B0 DC"], "expect": { "temperature": [25, 0.01] } } ]
+}
+```
+
+| Key | Required | Content |
+|---|---|---|
+| `driver` | yes | Format version, `1`. |
+| `requires` | | Interpreter level the file needs (default 1). A device with a lower level refuses the file. |
+| `id` | yes | `[a-z][a-z0-9_]{1,23}`, equal to the file name. The node type is `drv:<id>`. |
+| `version` | yes | Semantic version (`1.2.0`, `1.3.0-beta.1`). Bump it with every change. |
+| `name` · `summary` | yes | Shown in the palette: name ≤ 24 characters, one functional line ≤ 60 characters. |
+| `category` | yes | `sensor`, `input`, `display`, `light` or `io` (the palette groups all drivers under "Devices"). |
+| `vendor` · `links` | | Free text; `links: { "product": url, "datasheet": url }`. |
+| `i2c` | yes | `addr`: selectable addresses as strings (`"0x44"`), the first is the default, at most 8. `aux`: further fixed addresses the device occupies (at most 4, claimed as resources). `speed`: highest bus clock the device supports (10 000 – 1 000 000 Hz, default 400 000; the bus runs at the slowest device of the graph). `current_ma`: typical supply current for the rail budget. `0x45` (the on-board current sensor) is never allowed. |
+| `params` | | Parameters of the node: `num`, `bool`, `enum` (numeric `options`) or `color`, with the usual keys (`default`, `min`, `max`, `step`, `unit`, `options`, `info`, `setting`, `expert`, `show_if`). `"live": true` means a change runs `write` instead of re-running `init`. |
+| `outputs` | | Output ports: `id`, `name`, `type` (`num`, `bool`, `color`), `unit`, `range`, `decimals`, `widget`, `info`. |
+| `inputs` | | Input ports: `id`, `name`, `type`, `default`. Not allowed with `display`. |
+| `safe` | | Value per input used while the input is invalid (unconnected source failed, `null`). Without it the last valid value is kept. |
+| `vars` | | Numbers kept between runs: `{ "name": initial }`. |
+| `detect` | | Short sequence that succeeds only on this device; the bus scan uses it to suggest drivers. Must not change the device's state. |
+| `init` | yes | Runs after power-up, after a non-live parameter changed and whenever the device reappears. May be `[]`. |
+| `poll` | | `{ "every_ms": n, "ops": [...] }`, n ≥ 10. Reads the device and sets outputs. |
+| `write` | | `{ "min_ms": n, "ops": [...] }`. Runs when an input or a live parameter changed, at most every `min_ms`. |
+| `deinit` | | Runs when the node leaves the graph (display off, outputs released). |
+| `seq` | | Named sequences for `call`: `{ "pixels": [...] }`, at most 16. |
+| `display` | | Display profile, see [Displays](#displays). |
+| `dashboard` | | Composite dashboard widget: `{ "widget": "imu", "ports": { "pitch": "pitch", "roll": "roll" } }`. |
+| `tests` | bundled: yes | Test vectors, see [Test vectors](#test-vectors). |
+
+Names (parameter, port, var, local and buffer ids) follow `[a-z][a-z0-9_]{0,15}` and share one namespace per driver.
+`addr`, `mux_ch` and `text_size` are reserved.
+
+## Ops
+
+A sequence is a list of ops. Each op is an object whose first key is the verb. Unknown keys are errors.
+
+| Op | Example | Meaning |
+|---|---|---|
+| write | `{ "w": "F6" }` | One write transaction (START, bytes, STOP). |
+| read | `{ "r": 6, "to": "d" }` | Read 1–64 bytes into buffer `d`. |
+| write-read | `{ "w": "2D", "r": 14, "to": "d" }` | Write, repeated START, read (a register read). |
+| aux address | `{ "w": "31 08", "at": "0x0C" }` | Any bus op can address one of the declared `aux` addresses. |
+| writes | `{ "writes": ["02 07 01", "02 08 01"] }` | Several write transactions (init tables). |
+| wait | `{ "wait": 10 }` | Milliseconds (> 0, ≤ 2000), fractions allowed. |
+| set | `{ "set": { "t": "u16be(d,0) / 100" } }` | Evaluate and assign, in the order written. A target is an output, a var, or else a local of this run. `nan` marks an output invalid. |
+| check | `{ "check": "u8(id,0) == 0xB4", "else": "wrong chip id" }` | Stop the sequence with this message (code `check`) if false. |
+| if | `{ "if": "u8(m,0) & 1", "then": [...], "else": [...] }` | Conditional. |
+| until | `{ "until": "u8(s,0) & 4", "do": [...], "timeout": 50, "every": 2 }` | Run `do`, test, wait `every` ms (default 1), repeat until true. `timeout` (≤ 2000 ms) is mandatory; reaching it stops the sequence (code `timeout`). |
+| repeat | `{ "repeat": 12, "as": "k", "do": [...] }` | 1–64 times; the counter (0, 1, …) is the local `k`. |
+| call | `{ "call": "pixels" }` | Run a named sequence. It shares the caller's locals. No recursion. |
+| fb | `{ "fb": { "prefix": "40", "chunk": 32 } }` | Displays: the whole framebuffer in chunks, each preceded by `prefix`. |
+| fb_pages | `{ "fb_pages": { "cmd": "00 {0xB0 + page} 10 00", "prefix": "40", "chunk": 32 } }` | Displays: per 8-pixel page, `cmd` (with the local `page`), then that page's bytes in chunks. |
+
+A NACK, a bus error or a bus timeout in any bus op stops the sequence. Nesting of `if`, `until`, `repeat` and `call`
+is limited to four levels (a call counts as one level plus the depth of the called sequence).
+
+## Byte templates
+
+`w`, `writes`, `prefix` and `cmd` are byte templates: hex bytes separated by spaces, plus expressions in braces.
+
+| Part | Bytes | Example |
+|---|---|---|
+| `0E` | one literal byte | `"0E 05"` |
+| `{expr}` | the value's low byte | `"81 {contrast}"`, `"{0x41 + 2 * k}"` |
+| `{expr:u16be}` · `{expr:u16le}` | two bytes | `"00 {conf:u16le}"` |
+| `{expr:u32be}` · `{expr:u32le}` | four bytes | `"11 30 {pos:u32be}"` |
+
+Values are truncated to integers; negative values wrap (`{-1}` is `FF`); `nan` gives `00`. A template produces
+1–64 bytes. Errors point at the column inside the string.
+
+## Expressions
+
+The expression language is shared with the `expression` node (PLAN §5.5): double precision, `nan` for invalid values.
+
+- Literals `1.5`, `1e-3`, `0x1F`, `true`, `false`, `nan`. Operators by precedence: `!` `~` unary `-` · `*` `/` `%` ·
+  `+` `-` · `<<` `>>` · `<` `<=` `>` `>=` · `==` `!=` · `&` · `^` · `|` · `&&` · `||` · `?:`. Bit operators work on
+  the value truncated to uint32. Division by zero gives `nan`.
+- Decoding (buffer, offset): `u8` `s8` `u16be` `u16le` `s16be` `s16le` `u24be` `u24le` `s24be` `s24le` `u32be`
+  `u32le` `s32be` `s32le`; `len(buf)`; `crc8(buf, offset, count, poly, init)`; `bits(x, lsb, count)`; `sx(x, bits)`.
+  Reading past the bytes the last read delivered stops the sequence with code `range`.
+- Math: `min` `max` `clamp(x, lo, hi)` `abs` `floor` `ceil` `round` `sqrt` `pow` `exp` `ln` `log10` `sin` `cos`
+  `atan2` `deg` `rad` `isnan`. Color: `r(c)` `g(c)` `b(c)` (0–255), `rgb(r, g, b)`.
+- Identifiers: parameters (enum = option value, bool = 0/1, color = 0xRRGGBB), inputs, outputs (their last value),
+  vars, locals, buffers (only as the first argument of a decoding function), the `repeat` counter and `page`.
+
+Locals start as `nan` on every run, vars keep their value, outputs keep their last value until set.
+
+## Runtime behaviour
+
+The io task schedules every driver node (PLAN §3.8, §5.4):
+
+- **Start**: `init` runs when the node starts. If the device does not answer (NACK) the node is `missing` and `init`
+  is retried every second; any other failure (`check`, `timeout`, `range`, …) makes it `error`, retried every 5 s.
+  After a successful `init` the node is `ok`, `poll` runs at once and `write` runs once with the current inputs.
+- **Poll**: every `every_ms`. Outputs reach the graph after each successful run. One or two failures in a row keep
+  the last values; the third makes the node `missing` (outputs invalid) and it starts over from `init` once the
+  device answers again.
+- **Write**: after an input changed (displays: after the content changed) or a live parameter changed, at most every
+  `min_ms` (displays: `1000 / max_fps`). A failed write is retried.
+- **Parameters**: a live parameter with a `write` sequence runs `write`; any other parameter re-runs `init`; `addr`
+  and `mux_ch` rebuild the node.
+- **Removal**: `deinit` runs when the node leaves the graph. A node kept across a configuration change (same id,
+  type and structural parameters) keeps running without `deinit`/`init`.
+- **Errors** are reported per node as `{seq, op, code, msg}`, e.g. `poll`, `poll/4`, `nack`,
+  `no answer from 0x44`. `code` is one of `nack`, `bus`, `timeout`, `check`, `range`, `budget`.
+- **Sandbox**: a driver reaches only its own address and its `aux` addresses (through its multiplexer channel); never
+  0x45 or the multiplexer. Each run executes at most 2000 ops (code `budget`).
+
+## Displays
+
+A driver with a `display` block drives a monochrome display:
+
+```json
+"display": {
+  "width": 128, "height": 64, "layout": "pages", "max_fps": 10,
+  "flush": [ { "w": "00 21 00 7F 22 00 07" }, { "fb": { "prefix": "40", "chunk": 32 } } ]
+}
+```
+
+- `width` 8–256, `height` 8–128 (a multiple of 8), `layout` `"pages"`: the framebuffer has `width × height / 8` bytes,
+  page-major, one byte = 8 vertical pixels with the LSB on top (SSD1306, SH1106, SH1107). `max_fps` 1–30 (default 10).
+- `flush` sends the framebuffer, usually with `fb` or `fb_pages`. It runs only when the content changed, at most
+  `max_fps` times per second, and once after `init`.
+- The node gets the standard display inputs (do not declare `inputs`): `line1`…`line4` (text), `bar` (%, optional)
+  and `on` (default true), plus the parameter `text_size` (1 Small, 2 Large).
+
+Panel layout (rendered by the native `gfx` service with a 5×7 font in 6 × 8 pixel cells):
+
+| Rule | Small (`text_size` 1) | Large (`text_size` 2) |
+|---|---|---|
+| Line *k* (1–4) starts at row | 8 · (*k* − 1) | 16 · (*k* − 1) |
+| Characters per line | width / 6 (21 on 128 px) | width / 12 (10 on 128 px) |
+| Lines visible on 128×32 | 4 | 2 (`line1`, `line2`) |
+| Lines visible on 128×64 | 4 (rows 32–63 free) | 4 |
+| Lines visible on 128×128 | 4 (rows 32–127 free) | 4 (rows 64–127 free) |
+
+- Text is left-aligned and clipped at the right edge; characters outside ASCII 0x20–0x7E show as `?`; `°` is supported.
+- While `bar` is connected, a framed bar of `bar` % (clamped to 0–100) fills the bottom 6 pixel rows and covers
+  whatever text is there (on 128×32 small text: the lower part of `line4`).
+- `on` false blanks the display (the framebuffer is cleared and flushed; `deinit` usually switches the panel off).
+- An unconnected or invalid line is empty.
+
+## Test vectors
+
+Every bundled driver carries test vectors: recorded bus transcripts with the expected outputs. CI runs them with the
+real interpreter against a strict fake bus, and the simulator replays the first vector as a stand-in for the device.
+
+```jsonc
+{ "name": "25 °C, 50 %",                     // ≤ 40 characters
+  "params": { "precision": 1 },              // parameter values (others: defaults)
+  "inputs": { "color": "#FF8000" },          // input values for `write`
+  "init":  ["w 94"],                         // bus traffic of init
+  "write": ["w 0E 04 00 00 80 FF 00"],       // bus traffic of one write run
+  "poll":  ["w FD", "r 66 66 93 72 B0 DC"],  // bus traffic of one poll
+  "expect": { "temperature": [25.0, 0.01], "humidity": [50, 0.5], "alarm": false, "error": null } }
+```
+
+- Phases run in the order `init`, `write`, `poll`; a phase without a transcript is skipped (`[]` means "no traffic").
+- `w <bytes>`: the driver must write exactly these bytes (`??` matches any byte). `r <bytes>`: the device answers
+  the next read with these bytes (the count must match the op). `w@0C …` / `r@0C …` address an aux address.
+- A write-read is two lines: `w 2D` then `r …`. Waits do not appear; they run on a virtual clock.
+- Every line must be used and nothing may be left over. A mismatch reports the phase and line, for example
+  `poll: line 2: expected "w FD", driver wrote FE`.
+- `expect`: `[value, tolerance]` or a plain number (exact), `true`/`false`, or `null` (invalid). Outputs not listed
+  are not checked.
+- The first vector should start with `init`, so the simulator can replay the device from power-up.
+- Record a transcript from a real device with `drv.test` and `trace: true` (the app offers "Copy as test vector").
+
+## The node type a driver becomes
+
+The loader generates the node type descriptor (`catalog.get`) from the file:
+
+- `type` `drv:<id>`, `category` `device`, `source` `driver`, and a `driver` block with `id`, `version`, `kind` (the
+  file's `category`), `vendor`, `links`, `i2c` (`addr`, `aux`, `current_ma`) and, for displays, `display`.
+- Parameters: the driver's own, then `addr` (type `addr`, the file's addresses as options), `mux_ch` (enum −1 None,
+  0–3 "Channel n"; only meaningful with a multiplexer in the configuration) and, for displays, `text_size`.
+  `addr` and `mux_ch` rebuild the node when changed.
+- Resources: `i2c:{mux_ch}:{addr}` and `i2c:{mux_ch}:0xNN` per aux address, so two nodes can never share a device.
+- `dashboard` as given; displays get `{ "widget": "display" }`.
+
+## Limits
+
+| What | Limit |
+|---|---|
+| File size | 16 KB |
+| Addresses · aux addresses | 8 · 4 |
+| Parameters · ports (inputs + outputs) · vars · locals | 16 · 24 · 16 · 16 |
+| Buffers | 8, 256 bytes together, a read ≤ 64 bytes |
+| Ops (all sequences) · named sequences | 512 · 16 |
+| Nesting (if, until, repeat, call) | 4 levels |
+| `repeat` | 1–64 |
+| `wait`, `until.timeout` | ≤ 2000 ms |
+| Worst-case duration: `detect` · `init` · `poll` · `write` · `deinit` · `flush` | 100 · 2000 · 150 · 100 · 100 · 100 ms |
+| Op executions per run | 2000 |
+| `poll.every_ms` | 10 – 60 000 |
+
+The duration budget is checked when the file loads: waits, `until` timeouts (plus their body once), `repeat` counts
+and 1 ms per bus transaction, through calls. A driver that could exceed it is refused.
+
+## Checking
+
+```sh
+sim/out/host/caznic-tool check-driver drivers/sht40.json     # loader + every test vector
+sim/out/host/caznic-tool check-driver --json drivers/*.json  # machine-readable
+npm run check:drivers                                        # what CI runs
+```
+
+`check-driver` prints each problem with its JSON pointer and, inside expressions and templates, the column:
+
+```text
+drivers/x.json: 2 errors
+  /poll/ops/4/set/temperature:7  unknown name 'tempp'
+  /init  worst case 2150 ms exceeds the 2000 ms budget of init (waits, until timeouts and 1 ms per transaction)
+```
+
+`npm run check:drivers` (`tools/check-drivers.mjs`) builds the host tools and checks every file in `drivers/`:
+the JSON Schema `schema/driver-1.schema.json`, the loader and all test vectors, `id` equal to the file name, a valid
+version that is higher than in the base revision when the file changed (`--base <git ref>`, default `HEAD`), test
+vectors present and, for non-display drivers, at least one with a non-empty `expect`. It also checks
+`configs/*.json` against `schema/config-1.schema.json` and the device validator.
+
+## Contributing a driver
+
+1. Copy the closest bundled driver (sensor: `sht40`, registers with banks: `icm20948`, ready polling: `vl6180x`,
+   inputs and outputs: `seesaw_neoslider`, display: `ssd1306_128x64`).
+2. Edit it with the datasheet at hand; the `$schema` line gives completion in editors.
+3. Validate in the app (Device panel → Drivers → "Load file"; works with the simulator) or with `check-driver`.
+4. Test on the real part with `drv.test` (Drivers → Test). Copy the recorded transcript as a test vector and add
+   the outputs you read as `expect`.
+5. Open a pull request with the single file. Bump `version` whenever you change a released file.
+
+## Bundled drivers
+
+| File | Device | Outputs · inputs | Notes |
+|---|---|---|---|
+| `sht40` | Sensirion SHT40 | temperature, humidity | CRC-checked, high precision measurement. |
+| `veml7700` | Vishay VEML7700 | lux | Parameters gain and integration time (expert). Resolution 0.0042 lx/count at gain ×2 and 800 ms (current datasheet); no non-linearity correction. |
+| `lps33hw` | ST LPS33HW | pressure (hPa), temperature | 10 Hz continuous mode with block data update; values update only when new data is flagged. |
+| `vl6180x` | ST VL6180X | distance (mm) | Loads ST's recommended settings when fresh out of reset; invalid when nothing is in range. |
+| `icm20948` | TDK ICM-20948 | pitch, roll, ax…az, gx…gz, mx…mz, temperature | Pitch and roll from gravity (no fusion). The magnetometer (AK09916) sits at aux 0x0C. |
+| `mpr121` | NXP MPR121 | touched (mask), pad0…pad11 | Touch and release thresholds (expert). |
+| `seesaw_neoslider` | Adafruit NeoSlider | position % · color | Four pixels show `color`; `reverse` parameter. |
+| `seesaw_encoder` | Adafruit I2C rotary encoder | position (steps), button · color | Position counts from 0 at start; one pixel. |
+| `pcf8574` | NXP/TI PCF8574 | pin0…pin7 · low0…low7 | Quasi-bidirectional: `lowN` true pulls pin N low (LEDs, relays to GND); false releases it (input with weak pull-up). Pins read back on `pinN`. 100 kHz device. |
+| `st25dv16k` | ST ST25DV16K | field | Only the RF-field flag (a phone is near); no NDEF. Identity read from the system area at aux 0x57. Not yet verified on hardware. |
+| `ssd1306_128x64` | 1.3" OLED 128×64 | display | Live `contrast`, `flip`. |
+| `ssd1306_128x32` | 0.91" OLED 128×32 | display | Live `contrast`, `flip`. |
+| `sh1107_128x128` | 1.12" OLED 128×128 | display | Paged flush (`fb_pages`), max 5 frames per second. |

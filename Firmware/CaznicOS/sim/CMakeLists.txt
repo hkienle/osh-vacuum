@@ -16,6 +16,15 @@ endif()
 
 set(CAZNIC_WARNINGS -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes)
 
+# core and port_host link each other (the core calls the HAL); Apple's linker reports the repeated archives.
+if(APPLE)
+  include(CheckLinkerFlag)
+  check_linker_flag(C "-Wl,-no_warn_duplicate_libraries" CAZNIC_LD_NO_DUP_WARN)
+  if(CAZNIC_LD_NO_DUP_WARN)
+    add_link_options("-Wl,-no_warn_duplicate_libraries")
+  endif()
+endif()
+
 # ---------------------------------------------------------------- core
 add_subdirectory("${CAZNIC_ROOT}/firmware/components/core" core)
 
@@ -25,12 +34,14 @@ add_subdirectory("${CAZNIC_ROOT}/firmware/components/core" core)
 file(GLOB CAZNIC_DRIVER_FILES CONFIGURE_DEPENDS "${CAZNIC_ROOT}/drivers/*.json")
 set(CAZNIC_DEFAULT_CONFIG "${CAZNIC_ROOT}/configs/default.json")
 set(CAZNIC_ASSETS_C "${CMAKE_CURRENT_BINARY_DIR}/embedded_assets.c")
+string(REPLACE ";" "|" CAZNIC_DRIVER_ARG "${CAZNIC_DRIVER_FILES}")  # a shell would split a ;-list
 add_custom_command(
   OUTPUT "${CAZNIC_ASSETS_C}"
   COMMAND ${CMAKE_COMMAND} -DOUT=${CAZNIC_ASSETS_C} -DDEFAULT_CONFIG=${CAZNIC_DEFAULT_CONFIG}
-          "-DDRIVERS=${CAZNIC_DRIVER_FILES}" -P "${CMAKE_CURRENT_LIST_DIR}/embed_assets.cmake"
+          "-DDRIVERS=${CAZNIC_DRIVER_ARG}" -P "${CMAKE_CURRENT_LIST_DIR}/embed_assets.cmake"
   DEPENDS ${CAZNIC_DRIVER_FILES} "${CMAKE_CURRENT_LIST_DIR}/embed_assets.cmake"
-  COMMENT "Embedding bundled drivers and the default configuration")
+  COMMENT "Embedding bundled drivers and the default configuration"
+  VERBATIM)
 
 # ---------------------------------------------------------------- host port
 file(GLOB CAZNIC_PORT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/port_host/*.c")

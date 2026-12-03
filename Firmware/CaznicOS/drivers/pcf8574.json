@@ -1,0 +1,53 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "pcf8574", "version": "1.0.0",
+  "name": "PCF8574", "summary": "8 digital pins: read switches, sink LEDs or relays", "category": "io",
+  "vendor": "NXP / TI",
+  "links": { "product": "https://www.adafruit.com/product/5545", "datasheet": "https://www.ti.com/lit/ds/symlink/pcf8574.pdf" },
+  "i2c": { "addr": ["0x20", "0x21", "0x22", "0x23", "0x24", "0x25", "0x26", "0x27"], "speed": 100000, "current_ma": 1 },
+  "outputs": [
+    { "id": "pin0", "name": "Pin 0", "type": "bool" },
+    { "id": "pin1", "name": "Pin 1", "type": "bool" },
+    { "id": "pin2", "name": "Pin 2", "type": "bool" },
+    { "id": "pin3", "name": "Pin 3", "type": "bool" },
+    { "id": "pin4", "name": "Pin 4", "type": "bool" },
+    { "id": "pin5", "name": "Pin 5", "type": "bool" },
+    { "id": "pin6", "name": "Pin 6", "type": "bool" },
+    { "id": "pin7", "name": "Pin 7", "type": "bool" }
+  ],
+  "inputs": [
+    { "id": "low0", "name": "Pull pin 0 low", "type": "bool", "default": false },
+    { "id": "low1", "name": "Pull pin 1 low", "type": "bool", "default": false },
+    { "id": "low2", "name": "Pull pin 2 low", "type": "bool", "default": false },
+    { "id": "low3", "name": "Pull pin 3 low", "type": "bool", "default": false },
+    { "id": "low4", "name": "Pull pin 4 low", "type": "bool", "default": false },
+    { "id": "low5", "name": "Pull pin 5 low", "type": "bool", "default": false },
+    { "id": "low6", "name": "Pull pin 6 low", "type": "bool", "default": false },
+    { "id": "low7", "name": "Pull pin 7 low", "type": "bool", "default": false }
+  ],
+  "safe": { "low0": false, "low1": false, "low2": false, "low3": false, "low4": false, "low5": false, "low6": false, "low7": false },
+  "init": [ { "r": 1, "to": "p" } ],
+  "poll": { "every_ms": 20, "ops": [
+    { "r": 1, "to": "p" },
+    { "set": {
+        "pin0": "bits(u8(p,0),0,1)", "pin1": "bits(u8(p,0),1,1)", "pin2": "bits(u8(p,0),2,1)", "pin3": "bits(u8(p,0),3,1)",
+        "pin4": "bits(u8(p,0),4,1)", "pin5": "bits(u8(p,0),5,1)", "pin6": "bits(u8(p,0),6,1)", "pin7": "bits(u8(p,0),7,1)" } }
+  ] },
+  "write": { "min_ms": 0, "ops": [
+    { "set": { "mask": "low0 + low1 * 2 + low2 * 4 + low3 * 8 + low4 * 16 + low5 * 32 + low6 * 64 + low7 * 128" } },
+    { "w": "{255 - mask}" }
+  ] },
+  "deinit": [ { "w": "FF" } ],
+  "tests": [
+    { "name": "pins 0 and 7 low, switches read back",
+      "init": ["r FF"],
+      "inputs": { "low0": true, "low7": true },
+      "write": ["w 7E"],
+      "poll": ["r 5A"],
+      "expect": { "pin0": false, "pin1": true, "pin2": false, "pin3": true, "pin4": true, "pin5": false, "pin6": true, "pin7": false } },
+    { "name": "all released",
+      "write": ["w FF"],
+      "poll": ["r FF"],
+      "expect": { "pin0": true, "pin7": true } }
+  ]
+}

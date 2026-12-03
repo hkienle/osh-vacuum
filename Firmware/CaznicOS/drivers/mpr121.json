@@ -1,0 +1,69 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "mpr121", "version": "1.0.0",
+  "name": "MPR121", "summary": "12 capacitive touch pads", "category": "input",
+  "vendor": "NXP",
+  "links": { "product": "https://www.adafruit.com/product/4830", "datasheet": "https://www.nxp.com/docs/en/data-sheet/MPR121.pdf" },
+  "i2c": { "addr": ["0x5A", "0x5B", "0x5C", "0x5D"], "current_ma": 1 },
+  "params": [
+    { "id": "touch", "name": "Touch threshold", "type": "num", "min": 1, "max": 255, "step": 1, "default": 12, "expert": true,
+      "info": "Lower values react to lighter touches and through thicker material." },
+    { "id": "release", "name": "Release threshold", "type": "num", "min": 1, "max": 255, "step": 1, "default": 6, "expert": true,
+      "info": "Keep it below the touch threshold." }
+  ],
+  "outputs": [
+    { "id": "touched", "name": "Touched pads", "type": "num", "range": [0, 4095], "decimals": 0,
+      "info": "Bit mask of the touched pads: pad 0 = 1, pad 1 = 2, pad 2 = 4, …" },
+    { "id": "pad0", "name": "Pad 0", "type": "bool", "widget": "touch" },
+    { "id": "pad1", "name": "Pad 1", "type": "bool", "widget": "touch" },
+    { "id": "pad2", "name": "Pad 2", "type": "bool", "widget": "touch" },
+    { "id": "pad3", "name": "Pad 3", "type": "bool", "widget": "touch" },
+    { "id": "pad4", "name": "Pad 4", "type": "bool", "widget": "touch" },
+    { "id": "pad5", "name": "Pad 5", "type": "bool", "widget": "touch" },
+    { "id": "pad6", "name": "Pad 6", "type": "bool", "widget": "touch" },
+    { "id": "pad7", "name": "Pad 7", "type": "bool", "widget": "touch" },
+    { "id": "pad8", "name": "Pad 8", "type": "bool", "widget": "touch" },
+    { "id": "pad9", "name": "Pad 9", "type": "bool", "widget": "touch" },
+    { "id": "pad10", "name": "Pad 10", "type": "bool", "widget": "touch" },
+    { "id": "pad11", "name": "Pad 11", "type": "bool", "widget": "touch" }
+  ],
+  "dashboard": { "widget": "touchpad", "ports": { "mask": "touched" } },
+  "detect": [ { "w": "5C", "r": 2, "to": "c" }, { "check": "u8(c,0) == 0x10 && (u8(c,1) == 0x24 || u8(c,1) == 0x20)" } ],
+  "init": [
+    { "w": "80 63" }, { "wait": 1 },
+    { "w": "5E 00" },
+    { "w": "5D", "r": 1, "to": "c" }, { "check": "u8(c,0) == 0x24", "else": "not an MPR121 (no reset value)" },
+    { "repeat": 12, "as": "k", "do": [ { "w": "{0x41 + 2 * k} {touch}" }, { "w": "{0x42 + 2 * k} {release}" } ] },
+    { "writes": [ "2B 01", "2C 01", "2D 0E", "2E 00", "2F 01", "30 05", "31 01", "32 00", "33 00", "34 00", "35 00",
+                  "5B 00", "5C 10", "5D 20" ] },
+    { "w": "5E 8C" }
+  ],
+  "poll": { "every_ms": 20, "ops": [
+    { "w": "00", "r": 2, "to": "t" },
+    { "set": { "touched": "u16le(t,0) & 0x0FFF" } },
+    { "set": {
+        "pad0": "bits(touched,0,1)", "pad1": "bits(touched,1,1)", "pad2": "bits(touched,2,1)", "pad3": "bits(touched,3,1)",
+        "pad4": "bits(touched,4,1)", "pad5": "bits(touched,5,1)", "pad6": "bits(touched,6,1)", "pad7": "bits(touched,7,1)",
+        "pad8": "bits(touched,8,1)", "pad9": "bits(touched,9,1)", "pad10": "bits(touched,10,1)", "pad11": "bits(touched,11,1)" } }
+  ] },
+  "deinit": [ { "w": "5E 00" } ],
+  "tests": [
+    { "name": "pads 0, 2 and 11 touched",
+      "init": ["w 80 63", "w 5E 00", "w 5D", "r 24", "w 41 0C", "w 42 06", "w 43 0C", "w 44 06", "w 45 0C", "w 46 06",
+               "w 47 0C", "w 48 06", "w 49 0C", "w 4A 06", "w 4B 0C", "w 4C 06", "w 4D 0C", "w 4E 06", "w 4F 0C",
+               "w 50 06", "w 51 0C", "w 52 06", "w 53 0C", "w 54 06", "w 55 0C", "w 56 06", "w 57 0C", "w 58 06",
+               "w 2B 01", "w 2C 01", "w 2D 0E", "w 2E 00", "w 2F 01", "w 30 05", "w 31 01", "w 32 00", "w 33 00",
+               "w 34 00", "w 35 00", "w 5B 00", "w 5C 10", "w 5D 20", "w 5E 8C"],
+      "poll": ["w 00", "r 05 08"],
+      "expect": { "touched": 2053, "pad0": true, "pad1": false, "pad2": true, "pad10": false, "pad11": true } },
+    { "name": "custom thresholds, over-current bit set",
+      "params": { "touch": 20, "release": 10 },
+      "init": ["w 80 63", "w 5E 00", "w 5D", "r 24", "w 41 14", "w 42 0A", "w 43 14", "w 44 0A", "w 45 14", "w 46 0A",
+               "w 47 14", "w 48 0A", "w 49 14", "w 4A 0A", "w 4B 14", "w 4C 0A", "w 4D 14", "w 4E 0A", "w 4F 14",
+               "w 50 0A", "w 51 14", "w 52 0A", "w 53 14", "w 54 0A", "w 55 14", "w 56 0A", "w 57 14", "w 58 0A",
+               "w 2B 01", "w 2C 01", "w 2D 0E", "w 2E 00", "w 2F 01", "w 30 05", "w 31 01", "w 32 00", "w 33 00",
+               "w 34 00", "w 35 00", "w 5B 00", "w 5C 10", "w 5D 20", "w 5E 8C"],
+      "poll": ["w 00", "r 00 80"],
+      "expect": { "touched": 0, "pad0": false, "pad11": false } }
+  ]
+}

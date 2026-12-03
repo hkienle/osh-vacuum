@@ -79,6 +79,10 @@ void problemsClear( problems_t * t_list ) {
 
 problem_t * problemsAddV( problems_t * t_list, severity_t t_sev, const char * t_rule, const char * t_fmt, va_list t_ap ) {
 
+  if ( !t_list ) {
+
+    return NULL;  // the caller does not want details
+  }
   if ( SEV_ERROR == t_sev ) {
 
     t_list->errors++;

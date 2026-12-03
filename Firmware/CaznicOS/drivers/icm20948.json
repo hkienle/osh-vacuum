@@ -1,0 +1,75 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "icm20948", "version": "1.0.0",
+  "name": "ICM-20948", "summary": "9-axis motion sensor", "category": "sensor",
+  "vendor": "TDK InvenSense",
+  "links": { "product": "https://www.adafruit.com/product/4554", "datasheet": "https://invensense.tdk.com/products/motion-tracking/9-axis/icm-20948/" },
+  "i2c": { "addr": ["0x69", "0x68"], "aux": ["0x0C"], "current_ma": 4 },
+  "params": [
+    { "id": "accel_range", "name": "Acceleration range", "type": "enum", "default": 0,
+      "options": [ { "v": 0, "label": "±2 g" }, { "v": 1, "label": "±4 g" }, { "v": 2, "label": "±8 g" }, { "v": 3, "label": "±16 g" } ] },
+    { "id": "gyro_range", "name": "Rotation range", "type": "enum", "default": 0,
+      "options": [ { "v": 0, "label": "±250 °/s" }, { "v": 1, "label": "±500 °/s" }, { "v": 2, "label": "±1000 °/s" }, { "v": 3, "label": "±2000 °/s" } ] }
+  ],
+  "outputs": [
+    { "id": "pitch", "name": "Pitch", "type": "num", "unit": "°", "range": [-90, 90], "decimals": 0 },
+    { "id": "roll",  "name": "Roll",  "type": "num", "unit": "°", "range": [-180, 180], "decimals": 0 },
+    { "id": "ax", "name": "Accel X", "type": "num", "unit": "g", "range": [-2, 2], "decimals": 2 },
+    { "id": "ay", "name": "Accel Y", "type": "num", "unit": "g", "range": [-2, 2], "decimals": 2 },
+    { "id": "az", "name": "Accel Z", "type": "num", "unit": "g", "range": [-2, 2], "decimals": 2 },
+    { "id": "gx", "name": "Gyro X", "type": "num", "unit": "°/s", "range": [-250, 250], "decimals": 0 },
+    { "id": "gy", "name": "Gyro Y", "type": "num", "unit": "°/s", "range": [-250, 250], "decimals": 0 },
+    { "id": "gz", "name": "Gyro Z", "type": "num", "unit": "°/s", "range": [-250, 250], "decimals": 0 },
+    { "id": "mx", "name": "Mag X", "type": "num", "unit": "µT", "range": [-100, 100], "decimals": 0 },
+    { "id": "my", "name": "Mag Y", "type": "num", "unit": "µT", "range": [-100, 100], "decimals": 0 },
+    { "id": "mz", "name": "Mag Z", "type": "num", "unit": "µT", "range": [-100, 100], "decimals": 0 },
+    { "id": "temperature", "name": "Temperature", "type": "num", "unit": "°C", "range": [-40, 85], "decimals": 1 }
+  ],
+  "dashboard": { "widget": "imu", "ports": { "pitch": "pitch", "roll": "roll" } },
+  "seq": { "bank0": [ { "w": "7F 00" } ], "bank2": [ { "w": "7F 20" } ] },
+  "detect": [ { "w": "7F 00" }, { "w": "00", "r": 1, "to": "who" }, { "check": "u8(who,0) == 0xEA" } ],
+  "init": [
+    { "call": "bank0" },
+    { "w": "00", "r": 1, "to": "who" }, { "check": "u8(who,0) == 0xEA", "else": "wrong chip id" },
+    { "w": "06 80" }, { "wait": 50 },
+    { "call": "bank0" },
+    { "w": "06 01" }, { "w": "07 00" }, { "w": "03 00" }, { "w": "0F 02" },
+    { "call": "bank2" },
+    { "w": "01 {(gyro_range << 1) | 1}" },
+    { "w": "14 {(accel_range << 1) | 1}" },
+    { "call": "bank0" },
+    { "wait": 10 },
+    { "w": "31 08", "at": "0x0C" }
+  ],
+  "poll": { "every_ms": 20, "ops": [
+    { "w": "2D", "r": 14, "to": "d" },
+    { "set": { "ka": "16384 / pow(2, accel_range)", "kg": "131 / pow(2, gyro_range)" } },
+    { "set": {
+        "ax": "s16be(d,0) / ka", "ay": "s16be(d,2) / ka", "az": "s16be(d,4) / ka",
+        "gx": "s16be(d,6) / kg", "gy": "s16be(d,8) / kg", "gz": "s16be(d,10) / kg",
+        "temperature": "s16be(d,12) / 333.87 + 21" } },
+    { "set": {
+        "pitch": "deg(atan2(-ax, sqrt(ay*ay + az*az)))",
+        "roll": "deg(atan2(ay, az))" } },
+    { "w": "10", "r": 9, "to": "m", "at": "0x0C" },
+    { "if": "u8(m,0) & 1", "then": [
+      { "set": { "mx": "s16le(m,1) * 0.15", "my": "s16le(m,3) * 0.15", "mz": "s16le(m,5) * 0.15" } } ] }
+  ] },
+  "deinit": [ { "call": "bank0" }, { "w": "06 40" } ],
+  "tests": [
+    { "name": "flat on the table, 1 g on Z",
+      "init": ["w 7F 00", "w 00", "r EA", "w 06 80", "w 7F 00", "w 06 01", "w 07 00", "w 03 00", "w 0F 02",
+               "w 7F 20", "w 01 01", "w 14 01", "w 7F 00", "w@0C 31 08"],
+      "poll": ["w 2D", "r 00 00 00 00 40 00 00 00 00 00 00 00 00 00", "w@0C 10", "r@0C 00 00 00 00 00 00 00 00 00"],
+      "expect": { "az": [1.0, 0.001], "pitch": [0, 0.1], "roll": [0, 0.1], "temperature": [21.0, 0.01], "mx": null } },
+    { "name": "tilted 30°, ±4 g, ±500 °/s, compass on",
+      "params": { "accel_range": 1, "gyro_range": 1 },
+      "init": ["w 7F 00", "w 00", "r EA", "w 06 80", "w 7F 00", "w 06 01", "w 07 00", "w 03 00", "w 0F 02",
+               "w 7F 20", "w 01 03", "w 14 03", "w 7F 00", "w@0C 31 08"],
+      "poll": ["w 2D", "r F0 00 00 00 1B B6 00 83 00 00 FF 7D 01 4E",
+               "w@0C 10", "r@0C 01 C8 00 38 FF 00 00 00 10"],
+      "expect": { "ax": [-0.5, 0.001], "az": [0.866, 0.001], "pitch": [30, 0.1], "roll": [0, 0.1],
+                  "gx": [2, 0.01], "gz": [-2, 0.01], "temperature": [22.0, 0.01],
+                  "mx": [30, 0.001], "my": [-30, 0.001], "mz": [0, 0.001] } }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "vl6180x", "version": "1.0.0",
+  "name": "VL6180X", "summary": "Laser distance, 5–200 mm", "category": "sensor",
+  "vendor": "STMicroelectronics",
+  "links": { "product": "https://www.adafruit.com/product/3316", "datasheet": "https://www.st.com/resource/en/datasheet/vl6180x.pdf" },
+  "i2c": { "addr": ["0x29"], "current_ma": 25 },
+  "outputs": [
+    { "id": "distance", "name": "Distance", "type": "num", "unit": "mm", "range": [0, 200], "decimals": 0, "widget": "bar",
+      "info": "No value when nothing is in range." }
+  ],
+  "detect": [ { "w": "00 00", "r": 1, "to": "id" }, { "check": "u8(id,0) == 0xB4" } ],
+  "init": [
+    { "w": "00 00", "r": 1, "to": "id" }, { "check": "u8(id,0) == 0xB4", "else": "wrong chip id" },
+    { "w": "00 16", "r": 1, "to": "fresh" },
+    { "if": "u8(fresh,0) & 1", "then": [
+      { "writes": [
+        "02 07 01", "02 08 01", "00 96 00", "00 97 FD", "00 E3 00", "00 E4 04", "00 E5 02", "00 E6 01",
+        "00 E7 03", "00 F5 02", "00 D9 05", "00 DB CE", "00 DC 03", "00 DD F8", "00 9F 00", "00 A3 3C",
+        "00 B7 00", "00 BB 3C", "00 B2 09", "00 CA 09", "01 98 01", "01 B0 17", "01 AD 00", "00 FF 05",
+        "01 00 05", "01 99 05", "01 A6 1B", "01 AC 3E", "01 A7 1F", "00 30 00",
+        "00 11 10", "01 0A 30", "00 3F 46", "00 31 FF", "00 41 63", "00 2E 01", "00 1B 09", "00 3E 31",
+        "00 14 24" ] },
+      { "w": "00 16 00" } ] }
+  ],
+  "poll": { "every_ms": 50, "ops": [
+    { "until": "u8(s,0) & 1", "do": [ { "w": "00 4D", "r": 1, "to": "s" } ], "timeout": 30, "every": 1 },
+    { "w": "00 18 01" },
+    { "until": "u8(s,0) & 4", "do": [ { "w": "00 4F", "r": 1, "to": "s" } ], "timeout": 50, "every": 2 },
+    { "w": "00 62", "r": 1, "to": "mm" },
+    { "w": "00 4D", "r": 1, "to": "st" },
+    { "w": "00 15 07" },
+    { "set": { "distance": "(u8(st,0) >> 4) == 0 ? u8(mm,0) : nan" } }
+  ] },
+  "tests": [
+    { "name": "target at 87 mm",
+      "init": ["w 00 00", "r B4", "w 00 16", "r 00"],
+      "poll": ["w 00 4D", "r 01", "w 00 18 01", "w 00 4F", "r 04", "w 00 62", "r 57", "w 00 4D", "r 01", "w 00 15 07"],
+      "expect": { "distance": [87, 0] } },
+    { "name": "nothing in range",
+      "poll": ["w 00 4D", "r 01", "w 00 18 01", "w 00 4F", "r 04", "w 00 62", "r FF", "w 00 4D", "r B1", "w 00 15 07"],
+      "expect": { "distance": null } },
+    { "name": "fresh out of reset, sensor busy at first",
+      "init": ["w 00 00", "r B4", "w 00 16", "r 01", "w 02 07 01", "w 02 08 01", "w 00 96 00", "w 00 97 FD",
+               "w 00 E3 00", "w 00 E4 04", "w 00 E5 02", "w 00 E6 01", "w 00 E7 03", "w 00 F5 02", "w 00 D9 05",
+               "w 00 DB CE", "w 00 DC 03", "w 00 DD F8", "w 00 9F 00", "w 00 A3 3C", "w 00 B7 00", "w 00 BB 3C",
+               "w 00 B2 09", "w 00 CA 09", "w 01 98 01", "w 01 B0 17", "w 01 AD 00", "w 00 FF 05", "w 01 00 05",
+               "w 01 99 05", "w 01 A6 1B", "w 01 AC 3E", "w 01 A7 1F", "w 00 30 00", "w 00 11 10", "w 01 0A 30",
+               "w 00 3F 46", "w 00 31 FF", "w 00 41 63", "w 00 2E 01", "w 00 1B 09", "w 00 3E 31", "w 00 14 24",
+               "w 00 16 00"],
+      "poll": ["w 00 4D", "r 00", "w 00 4D", "r 01", "w 00 18 01", "w 00 4F", "r 00", "w 00 4F", "r 04",
+               "w 00 62", "r 0C", "w 00 4D", "r 01", "w 00 15 07"],
+      "expect": { "distance": [12, 0] } }
+  ]
+}

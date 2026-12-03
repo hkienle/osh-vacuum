@@ -1,0 +1,27 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "sh1107_128x128", "version": "1.0.0",
+  "name": "OLED 128×128", "summary": "Monochrome display, 1.12 inch", "category": "display",
+  "vendor": "Adafruit (SH1107)", "links": { "product": "https://www.adafruit.com/product/5297" },
+  "i2c": { "addr": ["0x3D", "0x3C"], "current_ma": 20 },
+  "params": [
+    { "id": "contrast", "name": "Brightness", "type": "num", "min": 0, "max": 255, "step": 1, "default": 79, "live": true, "setting": true },
+    { "id": "flip", "name": "Rotate 180°", "type": "bool", "default": false }
+  ],
+  "display": {
+    "width": 128, "height": 128, "layout": "pages", "max_fps": 5,
+    "flush": [ { "fb_pages": { "cmd": "00 {0xB0 + page} 10 00", "prefix": "40", "chunk": 32 } } ]
+  },
+  "detect": [ { "w": "00 E3" } ],
+  "init": [
+    { "w": "00 AE D5 51 20 81 {contrast} AD 8A {flip ? 0xA1 : 0xA0} {flip ? 0xC8 : 0xC0} DC 00 D3 00 D9 22 DB 35 A8 7F A4 A6" },
+    { "w": "00 AF" }
+  ],
+  "write": { "min_ms": 100, "ops": [ { "w": "00 81 {contrast}" } ] },
+  "deinit": [ { "w": "00 AE" } ],
+  "tests": [
+    { "name": "init sequence",
+      "init": ["w 00 AE D5 51 20 81 4F AD 8A A0 C0 DC 00 D3 00 D9 22 DB 35 A8 7F A4 A6", "w 00 AF"],
+      "expect": {} }
+  ]
+}

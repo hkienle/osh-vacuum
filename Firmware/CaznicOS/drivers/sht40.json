@@ -1,0 +1,30 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "sht40", "version": "1.0.0",
+  "name": "SHT40", "summary": "Temperature and humidity", "category": "sensor",
+  "vendor": "Sensirion",
+  "links": { "product": "https://www.adafruit.com/product/4885", "datasheet": "https://sensirion.com/products/catalog/SHT40" },
+  "i2c": { "addr": ["0x44"], "current_ma": 1 },
+  "outputs": [
+    { "id": "temperature", "name": "Temperature", "type": "num", "unit": "°C", "range": [-40, 125], "decimals": 1, "widget": "thermo" },
+    { "id": "humidity", "name": "Humidity", "type": "num", "unit": "%", "range": [0, 100], "decimals": 0, "widget": "bar" }
+  ],
+  "detect": [ { "w": "89" }, { "wait": 1 }, { "r": 6, "to": "d" }, { "check": "crc8(d,0,2,0x31,0xFF) == u8(d,2)" } ],
+  "init": [ { "w": "94" }, { "wait": 1 } ],
+  "poll": { "every_ms": 500, "ops": [
+    { "w": "FD" }, { "wait": 10 }, { "r": 6, "to": "d" },
+    { "check": "crc8(d,0,2,0x31,0xFF) == u8(d,2) && crc8(d,3,2,0x31,0xFF) == u8(d,5)", "else": "CRC error" },
+    { "set": {
+        "temperature": "-45 + 175 * u16be(d,0) / 65535",
+        "humidity": "clamp(-6 + 125 * u16be(d,3) / 65535, 0, 100)" } }
+  ] },
+  "tests": [
+    { "name": "25 °C, 50 %",
+      "init": ["w 94"],
+      "poll": ["w FD", "r 66 66 93 72 B0 DC"],
+      "expect": { "temperature": [25.0, 0.01], "humidity": [50.0, 0.01] } },
+    { "name": "-10 °C, 20 %",
+      "poll": ["w FD", "r 33 33 88 35 3F AF"],
+      "expect": { "temperature": [-10.0, 0.01], "humidity": [20.0, 0.01] } }
+  ]
+}

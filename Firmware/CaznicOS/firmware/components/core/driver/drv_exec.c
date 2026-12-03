@@ -1,0 +1,384 @@
+// drv_exec.c – Interpreter loop: a frame per open block (sequence, then/else, until/repeat body, call), at most
+// kDrvMaxDepth + 1 deep, which the loader guarantees statically. A runtime guard bounds the executed ops per run.
+#include "driver/drv_exec.h"
+
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "base/expr.h"
+#include "base/hexbytes.h"
+#include "driver/drv_load.h"
+#include "services/i2cbus.h"
+
+typedef struct {
+  drv_block_t blk;
+  uint16_t    pc;
+  uint16_t    op;       // index of the op that opened the frame, kDrvNone for the sequence itself
+  uint16_t    iter;     // repeat counter
+  uint64_t    startUs;  // until: start of the first try
+} frame_t;
+
+typedef struct {
+  const drv_inst_t *  inst;
+  const drv_model_t * m;
+  drv_bus_t *         bus;
+  node_err_t *        err;
+  uint16_t            seq;
+  frame_t             frames[kDrvMaxDepth + 1];
+  int                 sp;
+  uint32_t            ops;
+  const uint8_t *     bufPtrs[kDrvMaxBufs];
+  expr_env_t          env;
+} run_t;
+
+// ---------------------------------------------------------------- helpers
+
+void drvOpPath( const drv_model_t * t_m, const drv_op_t * t_op, char * t_out, size_t t_size ) {
+
+  const char * p     = drvStr( t_m, t_op->path );
+  const char * slash = strchr( p + 1, '/' );
+  p += '/' == *p;
+  if ( slash && 0 == strncmp( slash, "/ops/", 5 ) ) {
+
+    snprintf( t_out, t_size, "%.*s%s", (int)( slash - p ), p, slash + 4 );  // "poll" + "/4…"
+    return;
+  }
+  snprintf( t_out, t_size, "%s", p );
+}
+
+static err_t fail( run_t * t_r, const drv_op_t * t_op, err_t t_code, const char * t_fmt, ... )
+  __attribute__( ( format( printf, 4, 5 ) ) );
+
+static err_t fail( run_t * t_r, const drv_op_t * t_op, err_t t_code, const char * t_fmt, ... ) {
+
+  node_err_t * e = t_r->err;
+  va_list      ap;
+  memset( e, 0, sizeof *e );
+  snprintf( e->seq, sizeof e->seq, "%s", drvSeqName( t_r->m, t_r->seq ) );
+  if ( t_op ) {
+
+    drvOpPath( t_r->m, t_op, e->op, sizeof e->op );
+  }
+  snprintf( e->code, sizeof e->code, "%s", errName( t_code ) );
+  va_start( ap, t_fmt );
+  vsnprintf( e->msg, sizeof e->msg, t_fmt, ap );
+  va_end( ap );
+  return t_code;
+}
+
+static uint64_t now( const run_t * t_r ) { return t_r->bus->virtualTime ? t_r->bus->nowUs : i2cbusNowUs(); }
+
+static void wait( run_t * t_r, uint32_t t_us ) {
+
+  if ( t_r->bus->virtualTime ) {
+
+    t_r->bus->nowUs += t_us;
+  }
+  else {
+
+    i2cbusWaitUs( t_us );
+  }
+}
+
+static err_t eval( run_t * t_r, const drv_op_t * t_op, uint16_t t_expr, double * t_out ) {
+
+  const drv_expr_t * e = &t_r->m->exprs[t_expr];
+  if ( ERR_OK != exprEval( t_r->m->code + e->off, e->len, &t_r->env, t_out ) ) {
+
+    return fail( t_r, t_op, ERR_RANGE, "an expression read outside a buffer" );
+  }
+  return ERR_OK;
+}
+
+// Fills t_out with the bytes of template t_tpl; returns the byte count (0 on an error, reported).
+static size_t build( run_t * t_r, const drv_op_t * t_op, uint16_t t_tpl, uint8_t * t_out ) {
+
+  const drv_tpl_t * tpl = &t_r->m->tpls[t_tpl];
+  size_t            n   = 0;
+  for ( uint8_t k = 0; k < tpl->count; ++k ) {
+
+    const drv_seg_t * s = &t_r->m->segs[tpl->first + k];
+    double            v = 0;
+    if ( DRV_SEG_BYTE == s->kind ) {
+
+      t_out[n++] = s->byte;
+      continue;
+    }
+    if ( ERR_OK != eval( t_r, t_op, s->expr, &v ) ) {
+
+      return 0;
+    }
+    uint32_t u = isfinite( v ) ? (uint32_t)(int64_t)v : 0;
+    n += hexEncode( (hex_enc_t)s->enc, u, &t_out[n] );
+  }
+  return n;
+}
+
+static err_t xfer( run_t * t_r, const drv_op_t * t_op, const uint8_t * t_w, size_t t_wn, uint8_t * t_rd, size_t t_rn ) {
+
+  bool     aux  = t_op->at > 0;
+  uint8_t  addr = aux ? t_r->m->aux[t_op->at - 1] : t_r->inst->addr;
+  uint64_t t0   = now( t_r );
+  err_t    err  = t_r->bus->xfer( t_r->bus, addr, aux, t_w, t_wn, t_rd, t_rn );
+  if ( t_r->bus->trace ) {
+
+    t_r->bus->trace( t_r->bus, addr, aux, t_w, t_wn, ERR_OK == err ? t_rd : NULL, t_rn, (uint32_t)( now( t_r ) - t0 ), err );
+  }
+  if ( ERR_OK == err ) {
+
+    return ERR_OK;
+  }
+  const char * what = ERR_NACK == err ? "no answer from" : ERR_TIMEOUT == err ? "bus timeout at" : "bus error at";
+  return fail( t_r, t_op, err, "%s 0x%02X", what, addr );
+}
+
+// ---------------------------------------------------------------- ops
+
+static err_t opXfer( run_t * t_r, const drv_op_t * t_o ) {
+
+  uint8_t w[kI2cXferMax], rd[kI2cXferMax];
+  size_t  wn = 0;
+  if ( kDrvNone != t_o->tpl && 0 == ( wn = build( t_r, t_o, t_o->tpl, w ) ) ) {
+
+    return ERR_RANGE;
+  }
+  err_t err = xfer( t_r, t_o, w, wn, rd, t_o->rlen );
+  if ( ERR_OK == err && t_o->rlen ) {
+
+    const drv_buf_t * b = &t_r->m->bufs[t_o->buf];
+    memcpy( t_r->inst->bufs + b->offset, rd, t_o->rlen );
+    t_r->inst->bufLens[t_o->buf] = t_o->rlen;
+  }
+  return err;
+}
+
+static err_t opWrites( run_t * t_r, const drv_op_t * t_o ) {
+
+  for ( uint16_t k = 0; k < t_o->n; ++k ) {
+
+    uint8_t w[kI2cXferMax];
+    size_t  wn = build( t_r, t_o, (uint16_t)( t_o->tpl + k ), w );
+    err_t   err = wn ? xfer( t_r, t_o, w, wn, NULL, 0 ) : ERR_RANGE;
+    if ( ERR_OK != err ) {
+
+      return err;
+    }
+  }
+  return ERR_OK;
+}
+
+static err_t opSet( run_t * t_r, const drv_op_t * t_o ) {
+
+  for ( uint16_t k = 0; k < t_o->n; ++k ) {
+
+    const drv_set_t * s = &t_r->m->sets[t_o->expr + k];
+    double            v = NAN;
+    if ( ERR_OK != eval( t_r, t_o, s->expr, &v ) ) {
+
+      return ERR_RANGE;
+    }
+    t_r->inst->nums[s->slot] = v;
+  }
+  return ERR_OK;
+}
+
+// Sends t_n framebuffer bytes from t_src in chunks, each preceded by the prefix template.
+static err_t sendChunks( run_t * t_r, const drv_op_t * t_o, const uint8_t * t_src, size_t t_n ) {
+
+  uint8_t w[kI2cXferMax];
+  size_t  prefix = build( t_r, t_o, t_o->tpl2, w );
+  for ( size_t off = 0; off < t_n; off += t_o->n ) {
+
+    size_t len = t_n - off < t_o->n ? t_n - off : t_o->n;
+    memcpy( w + prefix, t_src + off, len );
+    err_t err = xfer( t_r, t_o, w, prefix + len, NULL, 0 );
+    if ( ERR_OK != err ) {
+
+      return err;
+    }
+  }
+  return ERR_OK;
+}
+
+static err_t opFb( run_t * t_r, const drv_op_t * t_o ) {
+
+  const drv_display_t * d = &t_r->m->display;
+  if ( !t_r->inst->fb ) {
+
+    return fail( t_r, t_o, ERR_RANGE, "no framebuffer" );
+  }
+  if ( DRV_OP_FB == t_o->kind ) {
+
+    return sendChunks( t_r, t_o, t_r->inst->fb, (size_t)d->width * ( d->height / 8u ) );
+  }
+  for ( unsigned page = 0; page < d->height / 8u; ++page ) {
+
+    uint8_t w[kI2cXferMax];
+    t_r->inst->nums[t_o->slot] = page;
+    size_t wn                  = build( t_r, t_o, t_o->tpl, w );
+    err_t  err                 = wn ? xfer( t_r, t_o, w, wn, NULL, 0 ) : ERR_RANGE;
+    if ( ERR_OK == err ) {
+
+      err = sendChunks( t_r, t_o, t_r->inst->fb + (size_t)page * d->width, d->width );
+    }
+    if ( ERR_OK != err ) {
+
+      return err;
+    }
+  }
+  return ERR_OK;
+}
+
+// ---------------------------------------------------------------- frames
+
+static err_t push( run_t * t_r, const drv_op_t * t_o, drv_block_t t_blk ) {
+
+  if ( t_r->sp > kDrvMaxDepth ) {
+
+    return fail( t_r, t_o, ERR_BUDGET, "ops nested too deep" );
+  }
+  t_r->frames[t_r->sp++] = ( frame_t ){ .blk = t_blk, .op = t_o ? (uint16_t)( t_o - t_r->m->ops ) : kDrvNone,
+                                        .startUs = now( t_r ) };
+  return ERR_OK;
+}
+
+static err_t opBranch( run_t * t_r, const drv_op_t * t_o ) {
+
+  double c = 0;
+  err_t  err;
+  switch ( t_o->kind ) {
+
+    case DRV_OP_CHECK:
+      if ( ERR_OK != ( err = eval( t_r, t_o, t_o->expr, &c ) ) || exprTruthy( c ) ) return err;
+      return fail( t_r, t_o, ERR_CHECK, "%s", kDrvNone != t_o->msg ? drvStr( t_r->m, t_o->msg ) : "check failed" );
+    case DRV_OP_IF:
+      if ( ERR_OK != ( err = eval( t_r, t_o, t_o->expr, &c ) ) ) return err;
+      return ( exprTruthy( c ) ? t_o->a : t_o->b ).count ? push( t_r, t_o, exprTruthy( c ) ? t_o->a : t_o->b ) : ERR_OK;
+    case DRV_OP_REPEAT:
+      if ( 0xFF != t_o->slot ) t_r->inst->nums[t_o->slot] = 0;
+      return push( t_r, t_o, t_o->a );
+    case DRV_OP_CALL: return push( t_r, t_o, t_r->m->seqs[t_o->n] );
+    default: return push( t_r, t_o, t_o->a );  // until
+  }
+}
+
+static err_t step( run_t * t_r, const drv_op_t * t_o ) {
+
+  switch ( t_o->kind ) {
+
+    case DRV_OP_XFER: return opXfer( t_r, t_o );
+    case DRV_OP_WRITES: return opWrites( t_r, t_o );
+    case DRV_OP_WAIT: wait( t_r, t_o->us ); return ERR_OK;
+    case DRV_OP_SET: return opSet( t_r, t_o );
+    case DRV_OP_FB:
+    case DRV_OP_FB_PAGES: return opFb( t_r, t_o );
+    default: return opBranch( t_r, t_o );
+  }
+}
+
+// A frame's block ran to its end: loop (repeat, until) or pop.
+static err_t endFrame( run_t * t_r, frame_t * t_f ) {
+
+  const drv_op_t * o = kDrvNone != t_f->op ? &t_r->m->ops[t_f->op] : NULL;
+  double           c = 0;
+  if ( o && DRV_OP_REPEAT == o->kind && ++t_f->iter < o->n ) {
+
+    if ( 0xFF != o->slot ) t_r->inst->nums[o->slot] = t_f->iter;
+    t_f->pc = 0;
+    return ERR_OK;
+  }
+  if ( o && DRV_OP_UNTIL == o->kind ) {
+
+    err_t err = eval( t_r, o, o->expr, &c );
+    if ( ERR_OK != err || exprTruthy( c ) ) {
+
+      t_r->sp -= ERR_OK == err;
+      return err;
+    }
+    if ( now( t_r ) - t_f->startUs >= o->us ) {
+
+      return fail( t_r, o, ERR_TIMEOUT, "condition not met within %u ms", (unsigned)( o->us / 1000 ) );
+    }
+    wait( t_r, o->everyUs );
+    t_f->pc = 0;
+    return ERR_OK;
+  }
+  t_r->sp--;
+  return ERR_OK;
+}
+
+static err_t loop( run_t * t_r ) {
+
+  while ( t_r->sp > 0 ) {
+
+    frame_t * f = &t_r->frames[t_r->sp - 1];
+    if ( ++t_r->ops > kDrvMaxRunOps ) {
+
+      return fail( t_r, kDrvNone != f->op ? &t_r->m->ops[f->op] : NULL, ERR_BUDGET, "more than %d ops in one run",
+                   kDrvMaxRunOps );
+    }
+    err_t err = f->pc >= f->blk.count ? endFrame( t_r, f ) : step( t_r, &t_r->m->ops[f->blk.first + f->pc++] );
+    if ( ERR_OK != err ) {
+
+      return err;
+    }
+  }
+  return ERR_OK;
+}
+
+// ---------------------------------------------------------------- entry points
+
+static err_t busI2cXfer( drv_bus_t * t_bus, uint8_t t_addr, bool t_aux, const uint8_t * t_w, size_t t_wn, uint8_t * t_r,
+                         size_t t_rn ) {
+
+  (void)t_aux;
+  return i2cbusXfer( t_bus->muxCh, t_addr, t_w, t_wn, t_r, t_rn );
+}
+
+void drvBusI2c( drv_bus_t * t_bus, int t_muxCh ) {
+
+  memset( t_bus, 0, sizeof *t_bus );
+  t_bus->xfer  = busI2cXfer;
+  t_bus->muxCh = t_muxCh;
+}
+
+void drvInstReset( const drv_inst_t * t_inst ) {
+
+  const drv_model_t * m = t_inst->m;
+  for ( uint8_t k = 0; k < m->inCount; ++k ) {
+
+    t_inst->nums[m->inBase + k] = m->inputs[k].def;
+  }
+  for ( uint8_t k = 0; k < m->outCount; ++k ) {
+
+    t_inst->nums[m->outBase + k] = NAN;
+  }
+  for ( uint8_t k = 0; k < m->varCount; ++k ) {
+
+    t_inst->nums[m->varBase + k] = m->varInit[k];
+  }
+  memset( t_inst->bufLens, 0, m->bufCount * sizeof *t_inst->bufLens );
+}
+
+err_t drvExecRun( const drv_inst_t * t_inst, uint16_t t_seq, drv_bus_t * t_bus, node_err_t * t_err ) {
+
+  const drv_model_t * m = t_inst->m;
+  if ( t_seq >= DRV_SEQ_NAMED + m->namedCount || !m->hasSeq[t_seq] ) {
+
+    return ERR_OK;
+  }
+  run_t r = { .inst = t_inst, .m = m, .bus = t_bus, .err = t_err, .seq = t_seq };
+  for ( uint8_t k = 0; k < m->bufCount; ++k ) {
+
+    r.bufPtrs[k] = t_inst->bufs + m->bufs[k].offset;
+  }
+  r.env = ( expr_env_t ){ .nums = t_inst->nums, .bufs = r.bufPtrs, .bufLens = t_inst->bufLens };
+  for ( uint8_t k = m->localBase; k < m->slotCount; ++k ) {
+
+    t_inst->nums[k] = NAN;
+  }
+  push( &r, NULL, m->seqs[t_seq] );
+  return loop( &r );
+}

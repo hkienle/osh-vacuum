@@ -1,0 +1,289 @@
+// fake_i2c.c – Simulated Qwiic bus: address lookup with multiplexer channels, a transaction log, register-file and
+// replay devices.
+#include "fake_i2c.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "base/hexbytes.h"
+#include "hal_host.h"
+
+typedef struct {
+  bool        used;
+  bool        present;
+  int8_t      muxCh;
+  uint8_t     addr;
+  fake_dev_fn fn;
+  void *      ctx;
+} fake_dev_t;
+
+static fake_dev_t  m_devs[kFakeI2cDevices];
+static uint8_t     m_muxAddr;
+static uint8_t     m_muxMask;
+static fake_xfer_t m_log[kFakeI2cLog];
+static uint32_t    m_count;
+
+static fake_dev_t * find( int t_muxCh, uint8_t t_addr ) {
+
+  for ( int k = 0; k < kFakeI2cDevices; ++k ) {
+
+    if ( m_devs[k].used && m_devs[k].addr == t_addr && m_devs[k].muxCh == t_muxCh ) {
+
+      return &m_devs[k];
+    }
+  }
+  return NULL;
+}
+
+// The device that answers t_addr now: main segment first, then the selected channels.
+static fake_dev_t * visible( uint8_t t_addr ) {
+
+  fake_dev_t * d = find( -1, t_addr );
+  for ( int ch = 0; !d && ch < 4; ++ch ) {
+
+    d = ( m_muxMask & ( 1u << ch ) ) ? find( ch, t_addr ) : NULL;
+  }
+  return d && d->present ? d : NULL;
+}
+
+static void logXfer( uint8_t t_addr, int t_ch, const uint8_t * t_w, size_t t_wn, size_t t_rn, bool t_acked ) {
+
+  fake_xfer_t * e = &m_log[m_count % kFakeI2cLog];
+  memset( e, 0, sizeof *e );
+  e->addr  = t_addr;
+  e->muxCh = (int8_t)t_ch;
+  e->wn    = (uint8_t)t_wn;
+  e->rn    = (uint8_t)t_rn;
+  e->acked = t_acked;
+  memcpy( e->w, t_w, t_wn < sizeof e->w ? t_wn : sizeof e->w );
+  m_count++;
+}
+
+static err_t busXfer( uint8_t t_addr, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn ) {
+
+  if ( m_muxAddr && t_addr == m_muxAddr ) {
+
+    if ( 1 == t_wn ) {
+
+      m_muxMask = t_w[0] & 0x0F;
+    }
+    else if ( 1 == t_rn ) {
+
+      t_r[0] = m_muxMask;
+    }
+    logXfer( t_addr, -1, t_w, t_wn, t_rn, true );
+    return ERR_OK;
+  }
+  fake_dev_t * d   = visible( t_addr );
+  err_t        err = d ? d->fn( d->ctx, t_w, t_wn, t_r, t_rn ) : ERR_NACK;
+  logXfer( t_addr, d ? d->muxCh : -1, t_w, t_wn, t_rn, ERR_OK == err );
+  return err;
+}
+
+void fakeI2cReset( void ) {
+
+  memset( m_devs, 0, sizeof m_devs );
+  m_muxAddr = 0;
+  m_muxMask = 0;
+  fakeI2cLogClear();
+  halHostSetI2c( busXfer );
+}
+
+void fakeI2cSetMux( uint8_t t_addr ) {
+
+  m_muxAddr = t_addr;
+  m_muxMask = 0;
+}
+
+bool fakeI2cAdd( int t_muxCh, uint8_t t_addr, fake_dev_fn t_fn, void * t_ctx ) {
+
+  fake_dev_t * d = find( t_muxCh, t_addr );
+  for ( int k = 0; !d && k < kFakeI2cDevices; ++k ) {
+
+    d = m_devs[k].used ? NULL : &m_devs[k];
+  }
+  if ( d ) {
+
+    *d = ( fake_dev_t ){ .used = true, .present = true, .muxCh = (int8_t)t_muxCh, .addr = t_addr, .fn = t_fn, .ctx = t_ctx };
+  }
+  return NULL != d;
+}
+
+void fakeI2cRemove( int t_muxCh, uint8_t t_addr ) {
+
+  fake_dev_t * d = find( t_muxCh, t_addr );
+  if ( d ) {
+
+    memset( d, 0, sizeof *d );
+  }
+}
+
+void fakeI2cSetPresent( int t_muxCh, uint8_t t_addr, bool t_present ) {
+
+  fake_dev_t * d = find( t_muxCh, t_addr );
+  if ( d ) {
+
+    d->present = t_present;
+  }
+}
+
+size_t fakeI2cLogCount( void ) { return m_count < kFakeI2cLog ? m_count : kFakeI2cLog; }
+
+const fake_xfer_t * fakeI2cLogAt( size_t t_index ) {
+
+  size_t first = m_count < kFakeI2cLog ? 0 : m_count - kFakeI2cLog;
+  return t_index < fakeI2cLogCount() ? &m_log[( first + t_index ) % kFakeI2cLog] : NULL;
+}
+
+uint32_t fakeI2cXfers( void ) { return m_count; }
+
+void fakeI2cLogClear( void ) {
+
+  memset( m_log, 0, sizeof m_log );
+  m_count = 0;
+}
+
+// ---------------------------------------------------------------- register file
+
+err_t fakeRegsXfer( void * t_ctx, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn ) {
+
+  fake_regs_t * d = t_ctx;
+  if ( t_wn ) {
+
+    d->ptr = t_w[0];
+  }
+  for ( size_t k = 1; k < t_wn; ++k ) {
+
+    d->regs[d->ptr++] = t_w[k];
+    d->writes++;
+  }
+  for ( size_t k = 0; k < t_rn; ++k ) {
+
+    t_r[k] = d->regs[d->ptr++];
+  }
+  return ERR_OK;
+}
+
+// ---------------------------------------------------------------- replay
+
+typedef struct {
+  bool    write;
+  int     at;
+  uint8_t bytes[64];
+  uint8_t mask[64];
+  size_t  n;
+} line_t;
+
+static bool parseLine( const cJSON * t_line, line_t * t_out ) {
+
+  const char * s = cJSON_IsString( t_line ) ? t_line->valuestring : "";
+  unsigned     at = 0;
+  t_out->write    = 'w' == s[0];
+  t_out->at       = -1;
+  if ( 'w' != s[0] && 'r' != s[0] ) {
+
+    return false;
+  }
+  s++;
+  if ( '@' == *s ) {
+
+    if ( 1 != sscanf( s + 1, "%x", &at ) ) return false;
+    t_out->at = (int)at;
+    s += 1 + strspn( s + 1, "0123456789abcdefABCDEFx" );
+  }
+  return hexParse( s, t_out->bytes, t_out->write ? t_out->mask : NULL, sizeof t_out->bytes, &t_out->n );
+}
+
+// Next line of this replay's address after t_l (NULL at the end of the list).
+static const cJSON * nextOwn( const fake_replay_t * t_r, const cJSON * t_l ) {
+
+  for ( ; t_l; t_l = t_l->next ) {
+
+    line_t l;
+    if ( parseLine( t_l, &l ) && l.at == t_r->aux ) {
+
+      return t_l;
+    }
+  }
+  return NULL;
+}
+
+static void advance( fake_replay_t * t_r ) {
+
+  const cJSON * n = t_r->cur ? nextOwn( t_r, t_r->cur->next ) : NULL;
+  if ( !n ) {
+
+    t_r->inPoll = true;
+    n           = nextOwn( t_r, t_r->poll ? t_r->poll->child : NULL );
+  }
+  t_r->cur = n;
+}
+
+void fakeReplayInit( fake_replay_t * t_out, const cJSON * t_vector, int t_aux ) {
+
+  memset( t_out, 0, sizeof *t_out );
+  t_out->init = cJSON_GetObjectItemCaseSensitive( t_vector, "init" );
+  t_out->poll = cJSON_GetObjectItemCaseSensitive( t_vector, "poll" );
+  t_out->aux  = t_aux;
+  t_out->cur  = nextOwn( t_out, t_out->init ? t_out->init->child : NULL );
+  if ( !t_out->cur ) {
+
+    t_out->inPoll = true;
+    t_out->cur    = nextOwn( t_out, t_out->poll ? t_out->poll->child : NULL );
+  }
+}
+
+static bool matches( const line_t * t_l, const uint8_t * t_w, size_t t_wn ) {
+
+  if ( !t_l->write || t_l->n != t_wn ) {
+
+    return false;
+  }
+  for ( size_t k = 0; k < t_wn; ++k ) {
+
+    if ( ( t_w[k] & t_l->mask[k] ) != ( t_l->bytes[k] & t_l->mask[k] ) ) return false;
+  }
+  return true;
+}
+
+// Moves the cursor just past the next write line equal to t_w (searching at most one full cycle); a write that
+// matches no line (other parameters or inputs than recorded) leaves the cursor where it was.
+static void syncWrite( fake_replay_t * t_r, const uint8_t * t_w, size_t t_wn ) {
+
+  const cJSON * start  = t_r->cur;
+  bool          inPoll = t_r->inPoll;
+  int           lines  = cJSON_GetArraySize( t_r->init ) + cJSON_GetArraySize( t_r->poll ) + 1;
+  for ( int k = 0; t_r->cur && k < lines; ++k ) {
+
+    line_t l;
+    bool   hit = parseLine( t_r->cur, &l ) && matches( &l, t_w, t_wn );
+    advance( t_r );
+    if ( hit ) {
+
+      return;
+    }
+  }
+  t_r->cur    = start;
+  t_r->inPoll = inPoll;
+}
+
+err_t fakeReplayXfer( void * t_ctx, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn ) {
+
+  fake_replay_t * r = t_ctx;
+  if ( t_wn ) {
+
+    syncWrite( r, t_w, t_wn );
+  }
+  if ( !t_rn ) {
+
+    return ERR_OK;
+  }
+  line_t l;
+  memset( t_r, 0, t_rn );
+  if ( r->cur && parseLine( r->cur, &l ) && !l.write ) {
+
+    memcpy( t_r, l.bytes, l.n < t_rn ? l.n : t_rn );
+    advance( r );
+  }
+  return ERR_OK;
+}

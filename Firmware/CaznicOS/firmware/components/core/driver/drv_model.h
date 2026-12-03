@@ -1,0 +1,173 @@
+// drv_model.h – In-memory form of a loaded driver (PLAN §5.4): number slots, buffers, flattened op arrays, byte
+// templates and compiled expressions. Built by drv_load, immutable afterwards, read by drv_exec, drv_node and drv_display.
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "base/value.h"
+#include "cJSON.h"
+
+enum {
+  kDrvIdMax       = 24,     // characters of a driver id
+  kDrvMaxOps      = 512,    // ops of all sequences together
+  kDrvMaxBufs     = 8,      // read buffers
+  kDrvMaxBufBytes = 256,    // bytes of all buffers together
+  kDrvMaxPorts    = 24,     // inputs + outputs
+  kDrvMaxParams   = 16,     // driver parameters (addr, mux_ch and text_size are added on top)
+  kDrvMaxVars     = 16,
+  kDrvMaxLocals   = 16,
+  kDrvMaxDepth    = 4,      // nested if / until / repeat / call levels below a sequence
+  kDrvMaxRunOps   = 2000,   // op executions per run (runtime guard, error `budget`)
+  kDrvMaxRepeat   = 64,
+  kDrvMaxNamed    = 16,     // named sequences (`seq`)
+  kDrvMaxAddrs    = 8,      // selectable addresses
+  kDrvMaxAux      = 4,      // further fixed addresses
+  kDrvMinPollMs   = 10,
+  kDrvCaps        = 1,      // capability level of this interpreter (`hello.drv_caps`, `requires`)
+  kDrvNone        = 0xFFFF, // "no template / expression / block"
+};
+
+// Sequences: the fixed ones, then the named ones (`seq`) from DRV_SEQ_NAMED on.
+typedef enum {
+  DRV_SEQ_DETECT = 0,
+  DRV_SEQ_INIT,
+  DRV_SEQ_POLL,
+  DRV_SEQ_WRITE,
+  DRV_SEQ_DEINIT,
+  DRV_SEQ_FLUSH,  // display profile
+  DRV_SEQ_NAMED
+} drv_seq_id_t;
+
+typedef enum {
+  DRV_OP_XFER = 0,  // write, read or write-read ({ "w": …, "r": n, "to": buf, "at": aux })
+  DRV_OP_WRITES,    // several write transactions
+  DRV_OP_WAIT,
+  DRV_OP_SET,
+  DRV_OP_CHECK,
+  DRV_OP_IF,
+  DRV_OP_UNTIL,
+  DRV_OP_REPEAT,
+  DRV_OP_CALL,
+  DRV_OP_FB,        // whole framebuffer in chunks
+  DRV_OP_FB_PAGES,  // per page: command, then the page in chunks
+  DRV_OP_KIND_COUNT
+} drv_op_kind_t;
+
+typedef struct {
+  uint16_t first;  // index into drv_model_t.ops
+  uint16_t count;
+} drv_block_t;
+
+typedef struct {
+  uint8_t     kind;     // drv_op_kind_t
+  uint8_t     at;       // bus ops: 0 = the node's address, k = aux address k - 1
+  uint8_t     buf;      // XFER with a read: target buffer
+  uint8_t     rlen;     // XFER: bytes to read, 0 = write only
+  uint8_t     slot;     // REPEAT: counter local; FB_PAGES: the `page` local
+  uint16_t    tpl;      // XFER: write template (kDrvNone = read only); WRITES: first template; FB_PAGES: command
+  uint16_t    tpl2;     // FB, FB_PAGES: chunk prefix template
+  uint16_t    n;        // WRITES: templates; SET: assignments; REPEAT: count; FB, FB_PAGES: chunk bytes
+  uint16_t    expr;     // CHECK, IF, UNTIL: condition; SET: first assignment
+  uint16_t    msg;      // CHECK: offset of the message in strings (kDrvNone = generic)
+  uint16_t    path;     // offset of the op path ("poll/4", "init/5/then/0") in strings
+  uint32_t    us;       // WAIT: duration; UNTIL: timeout
+  uint32_t    everyUs;  // UNTIL: interval between tries
+  drv_block_t a;        // IF: then; UNTIL, REPEAT: do; CALL: the called sequence
+  drv_block_t b;        // IF: else
+} drv_op_t;
+
+typedef enum { DRV_SEG_BYTE = 0, DRV_SEG_EXPR } drv_seg_kind_t;
+
+typedef struct {
+  uint8_t  kind;  // drv_seg_kind_t
+  uint8_t  byte;  // DRV_SEG_BYTE
+  uint8_t  enc;   // DRV_SEG_EXPR: hex_enc_t
+  uint16_t expr;
+} drv_seg_t;
+
+typedef struct {
+  uint16_t first;  // index into segs
+  uint8_t  count;
+  uint8_t  bytes;  // bytes the template produces (≤ 64)
+} drv_tpl_t;
+
+typedef struct {
+  uint32_t off;  // into code
+  uint16_t len;
+} drv_expr_t;
+
+typedef struct {
+  uint8_t  slot;  // number slot that receives the value
+  uint16_t expr;
+} drv_set_t;
+
+typedef struct {
+  char     id[17];
+  uint8_t  type;     // val_type_t
+  double   def;      // inputs: initial value (num, bool 0/1, color 0xRRGGBB)
+  bool     hasSafe;  // inputs: value used while the input is invalid (else the last value)
+  double   safe;
+} drv_port_t;
+
+typedef struct {
+  char    name[17];
+  uint8_t offset;  // offset in the buffer area (the total is at most 256)
+  uint8_t size;
+} drv_buf_t;
+
+// Display profile (§5.3.2). Standard display inputs line1…line4 (text), bar (num), on (bool) come first.
+typedef struct {
+  uint16_t width;
+  uint16_t height;
+  uint8_t  maxFps;
+} drv_display_t;
+
+typedef struct drv_model {
+  char          id[kDrvIdMax + 1];
+  char          version[24];
+  char          name[25];
+  char          kind[12];        // sensor | input | display | light | io
+  uint8_t       addrs[kDrvMaxAddrs];
+  uint8_t       addrCount;
+  uint8_t       aux[kDrvMaxAux];
+  uint8_t       auxCount;
+  uint32_t      speedHz;
+  // symbols: number slots are [params][inputs][outputs][vars][locals]
+  uint8_t       paramCount;      // driver parameters; their values are the node's first parameters
+  bool          paramLive[kDrvMaxParams];
+  uint8_t       inCount, outCount, varCount, localCount;
+  uint8_t       inBase, outBase, varBase, localBase, slotCount;
+  drv_port_t    inputs[kDrvMaxPorts];
+  drv_port_t    outputs[kDrvMaxPorts];
+  double        varInit[kDrvMaxVars];
+  drv_buf_t     bufs[kDrvMaxBufs];
+  uint8_t       bufCount;
+  uint16_t      bufBytes;
+  // code
+  drv_op_t *    ops;
+  uint16_t      opCount;
+  drv_tpl_t *   tpls;
+  drv_seg_t *   segs;
+  drv_set_t *   sets;
+  drv_expr_t *  exprs;
+  uint8_t *     code;
+  char *        strings;
+  drv_block_t   seqs[DRV_SEQ_NAMED + kDrvMaxNamed];
+  bool          hasSeq[DRV_SEQ_NAMED + kDrvMaxNamed];
+  uint8_t       namedCount;
+  uint16_t      namedNames[kDrvMaxNamed];  // string offsets of the named sequences' names
+  uint32_t      pollEveryMs;     // 0 = no poll
+  uint32_t      writeMinMs;
+  uint32_t      worstMs[DRV_SEQ_NAMED];  // static worst-case duration per fixed sequence
+  bool          isDisplay;
+  drv_display_t display;
+  // node integration
+  cJSON *       descriptor;      // generated node type descriptor; handed to the catalog by drv_registry
+  cJSON *       tests;           // the `tests` array when loaded with tests, else NULL
+  uint16_t      stateSize;       // bytes of per-node state (drv_node)
+} drv_model_t;
+
+// Text of a string offset.
+static inline const char * drvStr( const drv_model_t * t_m, uint16_t t_off ) { return t_m->strings + t_off; }

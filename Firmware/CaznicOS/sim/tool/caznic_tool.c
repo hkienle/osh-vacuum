@@ -7,10 +7,13 @@
 #include "base/json.h"
 #include "base/log.h"
 #include "base/mem.h"
+#include "driver/drv_registry.h"
+#include "embedded_assets.h"
 #include "graph/catalog.h"
 #include "graph/runtime.h"
 #include "hal_host.h"
 #include "nodes/nodes.h"
+#include "services/i2cbus.h"
 #include "tool.h"
 
 typedef struct {
@@ -21,6 +24,7 @@ typedef struct {
 
 static const tool_cmd_t kCommands[] = {
   { "check-config", toolCheckConfig, "check-config [--json] <file>...  validate configurations like graph.load" },
+  { "check-driver", toolCheckDriver, "check-driver [--json] <file>...  load driver files and run their test vectors" },
   { "catalog", toolCatalog, "catalog [--md]                    print the node catalog (JSON or Markdown)" },
 };
 
@@ -52,6 +56,16 @@ bool toolInit( void ) {
     return false;
   }
   runtimeInit();
+  i2cbusInit();
+  drvRegistryInit();
+  problemsInit( &problems, items, 8 );
+  if ( 0 != drvRegistryLoadBundled( g_embeddedDrivers, g_embeddedDriverCount, &problems ) ) {
+
+    for ( uint16_t k = 0; k < problems.count; ++k ) {
+
+      fprintf( stderr, "bundled driver: %s:%d %s\n", items[k].path, items[k].col, items[k].msg );
+    }
+  }
   return true;
 }
 

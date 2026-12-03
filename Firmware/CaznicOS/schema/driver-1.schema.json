@@ -1,0 +1,347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:caznic:schema:driver-1",
+  "title": "CaznicOS I2C driver, format version 1",
+  "description": "A declarative driver for one I2C device (docs/DRIVERS.md, PLAN §5.3). The schema covers the file shape; expressions, templates, names, time budgets and test vectors are checked by the device loader (caznic-tool check-driver).",
+  "type": "object",
+  "required": ["driver", "id", "version", "name", "summary", "category", "i2c", "init"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "driver": { "const": 1, "description": "Format version." },
+    "requires": { "type": "integer", "minimum": 1, "description": "Interpreter level the driver needs (default 1)." },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,23}$",
+      "description": "Driver id; the node type is drv:<id>. Equal to the file name."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$",
+      "description": "Semantic version of this file. Bump it with every change."
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 24 },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "category": { "enum": ["sensor", "input", "display", "light", "io"] },
+    "vendor": { "type": "string", "maxLength": 40 },
+    "links": {
+      "type": "object",
+      "properties": {
+        "product": { "type": "string", "format": "uri" },
+        "datasheet": { "type": "string", "format": "uri" }
+      },
+      "additionalProperties": { "type": "string", "format": "uri" }
+    },
+    "i2c": {
+      "type": "object",
+      "required": ["addr"],
+      "additionalProperties": false,
+      "properties": {
+        "addr": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/addr" },
+          "description": "Selectable addresses; the first is the default."
+        },
+        "aux": {
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/addr" },
+          "description": "Further fixed addresses the device occupies (claimed as resources)."
+        },
+        "speed": { "type": "integer", "minimum": 10000, "maximum": 1000000, "default": 400000 },
+        "current_ma": { "type": "number", "minimum": 0, "maximum": 250, "description": "Typical supply current." }
+      }
+    },
+    "params": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/param" } },
+    "outputs": { "type": "array", "items": { "$ref": "#/$defs/output" } },
+    "inputs": { "type": "array", "items": { "$ref": "#/$defs/input" } },
+    "safe": {
+      "type": "object",
+      "description": "Value applied to an input while it is invalid (default: its last value).",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "type": ["number", "boolean", "string"] }
+    },
+    "vars": {
+      "type": "object",
+      "maxProperties": 16,
+      "description": "Numbers kept between sequence runs, with their initial value.",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "type": "number" }
+    },
+    "detect": { "$ref": "#/$defs/ops", "description": "Succeeds only on this device; used by the bus scan." },
+    "init": { "$ref": "#/$defs/ops", "description": "After power-up, a parameter change and when the device reappears." },
+    "poll": {
+      "type": "object",
+      "required": ["every_ms", "ops"],
+      "additionalProperties": false,
+      "properties": {
+        "every_ms": { "type": "number", "minimum": 10, "maximum": 60000 },
+        "ops": { "$ref": "#/$defs/ops" }
+      }
+    },
+    "write": {
+      "type": "object",
+      "required": ["ops"],
+      "additionalProperties": false,
+      "properties": {
+        "min_ms": { "type": "number", "minimum": 0, "maximum": 60000, "default": 0 },
+        "ops": { "$ref": "#/$defs/ops" }
+      }
+    },
+    "deinit": { "$ref": "#/$defs/ops" },
+    "seq": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/ops" }
+    },
+    "display": {
+      "type": "object",
+      "required": ["width", "height", "flush"],
+      "additionalProperties": false,
+      "properties": {
+        "width": { "type": "integer", "minimum": 8, "maximum": 256 },
+        "height": { "type": "integer", "minimum": 8, "maximum": 128, "multipleOf": 8 },
+        "layout": { "const": "pages", "default": "pages" },
+        "max_fps": { "type": "number", "minimum": 1, "maximum": 30, "default": 10 },
+        "flush": { "$ref": "#/$defs/ops" }
+      }
+    },
+    "dashboard": {
+      "type": "object",
+      "required": ["widget"],
+      "properties": {
+        "widget": { "type": "string" },
+        "ports": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "tests": { "type": "array", "items": { "$ref": "#/$defs/test" } }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["display"] },
+      "then": { "not": { "required": ["inputs"] } }
+    }
+  ],
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,15}$" },
+    "addr": { "type": "string", "pattern": "^0x[0-7][0-9A-Fa-f]$" },
+    "expr": { "type": "string", "minLength": 1, "description": "Expression (PLAN §5.5)." },
+    "template": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Byte template: hex bytes, {expr} for one byte, {expr:u16be|u16le|u32be|u32le} for several."
+    },
+    "ms": { "type": "number", "exclusiveMinimum": 0, "maximum": 2000 },
+    "ops": { "type": "array", "items": { "$ref": "#/$defs/op" } },
+    "op": {
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "write / read / write-read",
+          "anyOf": [{ "required": ["w"] }, { "required": ["r", "to"] }],
+          "properties": {
+            "w": { "$ref": "#/$defs/template" },
+            "r": { "type": "integer", "minimum": 1, "maximum": 64 },
+            "to": { "$ref": "#/$defs/name" },
+            "at": { "$ref": "#/$defs/addr" }
+          },
+          "dependentRequired": { "r": ["to"], "to": ["r"] },
+          "additionalProperties": false
+        },
+        {
+          "title": "writes",
+          "required": ["writes"],
+          "properties": {
+            "writes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/template" } },
+            "at": { "$ref": "#/$defs/addr" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "title": "wait",
+          "required": ["wait"],
+          "properties": { "wait": { "$ref": "#/$defs/ms" } },
+          "additionalProperties": false
+        },
+        {
+          "title": "set",
+          "required": ["set"],
+          "properties": {
+            "set": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": { "$ref": "#/$defs/name" },
+              "additionalProperties": { "$ref": "#/$defs/expr" }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "title": "check",
+          "required": ["check"],
+          "properties": { "check": { "$ref": "#/$defs/expr" }, "else": { "type": "string", "maxLength": 60 } },
+          "additionalProperties": false
+        },
+        {
+          "title": "if",
+          "required": ["if"],
+          "properties": {
+            "if": { "$ref": "#/$defs/expr" },
+            "then": { "$ref": "#/$defs/ops" },
+            "else": { "$ref": "#/$defs/ops" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "title": "until",
+          "required": ["until", "timeout"],
+          "properties": {
+            "until": { "$ref": "#/$defs/expr" },
+            "do": { "$ref": "#/$defs/ops" },
+            "timeout": { "$ref": "#/$defs/ms" },
+            "every": { "$ref": "#/$defs/ms" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "title": "repeat",
+          "required": ["repeat", "do"],
+          "properties": {
+            "repeat": { "type": "integer", "minimum": 1, "maximum": 64 },
+            "as": { "$ref": "#/$defs/name" },
+            "do": { "$ref": "#/$defs/ops" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "title": "call",
+          "required": ["call"],
+          "properties": { "call": { "$ref": "#/$defs/name" } },
+          "additionalProperties": false
+        },
+        {
+          "title": "fb",
+          "required": ["fb"],
+          "properties": {
+            "fb": {
+              "type": "object",
+              "required": ["chunk"],
+              "additionalProperties": false,
+              "properties": {
+                "prefix": { "$ref": "#/$defs/template" },
+                "chunk": { "type": "integer", "minimum": 1, "maximum": 63 }
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "title": "fb_pages",
+          "required": ["fb_pages"],
+          "properties": {
+            "fb_pages": {
+              "type": "object",
+              "required": ["chunk"],
+              "additionalProperties": false,
+              "properties": {
+                "cmd": { "$ref": "#/$defs/template" },
+                "prefix": { "$ref": "#/$defs/template" },
+                "chunk": { "type": "integer", "minimum": 1, "maximum": 63 }
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "option": {
+      "type": "object",
+      "required": ["v", "label"],
+      "properties": { "v": { "type": "number" }, "label": { "type": "string", "minLength": 1 } },
+      "additionalProperties": false
+    },
+    "param": {
+      "type": "object",
+      "required": ["id", "name", "type", "default"],
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "type": { "enum": ["num", "bool", "enum", "color"] },
+        "default": { "type": ["number", "boolean", "string"] },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "step": { "type": "number", "exclusiveMinimum": 0 },
+        "unit": { "type": "string" },
+        "options": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/option" } },
+        "info": { "type": "string" },
+        "setting": { "type": "boolean", "description": "Pinned to the Settings page." },
+        "expert": { "type": "boolean", "description": "Shown in expert mode only." },
+        "live": { "type": "boolean", "description": "Changes run the write sequence instead of init." },
+        "show_if": {
+          "type": "object",
+          "required": ["param", "is"],
+          "properties": { "param": { "$ref": "#/$defs/name" }, "is": {} }
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "enum" } } }, "then": { "required": ["options"] } }
+      ]
+    },
+    "portBase": {
+      "type": "object",
+      "required": ["id", "name", "type"],
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "type": { "enum": ["num", "bool", "color"] },
+        "unit": { "type": "string" },
+        "range": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+        "decimals": { "type": "integer", "minimum": 0, "maximum": 6 },
+        "widget": { "type": "string", "description": "value, bar, gauge, thermo, slider, dial, toggle, touch, color, spark." },
+        "info": { "type": "string" }
+      }
+    },
+    "output": { "$ref": "#/$defs/portBase", "unevaluatedProperties": false },
+    "input": {
+      "$ref": "#/$defs/portBase",
+      "properties": { "default": { "type": ["number", "boolean", "string"] } },
+      "unevaluatedProperties": false
+    },
+    "transcript": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[wr](@0x[0-7][0-9A-Fa-f]|@[0-7][0-9A-Fa-f])?( ([0-9A-Fa-f]{2}|\\?\\?))*$"
+      }
+    },
+    "test": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "params": { "type": "object" },
+        "inputs": { "type": "object" },
+        "init": { "$ref": "#/$defs/transcript" },
+        "write": { "$ref": "#/$defs/transcript" },
+        "poll": { "$ref": "#/$defs/transcript" },
+        "expect": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "null" },
+              { "type": "boolean" },
+              { "type": "number" },
+              { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number", "minimum": 0 }], "minItems": 2, "maxItems": 2 }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

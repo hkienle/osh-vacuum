@@ -1,0 +1,36 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "lps33hw", "version": "1.0.0",
+  "name": "LPS33HW", "summary": "Air pressure and temperature, water resistant", "category": "sensor",
+  "vendor": "STMicroelectronics",
+  "links": { "product": "https://www.adafruit.com/product/4414", "datasheet": "https://www.st.com/resource/en/datasheet/lps33hw.pdf" },
+  "i2c": { "addr": ["0x5D", "0x5C"], "current_ma": 1 },
+  "outputs": [
+    { "id": "pressure", "name": "Pressure", "type": "num", "unit": "hPa", "range": [260, 1260], "decimals": 1, "widget": "gauge" },
+    { "id": "temperature", "name": "Temperature", "type": "num", "unit": "°C", "range": [-40, 85], "decimals": 1, "widget": "thermo" }
+  ],
+  "detect": [ { "w": "0F", "r": 1, "to": "who" }, { "check": "u8(who,0) == 0xB1" } ],
+  "init": [
+    { "w": "0F", "r": 1, "to": "who" }, { "check": "u8(who,0) == 0xB1", "else": "wrong chip id" },
+    { "w": "11 14" }, { "wait": 1 },
+    { "w": "10 22" }
+  ],
+  "poll": { "every_ms": 100, "ops": [
+    { "w": "27", "r": 6, "to": "d" },
+    { "if": "u8(d,0) & 1", "then": [ { "set": { "pressure": "s24le(d,1) / 4096" } } ] },
+    { "if": "u8(d,0) & 2", "then": [ { "set": { "temperature": "s16le(d,4) / 100" } } ] }
+  ] },
+  "deinit": [ { "w": "10 00" } ],
+  "tests": [
+    { "name": "sea level, 23.45 °C",
+      "init": ["w 0F", "r B1", "w 11 14", "w 10 22"],
+      "poll": ["w 27", "r 03 00 54 3F 29 09"],
+      "expect": { "pressure": [1013.25, 0.001], "temperature": [23.45, 0.001] } },
+    { "name": "below freezing on a mountain",
+      "poll": ["w 27", "r 03 00 00 2D 0C FE"],
+      "expect": { "pressure": [720.0, 0.001], "temperature": [-5.0, 0.001] } },
+    { "name": "no new data",
+      "poll": ["w 27", "r 00 00 54 3F 29 09"],
+      "expect": { "pressure": null, "temperature": null } }
+  ]
+}

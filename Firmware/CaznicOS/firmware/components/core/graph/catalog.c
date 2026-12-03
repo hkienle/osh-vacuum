@@ -166,6 +166,7 @@ err_t catalogAddDriver( const catalog_driver_t * t_drv, problems_t * t_problems 
   e->vt        = t_drv->vt;
   e->stateSize = t_drv->stateSize;
   e->model     = t_drv->model;
+  e->busMaxHz  = t_drv->busMaxHz;
   e->freeModel = t_drv->freeModel;
   e->json      = publishedJson( t_drv->type, t_drv->rev, true, t_drv->descriptor );
   return enter( e, true, t_problems );

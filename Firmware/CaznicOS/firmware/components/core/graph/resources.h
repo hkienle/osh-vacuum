@@ -8,8 +8,9 @@
 
 #include "base/err.h"
 #include "graph/node.h"
+#include "services/i2cbus.h"
 
-enum { kInaAddr = 0x45 };  // the on-board INA237 current sensor
+enum { kInaAddr = kI2cInaAddr };  // the on-board INA237 current sensor
 
 typedef struct {
   char         name[kTypeMax + 1];  // expanded: "btn:trig", "led:0+10", "i2c:-1:0x44"

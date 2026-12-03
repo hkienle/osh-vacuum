@@ -1,0 +1,74 @@
+// fake_i2c.h – Devices on the simulated Qwiic bus: a PCA9546 multiplexer, register-file devices, scripted callbacks
+// and replay devices that answer from a driver's test vector (PLAN §5.1: "the simulator replays them as a fake
+// device"). fakeI2cReset installs the bus with halHostSetI2c.
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "base/err.h"
+#include "cJSON.h"
+
+enum { kFakeI2cDevices = 24, kFakeI2cLog = 64 };
+
+// One transaction as the device sees it. Return ERR_OK, or ERR_NACK to not acknowledge.
+typedef err_t ( *fake_dev_fn )( void * t_ctx, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn );
+
+typedef struct {
+  uint8_t addr;
+  int8_t  muxCh;  // channel the device sat on (-1 = main segment)
+  uint8_t w[16];
+  uint8_t wn;     // bytes written (only the first 16 are kept)
+  uint8_t rn;     // bytes read
+  bool    acked;
+} fake_xfer_t;
+
+// Removes all devices and the multiplexer, clears the log and routes the host bus here.
+void fakeI2cReset( void );
+
+// Emulates a PCA9546 at t_addr (0x70–0x77); 0 removes it.
+void fakeI2cSetMux( uint8_t t_addr );
+
+// Adds a device on the main segment (t_muxCh -1) or behind a multiplexer channel. False if the table is full.
+bool fakeI2cAdd( int t_muxCh, uint8_t t_addr, fake_dev_fn t_fn, void * t_ctx );
+void fakeI2cRemove( int t_muxCh, uint8_t t_addr );
+
+// Makes a device stop answering (unplugged) or answer again.
+void fakeI2cSetPresent( int t_muxCh, uint8_t t_addr, bool t_present );
+
+// Transaction log (oldest first, the last kFakeI2cLog entries) and total count.
+size_t              fakeI2cLogCount( void );
+const fake_xfer_t * fakeI2cLogAt( size_t t_index );
+uint32_t            fakeI2cXfers( void );
+void                fakeI2cLogClear( void );
+
+// ---------------------------------------------------------------- register-file device
+
+// 256 byte registers with an 8-bit register pointer that auto-increments on reads and writes.
+typedef struct {
+  uint8_t  regs[256];
+  uint8_t  ptr;
+  uint32_t writes;  // register bytes written
+} fake_regs_t;
+
+err_t fakeRegsXfer( void * t_ctx, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn );
+
+// ---------------------------------------------------------------- replay device
+
+// Answers reads from a test vector's transcripts: the `init` lines once, then the `poll` lines in a loop. A write
+// moves the cursor to the next matching write line (so retries and skipped branches resynchronise); a read returns
+// the following `r` line, or zeros. Aux lines (w@0C) are served by a second replay on that address.
+typedef struct {
+  const cJSON * init;
+  const cJSON * poll;
+  const cJSON * cur;     // next line
+  bool          inPoll;
+  int           aux;     // -1 = main address, else the aux address this replay serves
+} fake_replay_t;
+
+// Prepares t_out from one test vector object (borrowed; must outlive the replay) for the main address (t_aux -1)
+// or one aux address.
+void fakeReplayInit( fake_replay_t * t_out, const cJSON * t_vector, int t_aux );
+
+err_t fakeReplayXfer( void * t_ctx, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn );

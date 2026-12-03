@@ -137,7 +137,9 @@ struct node_ctx {
   // I/O scheduling (io task)
   uint32_t                ioEveryMs;     // poll period requested by the node in init, 0 = no polling
   uint32_t                ioWriteMinMs;  // minimum time between write runs
-  volatile bool           ioWritePending;
+  volatile bool           ioWritePending;  // set by tick or param hooks: run the write hook (rate limited)
+  volatile bool           ioRestart;       // set by a param hook: run the start hook again
+  node_err_t              ioErr;           // filled by a failing I/O hook (sequence, op, code, message)
   uint8_t                 ioPhase;       // iosched_phase_t
   uint8_t                 ioFails;
   bool                    ioStopped;

@@ -1,0 +1,21 @@
+// iosched.h – The io task's scheduler (PLAN §3.8, §5.4, §5.6): starts, polls, writes and stops the I/O nodes of the
+// running graph (driver nodes and native nodes with I/O hooks), with retries, `missing` detection and rate limits.
+#pragma once
+
+#include <stdint.h>
+
+typedef enum { IO_PHASE_START = 0, IO_PHASE_RUN } iosched_phase_t;
+
+enum {
+  kIoRetryMissingMs = 1000,  // re-probe period of a node that does not answer
+  kIoRetryErrorMs   = 5000,  // retry period after any other start failure
+  kIoMaxFails       = 3,     // consecutive failed polls or writes before the node counts as missing
+};
+
+// One pass of the io task: runs the stop hooks of nodes that left with the last swap, applies the bus settings
+// (speed, multiplexer) of a newly active configuration, then runs every hook that is due in the active graph.
+// Call it every 1–5 ms from the io task (the simulator calls it between ticks).
+void ioschedStep( void );
+
+// Forgets which configuration's bus settings are applied (after runtimeInit, in tests and at boot).
+void ioschedReset( void );

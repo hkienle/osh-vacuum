@@ -75,7 +75,8 @@ void problemsInit( problems_t * t_list, problem_t * t_items, uint16_t t_cap );
 void problemsClear( problems_t * t_list );
 
 // Appends an entry with a printf-style message. Returns the entry so the caller can fill node, port, param or path,
-// or NULL when the list is full (the entry is then counted in `dropped`, errors and warnings are still counted).
+// or NULL when the list is full (the entry is then counted in `dropped`, errors and warnings are still counted) or
+// t_list is NULL (nothing is recorded).
 problem_t * problemsAdd( problems_t * t_list, severity_t t_sev, const char * t_rule, const char * t_fmt, ... )
   __attribute__( ( format( printf, 4, 5 ) ) );
 
