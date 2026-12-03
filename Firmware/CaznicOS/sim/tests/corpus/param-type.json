@@ -1,0 +1,27 @@
+{
+  "caznic": 1,
+  "id": "param-type",
+  "name": "Parameter of the wrong type",
+  "nodes": [
+    {
+      "id": "c",
+      "type": "const_num",
+      "params": {
+        "value": "3"
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "_expect": {
+    "errors": [
+      "param"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

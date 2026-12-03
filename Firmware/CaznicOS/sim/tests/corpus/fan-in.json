@@ -1,0 +1,49 @@
+{
+  "caznic": 1,
+  "id": "fan-in",
+  "name": "Two links into one input",
+  "nodes": [
+    {
+      "id": "a",
+      "type": "const_num",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "b",
+      "type": "const_num",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "m",
+      "type": "math",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [
+    [
+      "a.out",
+      "m.a"
+    ],
+    [
+      "b.out",
+      "m.a"
+    ]
+  ],
+  "_expect": {
+    "errors": [
+      "fan_in"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

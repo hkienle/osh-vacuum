@@ -1,0 +1,37 @@
+{
+  "caznic": 1,
+  "id": "port-unknown",
+  "name": "Link to a missing port",
+  "nodes": [
+    {
+      "id": "c",
+      "type": "const_num",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "m",
+      "type": "math",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [
+    [
+      "c.out",
+      "m.x"
+    ]
+  ],
+  "_expect": {
+    "errors": [
+      "port"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

@@ -177,6 +177,37 @@ bool jsonToValue( const cJSON * t_item, val_type_t t_type, value_t * t_out, char
   }
 }
 
+static void addIfSet( cJSON * t_obj, const char * t_key, const char * t_value ) {
+
+  if ( t_value[0] ) {
+
+    cJSON_AddStringToObject( t_obj, t_key, t_value );
+  }
+}
+
+cJSON * jsonFromProblems( const problems_t * t_list ) {
+
+  cJSON * out = cJSON_CreateArray();
+  for ( uint16_t k = 0; k < t_list->count; ++k ) {
+
+    const problem_t * p    = &t_list->items[k];
+    cJSON *           item = cJSON_CreateObject();
+    cJSON_AddStringToObject( item, "rule", p->rule );
+    cJSON_AddStringToObject( item, "severity", SEV_WARNING == p->severity ? "warning" : "error" );
+    addIfSet( item, "node", p->node );
+    addIfSet( item, "port", p->port );
+    addIfSet( item, "param", p->param );
+    addIfSet( item, "path", p->path );
+    if ( p->col > 0 ) {
+
+      cJSON_AddNumberToObject( item, "col", p->col );
+    }
+    cJSON_AddStringToObject( item, "msg", p->msg );
+    cJSON_AddItemToArray( out, item );
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- jbuf
 
 void jbufInit( jbuf_t * t_b, char * t_buf, size_t t_cap ) {

@@ -1,0 +1,426 @@
+// runtime.c – The running graph: tick, hot swap with state carry-over, live parameters, overrides (PLAN §4.3).
+// Graph lifecycle: compiled (link) → pending → active (swapped in by the control tick) → retired → freed (link, once
+// the io task has left it). Only one graph is retired at a time; a swap waits a tick if the previous one is not freed.
+#include "graph/runtime.h"
+
+#include <string.h>
+
+#include "base/json.h"
+#include "base/log.h"
+#include "graph/overrides.h"
+#include "graph/params.h"
+#include "graph/validate.h"
+#include "hal/hal.h"
+
+static hal_mutex_t m_mutex;
+static graph_t *   m_active;
+static graph_t *   m_pending;
+static graph_t *   m_retired;
+static uint32_t    m_nextGen = 1;
+static uint32_t    m_ticks;
+static uint32_t    m_tickUs;
+static uint32_t    m_tickMaxUs;
+// io epoch: the io task marks when it holds a graph; a retired graph is freed once the io task cannot hold it.
+static volatile bool     m_ioBusy;
+static volatile uint32_t m_ioEpoch;
+static uint32_t          m_retireEpoch;
+static bool              m_retireBusy;
+
+void runtimeLock( void ) { halMutexLock( m_mutex ); }
+
+void runtimeUnlock( void ) { halMutexUnlock( m_mutex ); }
+
+void runtimeInit( void ) {
+
+  if ( !m_mutex ) {
+
+    m_mutex = halMutexCreate();
+  }
+  runtimeShutdown();
+  m_ticks     = 0;
+  m_nextGen   = 1;
+  m_tickMaxUs = 0;
+}
+
+// ---------------------------------------------------------------- node lifecycle at a swap
+
+static void nodeStart( node_ctx_t * t_n ) {
+
+  err_t err = t_n->type->init ? t_n->type->init( t_n ) : ERR_OK;
+  if ( ERR_OK != err ) {
+
+    t_n->failed = true;
+    nodeFail( t_n, errName( err ), "the module could not start" );
+    for ( uint8_t k = 0; k < t_n->desc->outCount; ++k ) {
+
+      outInvalid( t_n, k );
+    }
+  }
+}
+
+static void nodeStop( node_ctx_t * t_n ) {
+
+  if ( t_n->type->deinit && !t_n->failed ) {
+
+    t_n->type->deinit( t_n );
+  }
+}
+
+// True if node t_old's state may move to t_new: same catalog entry (type, rev, driver version) and no structural
+// parameter changed.
+static bool canCarry( const node_ctx_t * t_old, const node_ctx_t * t_new ) {
+
+  if ( t_old->entry != t_new->entry || t_old->failed ) {
+
+    return false;
+  }
+  for ( uint8_t k = 0; k < t_new->desc->paramCount; ++k ) {
+
+    const param_desc_t * d = &t_new->desc->params[k];
+    if ( d->rebuild && !paramEqual( d, &t_old->params[k], &t_new->params[k] ) ) {
+
+      return false;
+    }
+  }
+  return true;
+}
+
+static void carry( node_ctx_t * t_old, node_ctx_t * t_new ) {
+
+  memcpy( t_new->state, t_old->state, t_new->entry->stateSize );
+  for ( uint8_t k = 0; k < t_new->desc->outCount; ++k ) {
+
+    outValue( t_new, k, &t_old->out[k] );
+  }
+  t_new->status       = t_old->status;
+  t_new->hasErr       = t_old->hasErr;
+  t_new->err          = t_old->err;
+  t_new->periodMs     = t_old->periodMs;
+  t_new->ioEveryMs    = t_old->ioEveryMs;
+  t_new->ioWriteMinMs = t_old->ioWriteMinMs;
+  t_new->ioPhase      = t_old->ioPhase;
+  t_new->ioFails      = t_old->ioFails;
+  t_new->ioNextMs     = t_old->ioNextMs;
+  t_new->ioLastPollMs = t_old->ioLastPollMs;
+  t_new->ioLastWriteMs = t_old->ioLastWriteMs;
+  t_old->carried      = true;
+  t_new->carried      = true;
+  for ( uint8_t k = 0; k < t_new->desc->paramCount; ++k ) {  // changed live parameters: tell the node
+
+    const param_desc_t * d = &t_new->desc->params[k];
+    if ( t_new->type->param && !paramEqual( d, &t_old->params[k], &t_new->params[k] ) ) {
+
+      t_new->type->param( t_new, d->id );
+    }
+  }
+}
+
+// Carries state node by node, stops the nodes that leave, starts the nodes that arrive.
+static void transition( graph_t * t_old, graph_t * t_new ) {
+
+  for ( uint16_t k = 0; k < t_new->count; ++k ) {
+
+    t_new->nodes[k].tick = m_ticks;  // init hooks may read tickMs()
+  }
+  for ( uint16_t k = 0; t_old && k < t_old->count; ++k ) {
+
+    t_old->nodes[k].carried = false;  // still set from the swap that brought the old graph in
+  }
+  for ( uint16_t k = 0; t_old && k < t_new->count; ++k ) {
+
+    int j = graphFindNode( t_old, t_new->nodes[k].id );
+    if ( j >= 0 && canCarry( &t_old->nodes[j], &t_new->nodes[k] ) ) {
+
+      carry( &t_old->nodes[j], &t_new->nodes[k] );
+    }
+  }
+  for ( uint16_t k = 0; t_old && k < t_old->count; ++k ) {
+
+    if ( !t_old->nodes[k].carried ) {
+
+      nodeStop( &t_old->nodes[k] );
+    }
+  }
+  for ( uint16_t k = 0; k < t_new->count; ++k ) {
+
+    if ( !t_new->nodes[k].carried ) {
+
+      nodeStart( &t_new->nodes[k] );
+    }
+  }
+}
+
+static void applyPending( void ) {
+
+  if ( !m_pending || m_retired ) {
+
+    return;  // nothing queued, or the previous swap is not collected yet (retry next tick)
+  }
+  graph_t * next = m_pending;
+  graph_t * prev = m_active;
+  m_pending      = NULL;
+  transition( prev, next );
+  halCriticalEnter();
+  m_active      = next;
+  m_retired     = prev;
+  m_retireEpoch = m_ioEpoch;
+  m_retireBusy  = m_ioBusy;
+  halCriticalExit();
+  overridesBind( next );
+}
+
+// ---------------------------------------------------------------- tick
+
+void runtimeTick( void ) {
+
+  uint64_t t0 = halNowUs();
+  runtimeLock();
+  applyPending();
+  overridesExpire( m_active, m_ticks );
+  for ( uint16_t k = 0; m_active && k < m_active->count; ++k ) {
+
+    node_ctx_t * n = &m_active->nodes[m_active->order[k]];
+    n->tick        = m_ticks;
+    if ( !n->failed && n->type->tick ) {
+
+      n->type->tick( n );
+    }
+    if ( n->ovrOut ) {
+
+      overridesApplyOutputs( n );
+    }
+  }
+  for ( uint16_t k = 0; m_active && k < m_active->postCount; ++k ) {
+
+    node_ctx_t * n = &m_active->nodes[m_active->post[k]];
+    if ( !n->failed ) {
+
+      n->type->post( n );
+    }
+  }
+  m_ticks++;
+  runtimeUnlock();
+  m_tickUs    = (uint32_t)( halNowUs() - t0 );
+  m_tickMaxUs = m_tickUs > m_tickMaxUs ? m_tickUs : m_tickMaxUs;
+}
+
+// ---------------------------------------------------------------- loading
+
+err_t runtimeLoad( config_t * t_cfg, problems_t * t_problems, uint32_t * t_gen ) {
+
+  graph_t * g = NULL;
+  if ( !validateConfig( t_cfg, t_problems ) ) {
+
+    configFree( t_cfg );
+    return ERR_INVALID_GRAPH;
+  }
+  err_t err = graphCompile( t_cfg, &g );
+  if ( ERR_OK != err ) {
+
+    logWrite( HAL_LOG_ERROR, "graph compile failed: %s", errName( err ) );
+    configFree( t_cfg );
+    return err;
+  }
+  runtimeLock();
+  graph_t * replaced = m_pending;
+  g->gen             = m_nextGen++;
+  m_pending          = g;
+  runtimeUnlock();
+  graphFree( replaced );  // never became active: no hooks ran
+  if ( t_gen ) {
+
+    *t_gen = g->gen;
+  }
+  return ERR_OK;
+}
+
+err_t runtimeLoadText( const char * t_text, size_t t_len, problems_t * t_problems, uint32_t * t_gen ) {
+
+  config_t * cfg = configParse( t_text, t_len, t_problems );
+  return cfg ? runtimeLoad( cfg, t_problems, t_gen ) : ERR_INVALID_GRAPH;
+}
+
+void runtimeCollect( void ) {
+
+  halCriticalEnter();
+  graph_t * done = ( m_retired && ( !m_retireBusy || m_ioEpoch != m_retireEpoch ) ) ? m_retired : NULL;
+  if ( done ) {
+
+    m_retired = NULL;
+  }
+  halCriticalExit();
+  graphFree( done );
+}
+
+void runtimeShutdown( void ) {
+
+  runtimeLock();
+  for ( uint16_t k = 0; m_active && k < m_active->count; ++k ) {
+
+    nodeStop( &m_active->nodes[k] );
+  }
+  graphFree( m_active );
+  graphFree( m_pending );
+  graphFree( m_retired );
+  m_active  = NULL;
+  m_pending = NULL;
+  m_retired = NULL;
+  overridesReset();
+  runtimeUnlock();
+}
+
+// ---------------------------------------------------------------- live parameters
+
+typedef struct {
+  const param_desc_t * desc;
+  param_val_t          value;
+  char                 str[kExprTextMax + 1];
+  int                  node;
+  bool                 rebuild;
+  bool                 unchanged;
+  cJSON *              canonical;  // the value as stored in the document
+} param_change_t;
+
+// Checks a new value against the active graph (under the lock). ERR_OK with t_c filled, or an error.
+static err_t paramPrepare( const char * t_node, const char * t_param, const cJSON * t_value, problems_t * t_problems,
+                           param_change_t * t_c ) {
+
+  char why[64];
+  t_c->node = m_active ? graphFindNode( m_active, t_node ) : -1;
+  int k     = t_c->node >= 0 ? paramIndex( m_active->nodes[t_c->node].desc, t_param ) : -1;
+  if ( k < 0 ) {
+
+    return ERR_NOT_FOUND;
+  }
+  node_ctx_t * n     = &m_active->nodes[t_c->node];
+  t_c->desc          = &n->desc->params[k];
+  t_c->value.strCap  = n->params[k].strCap;
+  t_c->value.str     = t_c->value.strCap ? t_c->str : NULL;
+  if ( !paramParse( t_c->desc, t_value, &t_c->value, why, sizeof why ) ) {
+
+    problemSetWhere( problemsAdd( t_problems, SEV_ERROR, "param", "%s %s", jsonStr( t_c->desc->json, "name", t_param ), why ),
+                     t_node, NULL, t_param );
+    return ERR_INVALID_GRAPH;
+  }
+  uint8_t      code[kExprMaxCode];
+  size_t       used;
+  expr_error_t err;
+  if ( PT_EXPR == t_c->desc->type && ERR_OK != paramCheckExpr( n->desc, t_c->value.str, code, sizeof code, &used, &err ) ) {
+
+    problemSetWhere( problemsAdd( t_problems, SEV_ERROR, "expr", "%s (column %u)", err.msg, (unsigned)err.col ), t_node,
+                     NULL, t_param );
+    return ERR_INVALID_GRAPH;
+  }
+  t_c->unchanged = paramEqual( t_c->desc, &t_c->value, &n->params[k] );
+  t_c->rebuild   = t_c->desc->rebuild && !t_c->unchanged;
+  t_c->canonical = paramToJson( t_c->desc, &t_c->value );
+  return ERR_OK;
+}
+
+// Applies a prepared non-structural change in place (under the lock).
+static void paramApply( param_change_t * t_c ) {
+
+  node_ctx_t * n = &m_active->nodes[t_c->node];
+  int          k = (int)( t_c->desc - n->desc->params );
+  paramCopy( &n->params[k], &t_c->value );
+  configSetParam( m_active->cfg, (uint16_t)t_c->node, t_c->desc->id, t_c->canonical );
+  if ( n->type->param && !n->failed ) {
+
+    err_t err = n->type->param( n, t_c->desc->id );
+    if ( ERR_OK != err ) {
+
+      nodeFail( n, errName( err ), "the new parameter value was refused" );
+    }
+  }
+}
+
+err_t runtimeParam( const char * t_node, const char * t_param, const cJSON * t_value, problems_t * t_problems,
+                    uint32_t * t_gen ) {
+
+  param_change_t c;
+  memset( &c, 0, sizeof c );
+  runtimeLock();
+  err_t      err = m_pending ? ERR_BUSY : paramPrepare( t_node, t_param, t_value, t_problems, &c );
+  config_t * cfg = NULL;
+  if ( ERR_OK == err && c.rebuild ) {
+
+    cfg = configClone( m_active->cfg );  // structural: recompile a copy outside the lock
+  }
+  else if ( ERR_OK == err ) {
+
+    if ( !c.unchanged ) {
+
+      paramApply( &c );
+    }
+    *t_gen = m_active->gen;
+  }
+  runtimeUnlock();
+  if ( cfg ) {
+
+    configSetParam( cfg, (uint16_t)c.node, t_param, c.canonical );
+    err = runtimeLoad( cfg, t_problems, t_gen );
+  }
+  else if ( ERR_OK == err && c.rebuild ) {
+
+    err = ERR_NO_MEMORY;
+  }
+  cJSON_Delete( c.canonical );
+  return err;
+}
+
+// ---------------------------------------------------------------- overrides
+
+err_t runtimeOverrideSet( const char * t_port, const cJSON * t_value, uint32_t t_ttlMs ) {
+
+  if ( t_ttlMs < 1 || t_ttlMs > kOverrideTtlMax ) {
+
+    return ERR_BAD_ARGS;
+  }
+  runtimeLock();
+  err_t err = overridesSet( m_active, t_port, t_value, m_ticks + ( t_ttlMs + kTickMs - 1 ) / kTickMs );
+  runtimeUnlock();
+  return err;
+}
+
+bool runtimeOverrideClear( const char * t_port ) {
+
+  runtimeLock();
+  bool cleared = overridesClear( m_active, t_port );
+  runtimeUnlock();
+  return cleared;
+}
+
+// ---------------------------------------------------------------- readers and io
+
+const graph_t * runtimeGraph( void ) { return m_active; }
+
+uint32_t runtimeGeneration( void ) { return m_active ? m_active->gen : 0; }
+
+bool runtimeSwapPending( void ) { return NULL != m_pending; }
+
+uint32_t runtimeTicks( void ) { return m_ticks; }
+
+void runtimeTickStats( uint32_t * t_lastUs, uint32_t * t_maxUs ) {
+
+  *t_lastUs = m_tickUs;
+  *t_maxUs  = m_tickMaxUs;
+}
+
+void runtimeTickStatsReset( void ) { m_tickMaxUs = 0; }
+
+graph_t * runtimeIoEnter( void ) {
+
+  halCriticalEnter();
+  m_ioBusy    = true;
+  graph_t * g = m_active;
+  halCriticalExit();
+  return g;
+}
+
+void runtimeIoLeave( void ) {
+
+  halCriticalEnter();
+  m_ioBusy = false;
+  m_ioEpoch++;
+  halCriticalExit();
+}

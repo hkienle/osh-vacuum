@@ -1,0 +1,37 @@
+{
+  "caznic": 1,
+  "id": "type-mismatch",
+  "name": "Color into a number",
+  "nodes": [
+    {
+      "id": "c",
+      "type": "const_color",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "m",
+      "type": "math",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [
+    [
+      "c.out",
+      "m.a"
+    ]
+  ],
+  "_expect": {
+    "errors": [
+      "type"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

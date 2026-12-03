@@ -1,0 +1,34 @@
+{
+  "caznic": 1,
+  "id": "setting-unknown",
+  "name": "Pinned setting that does not exist",
+  "nodes": [
+    {
+      "id": "c",
+      "type": "const_num",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "settings": [
+    {
+      "node": "c",
+      "param": "valu"
+    },
+    {
+      "node": "ghost",
+      "param": "value"
+    }
+  ],
+  "_expect": {
+    "errors": [
+      "setting"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

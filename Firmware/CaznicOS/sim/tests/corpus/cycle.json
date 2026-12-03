@@ -1,0 +1,53 @@
+{
+  "caznic": 1,
+  "id": "cycle",
+  "name": "Loop without previous",
+  "nodes": [
+    {
+      "id": "a",
+      "type": "math",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "b",
+      "type": "math",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "c",
+      "type": "math",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [
+    [
+      "a.out",
+      "b.a"
+    ],
+    [
+      "b.out",
+      "c.a"
+    ],
+    [
+      "c.out",
+      "a.a"
+    ]
+  ],
+  "_expect": {
+    "errors": [
+      "cycle"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

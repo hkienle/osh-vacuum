@@ -1,0 +1,29 @@
+{
+  "caznic": 1,
+  "id": "port-node",
+  "name": "Link to a missing module",
+  "nodes": [
+    {
+      "id": "c",
+      "type": "const_num",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [
+    [
+      "c.out",
+      "ghost.in"
+    ]
+  ],
+  "_expect": {
+    "errors": [
+      "port"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

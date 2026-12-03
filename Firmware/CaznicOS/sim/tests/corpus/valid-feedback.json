@@ -1,0 +1,59 @@
+{
+  "caznic": 1,
+  "id": "valid-feedback",
+  "name": "Valid: feedback through previous",
+  "nodes": [
+    {
+      "id": "prev",
+      "type": "previous",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "add",
+      "type": "math",
+      "params": {
+        "op": "add",
+        "b": 1
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "lim",
+      "type": "clamp",
+      "params": {
+        "min": 0,
+        "max": 100
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [
+    [
+      "prev.out",
+      "add.a"
+    ],
+    [
+      "add.out",
+      "lim.in"
+    ],
+    [
+      "lim.out",
+      "prev.in"
+    ]
+  ],
+  "_expect": {
+    "errors": [],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

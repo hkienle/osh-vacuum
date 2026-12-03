@@ -1,0 +1,27 @@
+{
+  "caznic": 1,
+  "id": "param-enum",
+  "name": "Unknown option",
+  "nodes": [
+    {
+      "id": "c",
+      "type": "compare",
+      "params": {
+        "op": "<<"
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "_expect": {
+    "errors": [
+      "param"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

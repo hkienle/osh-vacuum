@@ -1,0 +1,89 @@
+{
+  "caznic": 1,
+  "id": "valid-conversions",
+  "name": "Valid: implicit conversions",
+  "nodes": [
+    {
+      "id": "b",
+      "type": "const_bool",
+      "params": {
+        "value": true
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "x",
+      "type": "const_num",
+      "params": {
+        "value": 0.7
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "sum",
+      "type": "math",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "inv",
+      "type": "not",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "fmt",
+      "type": "format",
+      "params": {
+        "template": "{} °C",
+        "decimals": 1
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "col",
+      "type": "select_color",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [
+    [
+      "b.out",
+      "sum.a"
+    ],
+    [
+      "x.out",
+      "inv.in"
+    ],
+    [
+      "sum.out",
+      "fmt.value"
+    ],
+    [
+      "x.out",
+      "col.cond"
+    ]
+  ],
+  "_expect": {
+    "errors": [],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

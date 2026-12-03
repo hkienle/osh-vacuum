@@ -1,0 +1,45 @@
+// node_list.def – Every native node type, in palette order (PLAN §4.5). X-macro: NODE( <type> ) refers to the
+// descriptor-carrying definition `const node_type_t g_node_<type>` in one of the files of this directory.
+// Adding a native node type = one file in nodes/ + one line here.
+
+// Logic
+NODE( compare )
+NODE( logic )
+NODE( not )
+NODE( gate )
+NODE( select )
+NODE( toggle )
+NODE( edge )
+NODE( counter )
+NODE( levels )
+NODE( hold )
+NODE( fallback )
+NODE( previous )
+
+// Math
+NODE( map_range )
+NODE( math )
+NODE( clamp )
+NODE( smooth )
+NODE( ramp )
+NODE( deadband )
+NODE( accumulate )
+NODE( expression )
+
+// Time
+NODE( delay )
+NODE( pulse )
+NODE( oscillator )
+
+// Color & Text
+NODE( gradient )
+NODE( hsv )
+NODE( select_color )
+NODE( format )
+NODE( select_text )
+
+// Constants
+NODE( const_num )
+NODE( const_bool )
+NODE( const_color )
+NODE( const_text )

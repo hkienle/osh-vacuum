@@ -1,0 +1,121 @@
+{
+  "caznic": 1,
+  "id": "valid-logic",
+  "name": "Valid: logic",
+  "note": "Positive file: logic nodes wired correctly",
+  "nodes": [
+    {
+      "id": "on",
+      "type": "const_bool",
+      "params": {
+        "value": true
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "run",
+      "type": "toggle",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "lvl",
+      "type": "levels",
+      "params": {
+        "levels": [
+          20,
+          50,
+          100
+        ]
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "cmp",
+      "type": "compare",
+      "params": {
+        "op": "<",
+        "b": 50,
+        "hysteresis": 2
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "both",
+      "type": "logic",
+      "params": {
+        "op": "and"
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "pick",
+      "type": "select",
+      "params": {
+        "a": 80,
+        "b": 0
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [
+    [
+      "on.out",
+      "run.trigger"
+    ],
+    [
+      "on.out",
+      "lvl.up"
+    ],
+    [
+      "lvl.value",
+      "cmp.a"
+    ],
+    [
+      "run.state",
+      "both.a"
+    ],
+    [
+      "cmp.out",
+      "both.b"
+    ],
+    [
+      "both.out",
+      "pick.cond"
+    ]
+  ],
+  "settings": [
+    {
+      "node": "lvl",
+      "param": "levels",
+      "label": "Speed levels"
+    },
+    {
+      "node": "cmp",
+      "param": "b"
+    }
+  ],
+  "_expect": {
+    "errors": [],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

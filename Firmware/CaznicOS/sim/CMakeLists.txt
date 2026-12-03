@@ -68,8 +68,10 @@ add_test(NAME check_layers
          COMMAND ${CMAKE_COMMAND} -DCORE=${CAZNIC_ROOT}/firmware/components/core -P "${CMAKE_CURRENT_LIST_DIR}/tests/check_layers.cmake")
 
 # ---------------------------------------------------------------- caznic-tool
-if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/tool/caznic_tool.c")
-  add_executable(caznic-tool "${CMAKE_CURRENT_LIST_DIR}/tool/caznic_tool.c")
+file(GLOB CAZNIC_TOOL_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/tool/*.c")
+if(CAZNIC_TOOL_SOURCES)
+  add_executable(caznic-tool ${CAZNIC_TOOL_SOURCES})
+  target_include_directories(caznic-tool PRIVATE "${CMAKE_CURRENT_LIST_DIR}/tool")
   target_link_libraries(caznic-tool PRIVATE caznic_core caznic_port_host)
   target_compile_options(caznic-tool PRIVATE ${CAZNIC_WARNINGS})
   set_target_properties(caznic-tool PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)

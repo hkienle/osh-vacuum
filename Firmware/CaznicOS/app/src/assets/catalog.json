@@ -1,0 +1,1503 @@
+[
+  {
+    "type": "compare",
+    "rev": 1,
+    "name": "Compare",
+    "category": "logic",
+    "summary": "True when A compares to B as chosen, e.g. temperature below 35.",
+    "info": "Hysteresis stops the result from flickering when A hovers around B: it only changes once A has crossed B by half the hysteresis.",
+    "inputs": [
+      {
+        "id": "a",
+        "name": "A",
+        "type": "num"
+      },
+      {
+        "id": "b",
+        "name": "B",
+        "type": "num",
+        "param": "b"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Result",
+        "type": "bool"
+      }
+    ],
+    "params": [
+      {
+        "id": "op",
+        "name": "Comparison",
+        "type": "enum",
+        "default": ">",
+        "options": [
+          {
+            "v": "<",
+            "label": "<"
+          },
+          {
+            "v": "<=",
+            "label": "≤"
+          },
+          {
+            "v": ">",
+            "label": ">"
+          },
+          {
+            "v": ">=",
+            "label": "≥"
+          },
+          {
+            "v": "=",
+            "label": "="
+          },
+          {
+            "v": "!=",
+            "label": "≠"
+          }
+        ]
+      },
+      {
+        "id": "b",
+        "name": "B",
+        "type": "num",
+        "default": 0,
+        "setting": true
+      },
+      {
+        "id": "hysteresis",
+        "name": "Hysteresis",
+        "type": "num",
+        "default": 0,
+        "min": 0,
+        "expert": true
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "logic",
+    "rev": 1,
+    "name": "Logic",
+    "category": "logic",
+    "summary": "Combines up to four on/off signals: and, or, xor, nand, nor.",
+    "info": "Only connected inputs count. An input without a valid value counts as off.",
+    "inputs": [
+      {
+        "id": "a",
+        "name": "A",
+        "type": "bool"
+      },
+      {
+        "id": "b",
+        "name": "B",
+        "type": "bool"
+      },
+      {
+        "id": "c",
+        "name": "C",
+        "type": "bool"
+      },
+      {
+        "id": "d",
+        "name": "D",
+        "type": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Result",
+        "type": "bool"
+      }
+    ],
+    "params": [
+      {
+        "id": "op",
+        "name": "Operation",
+        "type": "enum",
+        "default": "and",
+        "options": [
+          {
+            "v": "and",
+            "label": "AND"
+          },
+          {
+            "v": "or",
+            "label": "OR"
+          },
+          {
+            "v": "xor",
+            "label": "XOR"
+          },
+          {
+            "v": "nand",
+            "label": "NAND"
+          },
+          {
+            "v": "nor",
+            "label": "NOR"
+          }
+        ]
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "not",
+    "rev": 1,
+    "name": "Not",
+    "category": "logic",
+    "summary": "Turns on into off and off into on.",
+    "inputs": [
+      {
+        "id": "in",
+        "name": "In",
+        "type": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "bool"
+      }
+    ],
+    "params": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "gate",
+    "rev": 1,
+    "name": "Gate",
+    "category": "logic",
+    "summary": "Lets a number through while Open is on; otherwise outputs the closed value.",
+    "inputs": [
+      {
+        "id": "in",
+        "name": "In",
+        "type": "num"
+      },
+      {
+        "id": "open",
+        "name": "Open",
+        "type": "bool",
+        "default": true
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "closed_value",
+        "name": "Value when closed",
+        "type": "num",
+        "default": 0
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "select",
+    "rev": 1,
+    "name": "Switch",
+    "category": "logic",
+    "summary": "Chooses between two numbers: A while the condition is on, otherwise B.",
+    "inputs": [
+      {
+        "id": "cond",
+        "name": "Condition",
+        "type": "bool"
+      },
+      {
+        "id": "a",
+        "name": "A (on)",
+        "type": "num",
+        "param": "a"
+      },
+      {
+        "id": "b",
+        "name": "B (off)",
+        "type": "num",
+        "param": "b"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "a",
+        "name": "A (on)",
+        "type": "num",
+        "default": 100
+      },
+      {
+        "id": "b",
+        "name": "B (off)",
+        "type": "num",
+        "default": 0
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "toggle",
+    "rev": 1,
+    "name": "Toggle",
+    "category": "logic",
+    "summary": "Switches on and off with each press, e.g. a button that starts and stops the motor.",
+    "inputs": [
+      {
+        "id": "trigger",
+        "name": "Trigger",
+        "type": "bool"
+      },
+      {
+        "id": "set",
+        "name": "Set",
+        "type": "bool"
+      },
+      {
+        "id": "reset",
+        "name": "Reset",
+        "type": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "state",
+        "name": "State",
+        "type": "bool",
+        "widget": "toggle"
+      }
+    ],
+    "params": [
+      {
+        "id": "start",
+        "name": "On at start",
+        "type": "bool",
+        "default": false
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "edge",
+    "rev": 1,
+    "name": "Edge",
+    "category": "logic",
+    "summary": "Gives a short pulse when a signal turns on, turns off, or either.",
+    "inputs": [
+      {
+        "id": "in",
+        "name": "In",
+        "type": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "rise",
+        "name": "Turned on",
+        "type": "bool",
+        "pulse": true
+      },
+      {
+        "id": "fall",
+        "name": "Turned off",
+        "type": "bool",
+        "pulse": true
+      },
+      {
+        "id": "change",
+        "name": "Changed",
+        "type": "bool",
+        "pulse": true
+      }
+    ],
+    "params": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "counter",
+    "rev": 1,
+    "name": "Counter",
+    "category": "logic",
+    "summary": "Counts up and down in steps on each press.",
+    "inputs": [
+      {
+        "id": "up",
+        "name": "Up",
+        "type": "bool"
+      },
+      {
+        "id": "down",
+        "name": "Down",
+        "type": "bool"
+      },
+      {
+        "id": "reset",
+        "name": "Reset",
+        "type": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "value",
+        "name": "Value",
+        "type": "num",
+        "widget": "bar"
+      }
+    ],
+    "params": [
+      {
+        "id": "min",
+        "name": "Minimum",
+        "type": "num",
+        "default": 0
+      },
+      {
+        "id": "max",
+        "name": "Maximum",
+        "type": "num",
+        "default": 100
+      },
+      {
+        "id": "step",
+        "name": "Step",
+        "type": "num",
+        "default": 10,
+        "min": 0,
+        "setting": true
+      },
+      {
+        "id": "start",
+        "name": "Start value",
+        "type": "num",
+        "default": 0
+      },
+      {
+        "id": "wrap",
+        "name": "Wrap around",
+        "type": "bool",
+        "default": false,
+        "info": "Past the maximum continue at the minimum and the other way round, instead of stopping."
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "levels",
+    "rev": 1,
+    "name": "Levels",
+    "category": "logic",
+    "summary": "Steps through a list of values, e.g. three speed stages for PLUS and MINUS.",
+    "inputs": [
+      {
+        "id": "up",
+        "name": "Up",
+        "type": "bool"
+      },
+      {
+        "id": "down",
+        "name": "Down",
+        "type": "bool"
+      },
+      {
+        "id": "reset",
+        "name": "Reset",
+        "type": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "value",
+        "name": "Value",
+        "type": "num",
+        "widget": "bar"
+      },
+      {
+        "id": "index",
+        "name": "Stage",
+        "type": "num",
+        "info": "Position in the list, starting at 0."
+      }
+    ],
+    "params": [
+      {
+        "id": "levels",
+        "name": "Levels",
+        "type": "num_list",
+        "default": [
+          30,
+          60,
+          100
+        ],
+        "setting": true,
+        "info": "1 to 8 values, stepped through in order."
+      },
+      {
+        "id": "start",
+        "name": "Start stage",
+        "type": "num",
+        "default": 0,
+        "min": 0,
+        "max": 7,
+        "step": 1,
+        "info": "Position in the list at start, counting from 0."
+      },
+      {
+        "id": "wrap",
+        "name": "Wrap around",
+        "type": "bool",
+        "default": false
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "hold",
+    "rev": 1,
+    "name": "Sample & hold",
+    "category": "logic",
+    "summary": "Follows a number and freezes it while Hold is on.",
+    "inputs": [
+      {
+        "id": "in",
+        "name": "In",
+        "type": "num"
+      },
+      {
+        "id": "hold",
+        "name": "Hold",
+        "type": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "num"
+      }
+    ],
+    "params": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "fallback",
+    "rev": 1,
+    "name": "Fallback",
+    "category": "logic",
+    "summary": "Replaces a missing value, e.g. a sensor that sees nothing, with a fixed number.",
+    "inputs": [
+      {
+        "id": "in",
+        "name": "In",
+        "type": "num"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "num"
+      },
+      {
+        "id": "valid",
+        "name": "Input valid",
+        "type": "bool"
+      }
+    ],
+    "params": [
+      {
+        "id": "value",
+        "name": "Value when missing",
+        "type": "num",
+        "default": 0
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "previous",
+    "rev": 1,
+    "name": "Previous value",
+    "category": "logic",
+    "summary": "The input's value from one tick (10 ms) ago. Needed in every feedback loop.",
+    "expert": true,
+    "inputs": [
+      {
+        "id": "in",
+        "name": "In",
+        "type": "num"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "start",
+        "name": "Start value",
+        "type": "num",
+        "default": 0
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "map_range",
+    "rev": 1,
+    "name": "Map range",
+    "category": "math",
+    "summary": "Rescales a number from one range to another, e.g. a distance of 180 to 30 mm to a speed of 0 to 100 %.",
+    "info": "If In min is greater than In max the direction is reversed. Ease starts and ends gently; exponential starts slowly and rises steeply.",
+    "inputs": [
+      {
+        "id": "in",
+        "name": "In",
+        "type": "num"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "in_min",
+        "name": "In min",
+        "type": "num",
+        "default": 0
+      },
+      {
+        "id": "in_max",
+        "name": "In max",
+        "type": "num",
+        "default": 100
+      },
+      {
+        "id": "out_min",
+        "name": "Out min",
+        "type": "num",
+        "default": 0
+      },
+      {
+        "id": "out_max",
+        "name": "Out max",
+        "type": "num",
+        "default": 100
+      },
+      {
+        "id": "clamp",
+        "name": "Limit to the range",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "id": "curve",
+        "name": "Curve",
+        "type": "enum",
+        "default": "linear",
+        "options": [
+          {
+            "v": "linear",
+            "label": "Linear"
+          },
+          {
+            "v": "ease",
+            "label": "Ease"
+          },
+          {
+            "v": "exponential",
+            "label": "Exponential"
+          }
+        ]
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "math",
+    "rev": 1,
+    "name": "Math",
+    "category": "math",
+    "summary": "Adds, subtracts, multiplies, divides or compares two numbers.",
+    "inputs": [
+      {
+        "id": "a",
+        "name": "A",
+        "type": "num"
+      },
+      {
+        "id": "b",
+        "name": "B",
+        "type": "num",
+        "param": "b"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Result",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "op",
+        "name": "Operation",
+        "type": "enum",
+        "default": "add",
+        "options": [
+          {
+            "v": "add",
+            "label": "A + B"
+          },
+          {
+            "v": "subtract",
+            "label": "A − B"
+          },
+          {
+            "v": "multiply",
+            "label": "A × B"
+          },
+          {
+            "v": "divide",
+            "label": "A ÷ B"
+          },
+          {
+            "v": "min",
+            "label": "Smaller of A and B"
+          },
+          {
+            "v": "max",
+            "label": "Larger of A and B"
+          },
+          {
+            "v": "average",
+            "label": "Average"
+          },
+          {
+            "v": "power",
+            "label": "A to the power of B"
+          },
+          {
+            "v": "modulo",
+            "label": "Remainder of A ÷ B"
+          },
+          {
+            "v": "abs",
+            "label": "Absolute value of A"
+          }
+        ]
+      },
+      {
+        "id": "b",
+        "name": "B",
+        "type": "num",
+        "default": 0
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "clamp",
+    "rev": 1,
+    "name": "Clamp",
+    "category": "math",
+    "summary": "Keeps a number between a minimum and a maximum.",
+    "inputs": [
+      {
+        "id": "in",
+        "name": "In",
+        "type": "num"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "min",
+        "name": "Minimum",
+        "type": "num",
+        "default": 0
+      },
+      {
+        "id": "max",
+        "name": "Maximum",
+        "type": "num",
+        "default": 100,
+        "setting": true
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "smooth",
+    "rev": 1,
+    "name": "Smooth",
+    "category": "math",
+    "summary": "Evens out a jumpy number, e.g. a noisy sensor.",
+    "info": "Larger times give a calmer but slower result. A short dropout of the input is bridged for half a second.",
+    "inputs": [
+      {
+        "id": "in",
+        "name": "In",
+        "type": "num"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "time_ms",
+        "name": "Smoothing time",
+        "type": "num",
+        "default": 200,
+        "min": 0,
+        "max": 60000,
+        "unit": "ms"
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "ramp",
+    "rev": 1,
+    "name": "Ramp",
+    "category": "math",
+    "summary": "Lets a number change only gradually, e.g. a soft start.",
+    "inputs": [
+      {
+        "id": "in",
+        "name": "In",
+        "type": "num"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "up_per_s",
+        "name": "Rise per second",
+        "type": "num",
+        "default": 100,
+        "min": 0,
+        "info": "0 = no limit"
+      },
+      {
+        "id": "down_per_s",
+        "name": "Fall per second",
+        "type": "num",
+        "default": 100,
+        "min": 0,
+        "info": "0 = no limit"
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "deadband",
+    "rev": 1,
+    "name": "Deadband",
+    "category": "math",
+    "summary": "Ignores small changes, e.g. the jitter of a slider.",
+    "inputs": [
+      {
+        "id": "in",
+        "name": "In",
+        "type": "num"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "width",
+        "name": "Width",
+        "type": "num",
+        "default": 1,
+        "min": 0
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "accumulate",
+    "rev": 1,
+    "name": "Accumulate",
+    "category": "math",
+    "summary": "Turns the steps of a rotary encoder into a level that stays within limits.",
+    "inputs": [
+      {
+        "id": "in",
+        "name": "In",
+        "type": "num"
+      },
+      {
+        "id": "reset",
+        "name": "Reset",
+        "type": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "value",
+        "name": "Value",
+        "type": "num",
+        "widget": "bar"
+      }
+    ],
+    "params": [
+      {
+        "id": "gain",
+        "name": "Change per step",
+        "type": "num",
+        "default": 1
+      },
+      {
+        "id": "min",
+        "name": "Minimum",
+        "type": "num",
+        "default": 0
+      },
+      {
+        "id": "max",
+        "name": "Maximum",
+        "type": "num",
+        "default": 100
+      },
+      {
+        "id": "start",
+        "name": "Start value",
+        "type": "num",
+        "default": 0,
+        "setting": true
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "expression",
+    "rev": 1,
+    "name": "Expression",
+    "category": "math",
+    "summary": "Computes a formula from up to four numbers, e.g. a * 2 + b.",
+    "info": "Inputs are a, b, c and d. Operators + - * / % and comparisons, functions such as min, max, clamp, abs, round, sqrt, pow, sin, cos; cond ? x : y.",
+    "expert": true,
+    "inputs": [
+      {
+        "id": "a",
+        "name": "a",
+        "type": "num"
+      },
+      {
+        "id": "b",
+        "name": "b",
+        "type": "num"
+      },
+      {
+        "id": "c",
+        "name": "c",
+        "type": "num"
+      },
+      {
+        "id": "d",
+        "name": "d",
+        "type": "num"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Result",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "expr",
+        "name": "Formula",
+        "type": "expr",
+        "default": "a",
+        "max_len": 160
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "delay",
+    "rev": 1,
+    "name": "Delay",
+    "category": "time",
+    "summary": "Switches on and off later than its input, e.g. lets the brush run on for a moment.",
+    "inputs": [
+      {
+        "id": "in",
+        "name": "In",
+        "type": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "bool"
+      }
+    ],
+    "params": [
+      {
+        "id": "on_ms",
+        "name": "On delay",
+        "type": "num",
+        "default": 0,
+        "min": 0,
+        "max": 3600000,
+        "unit": "ms"
+      },
+      {
+        "id": "off_ms",
+        "name": "Off delay",
+        "type": "num",
+        "default": 0,
+        "min": 0,
+        "max": 3600000,
+        "unit": "ms",
+        "setting": true
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "pulse",
+    "rev": 1,
+    "name": "Timer pulse",
+    "category": "time",
+    "summary": "Stays on for a set time after a press.",
+    "inputs": [
+      {
+        "id": "trigger",
+        "name": "Trigger",
+        "type": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "bool"
+      },
+      {
+        "id": "remaining",
+        "name": "Remaining",
+        "type": "num",
+        "unit": "s",
+        "decimals": 1
+      }
+    ],
+    "params": [
+      {
+        "id": "duration_ms",
+        "name": "Duration",
+        "type": "num",
+        "default": 1000,
+        "min": 0,
+        "max": 3600000,
+        "unit": "ms",
+        "setting": true
+      },
+      {
+        "id": "retrigger",
+        "name": "Restart on a new press",
+        "type": "bool",
+        "default": true
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "oscillator",
+    "rev": 1,
+    "name": "Oscillator",
+    "category": "time",
+    "summary": "A number that swings up and down by itself, e.g. for a breathing light.",
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "num",
+        "widget": "spark"
+      },
+      {
+        "id": "square",
+        "name": "Square",
+        "type": "bool",
+        "info": "On during the first half of each period."
+      }
+    ],
+    "params": [
+      {
+        "id": "wave",
+        "name": "Wave",
+        "type": "enum",
+        "default": "sine",
+        "options": [
+          {
+            "v": "sine",
+            "label": "Sine"
+          },
+          {
+            "v": "triangle",
+            "label": "Triangle"
+          },
+          {
+            "v": "saw",
+            "label": "Saw"
+          },
+          {
+            "v": "square",
+            "label": "Square"
+          }
+        ]
+      },
+      {
+        "id": "period_s",
+        "name": "Period",
+        "type": "num",
+        "default": 1,
+        "min": 0.02,
+        "max": 3600,
+        "unit": "s"
+      },
+      {
+        "id": "min",
+        "name": "Minimum",
+        "type": "num",
+        "default": 0
+      },
+      {
+        "id": "max",
+        "name": "Maximum",
+        "type": "num",
+        "default": 100
+      }
+    ],
+    "inputs": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "gradient",
+    "rev": 1,
+    "name": "Gradient",
+    "category": "color_text",
+    "summary": "Picks a color along a gradient, e.g. green at 0 % to red at 100 %.",
+    "inputs": [
+      {
+        "id": "t",
+        "name": "Position",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "id": "color",
+        "name": "Color",
+        "type": "color",
+        "widget": "color"
+      }
+    ],
+    "params": [
+      {
+        "id": "from",
+        "name": "Color at 0 %",
+        "type": "color",
+        "default": "#00C853"
+      },
+      {
+        "id": "use_mid",
+        "name": "Middle color",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "mid",
+        "name": "Color at 50 %",
+        "type": "color",
+        "default": "#FFC400",
+        "show_if": {
+          "param": "use_mid",
+          "is": true
+        }
+      },
+      {
+        "id": "to",
+        "name": "Color at 100 %",
+        "type": "color",
+        "default": "#FF1744"
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "hsv",
+    "rev": 1,
+    "name": "HSV color",
+    "category": "color_text",
+    "summary": "Makes a color from hue, saturation and brightness.",
+    "inputs": [
+      {
+        "id": "hue",
+        "name": "Hue",
+        "type": "num",
+        "unit": "°",
+        "range": [
+          0,
+          360
+        ],
+        "default": 0
+      },
+      {
+        "id": "saturation",
+        "name": "Saturation",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "default": 100
+      },
+      {
+        "id": "value",
+        "name": "Brightness",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "default": 100
+      }
+    ],
+    "outputs": [
+      {
+        "id": "color",
+        "name": "Color",
+        "type": "color",
+        "widget": "color"
+      }
+    ],
+    "params": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "select_color",
+    "rev": 1,
+    "name": "Color switch",
+    "category": "color_text",
+    "summary": "Chooses between two colors: A while the condition is on, otherwise B.",
+    "inputs": [
+      {
+        "id": "cond",
+        "name": "Condition",
+        "type": "bool"
+      },
+      {
+        "id": "a",
+        "name": "A (on)",
+        "type": "color",
+        "param": "a"
+      },
+      {
+        "id": "b",
+        "name": "B (off)",
+        "type": "color",
+        "param": "b"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "color",
+        "name": "Color",
+        "type": "color",
+        "widget": "color"
+      }
+    ],
+    "params": [
+      {
+        "id": "a",
+        "name": "A (on)",
+        "type": "color",
+        "default": "#FF5A00"
+      },
+      {
+        "id": "b",
+        "name": "B (off)",
+        "type": "color",
+        "default": "#000000"
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "format",
+    "rev": 1,
+    "name": "Format text",
+    "category": "color_text",
+    "summary": "Turns a number into text for a display, e.g. \"{} rpm\".",
+    "inputs": [
+      {
+        "id": "value",
+        "name": "Value",
+        "type": "num"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "text",
+        "name": "Text",
+        "type": "text"
+      }
+    ],
+    "params": [
+      {
+        "id": "template",
+        "name": "Template",
+        "type": "text",
+        "default": "{}",
+        "info": "{} is replaced by the value."
+      },
+      {
+        "id": "decimals",
+        "name": "Decimals",
+        "type": "num",
+        "default": 0,
+        "min": 0,
+        "max": 6,
+        "step": 1
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "select_text",
+    "rev": 1,
+    "name": "Text switch",
+    "category": "color_text",
+    "summary": "Chooses between two texts: A while the condition is on, otherwise B.",
+    "inputs": [
+      {
+        "id": "cond",
+        "name": "Condition",
+        "type": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "text",
+        "name": "Text",
+        "type": "text"
+      }
+    ],
+    "params": [
+      {
+        "id": "a",
+        "name": "A (on)",
+        "type": "text",
+        "default": "ON"
+      },
+      {
+        "id": "b",
+        "name": "B (off)",
+        "type": "text",
+        "default": "OFF"
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "const_num",
+    "rev": 1,
+    "name": "Number",
+    "category": "constant",
+    "summary": "A fixed number you can change in the settings.",
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Value",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "value",
+        "name": "Value",
+        "type": "num",
+        "default": 0,
+        "setting": true
+      },
+      {
+        "id": "unit",
+        "name": "Unit label",
+        "type": "text",
+        "default": "",
+        "max_len": 8,
+        "info": "Shown next to the value; does not change it."
+      }
+    ],
+    "inputs": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "const_bool",
+    "rev": 1,
+    "name": "On/Off",
+    "category": "constant",
+    "summary": "A fixed on/off value you can change in the settings.",
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Value",
+        "type": "bool"
+      }
+    ],
+    "params": [
+      {
+        "id": "value",
+        "name": "On",
+        "type": "bool",
+        "default": false,
+        "setting": true
+      }
+    ],
+    "inputs": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "const_color",
+    "rev": 1,
+    "name": "Color",
+    "category": "constant",
+    "summary": "A fixed color you can change in the settings.",
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Color",
+        "type": "color",
+        "widget": "color"
+      }
+    ],
+    "params": [
+      {
+        "id": "value",
+        "name": "Color",
+        "type": "color",
+        "default": "#FF5A00",
+        "setting": true
+      }
+    ],
+    "inputs": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "const_text",
+    "rev": 1,
+    "name": "Text",
+    "category": "constant",
+    "summary": "A fixed text, e.g. a label for a display.",
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Text",
+        "type": "text"
+      }
+    ],
+    "params": [
+      {
+        "id": "value",
+        "name": "Text",
+        "type": "text",
+        "default": "",
+        "setting": true
+      }
+    ],
+    "inputs": [],
+    "resources": [],
+    "source": "native"
+  }
+]

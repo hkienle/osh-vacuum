@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "base/err.h"
 #include "base/value.h"
 #include "cJSON.h"
 
@@ -43,6 +44,10 @@ cJSON * jsonFromValue( const value_t * t_v );
 // JSON → port value of the given type. Text is converted to internal form into t_textBuf (kTextMax + 1 bytes).
 // JSON null gives an invalid value. Returns false if the JSON type does not fit.
 bool jsonToValue( const cJSON * t_item, val_type_t t_type, value_t * t_out, char * t_textBuf );
+
+// Problem list → JSON array of {rule, severity, node?, port?, param?, path?, col?, msg} (PLAN §4.6, §6.4); empty
+// fields are left out.
+cJSON * jsonFromProblems( const problems_t * t_list );
 
 // ---------------------------------------------------------------- bounded builder for telemetry frames
 typedef struct {

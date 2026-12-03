@@ -1,0 +1,997 @@
+{
+ "caznic": 1,
+ "id": "limits-links",
+ "name": "161 links",
+ "nodes": [
+  {
+   "id": "src",
+   "type": "const_bool",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l0",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l1",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l2",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l3",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l4",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l5",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l6",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l7",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l8",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l9",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l10",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l11",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l12",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l13",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l14",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l15",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l16",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l17",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l18",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l19",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l20",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l21",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l22",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l23",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l24",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l25",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l26",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l27",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l28",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l29",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l30",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l31",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l32",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l33",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l34",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l35",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l36",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l37",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l38",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l39",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": "l40",
+   "type": "logic",
+   "ui": {
+    "x": 0,
+    "y": 0
+   }
+  }
+ ],
+ "links": [
+  [
+   "src.out",
+   "l0.a"
+  ],
+  [
+   "src.out",
+   "l0.b"
+  ],
+  [
+   "src.out",
+   "l0.c"
+  ],
+  [
+   "src.out",
+   "l0.d"
+  ],
+  [
+   "src.out",
+   "l1.a"
+  ],
+  [
+   "src.out",
+   "l1.b"
+  ],
+  [
+   "src.out",
+   "l1.c"
+  ],
+  [
+   "src.out",
+   "l1.d"
+  ],
+  [
+   "src.out",
+   "l2.a"
+  ],
+  [
+   "src.out",
+   "l2.b"
+  ],
+  [
+   "src.out",
+   "l2.c"
+  ],
+  [
+   "src.out",
+   "l2.d"
+  ],
+  [
+   "src.out",
+   "l3.a"
+  ],
+  [
+   "src.out",
+   "l3.b"
+  ],
+  [
+   "src.out",
+   "l3.c"
+  ],
+  [
+   "src.out",
+   "l3.d"
+  ],
+  [
+   "src.out",
+   "l4.a"
+  ],
+  [
+   "src.out",
+   "l4.b"
+  ],
+  [
+   "src.out",
+   "l4.c"
+  ],
+  [
+   "src.out",
+   "l4.d"
+  ],
+  [
+   "src.out",
+   "l5.a"
+  ],
+  [
+   "src.out",
+   "l5.b"
+  ],
+  [
+   "src.out",
+   "l5.c"
+  ],
+  [
+   "src.out",
+   "l5.d"
+  ],
+  [
+   "src.out",
+   "l6.a"
+  ],
+  [
+   "src.out",
+   "l6.b"
+  ],
+  [
+   "src.out",
+   "l6.c"
+  ],
+  [
+   "src.out",
+   "l6.d"
+  ],
+  [
+   "src.out",
+   "l7.a"
+  ],
+  [
+   "src.out",
+   "l7.b"
+  ],
+  [
+   "src.out",
+   "l7.c"
+  ],
+  [
+   "src.out",
+   "l7.d"
+  ],
+  [
+   "src.out",
+   "l8.a"
+  ],
+  [
+   "src.out",
+   "l8.b"
+  ],
+  [
+   "src.out",
+   "l8.c"
+  ],
+  [
+   "src.out",
+   "l8.d"
+  ],
+  [
+   "src.out",
+   "l9.a"
+  ],
+  [
+   "src.out",
+   "l9.b"
+  ],
+  [
+   "src.out",
+   "l9.c"
+  ],
+  [
+   "src.out",
+   "l9.d"
+  ],
+  [
+   "src.out",
+   "l10.a"
+  ],
+  [
+   "src.out",
+   "l10.b"
+  ],
+  [
+   "src.out",
+   "l10.c"
+  ],
+  [
+   "src.out",
+   "l10.d"
+  ],
+  [
+   "src.out",
+   "l11.a"
+  ],
+  [
+   "src.out",
+   "l11.b"
+  ],
+  [
+   "src.out",
+   "l11.c"
+  ],
+  [
+   "src.out",
+   "l11.d"
+  ],
+  [
+   "src.out",
+   "l12.a"
+  ],
+  [
+   "src.out",
+   "l12.b"
+  ],
+  [
+   "src.out",
+   "l12.c"
+  ],
+  [
+   "src.out",
+   "l12.d"
+  ],
+  [
+   "src.out",
+   "l13.a"
+  ],
+  [
+   "src.out",
+   "l13.b"
+  ],
+  [
+   "src.out",
+   "l13.c"
+  ],
+  [
+   "src.out",
+   "l13.d"
+  ],
+  [
+   "src.out",
+   "l14.a"
+  ],
+  [
+   "src.out",
+   "l14.b"
+  ],
+  [
+   "src.out",
+   "l14.c"
+  ],
+  [
+   "src.out",
+   "l14.d"
+  ],
+  [
+   "src.out",
+   "l15.a"
+  ],
+  [
+   "src.out",
+   "l15.b"
+  ],
+  [
+   "src.out",
+   "l15.c"
+  ],
+  [
+   "src.out",
+   "l15.d"
+  ],
+  [
+   "src.out",
+   "l16.a"
+  ],
+  [
+   "src.out",
+   "l16.b"
+  ],
+  [
+   "src.out",
+   "l16.c"
+  ],
+  [
+   "src.out",
+   "l16.d"
+  ],
+  [
+   "src.out",
+   "l17.a"
+  ],
+  [
+   "src.out",
+   "l17.b"
+  ],
+  [
+   "src.out",
+   "l17.c"
+  ],
+  [
+   "src.out",
+   "l17.d"
+  ],
+  [
+   "src.out",
+   "l18.a"
+  ],
+  [
+   "src.out",
+   "l18.b"
+  ],
+  [
+   "src.out",
+   "l18.c"
+  ],
+  [
+   "src.out",
+   "l18.d"
+  ],
+  [
+   "src.out",
+   "l19.a"
+  ],
+  [
+   "src.out",
+   "l19.b"
+  ],
+  [
+   "src.out",
+   "l19.c"
+  ],
+  [
+   "src.out",
+   "l19.d"
+  ],
+  [
+   "src.out",
+   "l20.a"
+  ],
+  [
+   "src.out",
+   "l20.b"
+  ],
+  [
+   "src.out",
+   "l20.c"
+  ],
+  [
+   "src.out",
+   "l20.d"
+  ],
+  [
+   "src.out",
+   "l21.a"
+  ],
+  [
+   "src.out",
+   "l21.b"
+  ],
+  [
+   "src.out",
+   "l21.c"
+  ],
+  [
+   "src.out",
+   "l21.d"
+  ],
+  [
+   "src.out",
+   "l22.a"
+  ],
+  [
+   "src.out",
+   "l22.b"
+  ],
+  [
+   "src.out",
+   "l22.c"
+  ],
+  [
+   "src.out",
+   "l22.d"
+  ],
+  [
+   "src.out",
+   "l23.a"
+  ],
+  [
+   "src.out",
+   "l23.b"
+  ],
+  [
+   "src.out",
+   "l23.c"
+  ],
+  [
+   "src.out",
+   "l23.d"
+  ],
+  [
+   "src.out",
+   "l24.a"
+  ],
+  [
+   "src.out",
+   "l24.b"
+  ],
+  [
+   "src.out",
+   "l24.c"
+  ],
+  [
+   "src.out",
+   "l24.d"
+  ],
+  [
+   "src.out",
+   "l25.a"
+  ],
+  [
+   "src.out",
+   "l25.b"
+  ],
+  [
+   "src.out",
+   "l25.c"
+  ],
+  [
+   "src.out",
+   "l25.d"
+  ],
+  [
+   "src.out",
+   "l26.a"
+  ],
+  [
+   "src.out",
+   "l26.b"
+  ],
+  [
+   "src.out",
+   "l26.c"
+  ],
+  [
+   "src.out",
+   "l26.d"
+  ],
+  [
+   "src.out",
+   "l27.a"
+  ],
+  [
+   "src.out",
+   "l27.b"
+  ],
+  [
+   "src.out",
+   "l27.c"
+  ],
+  [
+   "src.out",
+   "l27.d"
+  ],
+  [
+   "src.out",
+   "l28.a"
+  ],
+  [
+   "src.out",
+   "l28.b"
+  ],
+  [
+   "src.out",
+   "l28.c"
+  ],
+  [
+   "src.out",
+   "l28.d"
+  ],
+  [
+   "src.out",
+   "l29.a"
+  ],
+  [
+   "src.out",
+   "l29.b"
+  ],
+  [
+   "src.out",
+   "l29.c"
+  ],
+  [
+   "src.out",
+   "l29.d"
+  ],
+  [
+   "src.out",
+   "l30.a"
+  ],
+  [
+   "src.out",
+   "l30.b"
+  ],
+  [
+   "src.out",
+   "l30.c"
+  ],
+  [
+   "src.out",
+   "l30.d"
+  ],
+  [
+   "src.out",
+   "l31.a"
+  ],
+  [
+   "src.out",
+   "l31.b"
+  ],
+  [
+   "src.out",
+   "l31.c"
+  ],
+  [
+   "src.out",
+   "l31.d"
+  ],
+  [
+   "src.out",
+   "l32.a"
+  ],
+  [
+   "src.out",
+   "l32.b"
+  ],
+  [
+   "src.out",
+   "l32.c"
+  ],
+  [
+   "src.out",
+   "l32.d"
+  ],
+  [
+   "src.out",
+   "l33.a"
+  ],
+  [
+   "src.out",
+   "l33.b"
+  ],
+  [
+   "src.out",
+   "l33.c"
+  ],
+  [
+   "src.out",
+   "l33.d"
+  ],
+  [
+   "src.out",
+   "l34.a"
+  ],
+  [
+   "src.out",
+   "l34.b"
+  ],
+  [
+   "src.out",
+   "l34.c"
+  ],
+  [
+   "src.out",
+   "l34.d"
+  ],
+  [
+   "src.out",
+   "l35.a"
+  ],
+  [
+   "src.out",
+   "l35.b"
+  ],
+  [
+   "src.out",
+   "l35.c"
+  ],
+  [
+   "src.out",
+   "l35.d"
+  ],
+  [
+   "src.out",
+   "l36.a"
+  ],
+  [
+   "src.out",
+   "l36.b"
+  ],
+  [
+   "src.out",
+   "l36.c"
+  ],
+  [
+   "src.out",
+   "l36.d"
+  ],
+  [
+   "src.out",
+   "l37.a"
+  ],
+  [
+   "src.out",
+   "l37.b"
+  ],
+  [
+   "src.out",
+   "l37.c"
+  ],
+  [
+   "src.out",
+   "l37.d"
+  ],
+  [
+   "src.out",
+   "l38.a"
+  ],
+  [
+   "src.out",
+   "l38.b"
+  ],
+  [
+   "src.out",
+   "l38.c"
+  ],
+  [
+   "src.out",
+   "l38.d"
+  ],
+  [
+   "src.out",
+   "l39.a"
+  ],
+  [
+   "src.out",
+   "l39.b"
+  ],
+  [
+   "src.out",
+   "l39.c"
+  ],
+  [
+   "src.out",
+   "l39.d"
+  ],
+  [
+   "src.out",
+   "l40.a"
+  ]
+ ],
+ "_expect": {
+  "errors": [
+   "limits"
+  ],
+  "warnings": [
+   "no_motor"
+  ]
+ }
+}
