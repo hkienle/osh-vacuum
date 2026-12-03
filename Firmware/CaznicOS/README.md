@@ -16,7 +16,23 @@ Bluetooth, stores several named configurations on the device and shows everythin
 | Desktop app (Tauri, macOS and Windows, with MCP server) | `shells/desktop/` | in progress |
 | Drivers for Qwiic / STEMMA QT devices (one JSON file each) | `drivers/` | in progress |
 
-Design and scope: [docs/PLAN.md](docs/PLAN.md).
+Design and scope: [docs/PLAN.md](docs/PLAN.md). AI access through the desktop app: [docs/MCP.md](docs/MCP.md).
+
+## Develop
+
+Node 22 or later for the apps; Rust (stable) for the desktop app; ESP-IDF 6.0.1 for the firmware.
+
+```bash
+npm install
+npm run dev               # web app on http://localhost:5180
+npm run dev:desktop       # desktop app (Tauri) with the MCP server on 127.0.0.1:47821
+npm test                  # core, drivers and app tests
+npm run test:native -w @caznic/desktop   # Rust tests of the desktop app
+npm run build:desktop     # macOS .app/.dmg or Windows installer
+```
+
+Both apps flash the firmware they ship with: build it, then `npm run firmware:copy` puts the images and their
+manifest into both shells.
 
 ## Licence
 

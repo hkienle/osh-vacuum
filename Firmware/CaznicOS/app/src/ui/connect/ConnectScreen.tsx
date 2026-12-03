@@ -22,7 +22,8 @@ export function ConnectScreen() {
   const platform = usePlatform();
   const connection = useStore((st) => st.connection);
   const [expanded, setExpanded] = useState<TransportKind | null>(null);
-  const [devices, setDevices] = useState<DeviceHint[]>([]);
+  /** Devices found on desktop; null while a search runs (a Bluetooth scan takes a few seconds). */
+  const [devices, setDevices] = useState<DeviceHint[] | null>(null);
   const [flashing, setFlashing] = useState(false);
   const busy = connection.status === 'connecting';
 
@@ -33,6 +34,7 @@ export function ConnectScreen() {
     if (!provider) return;
     if (provider.list && kind !== 'sim') {
       setExpanded(kind);
+      setDevices(null);
       setDevices((await run('connection.list', { transport: kind }).catch(() => ({ devices: [] }))).devices);
       return;
     }
@@ -136,7 +138,16 @@ function Steps({ current }: { current: string }) {
   );
 }
 
-function DeviceList({ kind, devices, onPick, onRefresh }: { kind: TransportKind; devices: DeviceHint[]; onPick(h: DeviceHint): void; onRefresh(): void }) {
+function DeviceList({ kind, devices, onPick, onRefresh }: { kind: TransportKind; devices: DeviceHint[] | null; onPick(h: DeviceHint): void; onRefresh(): void }) {
+  if (!devices) {
+    return (
+      <div className={s.devices} aria-live="polite">
+        <div className={s.device}>
+          <span className={`${s.deviceName} muted`}>Searching for {LABEL.transports[kind]} devices…</span>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={s.devices}>
       {devices.length === 0 && (

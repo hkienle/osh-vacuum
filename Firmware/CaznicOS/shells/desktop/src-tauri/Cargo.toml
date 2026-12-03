@@ -1,0 +1,48 @@
+[package]
+name = "caznicos"
+# Keep equal to the root package.json (one version for firmware and apps; tauri.conf.json reads it from there).
+version = "0.1.0"
+description = "CaznicOS desktop app: native USB and Bluetooth links, flashing and the MCP server"
+license = "MIT"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[lib]
+name = "caznicos_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2.9"
+tauri-plugin-store = "2.5"
+tauri-plugin-opener = "2.7"
+tauri-plugin-single-instance = "2.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-std", "io-util"] }
+futures = "0.3"
+serialport = { version = "4.10", default-features = false }
+btleplug = "0.13"
+uuid = "1"
+espflash = { version = "4.7", default-features = false, features = ["serialport"] }
+sha2 = "0.10"
+hex = "0.4"
+rmcp = { version = "3.12", features = ["server", "transport-streamable-http-server"] }
+axum = "0.8"
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+dirs = "7"
+base64 = "0.22"
+log = "0.4"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
