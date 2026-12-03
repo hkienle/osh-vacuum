@@ -5,31 +5,16 @@ import { Check, ChevronDown } from 'lucide-react';
 import s from './shell.module.css';
 import { useStore } from '../../state/store';
 import { act } from '../../api';
-import { askUser } from '../../state/confirm';
-import { useOnline, useUnsaved } from '../hooks';
+import { switchConfiguration } from '../config-actions';
+import { useOnline } from '../hooks';
 import { NameDialog } from './NameDialog';
 
 export function ConfigSwitcher() {
   const online = useOnline();
-  const unsaved = useUnsaved();
   const items = useStore((st) => st.configs.items);
   const active = useStore((st) => st.configs.active);
   const working = useStore((st) => st.graph.doc);
   const [naming, setNaming] = useState<null | 'new' | 'duplicate'>(null);
-
-  const switchTo = async (id: string) => {
-    if (id === active && !unsaved) return;
-    if (unsaved) {
-      const ok = await askUser({
-        title: 'Discard unsaved changes?',
-        body: `The changes to "${working.name}" are not stored. Switching drops them.`,
-        confirm: 'Discard and switch',
-        danger: true,
-      });
-      if (!ok) return;
-    }
-    await act('configs.activate', { id });
-  };
 
   return (
     <>
@@ -44,7 +29,7 @@ export function ConfigSwitcher() {
           <DropdownMenu.Content className={s.menu} align="start" sideOffset={6}>
             <DropdownMenu.Label className={`label ${s.menuLabel}`}>On the device</DropdownMenu.Label>
             {items.map((item) => (
-              <DropdownMenu.Item key={item.id} className={s.menuItem} onSelect={() => void switchTo(item.id)}>
+              <DropdownMenu.Item key={item.id} className={s.menuItem} onSelect={() => void switchConfiguration(item.id)}>
                 <span className={s.check}>{item.id === active && <Check size={14} strokeWidth={2} />}</span>
                 <span className={s.menuItemName}>{item.name}</span>
                 {item.builtin && <span className="label">built-in</span>}

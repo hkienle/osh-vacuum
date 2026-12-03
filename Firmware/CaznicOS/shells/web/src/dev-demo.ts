@@ -170,7 +170,7 @@ class DemoModel {
     return {
       t: 'sys',
       ms: Math.round(now),
-      cfg: 'default',
+      cfg: this.stored.id,
       preview: this.preview,
       safety: { state: this.stopped ? 'stopped' : 'ok', faults: [], armed: this.armed, stopped: this.stopped },
       motor: this.motor,
@@ -184,10 +184,70 @@ class DemoModel {
   }
 }
 
+/** Stored configurations, installed drivers and simulator plant values: enough to exercise the Device panel. */
+class DemoStorage {
+  readonly configs = new Map<string, ConfigDoc>();
+  readonly installed = new Map<string, Record<string, unknown>>([
+    ['scd41', { id: 'scd41', version: '0.3.0', name: 'CO2 (SCD41)', category: 'sensor', source: 'installed', in_use: false }],
+  ]);
+  plant: Record<string, unknown> = { battery_v: 24.6, ntc_c: 29, motor: { tacho: false, inertia_s: 0.6 }, fault: null, speed: 1 };
+  devices = DEMO_BUS.map((d) => ({ driver: d.matches[0]!.slice(4), addr: d.addr }));
+
+  constructor(active: ConfigDoc) {
+    this.configs.set(active.id, active);
+    const turbo = { ...structuredClone(active), id: 'turbo', name: 'Turbo', note: 'Higher levels for carpets' };
+    this.configs.set(turbo.id, turbo);
+  }
+
+  list(active: string): Record<string, unknown> {
+    const items = [...this.configs.values()].map((c) => ({ id: c.id, name: c.name, ...(c.note ? { note: c.note } : {}), size: JSON.stringify(c).length, builtin: c.id === 'default' }));
+    return { active, items };
+  }
+
+  rename(id: string, name: string, newId?: string): ConfigDoc | null {
+    const doc = this.configs.get(id);
+    if (!doc) return null;
+    this.configs.delete(id);
+    const renamed = { ...doc, id: newId ?? id, name };
+    this.configs.set(renamed.id, renamed);
+    return renamed;
+  }
+
+  drivers(): unknown[] {
+    const bundled = DRIVERS.map((d) => ({ id: d.driver!.id, version: '1.0.0', name: d.name, category: 'sensor', source: 'bundled', in_use: true }));
+    return [...bundled, ...this.installed.values()];
+  }
+
+  install(text: string): Record<string, unknown> {
+    const file = JSON.parse(text) as { id: string; version: string; name?: string };
+    this.installed.set(file.id, { id: file.id, version: file.version, name: file.name ?? file.id, category: 'sensor', source: 'installed', in_use: false });
+    return { id: file.id, version: file.version };
+  }
+}
+
+/** A plausible `drv.test` answer: init and three polls of a temperature sensor, with a bus trace. */
+function demoDriverTest(): Record<string, unknown> {
+  const polls = [0, 1, 2].map((i) => ({ outputs: { temperature: 23.4 + i * 0.05, humidity: 41 }, ms: 9 }));
+  const trace = [
+    { phase: 'init', w: '94', ms: 1 },
+    ...[0, 1, 2].flatMap((poll) => [
+      { phase: 'poll', poll, w: 'fd', ms: 9 },
+      { phase: 'poll', poll, r: '6a3f2b7c11e4', ms: 0 },
+    ]),
+  ];
+  return { detect: true, init: { ok: true }, polls, trace };
+}
+
+/** Bytes for a raw read: a recognisable pattern, not real data. */
+function demoBytes(n: number): string {
+  return Array.from({ length: n }, (_, i) => ((0xa0 + i * 7) & 0xff).toString(16).padStart(2, '0')).join('');
+}
+
 class DemoDevice extends FakeDevice {
   override readonly info: FakeDevice['info'] = { kind: 'sim', label: 'Demo (dev only)' };
   private timers: ReturnType<typeof setInterval>[] = [];
   private readonly model = new DemoModel();
+  private readonly storage = new DemoStorage(this.model.stored);
   private last = performance.now();
   private lastPixels = '';
 
@@ -208,6 +268,15 @@ class DemoDevice extends FakeDevice {
     if (this.timers.length) return;
     this.timers.push(setInterval(() => this.tick(), 50));
     this.timers.push(setInterval(() => this.emit(this.model.sys(performance.now())), 500));
+    setTimeout(() => {
+      this.log('info', 'boot: CaznicOS 0.1.0-demo on main-v2');
+      this.log('info', `config: running "${this.model.stored.name}"`);
+      this.log('warn', 'i2c: 0x68 answers but no module uses it');
+    }, 300);
+  }
+
+  private log(lvl: string, msg: string): void {
+    this.emit({ t: 'evt', k: 'log', lvl, msg });
   }
 
   private tick(): void {
@@ -227,17 +296,17 @@ class DemoDevice extends FakeDevice {
     switch (cmd) {
       case 'hello':
         this.start();
-        return { proto: 1, fw: '0.1.0-demo', board: 'main-v2', name: 'Caznic-DEMO', caps: [], catalog_hash: CATALOG_HASH, control: true };
+        return { proto: 1, fw: '0.1.0-demo', board: 'main-v2', name: 'Caznic-DEMO', caps: ['sim'], catalog_hash: CATALOG_HASH, control: true };
       case 'catalog.get':
         return this.stage(JSON.stringify(CATALOG));
       case 'drv.list':
-        return DRIVERS.map((d) => ({ id: d.driver!.id, version: '1.0.0', name: d.name, category: 'sensor', source: 'bundled', in_use: true }));
+        return this.storage.drivers();
       case 'cfg.list':
-        return { active: 'default', items: [{ id: 'default', name: m.stored.name, builtin: true }] };
+        return this.storage.list(m.stored.id);
       case 'graph.get':
         return { ...this.stage(JSON.stringify(m.doc)), g: m.g, preview: m.preview };
       case 'cfg.read':
-        return this.stage(JSON.stringify(m.stored));
+        return this.stage(JSON.stringify(this.storage.configs.get(String(args.id)) ?? m.stored));
       case 'sys.get':
         return {
           name: 'Caznic-DEMO',
@@ -260,10 +329,26 @@ class DemoDevice extends FakeDevice {
         m.preview = true;
         return { g: m.g };
       }
-      case 'cfg.write':
-        m.stored = JSON.parse(this.uploaded(args.x)) as ConfigDoc;
-        if (args.activate) this.load(structuredClone(m.stored), false);
-        return { id: m.stored.id };
+      case 'cfg.write': {
+        const doc = JSON.parse(this.uploaded(args.x)) as ConfigDoc;
+        this.storage.configs.set(doc.id, doc);
+        if (args.activate) this.activate(doc);
+        return { id: doc.id };
+      }
+      case 'cfg.activate': {
+        const doc = this.storage.configs.get(String(args.id));
+        if (!doc) throw new DeviceErrorReply('not_found', 'no such configuration');
+        this.activate(doc);
+        return {};
+      }
+      case 'cfg.delete':
+        this.storage.configs.delete(String(args.id));
+        return {};
+      case 'cfg.rename': {
+        const renamed = this.storage.rename(String(args.id), String(args.name), args.new_id ? String(args.new_id) : undefined);
+        if (renamed && m.stored.id === args.id) m.stored = renamed;
+        return {};
+      }
       case 'cfg.revert':
         return this.load(structuredClone(m.stored), false);
       case 'input.button':
@@ -283,9 +368,46 @@ class DemoDevice extends FakeDevice {
         return {};
       case 'i2c.scan':
         return { bus: { sda: true, scl: true }, found: DEMO_BUS };
+      case 'i2c.xfer':
+        return { ...(args.r ? { r: demoBytes(Number(args.r)) } : {}), ms: 0.4 };
+      case 'i2c.recover':
+        return { sda: true, scl: true };
+      case 'drv.read':
+        return this.stage(JSON.stringify({ id: args.id, version: '1.0.0', name: String(args.id), i2c: { addr: ['0x44'] } }));
+      case 'drv.check': {
+        const file = JSON.parse(this.uploaded(args.x)) as { tests?: { name: string }[] };
+        return { ok: true, problems: [], tests: (file.tests ?? []).map((test) => ({ name: test.name, pass: true })) };
+      }
+      case 'drv.test':
+        return demoDriverTest();
+      case 'drv.install':
+        return this.storage.install(this.uploaded(args.x));
+      case 'drv.remove':
+        this.storage.installed.delete(String(args.id));
+        return {};
+      case 'sim.get':
+        return { ...this.storage.plant, devices: this.storage.devices };
+      case 'sim.set':
+        Object.assign(this.storage.plant, args, args.motor ? { motor: { ...(this.storage.plant.motor as object), ...(args.motor as object) } } : {});
+        return {};
+      case 'sim.device.add':
+        this.storage.devices.push({ driver: String(args.driver), addr: String(args.addr) });
+        return {};
+      case 'sim.device.remove':
+        this.storage.devices = this.storage.devices.filter((d) => d.addr !== args.addr);
+        return {};
+      case 'sim.time':
+        this.storage.plant.speed = args.speed;
+        return {};
       default:
         return {};
     }
+  }
+
+  private activate(doc: ConfigDoc): void {
+    this.model.stored = doc;
+    this.load(structuredClone(doc), false);
+    this.log('info', `config: running "${doc.name}"`);
   }
 
   private load(doc: ConfigDoc, preview = true): Record<string, unknown> {

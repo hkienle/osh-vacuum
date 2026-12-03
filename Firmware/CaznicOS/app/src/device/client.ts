@@ -1,7 +1,7 @@
 /**
  * Request/response client on top of one transport (PLAN §6.1–6.2).
  *
- * Matches responses to requests by id, limits requests in flight, applies timeouts, keeps the link alive with
+ * Matches responses to requests by number (`req`), limits requests in flight, applies timeouts, keeps the link alive with
  * heartbeats and hands every unsolicited frame (telemetry, events, mirrors) to listeners. It knows nothing about what
  * the commands mean; that is the session's job.
  */
@@ -85,7 +85,8 @@ export class DeviceClient {
   request<T = unknown>(cmd: string, args: Record<string, unknown> = {}, opts: RequestOptions<T> = {}): Promise<T> {
     if (this.closed) return Promise.reject(new AppError('disconnected', 'Not connected'));
     const id = this.nextId++;
-    const line = encodeLine({ id, cmd, ...args });
+    // "req" numbers the request; arguments sit beside it, so an argument may itself be called "id".
+    const line = encodeLine({ req: id, cmd, ...args });
     return new Promise<unknown>((resolve, reject) => {
       const pending: Pending = {
         id,
@@ -162,13 +163,13 @@ export class DeviceClient {
       this.emitter.emit('frame', message);
       return;
     }
-    if (typeof message.id === 'number') this.settle(message);
+    if (typeof message.req === 'number') this.settle(message);
   }
 
   private settle(message: Record<string, unknown>): void {
     const parsed = ResponseFrame.safeParse(message);
     if (!parsed.success) return;
-    const pending = this.inFlight.get(parsed.data.id);
+    const pending = this.inFlight.get(parsed.data.req);
     if (!pending) return;
     clearTimeout(pending.timer);
     this.inFlight.delete(pending.id);

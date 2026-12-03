@@ -7,7 +7,7 @@ import { Button } from './Button';
 export function Toaster() {
   const toasts = useToasts((state) => state.toasts);
   return (
-    <div className={s.toasts} role="status" aria-live="polite">
+    <div className={s.toasts} role="status" aria-live="polite" data-toaster>
       {toasts.map((t) => (
         <div key={t.id} className={s.toast} data-kind={t.kind}>
           <span className={s.toastTitle}>{t.title}</span>

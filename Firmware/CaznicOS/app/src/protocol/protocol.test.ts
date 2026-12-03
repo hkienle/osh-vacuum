@@ -6,10 +6,10 @@ describe('framing', () => {
   it('splits lines across chunk boundaries', () => {
     const seen: unknown[] = [];
     const decoder = new LineDecoder((m) => seen.push(m));
-    const bytes = encodeLine({ id: 1, ok: true });
+    const bytes = encodeLine({ req: 1, ok: true });
     decoder.push(bytes.subarray(0, 5));
     decoder.push(bytes.subarray(5));
-    expect(seen).toEqual([{ id: 1, ok: true }]);
+    expect(seen).toEqual([{ req: 1, ok: true }]);
   });
 
   it('ignores boot noise and counts bad JSON', () => {

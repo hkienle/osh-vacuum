@@ -1,0 +1,382 @@
+/* Device panel (PLAN §9.5): a drawer with tabs. Lists are rows on rules, actions on the right, details muted below. */
+
+.head {
+  flex: none;
+  padding: var(--s4) var(--s6) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.titleRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.titleRow h2 {
+  margin: 0;
+}
+
+.subtitle {
+  margin: 2px 0 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tabs {
+  display: flex;
+  gap: var(--s4);
+  margin-top: var(--s4);
+}
+
+.tab {
+  position: relative;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-selected='true'] {
+  color: var(--text);
+}
+
+.tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Sections and toolbars ---------------------------------------------------------------------------------------------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s4) var(--s6);
+  border-bottom: 1px solid var(--line);
+}
+
+.section:last-child {
+  border-bottom: none;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 28px;
+}
+
+.sectionHead h3 {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--error);
+}
+
+/* Rows --------------------------------------------------------------------------------------------------------------- */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-height: 52px;
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.rowMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.rowName {
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rowDetail {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Key/value facts ---------------------------------------------------------------------------------------------------- */
+
+.facts {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: var(--s2) var(--s3);
+  margin: 0;
+}
+
+.facts dt {
+  margin: 0;
+  line-height: 18px;
+}
+
+.facts dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* Tables (bus scan, driver test) ------------------------------------------------------------------------------------- */
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.table th {
+  padding: 0 var(--s2) var(--s1) 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  font-weight: 400;
+  letter-spacing: var(--tracking-label);
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.table td {
+  padding: var(--s1) var(--s2) var(--s1) 0;
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono);
+  vertical-align: top;
+}
+
+.pass {
+  color: var(--ok);
+}
+
+.fail {
+  color: var(--error);
+}
+
+/* Forms -------------------------------------------------------------------------------------------------------------- */
+
+.form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: var(--s2);
+}
+
+.form[data-cols='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+}
+
+.formField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.result {
+  margin: 0;
+  padding: var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* A toggle with its label, in a section head or the log bar. */
+.inlineToggle {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  cursor: pointer;
+}
+
+/* Driver file: numbered steps, each with its report below -------------------------------------------------------- */
+
+.draft {
+  background: var(--raised);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 52px;
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.stepNum {
+  align-self: start;
+  padding-top: 2px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  color: var(--text-faint);
+}
+
+.report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s2) 0 var(--s3) calc(24px + var(--s3));
+  border-bottom: 1px solid var(--line);
+}
+
+.problemList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--error);
+}
+
+/* Log ---------------------------------------------------------------------------------------------------------------- */
+
+.log {
+  margin: 0;
+  padding: var(--s2) var(--s6) var(--s4);
+  list-style: none;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.logLine {
+  display: grid;
+  grid-template-columns: 64px 44px minmax(0, 1fr);
+  gap: var(--s2);
+}
+
+.logTime {
+  color: var(--text-faint);
+}
+
+.logLevel {
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.logLine[data-level='warn'] .logLevel,
+.logLine[data-level='warning'] .logLevel {
+  color: var(--warn);
+}
+
+.logLine[data-level='error'] .logLevel,
+.logLine[data-level='error'] .logMsg {
+  color: var(--error);
+}
+
+.logMsg {
+  overflow-wrap: anywhere;
+}
+
+.logBar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s3) var(--s6);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}

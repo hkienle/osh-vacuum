@@ -9,6 +9,7 @@ import { useStore } from '../../state/store';
 import { usePlatform } from '../platform-context';
 import { toast } from '../../state/toast';
 import { INFO } from '../strings';
+import { copyText } from '../copy';
 import type { McpClientSetup } from '../../platform';
 
 export function McpPanel() {
@@ -21,11 +22,6 @@ export function McpPanel() {
     void mcp.url().then(setUrl);
     void mcp.clients().then(setClients);
   }, [mcp]);
-
-  const copy = async (text: string, what: string) => {
-    await navigator.clipboard.writeText(text);
-    toast({ kind: 'success', title: `${what} copied` });
-  };
 
   const install = async (client: McpClientSetup) => {
     const result = await mcp.install(client.id);
@@ -43,7 +39,7 @@ export function McpPanel() {
       </div>
       <div className={s.row}>
         <span className={s.mcpUrl}>{url || '…'}</span>
-        <Button mono disabled={!url} onClick={() => void copy(url, 'Address')}>
+        <Button mono disabled={!url} onClick={() => void copyText(url, 'Address')}>
           Copy
         </Button>
       </div>
@@ -56,7 +52,7 @@ export function McpPanel() {
                 Install
               </Button>
             ) : (
-              <Button size="s" mono onClick={() => void copy(client.snippet, `${client.name} setup`)}>
+              <Button size="s" mono onClick={() => void copyText(client.snippet, `${client.name} setup`)}>
                 Copy
               </Button>
             )}

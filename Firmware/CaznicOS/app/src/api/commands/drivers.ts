@@ -133,11 +133,17 @@ export const driverCommands = {
   install: defineCommand({
     name: 'drivers.install',
     title: 'Install a driver',
-    description: 'Installs a driver on the device (it becomes module type drv:<id>) and keeps a copy in the app\'s library.',
-    input: z.object({ json: DriverJson, force: z.boolean().optional().describe('Replace an installed driver with the same or a newer version') }),
+    description: 'Installs a driver on the device (it becomes module type drv:<id>) and keeps a copy in the app\'s library. Give json, or the id of a driver in the app\'s library.',
+    input: z.object({
+      json: DriverJson.optional(),
+      id: DriverId.optional().describe('A driver from the app\'s library (drivers_list)'),
+      force: z.boolean().optional().describe('Replace an installed driver with the same or a newer version'),
+    }),
     needs: 'control',
     run: async (ctx, input) => {
-      const text = asText(input.json);
+      if (!input.json === !input.id) throw new AppError('bad_args', 'Give either json or id');
+      const text = input.json ? asText(input.json) : (await readLibrary(ctx.platform))[input.id!];
+      if (!text) throw new AppError('not_found', `No driver "${input.id}" in the library`);
       const header = driverHeader(text);
       const result = await requireSession().sendDocument(
         'drv.install',
@@ -170,9 +176,26 @@ export const driverCommands = {
       if (!ok) throw new AppError('cancelled', 'Cancelled');
       await requireSession().client.request('drv.remove', { id: input.id }, { schema: z.looseObject({}) });
       if (input.from_library) await removeFromLibrary(ctx.platform, input.id);
+      await requireSession().refreshCatalog(getState().device.hello?.catalog_hash);
       return {};
     },
     summarize: (input) => input.id,
+  }),
+
+  openFile: defineCommand({
+    name: 'drivers.open_file',
+    title: 'Open a driver file',
+    description: 'Opens a driver JSON file from disk, to check, test and install it.',
+    input: Empty,
+    needs: 'none',
+    mcp: false,
+    readOnly: true,
+    run: async (ctx) => {
+      const text = await ctx.platform.files.open('.json,application/json');
+      if (text === null) return { opened: false as const };
+      return { opened: true as const, json: text, ...driverHeader(text) };
+    },
+    summarize: (_input, result) => (result.opened ? `${result.id} ${result.version}` : 'cancelled'),
   }),
 
   exportFile: defineCommand({

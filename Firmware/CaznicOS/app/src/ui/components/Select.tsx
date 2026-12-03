@@ -15,21 +15,23 @@ interface Props {
   size?: 'm' | 's';
   disabled?: boolean;
   placeholder?: string;
+  /** Labels as written instead of uppercase (hex addresses). */
+  keepCase?: boolean;
   'aria-label'?: string;
 }
 
 /** Dropdown for enums with more than four options (fewer use Segmented). */
-export function Select({ value, options, onChange, size = 'm', disabled, placeholder, ...aria }: Props) {
+export function Select({ value, options, onChange, size = 'm', disabled, placeholder, keepCase, ...aria }: Props) {
   return (
     <RadixSelect.Root value={value ?? ''} onValueChange={onChange} disabled={disabled}>
-      <RadixSelect.Trigger className={cx(s.selectTrigger, size === 's' && s.small)} aria-label={aria['aria-label']}>
+      <RadixSelect.Trigger className={cx(s.selectTrigger, size === 's' && s.small)} data-keep-case={keepCase || undefined} aria-label={aria['aria-label']}>
         <RadixSelect.Value placeholder={placeholder} />
         <RadixSelect.Icon>
           <ChevronDown size={14} strokeWidth={1.5} />
         </RadixSelect.Icon>
       </RadixSelect.Trigger>
       <RadixSelect.Portal>
-        <RadixSelect.Content className={s.selectContent} position="popper" sideOffset={4}>
+        <RadixSelect.Content className={s.selectContent} data-keep-case={keepCase || undefined} position="popper" sideOffset={4}>
           <RadixSelect.Viewport>
             {options.map((option) => (
               <RadixSelect.Item key={option.value} value={option.value} className={s.selectItem}>

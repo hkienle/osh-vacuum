@@ -9,6 +9,9 @@ interface Props {
   children: ReactNode;
 }
 
+/** Interactions with these do not close the drawer. */
+const KEEP_OPEN = '[data-app-header], [role="dialog"], [role="alertdialog"], [data-toaster]';
+
 /** Side panel from the right edge, below the header (the header stays usable: STOP is always reachable). */
 export function Drawer({ open, onOpenChange, title, children }: Props) {
   return (
@@ -17,9 +20,10 @@ export function Drawer({ open, onOpenChange, title, children }: Props) {
         <RadixDialog.Content
           className={s.drawer}
           onInteractOutside={(e) => {
-            // Clicks in the header (STOP, link chip) must not be swallowed; only the content area closes the drawer.
-            const target = e.target as HTMLElement;
-            if (target.closest('[data-app-header]')) e.preventDefault();
+            // Only the content area closes the drawer. The header (STOP, link chip) stays usable, and confirmations,
+            // other dialogs and toasts opened from the drawer are on top of it, not outside it.
+            const target = e.target as HTMLElement | null;
+            if (target?.closest(KEEP_OPEN)) e.preventDefault();
           }}
         >
           <RadixDialog.Title className="visually-hidden">{title}</RadixDialog.Title>

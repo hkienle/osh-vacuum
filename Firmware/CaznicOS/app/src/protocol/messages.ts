@@ -346,7 +346,8 @@ export const EvtFrame = z.looseObject({ t: z.literal('evt'), k: z.string() });
 export type EvtFrame = z.infer<typeof EvtFrame> & Record<string, unknown>;
 
 export const ResponseFrame = z.looseObject({
-  id: z.number(),
+  /** The request number, echoed. */
+  req: z.number(),
   ok: z.boolean(),
   r: z.unknown().optional(),
   err: WireError.optional(),

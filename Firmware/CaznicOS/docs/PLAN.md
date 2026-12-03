@@ -1436,11 +1436,12 @@ terminal, trivial for the web app and for LLM tooling, and the data rates are sm
 ### 6.2 Message shapes
 
 ```jsonc
-// request (app → device). "id" is chosen by the app (uint32) and echoed.
-{ "id": 12, "cmd": "graph.param", "node": "motor", "param": "max_speed", "value": 80 }
+// request (app → device). "req" is chosen by the app (uint32) and echoed. It is not called "id" because arguments sit
+// beside it and several commands take an "id" argument (cfg.read, drv.remove, …).
+{ "req": 12, "cmd": "graph.param", "node": "motor", "param": "max_speed", "value": 80 }
 // success / failure
-{ "id": 12, "ok": true, "r": { } }
-{ "id": 12, "ok": false, "err": { "code": "invalid_graph", "msg": "2 problems", "details": [ { "rule": "type", "node": "leds", "port": "color", "msg": "num cannot feed color" } ] } }
+{ "req": 12, "ok": true, "r": { } }
+{ "req": 12, "ok": false, "err": { "code": "invalid_graph", "msg": "2 problems", "details": [ { "rule": "type", "node": "leds", "port": "color", "msg": "num cannot feed color" } ] } }
 // unsolicited (device → app), "t" = type
 { "t": "val", "g": 7, "ms": 123456, "v": [1840, 60, true, null, "#FF5A00", "23.5 °C"] }
 { "t": "sys", "ms": 123456, "cfg": "default", "preview": false,

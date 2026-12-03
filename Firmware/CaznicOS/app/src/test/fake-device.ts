@@ -74,15 +74,15 @@ export class FakeDevice implements Transport {
   // -------------------------------------------------------------------------------------------------------------------
 
   private handle(message: Record<string, unknown>): void {
-    const { id, cmd, ...args } = message as { id: number; cmd: string } & Record<string, unknown>;
+    const { req, cmd, ...args } = message as { req: number; cmd: string } & Record<string, unknown>;
     this.requests.push({ cmd, args });
     if (!this.answering) return;
     let reply: Record<string, unknown>;
     try {
-      reply = { id, ok: true, r: this.dispatch(cmd, args) ?? {} };
+      reply = { req, ok: true, r: this.dispatch(cmd, args) ?? {} };
     } catch (error) {
       const code = error instanceof DeviceErrorReply ? error.code : 'internal';
-      reply = { id, ok: false, err: { code, msg: (error as Error).message } };
+      reply = { req, ok: false, err: { code, msg: (error as Error).message } };
     }
     queueMicrotask(() => this.receiver?.(encodeLine(reply)));
   }

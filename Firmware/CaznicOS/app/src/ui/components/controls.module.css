@@ -336,6 +336,11 @@
   text-transform: uppercase;
 }
 
+.selectTrigger[data-keep-case],
+.selectContent[data-keep-case] .selectItem {
+  text-transform: none;
+}
+
 .selectTrigger.small {
   height: var(--control-h-s);
 }
