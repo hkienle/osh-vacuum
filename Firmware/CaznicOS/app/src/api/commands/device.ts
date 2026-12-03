@@ -1,0 +1,179 @@
+/** The device itself: status, device settings (protection, power, Bluetooth), stop latch, arming, reboot, log. */
+import { z } from 'zod';
+import { defineCommand } from '../registry';
+import { Empty } from './common';
+import { isUnsaved } from './graph';
+import { getSession, requireSession } from '../../device/session';
+import { AppError } from '../../protocol/errors';
+import { getState } from '../../state/store';
+import { askUser } from '../../state/confirm';
+
+const Ok = z.looseObject({});
+
+const SettingsInput = z
+  .object({
+    name: z.string().min(1).max(24).optional().describe('Device name, also the Bluetooth name'),
+    protect: z
+      .object({
+        current_a: z.number().min(1).max(40).optional().describe('Motor current limit in A'),
+        cells: z.union([z.literal('auto'), z.number().int().min(1).max(8)]).optional().describe('Battery cells in series, or "auto"'),
+        cell_min_v: z.number().min(2.5).max(3.7).optional().describe('Undervoltage cut-off per cell in V'),
+        ntc_max_c: z.number().min(30).max(120).optional().describe('Over-temperature cut-off in °C'),
+      })
+      .optional(),
+    power: z.object({ sleep_after_min: z.number().int().min(0).max(240).optional().describe('0 = never') }).optional(),
+    ble: z.object({ mode: z.enum(['always', 'button', 'off']).optional().describe('always = advertise all the time; button = only for 2 min after a long button press; off') }).optional(),
+  })
+  .describe('Any subset of the device settings');
+
+export const deviceCommands = {
+  status: defineCommand({
+    name: 'device.status',
+    title: 'Device status',
+    description: 'Name, firmware, safety and motor state, rails, battery, temperatures, active configuration and whether a preview runs.',
+    input: Empty,
+    needs: 'device',
+    readOnly: true,
+    run: async () => {
+      const { device, configs, graph } = getState();
+      const sys = device.sys;
+      return {
+        name: device.hello?.name,
+        firmware: device.hello?.fw,
+        safe_mode: device.hello?.safe_mode,
+        active_configuration: configs.active,
+        preview: graph.preview,
+        unsaved: isUnsaved(),
+        safety: sys?.safety,
+        motor: sys?.motor,
+        rails: sys?.rails,
+        battery: sys?.bat,
+        temperatures: sys?.temp,
+        tick_us: sys?.tick_us,
+        i2c_errors: sys?.i2c_err,
+      };
+    },
+  }),
+
+  getSettings: defineCommand({
+    name: 'device.get_settings',
+    title: 'Read device settings',
+    description: 'Device name, protection limits, sleep timer and Bluetooth mode. These belong to the device, not to a configuration.',
+    input: Empty,
+    needs: 'device',
+    readOnly: true,
+    run: async () => {
+      await requireSession().refreshSettings();
+      return getState().device.settings;
+    },
+  }),
+
+  setSettings: defineCommand({
+    name: 'device.set_settings',
+    title: 'Change device settings',
+    description: 'Changes device settings (stored immediately on the device).',
+    input: SettingsInput,
+    needs: 'control',
+    run: async (_ctx, input) => {
+      const session = requireSession();
+      await session.client.request('sys.set', input, { schema: Ok });
+      await session.refreshSettings();
+      return getState().device.settings;
+    },
+    summarize: (input) => describeSettings(input),
+  }),
+
+  stop: defineCommand({
+    name: 'device.stop',
+    title: 'Stop',
+    description: 'Stops motor and brush immediately and latches until reset. Works without control.',
+    input: Empty,
+    needs: 'device',
+    run: async () => {
+      await requireSession().client.request('safety.stop', {}, { schema: Ok, timeoutMs: 1500 });
+      return {};
+    },
+  }),
+
+  resetStop: defineCommand({
+    name: 'device.reset_stop',
+    title: 'Release the stop',
+    description: 'Clears the stop latch and faults that are no longer present.',
+    input: Empty,
+    needs: 'control',
+    run: async () => {
+      await requireSession().client.request('safety.reset', {}, { schema: Ok });
+      return {};
+    },
+  }),
+
+  arm: defineCommand({
+    name: 'device.arm_outputs',
+    title: 'Arm outputs during preview',
+    description: 'Allows motor and brush to run while an unsaved preview is active (they are held off otherwise).',
+    input: z.object({ armed: z.boolean() }),
+    needs: 'control',
+    run: async (_ctx, input) => {
+      await requireSession().client.request('safety.arm', input, { schema: Ok });
+      return {};
+    },
+    summarize: (input) => (input.armed ? 'armed' : 'disarmed'),
+  }),
+
+  reboot: defineCommand({
+    name: 'device.reboot',
+    title: 'Reboot',
+    description: 'Reboots the device. "safe" starts without running a configuration (for recovering from a bad one).',
+    input: z.object({ mode: z.enum(['normal', 'safe']).default('normal') }),
+    needs: 'control',
+    run: async (_ctx, input) => {
+      await requireSession().client.request('sys.reboot', input, { schema: Ok });
+      return {};
+    },
+    summarize: (input) => input.mode,
+  }),
+
+  log: defineCommand({
+    name: 'device.log',
+    title: 'Device log',
+    description: 'Recent device log lines and events.',
+    input: z.object({ n: z.number().int().min(1).max(500).default(100), since: z.number().optional().describe('Only entries after this time (ms since epoch)') }),
+    needs: 'none',
+    readOnly: true,
+    run: async (_ctx, input) => {
+      const entries = getState().device.log.filter((e) => input.since === undefined || e.at > input.since);
+      return { entries: entries.slice(-input.n), connected: Boolean(getSession()) };
+    },
+  }),
+
+  factoryReset: defineCommand({
+    name: 'device.factory_reset',
+    title: 'Factory reset',
+    description: 'Erases all configurations, installed drivers and device settings, then reboots.',
+    input: Empty,
+    needs: 'control',
+    mcp: false,
+    destructive: true,
+    run: async (ctx) => {
+      const ok = await askUser({
+        title: 'Erase everything on the device?',
+        body: 'All stored configurations, installed drivers and device settings are erased. The device restarts with the default configuration.',
+        confirm: 'Erase',
+        danger: true,
+        requestedBy: ctx.source,
+      });
+      if (!ok) throw new AppError('cancelled', 'Cancelled');
+      await requireSession().client.request('sys.factory_reset', { confirm: 'erase' }, { schema: Ok });
+      return {};
+    },
+  }),
+};
+
+function describeSettings(input: z.output<typeof SettingsInput>): string {
+  const parts: string[] = [];
+  if (input.name) parts.push(`name = "${input.name}"`);
+  for (const [group, values] of Object.entries({ protect: input.protect, power: input.power, ble: input.ble })) {
+    for (const [key, value] of Object.entries(values ?? {})) parts.push(`${group}.${key} = ${String(value)}`);
+  }
+  return parts.join(', ');
+}

@@ -1,0 +1,357 @@
+/**
+ * Wire types of the CaznicOS link protocol (docs/PROTOCOL.md, PLAN §6) as zod schemas.
+ *
+ * Everything the device sends is parsed through these schemas, so a firmware that drifts from the protocol produces a
+ * clear error instead of undefined behaviour deep inside the UI. Schemas are lenient about unknown fields (additive
+ * protocol changes must not break older apps).
+ */
+import { z } from 'zod';
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Values
+
+/** A port value on the wire: number, bool, colour "#RRGGBB", text, or null for "invalid". */
+export const PortValue = z.union([z.number(), z.boolean(), z.string(), z.null()]);
+export type PortValue = z.infer<typeof PortValue>;
+
+export const PortType = z.enum(['num', 'bool', 'color', 'text']);
+export type PortType = z.infer<typeof PortType>;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Catalog (node type descriptors)
+
+export const PortDesc = z.looseObject({
+  id: z.string(),
+  name: z.string(),
+  type: PortType,
+  unit: z.string().optional(),
+  range: z.tuple([z.number(), z.number()]).optional(),
+  decimals: z.number().int().optional(),
+  default: z.union([z.number(), z.boolean(), z.string()]).optional(),
+  /** Id of the parameter that holds the value used while the input is unconnected. */
+  param: z.string().optional(),
+  pulse: z.boolean().optional(),
+  widget: z.string().optional(),
+  info: z.string().optional(),
+});
+export type PortDesc = z.infer<typeof PortDesc>;
+
+export const ParamType = z.enum(['num', 'bool', 'enum', 'color', 'text', 'num_list', 'addr', 'expr']);
+export type ParamType = z.infer<typeof ParamType>;
+
+export const ParamScalar = z.union([z.number(), z.boolean(), z.string()]);
+export const ParamValue = z.union([ParamScalar, z.array(z.number())]);
+export type ParamValue = z.infer<typeof ParamValue>;
+
+export const ParamDesc = z.looseObject({
+  id: z.string(),
+  name: z.string(),
+  type: ParamType,
+  default: ParamValue.optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  step: z.number().optional(),
+  unit: z.string().optional(),
+  options: z.array(z.object({ v: z.union([z.number(), z.string()]), label: z.string() })).optional(),
+  info: z.string().optional(),
+  setting: z.boolean().optional(),
+  expert: z.boolean().optional(),
+  rebuild: z.boolean().optional(),
+  live: z.boolean().optional(),
+  show_if: z
+    .object({
+      param: z.string(),
+      is: z.union([z.number(), z.string(), z.boolean(), z.array(z.union([z.number(), z.string()]))]),
+    })
+    .optional(),
+  max_len: z.number().int().optional(),
+});
+export type ParamDesc = z.infer<typeof ParamDesc>;
+
+export const NodeCategory = z.enum(['input', 'output', 'device', 'logic', 'math', 'time', 'color_text', 'constant']);
+export type NodeCategory = z.infer<typeof NodeCategory>;
+
+export const DriverInfo = z.looseObject({
+  id: z.string(),
+  version: z.string(),
+  kind: z.string(),
+  vendor: z.string().optional(),
+  links: z.looseObject({ product: z.string().optional(), datasheet: z.string().optional() }).optional(),
+  i2c: z.looseObject({
+    addr: z.array(z.string()),
+    aux: z.array(z.string()).optional(),
+    current_ma: z.number().optional(),
+  }),
+  display: z.object({ width: z.number(), height: z.number() }).optional(),
+});
+export type DriverInfo = z.infer<typeof DriverInfo>;
+
+export const NodeTypeDescriptor = z.looseObject({
+  type: z.string(),
+  rev: z.number().int(),
+  name: z.string(),
+  category: NodeCategory,
+  summary: z.string(),
+  info: z.string().optional(),
+  expert: z.boolean().optional(),
+  source: z.enum(['native', 'driver']),
+  driver: DriverInfo.optional(),
+  inputs: z.array(PortDesc),
+  outputs: z.array(PortDesc),
+  params: z.array(ParamDesc),
+  resources: z.array(z.string()),
+  dashboard: z.object({ widget: z.string(), ports: z.record(z.string(), z.string()).optional() }).optional(),
+  wide: z.boolean().optional(),
+});
+export type NodeTypeDescriptor = z.infer<typeof NodeTypeDescriptor>;
+
+export const Catalog = z.array(NodeTypeDescriptor);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Configuration documents (PLAN §4.7)
+
+export const ConfigNode = z.looseObject({
+  id: z.string(),
+  type: z.string(),
+  params: z.record(z.string(), ParamValue).optional(),
+  ui: z
+    .looseObject({ x: z.number(), y: z.number(), label: z.string().optional() })
+    .optional(),
+});
+export type ConfigNode = z.infer<typeof ConfigNode>;
+
+/** A link: ["<node>.<output port>", "<node>.<input port>"]. */
+export const ConfigLink = z.tuple([z.string(), z.string()]);
+export type ConfigLink = z.infer<typeof ConfigLink>;
+
+export const SettingPin = z.object({ node: z.string(), param: z.string(), label: z.string().optional() });
+export type SettingPin = z.infer<typeof SettingPin>;
+
+export const ConfigDoc = z.looseObject({
+  caznic: z.number().int(),
+  id: z.string(),
+  name: z.string(),
+  note: z.string().optional(),
+  i2c: z.looseObject({ speed: z.number().optional(), mux: z.union([z.string(), z.number(), z.null()]).optional() }).optional(),
+  nodes: z.array(ConfigNode),
+  links: z.array(ConfigLink),
+  settings: z.array(SettingPin).optional(),
+});
+export type ConfigDoc = z.infer<typeof ConfigDoc>;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Problems and errors
+
+export const Problem = z.looseObject({
+  rule: z.string(),
+  severity: z.enum(['error', 'warning']).default('error'),
+  node: z.string().optional(),
+  port: z.string().optional(),
+  param: z.string().optional(),
+  msg: z.string(),
+});
+export type Problem = z.infer<typeof Problem>;
+
+export const WireError = z.looseObject({
+  code: z.string(),
+  msg: z.string(),
+  details: z.array(z.unknown()).optional(),
+});
+export type WireError = z.infer<typeof WireError>;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Responses of individual commands
+
+export const HelloResult = z.looseObject({
+  proto: z.number().int(),
+  fw: z.string(),
+  build: z.string().optional(),
+  board: z.string(),
+  name: z.string(),
+  mac: z.string().optional(),
+  caps: z.array(z.string()).default([]),
+  cfg_formats: z.array(z.number().int()).default([1]),
+  drv_caps: z.number().int().default(1),
+  catalog_hash: z.string(),
+  limits: z.record(z.string(), z.number()).default({}),
+  safe_mode: z.boolean().default(false),
+  boot_note: z.string().nullish(),
+  control: z.boolean().default(false),
+});
+export type HelloResult = z.infer<typeof HelloResult>;
+
+export const XferHandle = z.looseObject({
+  x: z.union([z.number(), z.string()]),
+  size: z.number().int(),
+  crc: z.string(),
+});
+export type XferHandle = z.infer<typeof XferHandle>;
+
+export const ConfigListItem = z.looseObject({
+  id: z.string(),
+  name: z.string(),
+  note: z.string().optional(),
+  size: z.number().optional(),
+  crc: z.string().optional(),
+  builtin: z.boolean().optional(),
+});
+export type ConfigListItem = z.infer<typeof ConfigListItem>;
+
+export const ConfigList = z.looseObject({ active: z.string().nullable(), items: z.array(ConfigListItem) });
+export type ConfigList = z.infer<typeof ConfigList>;
+
+export const GraphGetResult = XferHandle.extend({ g: z.number().int(), preview: z.boolean() });
+
+export const GraphLoadResult = z.looseObject({
+  g: z.number().int().optional(),
+  problems: z.array(Problem).default([]),
+});
+
+export const NodeState = z.enum(['ok', 'init', 'missing', 'error', 'overrun', 'disarmed']);
+export type NodeState = z.infer<typeof NodeState>;
+
+export const NodeStatus = z.looseObject({
+  id: z.string(),
+  state: NodeState,
+  err: z.looseObject({ seq: z.string().optional(), op: z.string().optional(), code: z.string(), msg: z.string() }).optional(),
+  period_ms: z.number().optional(),
+  resources: z.array(z.string()).default([]),
+});
+export type NodeStatus = z.infer<typeof NodeStatus>;
+
+export const GraphStatus = z.looseObject({ g: z.number().int(), nodes: z.array(NodeStatus) });
+
+export const SubSetResult = z.looseObject({ g: z.number().int(), map: z.array(z.string()) });
+
+export const DeviceSettings = z.looseObject({
+  name: z.string(),
+  protect: z.looseObject({
+    current_a: z.number(),
+    cells: z.union([z.literal('auto'), z.number()]),
+    cell_min_v: z.number(),
+    ntc_max_c: z.number(),
+  }),
+  power: z.looseObject({ sleep_after_min: z.number() }),
+  ble: z.looseObject({ mode: z.string() }),
+});
+export type DeviceSettings = z.infer<typeof DeviceSettings>;
+
+export const SysGetResult = DeviceSettings.extend({
+  chip: z.looseObject({}).optional(),
+  flash_mb: z.number().optional(),
+  psram_mb: z.number().optional(),
+  reset_reason: z.string().optional(),
+  storage: z.looseObject({ total: z.number(), used: z.number() }).optional(),
+});
+export type SysGetResult = z.infer<typeof SysGetResult>;
+
+export const I2cScanResult = z.looseObject({
+  bus: z.looseObject({ sda: z.boolean(), scl: z.boolean() }).optional(),
+  found: z.array(
+    z.looseObject({
+      addr: z.union([z.string(), z.number()]),
+      mux_ch: z.number().nullish(),
+      used_by: z.string().nullish(),
+      matches: z.array(z.string()).default([]),
+    }),
+  ),
+});
+export type I2cScanResult = z.infer<typeof I2cScanResult>;
+
+export const DriverListItem = z.looseObject({
+  id: z.string(),
+  version: z.string(),
+  name: z.string(),
+  category: z.string(),
+  source: z.enum(['bundled', 'installed']),
+  in_use: z.boolean().default(false),
+});
+export type DriverListItem = z.infer<typeof DriverListItem>;
+
+export const DriverProblem = z.looseObject({ path: z.string(), col: z.number().optional(), msg: z.string() });
+export const DriverCheckResult = z.looseObject({
+  ok: z.boolean(),
+  problems: z.array(DriverProblem).default([]),
+  tests: z.array(z.looseObject({ name: z.string(), pass: z.boolean(), msg: z.string().optional() })).default([]),
+});
+export type DriverCheckResult = z.infer<typeof DriverCheckResult>;
+
+export const BusTrace = z.looseObject({
+  phase: z.enum(['detect', 'init', 'poll', 'write']).optional(),
+  /** 0-based poll index, for phase "poll". */
+  poll: z.number().int().optional(),
+  /** Aux address, only when not the driver's main address. */
+  at: z.string().optional(),
+  w: z.string().optional(),
+  r: z.string().optional(),
+  ms: z.number().optional(),
+  err: z.string().optional(),
+});
+export const DriverTestResult = z.looseObject({
+  detect: z.unknown().optional(),
+  init: z.looseObject({ ok: z.boolean(), err: z.unknown().optional() }),
+  polls: z.array(z.looseObject({ outputs: z.record(z.string(), PortValue), ms: z.number().optional() })).default([]),
+  trace: z.array(BusTrace).default([]),
+});
+export type DriverTestResult = z.infer<typeof DriverTestResult>;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Unsolicited frames (device → app)
+
+export const SafetyInfo = z.looseObject({
+  state: z.string(),
+  faults: z.array(z.string()).default([]),
+  armed: z.boolean().default(false),
+  stopped: z.boolean().default(false),
+});
+export type SafetyInfo = z.infer<typeof SafetyInfo>;
+
+export const SysFrame = z.looseObject({
+  t: z.literal('sys'),
+  ms: z.number(),
+  cfg: z.string().nullish(),
+  preview: z.boolean().default(false),
+  safety: SafetyInfo,
+  motor: z.string().default('off'),
+  rails: z.record(z.string(), z.boolean()).default({}),
+  bat: z.looseObject({ v: z.number().nullable(), i: z.number().nullable(), src: z.string().optional() }).optional(),
+  temp: z.record(z.string(), z.number().nullable()).optional(),
+  tick_us: z.number().optional(),
+  tick_max_us: z.number().optional(),
+  i2c_err: z.number().optional(),
+});
+export type SysFrame = z.infer<typeof SysFrame>;
+
+export const ValFrame = z.looseObject({
+  t: z.literal('val'),
+  g: z.number().int(),
+  ms: z.number().optional(),
+  o: z.number().int().optional(),
+  v: z.array(PortValue),
+});
+export type ValFrame = z.infer<typeof ValFrame>;
+
+export const LedFrame = z.looseObject({ t: z.literal('led'), px: z.string() });
+export type LedFrame = z.infer<typeof LedFrame>;
+
+export const DispFrame = z.looseObject({
+  t: z.literal('disp'),
+  node: z.string(),
+  lines: z.array(z.string()),
+  bar: z.number().nullish(),
+});
+export type DispFrame = z.infer<typeof DispFrame>;
+
+export const EvtFrame = z.looseObject({ t: z.literal('evt'), k: z.string() });
+export type EvtFrame = z.infer<typeof EvtFrame> & Record<string, unknown>;
+
+export const ResponseFrame = z.looseObject({
+  id: z.number(),
+  ok: z.boolean(),
+  r: z.unknown().optional(),
+  err: WireError.optional(),
+});
+export type ResponseFrame = z.infer<typeof ResponseFrame>;
+
+/** Any frame the device may send. */
+export type DeviceFrame = ResponseFrame | SysFrame | ValFrame | LedFrame | DispFrame | EvtFrame;

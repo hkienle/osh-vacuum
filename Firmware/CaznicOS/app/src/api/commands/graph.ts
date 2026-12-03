@@ -1,0 +1,328 @@
+/** Graph commands: everything that edits the working graph (PLAN §8.4 "graph_*"). */
+import { z } from 'zod';
+import { defineCommand } from '../registry';
+import { applyDoc, commitEdit, history } from '../edit';
+import { ConfigIdText, Empty, NodeIdText, ParamValueInput, PortRefText, follow, ref } from './common';
+import { getState, patch } from '../../state/store';
+import { AppError } from '../../protocol/errors';
+import { ConfigDoc, GraphLoadResult } from '../../protocol/messages';
+import * as graph from '../../model/graph';
+import { tidyLayout } from '../../model/layout';
+import { migrateConfig } from '../../model/migrate';
+import { hasErrors, validateConfig } from '../../model/validate';
+import { typesCompatible } from '../../model/ports';
+import { getSession } from '../../device/session';
+import { preview } from '../../device/preview';
+
+const doc = () => getState().graph.doc;
+const catalog = () => getState().catalog.index;
+
+const EditResult = (problems: ReturnType<typeof validateConfig>) => ({
+  ok: !hasErrors(problems),
+  problems,
+});
+
+/** A free spot right of the rightmost node, or next to `near`. */
+function placement(near?: string): { x: number; y: number } {
+  const nodes = doc().nodes;
+  const anchor = near ? graph.findNode(doc(), near) : undefined;
+  if (anchor?.ui) return { x: anchor.ui.x + 288, y: anchor.ui.y };
+  const maxX = Math.max(0, ...nodes.map((n) => n.ui?.x ?? 0));
+  return nodes.length ? { x: maxX + 288, y: 40 } : { x: 80, y: 80 };
+}
+
+export const graphCommands = {
+  get: defineCommand({
+    name: 'graph.get',
+    title: 'Read the working graph',
+    description: 'Returns the working graph (the configuration being edited and previewed on the device), its problems and the state of every module.',
+    input: z.object({ include_ui: z.boolean().optional().describe('Include canvas positions') }),
+    needs: 'none',
+    readOnly: true,
+    run: async (_ctx, input) => {
+      const state = getState();
+      const document = input.include_ui ? state.graph.doc : stripUi(state.graph.doc);
+      return {
+        config: document,
+        problems: [...state.graph.problems, ...state.graph.deviceProblems],
+        preview: state.graph.preview,
+        unsaved: isUnsaved(),
+        nodes: state.device.nodeStatus,
+      };
+    },
+  }),
+
+  set: defineCommand({
+    name: 'graph.set',
+    title: 'Replace the working graph',
+    description: 'Replaces the whole working graph with a configuration document (format of CONFIG-FORMAT.md). Runs as a preview; use configs_save to store it.',
+    input: z.object({ json: z.union([z.string(), z.record(z.string(), z.unknown())]).describe('Configuration as JSON text or object') }),
+    needs: 'none',
+    run: async (ctx, input) => {
+      const next = migrateConfig(typeof input.json === 'string' ? JSON.parse(input.json) : input.json);
+      const laidOut = next.nodes.every((n) => n.ui) ? next : graph.moveNodes(next, tidyLayout(next, catalog()));
+      follow(ctx, 'configuration');
+      return EditResult(commitEdit(laidOut, { kind: 'structure' }));
+    },
+    summarize: (_input, result) => (result.ok ? 'replaced the graph' : `replaced the graph, ${result.problems.length} problems`),
+  }),
+
+  addNode: defineCommand({
+    name: 'graph.add_node',
+    title: 'Add a module',
+    description: 'Adds a module of a catalog type (see catalog_list) to the working graph. Returns its id.',
+    input: z.object({
+      type: z.string().describe('Node type, e.g. "map_range" or "drv:sht40"'),
+      id: NodeIdText.optional(),
+      params: z.record(z.string(), ParamValueInput).optional(),
+      label: z.string().max(40).optional(),
+      near: NodeIdText.optional().describe('Place next to this module'),
+      x: z.number().optional(),
+      y: z.number().optional(),
+    }),
+    needs: 'none',
+    run: async (ctx, input) => {
+      const at = input.x !== undefined && input.y !== undefined ? { x: input.x, y: input.y } : placement(input.near);
+      const { doc: next, id } = graph.addNode(doc(), catalog(), { ...input, ...at });
+      follow(ctx, 'configuration', id);
+      const problems = commitEdit(next, { kind: 'structure' });
+      patch('graph', { selection: [id] });
+      return { id, ...EditResult(problems) };
+    },
+    summarize: (input, result) => `${result.id} (${input.type})`,
+  }),
+
+  removeNodes: defineCommand({
+    name: 'graph.remove_nodes',
+    title: 'Remove modules',
+    description: 'Removes modules and all their links and pinned settings.',
+    input: z.object({ nodes: z.array(NodeIdText).min(1) }),
+    needs: 'none',
+    run: async (ctx, input) => {
+      follow(ctx, 'configuration');
+      const problems = commitEdit(graph.removeNodes(doc(), input.nodes), { kind: 'structure' });
+      patch('graph', { selection: getState().graph.selection.filter((id) => !input.nodes.includes(id)) });
+      return EditResult(problems);
+    },
+    summarize: (input) => input.nodes.join(', '),
+  }),
+
+  setParams: defineCommand({
+    name: 'graph.set_params',
+    title: 'Set module parameters',
+    description: 'Sets parameters of one module (see catalog_get for names, types and ranges). Single values take effect live.',
+    input: z.object({ node: NodeIdText, params: z.record(z.string(), ParamValueInput) }),
+    needs: 'none',
+    run: async (ctx, input) => {
+      follow(ctx, 'configuration', input.node);
+      const next = graph.setParams(doc(), catalog(), input.node, input.params);
+      const entries = Object.entries(input.params);
+      const node = graph.findNode(next, input.node)!;
+      const structural = entries.length !== 1 || entries.some(([key]) => catalog().param(node.type, key)?.rebuild);
+      const edit = structural
+        ? ({ kind: 'structure' } as const)
+        : ({ kind: 'param', node: input.node, param: entries[0]![0], value: entries[0]![1] } as const);
+      return EditResult(commitEdit(next, edit));
+    },
+    summarize: (input) => Object.entries(input.params).map(([k, v]) => `${input.node}.${k} = ${JSON.stringify(v)}`).join(', '),
+  }),
+
+  connect: defineCommand({
+    name: 'graph.connect',
+    title: 'Connect two ports',
+    description: 'Links an output port to an input port. An existing link into that input is replaced.',
+    input: z.object({ from: PortRefText.describe('Output port'), to: PortRefText.describe('Input port') }),
+    needs: 'none',
+    run: async (ctx, input) => {
+      const from = ref(input.from);
+      const to = ref(input.to);
+      assertCompatible(from.node, from.port, to.node, to.port);
+      follow(ctx, 'configuration');
+      return EditResult(commitEdit(graph.connect(doc(), from, to), { kind: 'structure' }));
+    },
+    summarize: (input) => `${input.from} → ${input.to}`,
+  }),
+
+  disconnect: defineCommand({
+    name: 'graph.disconnect',
+    title: 'Disconnect a port',
+    description: 'Removes the link into an input port (optionally only when it comes from the given output).',
+    input: z.object({ to: PortRefText.describe('Input port'), from: PortRefText.optional() }),
+    needs: 'none',
+    run: async (ctx, input) => {
+      follow(ctx, 'configuration');
+      const next = graph.disconnect(doc(), ref(input.to), input.from ? ref(input.from) : undefined);
+      return EditResult(commitEdit(next, { kind: 'structure' }));
+    },
+    summarize: (input) => `${input.from ?? '…'} ✕ ${input.to}`,
+  }),
+
+  renameNode: defineCommand({
+    name: 'graph.rename_node',
+    title: 'Rename a module',
+    description: 'Changes the id and/or the label of a module. Links and settings follow.',
+    input: z.object({ node: NodeIdText, id: NodeIdText.optional(), label: z.string().max(40).optional() }),
+    needs: 'none',
+    run: async (_ctx, input) => {
+      const next = graph.renameNode(doc(), input.node, input);
+      const idChanged = input.id !== undefined && input.id !== input.node;
+      if (idChanged) patch('graph', { selection: getState().graph.selection.map((s) => (s === input.node ? input.id! : s)) });
+      return EditResult(commitEdit(next, { kind: idChanged ? 'structure' : 'layout' }));
+    },
+    summarize: (input) => [input.node, input.id && `→ ${input.id}`, input.label && `"${input.label}"`].filter(Boolean).join(' '),
+  }),
+
+  moveNodes: defineCommand({
+    name: 'graph.move_nodes',
+    title: 'Move modules on the canvas',
+    description: 'Sets canvas positions of modules.',
+    input: z.object({ positions: z.record(z.string(), z.object({ x: z.number(), y: z.number() })) }),
+    needs: 'none',
+    mcp: false,
+    log: 'never',
+    run: async (_ctx, input) => {
+      commitEdit(graph.moveNodes(doc(), input.positions), { kind: 'layout' });
+      return {};
+    },
+  }),
+
+  layout: defineCommand({
+    name: 'graph.layout',
+    title: 'Tidy the canvas',
+    description: 'Arranges modules automatically, left to right by signal flow.',
+    input: z.object({ nodes: z.array(NodeIdText).optional() }),
+    needs: 'none',
+    run: async (ctx, input) => {
+      follow(ctx, 'configuration');
+      commitEdit(graph.moveNodes(doc(), tidyLayout(doc(), catalog(), input.nodes)), { kind: 'layout' });
+      return {};
+    },
+  }),
+
+  pinSettings: defineCommand({
+    name: 'graph.pin_settings',
+    title: 'Choose the Settings tab',
+    description: 'Sets which module parameters appear on the Settings tab, in order, with optional labels.',
+    input: z.object({
+      settings: z.array(z.object({ node: NodeIdText, param: z.string(), label: z.string().max(40).optional() })),
+    }),
+    needs: 'none',
+    run: async (ctx, input) => {
+      follow(ctx, 'settings');
+      return EditResult(commitEdit(graph.setSettingPins(doc(), input.settings), { kind: 'structure' }));
+    },
+    summarize: (input) => `${input.settings.length} settings`,
+  }),
+
+  togglePin: defineCommand({
+    name: 'graph.toggle_pin',
+    title: 'Pin a parameter to Settings',
+    description: 'Adds or removes one parameter on the Settings tab.',
+    input: z.object({ node: NodeIdText, param: z.string() }),
+    needs: 'none',
+    mcp: false,
+    run: async (_ctx, input) => {
+      commitEdit(graph.togglePin(doc(), input.node, input.param), { kind: 'structure' });
+      return { pinned: graph.isPinned(doc(), input.node, input.param) };
+    },
+    summarize: (input, result) => `${input.node}.${input.param} ${result.pinned ? 'pinned' : 'unpinned'}`,
+  }),
+
+  validate: defineCommand({
+    name: 'graph.validate',
+    title: 'Validate the working graph',
+    description: 'Checks the working graph in the app and, when connected, on the device. Returns all problems.',
+    input: Empty,
+    needs: 'none',
+    readOnly: true,
+    run: async () => {
+      const local = validateConfig(doc(), catalog());
+      const session = getSession();
+      if (!session || hasErrors(local)) return { ok: !hasErrors(local), problems: local };
+      const device = await session.sendDocument('graph.load', JSON.stringify(doc()), { dry: true }, GraphLoadResult);
+      const problems = [...local.filter((p) => p.severity === 'warning'), ...device.problems];
+      return { ok: !hasErrors(problems), problems };
+    },
+  }),
+
+  undo: defineCommand({
+    name: 'graph.undo',
+    title: 'Undo',
+    description: 'Undoes the last graph edit (also edits made by an AI).',
+    input: Empty,
+    needs: 'none',
+    run: async () => {
+      const previous = history.undo(doc());
+      if (!previous) throw new AppError('not_found', 'Nothing to undo');
+      return EditResult(applyDoc(previous, { kind: 'structure' }));
+    },
+  }),
+
+  redo: defineCommand({
+    name: 'graph.redo',
+    title: 'Redo',
+    description: 'Redoes the last undone graph edit.',
+    input: Empty,
+    needs: 'none',
+    run: async () => {
+      const next = history.redo(doc());
+      if (!next) throw new AppError('not_found', 'Nothing to redo');
+      return EditResult(applyDoc(next, { kind: 'structure' }));
+    },
+  }),
+
+  rename: defineCommand({
+    name: 'graph.rename_config',
+    title: 'Rename the working configuration',
+    description: 'Sets the name (and optionally the id) of the configuration being edited. Stored with configs_save.',
+    input: z.object({ name: z.string().min(1).max(40), id: ConfigIdText.optional(), note: z.string().max(200).optional() }),
+    needs: 'none',
+    run: async (_ctx, input) => {
+      const next = ConfigDoc.parse({ ...doc(), name: input.name, ...(input.id ? { id: input.id } : {}), ...(input.note !== undefined ? { note: input.note } : {}) });
+      commitEdit(next, { kind: 'layout' });
+      return {};
+    },
+    summarize: (input) => `"${input.name}"`,
+  }),
+};
+
+function assertCompatible(fromNode: string, fromPort: string, toNode: string, toPort: string): void {
+  const a = graph.findNode(doc(), fromNode);
+  const b = graph.findNode(doc(), toNode);
+  if (!a) throw new AppError('not_found', `No module "${fromNode}"`);
+  if (!b) throw new AppError('not_found', `No module "${toNode}"`);
+  const out = catalog().output(a.type, fromPort);
+  const inp = catalog().input(b.type, toPort);
+  if (!out) throw new AppError('not_found', `"${fromNode}" has no output "${fromPort}"`);
+  if (!inp) throw new AppError('not_found', `"${toNode}" has no input "${toPort}"`);
+  if (!typesCompatible(out.type, inp.type)) throw new AppError('bad_args', `${out.type} output cannot feed a ${inp.type} input`);
+}
+
+/** The document without canvas positions (labels stay: they are what people call the modules). */
+function stripUi(document: ConfigDoc): Omit<ConfigDoc, 'nodes'> & { nodes: unknown[] } {
+  return {
+    ...document,
+    nodes: document.nodes.map(({ ui, ...rest }) => (ui?.label ? { ...rest, label: ui.label } : rest)),
+  };
+}
+
+/** The working graph differs from the stored active configuration (behaviour or layout). */
+export function isUnsaved(): boolean {
+  const { graph: g, configs } = getState();
+  if (!configs.stored) return g.doc.nodes.length > 0;
+  return JSON.stringify(g.doc) !== JSON.stringify(configs.stored);
+}
+
+/** Exposed for the Apply command: make sure the device runs exactly the working graph. */
+export async function syncWorkingGraph(): Promise<void> {
+  const session = getSession();
+  if (!session) return;
+  if (hasErrors(getState().graph.problems)) throw new AppError('invalid_graph', 'Fix the problems before applying');
+  preview.reset();
+  const result = await session.sendDocument('graph.load', JSON.stringify(doc()), {}, GraphLoadResult);
+  if (hasErrors(result.problems)) {
+    patch('graph', { deviceProblems: result.problems });
+    throw new AppError('invalid_graph', 'The device reports problems', { details: result.problems });
+  }
+  patch('graph', { deviceProblems: result.problems, ...(result.g !== undefined ? { generation: result.g } : {}) });
+}

@@ -1,0 +1,116 @@
+/**
+ * The seam between the shared app and a shell (web browser or Tauri desktop).
+ *
+ * A shell builds one `Platform` and passes it to `mountApp()`. Everything above this interface is identical in both
+ * shells; everything below it (byte transports, flashing, file dialogs, the MCP host) is shell specific.
+ */
+
+/** Kinds of byte transport a device can be reached over. */
+export type TransportKind = 'usb' | 'ble' | 'sim';
+
+/** A bidirectional byte stream to one device. Carries bytes only; framing and protocol live in the app. */
+export interface Transport {
+  readonly info: { kind: TransportKind; label: string };
+  open(): Promise<void>;
+  close(): Promise<void>;
+  write(bytes: Uint8Array): Promise<void>;
+  /** Registers the receiver for incoming bytes. Only one receiver is supported. */
+  onData(cb: (bytes: Uint8Array) => void): void;
+  /** Called once when the stream ends, for whatever reason (unplugged, out of range, closed). */
+  onClose(cb: (reason?: string) => void): void;
+}
+
+/** A device the desktop shell found and can list in the app (the browser uses its own chooser instead). */
+export interface DeviceHint {
+  id: string;
+  label: string;
+  detail?: string;
+  /** Signal strength for BLE, in dBm. */
+  rssi?: number;
+}
+
+/** Availability of a transport in this shell, with a human-readable reason when unavailable. */
+export interface Availability {
+  ok: boolean;
+  reason?: string;
+}
+
+/** Creates transports of one kind. */
+export interface TransportProvider {
+  id: TransportKind;
+  availability(): Availability;
+  /** Web: opens the browser's chooser (needs a user gesture). Desktop: opens the hinted device. */
+  pick(hint?: DeviceHint): Promise<Transport | null>;
+  /** Desktop only: devices to show in the app's own list. */
+  list?(): Promise<DeviceHint[]>;
+}
+
+/** Progress of a flashing run. `fraction` is 0..1 within the current `stage`. */
+export interface FlashProgress {
+  stage: 'connect' | 'detect' | 'erase' | 'write' | 'verify' | 'reset' | 'done';
+  fraction: number;
+  message?: string;
+}
+
+/** The firmware image the shell ships, as described by its `manifest.json`. */
+export interface FirmwareManifest {
+  version: string;
+  chip: string;
+  parts: { file: string; offset: number }[];
+}
+
+/** Writes the bundled firmware to an ESP32-S3. */
+export interface Flasher {
+  availability(): Availability;
+  manifest(): Promise<FirmwareManifest | null>;
+  /** `erase` wipes the whole flash (configurations included); otherwise the storage partition is kept. */
+  flash(opts: { erase: boolean; hint?: DeviceHint }, onProgress: (p: FlashProgress) => void): Promise<void>;
+}
+
+/** Desktop only: hosts the MCP server and forwards tool calls to the App API. */
+export interface McpHost {
+  /** Address clients connect to, e.g. http://127.0.0.1:47821/mcp. */
+  url(): Promise<string>;
+  /** Snippets and deep links for known MCP clients. */
+  clients(): Promise<McpClientSetup[]>;
+  /** Performs a one-click install where the client supports it (deep link or config file write). */
+  install(clientId: string): Promise<{ ok: boolean; message: string }>;
+  /** Subscribes to connection changes (an MCP client attached or detached). */
+  onStatus(cb: (status: McpStatus) => void): void;
+}
+
+export interface McpStatus {
+  running: boolean;
+  clients: number;
+  lastCallAt?: number;
+}
+
+export interface McpClientSetup {
+  id: string;
+  name: string;
+  /** Text to copy (a command or a config snippet). */
+  snippet: string;
+  /** Present when the client has a one-click install. */
+  install?: 'deeplink' | 'config';
+  note?: string;
+}
+
+/** Everything a shell provides. */
+export interface Platform {
+  kind: 'web' | 'desktop';
+  version: string;
+  transports: TransportProvider[];
+  flasher: Flasher | null;
+  mcp: McpHost | null;
+  files: {
+    save(name: string, text: string): Promise<void>;
+    /** Returns the file's text, or null when the user cancelled. */
+    open(accept: string): Promise<string | null>;
+  };
+  prefs: {
+    get<T>(key: string): Promise<T | undefined>;
+    set(key: string, value: unknown): Promise<void>;
+  };
+  /** Opens an external link (browser tab or system browser). */
+  openExternal(url: string): void;
+}

@@ -1,0 +1,99 @@
+/**
+ * Lookups over the node type catalog the device reports (PLAN §4.5).
+ *
+ * The device is the source of truth for which node types exist and what their ports and parameters are. This module
+ * only indexes that list and answers questions about it; it never invents node types.
+ */
+import type { ConfigNode, NodeCategory, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc } from '../protocol/messages';
+
+/** Palette order and labels of the categories (PLAN §4.5). */
+export const CATEGORIES: { id: NodeCategory; label: string }[] = [
+  { id: 'input', label: 'Inputs' },
+  { id: 'output', label: 'Outputs' },
+  { id: 'device', label: 'Qwiic devices' },
+  { id: 'logic', label: 'Logic' },
+  { id: 'math', label: 'Math' },
+  { id: 'time', label: 'Time' },
+  { id: 'color_text', label: 'Color & Text' },
+  { id: 'constant', label: 'Constants' },
+];
+
+export class CatalogIndex {
+  private readonly byType = new Map<string, NodeTypeDescriptor>();
+
+  constructor(readonly descriptors: readonly NodeTypeDescriptor[]) {
+    for (const descriptor of descriptors) this.byType.set(descriptor.type, descriptor);
+  }
+
+  static empty(): CatalogIndex {
+    return new CatalogIndex([]);
+  }
+
+  get size(): number {
+    return this.byType.size;
+  }
+
+  get(type: string): NodeTypeDescriptor | undefined {
+    return this.byType.get(type);
+  }
+
+  has(type: string): boolean {
+    return this.byType.has(type);
+  }
+
+  /** Descriptors of one category, in catalog order, optionally hiding expert-only types. */
+  inCategory(category: NodeCategory, expert: boolean): NodeTypeDescriptor[] {
+    return this.descriptors.filter((d) => d.category === category && (expert || !d.expert));
+  }
+
+  input(type: string, portId: string): PortDesc | undefined {
+    return this.get(type)?.inputs.find((p) => p.id === portId);
+  }
+
+  output(type: string, portId: string): PortDesc | undefined {
+    return this.get(type)?.outputs.find((p) => p.id === portId);
+  }
+
+  param(type: string, paramId: string): ParamDesc | undefined {
+    return this.get(type)?.params.find((p) => p.id === paramId);
+  }
+
+  /** Default value of every parameter of a type. */
+  defaults(type: string): Record<string, ParamValue> {
+    const out: Record<string, ParamValue> = {};
+    for (const param of this.get(type)?.params ?? []) {
+      if (param.default !== undefined) out[param.id] = param.default;
+    }
+    return out;
+  }
+
+  /** Parameter values of a node: its stored values over the type's defaults. */
+  effectiveParams(node: Pick<ConfigNode, 'type' | 'params'>): Record<string, ParamValue> {
+    return { ...this.defaults(node.type), ...(node.params ?? {}) };
+  }
+
+  /** Driver node types whose I2C address list contains `addr` (for "On the bus"). */
+  driversForAddress(addr: number): NodeTypeDescriptor[] {
+    return this.descriptors.filter((d) => d.driver?.i2c.addr.some((a) => parseAddr(a) === addr));
+  }
+}
+
+/** Accepts "0x44", "68" or 68 and returns the number, NaN when unparseable. */
+export function parseAddr(value: unknown): number {
+  if (typeof value === 'number') return value;
+  const text = String(value ?? '').trim();
+  return /^0x/i.test(text) ? parseInt(text, 16) : parseInt(text, 10);
+}
+
+/** 0x44 → "0x44". */
+export function formatAddr(addr: number): string {
+  return '0x' + addr.toString(16).toUpperCase().padStart(2, '0');
+}
+
+/** Whether a parameter is visible given the node's other parameter values (`show_if`). */
+export function paramVisible(param: ParamDesc, values: Record<string, ParamValue>): boolean {
+  if (!param.show_if) return true;
+  const actual = values[param.show_if.param];
+  const expected = param.show_if.is;
+  return Array.isArray(expected) ? expected.some((v) => v === actual) : expected === actual;
+}

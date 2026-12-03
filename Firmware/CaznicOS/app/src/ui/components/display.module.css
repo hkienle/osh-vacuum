@@ -1,0 +1,195 @@
+/* Read-only display primitives: badges, readouts, meters, empty states, port glyphs. */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.badge[data-tone='accent'] {
+  color: var(--accent);
+}
+
+.badge[data-tone='warn'] {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.badge[data-tone='error'] {
+  color: var(--error);
+  background: var(--error-soft);
+}
+
+.badge[data-tone='ok'] {
+  color: var(--ok);
+}
+
+.badge[data-tone='solid-error'] {
+  color: var(--raised);
+  background: var(--error);
+  border-color: var(--error);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Readout: label, big numeral, unit */
+
+.readout {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.readoutValue {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25em;
+  font-family: var(--font-mono);
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  letter-spacing: -0.01em;
+}
+
+.readoutValue[data-size='m'] {
+  font-size: var(--fs-readout-m);
+  line-height: 24px;
+}
+
+.readoutValue[data-size='l'] {
+  font-size: var(--fs-readout-l);
+  line-height: 36px;
+}
+
+.readoutValue[data-size='xl'] {
+  font-size: var(--fs-readout-xl);
+  line-height: 60px;
+}
+
+.readoutValue[data-invalid='true'] {
+  color: var(--text-faint);
+}
+
+.readoutUnit {
+  font-size: var(--fs-body);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.readoutSub {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Meter: horizontal bar */
+
+.meter {
+  position: relative;
+  height: 6px;
+  width: 100%;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.meterFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--line-strong);
+  transition: width var(--t-value);
+}
+
+.meter[data-tone='accent'] .meterFill {
+  background: var(--accent);
+}
+
+.meter[data-tone='warn'] .meterFill {
+  background: var(--warn);
+}
+
+.meter[data-tone='error'] .meterFill {
+  background: var(--error);
+}
+
+/* Segmented meter: discrete cells like a hardware level indicator */
+.cells {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+}
+
+.cell {
+  flex: 1;
+  background: var(--line);
+  transition: background var(--t-value);
+}
+
+.cell[data-on='true'] {
+  background: var(--line-strong);
+}
+
+/* Empty state: one line, one action */
+
+.empty {
+  height: 100%;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Port glyph: shape encodes type with colour (colour-blind safe) */
+
+.glyph {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--glyph-color);
+  background: var(--surface);
+}
+
+.glyph[data-filled='true'] {
+  background: var(--glyph-color);
+}
+
+.glyph[data-type='num'] {
+  --glyph-color: var(--port-num);
+  border-radius: 50%;
+}
+
+.glyph[data-type='bool'] {
+  --glyph-color: var(--port-bool);
+  transform: rotate(45deg) scale(0.86);
+}
+
+.glyph[data-type='color'] {
+  --glyph-color: var(--port-color);
+}
+
+.glyph[data-type='text'] {
+  --glyph-color: var(--port-text);
+  height: 6px;
+  width: 11px;
+}

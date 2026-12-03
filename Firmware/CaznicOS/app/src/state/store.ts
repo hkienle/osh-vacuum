@@ -1,0 +1,151 @@
+/**
+ * The app state (PLAN §7.4): one Zustand store with slices. Components subscribe with selectors.
+ *
+ * Rule: only App API commands (src/api/commands) and the device session write to the store. UI components read it and
+ * call commands. This keeps every change visible in the activity feed and reachable over MCP.
+ */
+import { create } from 'zustand';
+import type {
+  ConfigDoc,
+  ConfigListItem,
+  DriverListItem,
+  HelloResult,
+  NodeStatus,
+  Problem,
+  SysFrame,
+  SysGetResult,
+} from '../protocol/messages';
+import { CatalogIndex } from '../model/catalog';
+import { emptyConfig } from '../model/graph';
+import type { TransportKind } from '../platform';
+
+export type ConnectionStatus = 'idle' | 'connecting' | 'ready' | 'reconnecting' | 'lost';
+export type Tab = 'dashboard' | 'configuration' | 'settings';
+export type Mode = 'simple' | 'expert';
+export type ThemeChoice = 'light' | 'dark' | 'system';
+export type DevicePanelTab = 'configurations' | 'drivers' | 'bus' | 'firmware' | 'log' | 'simulator';
+export type ActivitySource = 'you' | 'ai' | 'device' | 'app';
+
+export interface ErrorInfo {
+  code: string;
+  message: string;
+  hint?: string;
+}
+
+export interface ActivityEntry {
+  seq: number;
+  at: number;
+  source: ActivitySource;
+  command: string;
+  summary: string;
+  ok: boolean;
+  error?: ErrorInfo;
+}
+
+export interface LogEntry {
+  at: number;
+  level: string;
+  msg: string;
+}
+
+export interface AppState {
+  connection: {
+    status: ConnectionStatus;
+    kind: TransportKind | null;
+    label: string | null;
+    /** Current step while connecting ("Handshake", "Catalog", …). */
+    step: string | null;
+    error: ErrorInfo | null;
+  };
+  device: {
+    hello: HelloResult | null;
+    settings: SysGetResult | null;
+    sys: SysFrame | null;
+    nodeStatus: Record<string, NodeStatus>;
+    log: LogEntry[];
+    /** Note shown once after the device reverted an unsaved preview. */
+    notice: string | null;
+  };
+  catalog: {
+    index: CatalogIndex;
+    hash: string | null;
+    drivers: DriverListItem[];
+  };
+  configs: {
+    items: ConfigListItem[];
+    active: string | null;
+    /** The stored active configuration; the working graph has unsaved changes when it differs. */
+    stored: ConfigDoc | null;
+  };
+  graph: {
+    /** The working graph: what the editor shows and the device previews. */
+    doc: ConfigDoc;
+    /** Local validation (instant). */
+    problems: Problem[];
+    /** The device's answer to the last preview. */
+    deviceProblems: Problem[];
+    generation: number;
+    /** The device is running a preview that differs from its stored active configuration. */
+    preview: boolean;
+    syncing: boolean;
+    selection: string[];
+    canUndo: boolean;
+    canRedo: boolean;
+  };
+  ui: {
+    tab: Tab;
+    mode: Mode;
+    theme: ThemeChoice;
+    devicePanel: DevicePanelTab | null;
+    followAi: boolean;
+    /** Node to centre in the editor once (set by "Show in Configuration" and by MCP). */
+    focusNode: string | null;
+    paletteQuery: string;
+  };
+  mcp: {
+    running: boolean;
+    clients: number;
+    lastCallAt: number | null;
+    url: string | null;
+  };
+  activity: ActivityEntry[];
+}
+
+export const initialState = (): AppState => ({
+  connection: { status: 'idle', kind: null, label: null, step: null, error: null },
+  device: { hello: null, settings: null, sys: null, nodeStatus: {}, log: [], notice: null },
+  catalog: { index: CatalogIndex.empty(), hash: null, drivers: [] },
+  configs: { items: [], active: null, stored: null },
+  graph: {
+    doc: emptyConfig('default', 'Default'),
+    problems: [],
+    deviceProblems: [],
+    generation: 0,
+    preview: false,
+    syncing: false,
+    selection: [],
+    canUndo: false,
+    canRedo: false,
+  },
+  ui: {
+    tab: 'dashboard',
+    mode: 'simple',
+    theme: 'system',
+    devicePanel: null,
+    followAi: true,
+    focusNode: null,
+    paletteQuery: '',
+  },
+  mcp: { running: false, clients: 0, lastCallAt: null, url: null },
+  activity: [],
+});
+
+export const useStore = create<AppState>()(() => initialState());
+
+/** Shallow-merges into one slice. For use by commands and the session only. */
+export function patch<K extends keyof AppState>(slice: K, values: Partial<AppState[K]>): void {
+  useStore.setState((state) => ({ [slice]: { ...(state[slice] as object), ...values } }) as Partial<AppState>);
+}
+
+/** Current state, outside React. */
+export const getState = useStore.getState;

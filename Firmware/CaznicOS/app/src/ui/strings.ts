@@ -1,0 +1,33 @@
+/**
+ * Every fixed explanatory text of the UI, in one place so wording is reviewed together (PLAN §9.9).
+ * Rules: at most two sentences, no flavour text, plain English. Parameter and port texts come from the device catalog.
+ */
+export const INFO = {
+  preview: 'The device runs your edits live, but they are not stored. Apply stores them; without Apply the device returns to the stored configuration 10 s after the app disconnects.',
+  apply: 'Stores the working configuration on the device and makes it the one that runs at power-on.',
+  revert: 'Drops the unsaved changes; the device runs the stored configuration again. Undo brings them back.',
+  outputsArmed: 'During a preview the motor and brush stay off until armed. Arming lasts until Apply, Revert or disconnect.',
+  stop: 'Stops motor and brush at once and keeps them off until released. Works from any connection.',
+
+  connectUsb: 'Needs a USB-C cable and a Chromium-based browser (Chrome, Edge, Opera) or the desktop app.',
+  connectBle: 'Needs Bluetooth and a Chromium-based browser or the desktop app. The device advertises as Caznic-XXXX.',
+  connectFlash: 'Installs CaznicOS on an ESP32-S3 over USB. Stored configurations are kept unless you choose to erase.',
+  simulator: 'Runs the real CaznicOS core in the app, with a virtual board and fake Qwiic devices.',
+
+  protectCurrent: 'The motor is switched off above this current. The board measures it with the power monitor.',
+  protectCells: 'Number of battery cells in series. Auto detects it from the voltage at power-on.',
+  protectCellMin: 'The motor stops when a cell falls below this voltage, to protect the battery.',
+  protectTemp: 'The motor stops when the temperature probe reads above this value.',
+  sleepAfter: 'The device sleeps after this long without motor activity or button presses. 0 = never.',
+  bleMode: 'Always: anyone nearby can connect. After button: advertises for 2 minutes after a long press of a button. Off: USB only.',
+  deviceName: 'Also the Bluetooth name.',
+
+  mcp: 'AI tools connect to this address and can do everything the app can. Changes show up here live and can be undone.',
+  followAi: 'Switches to the tab an AI is working in, so you see each change.',
+} as const;
+
+export const LABEL = {
+  tabs: { dashboard: 'Dashboard', configuration: 'Configuration', settings: 'Settings' },
+  transports: { usb: 'USB', ble: 'Bluetooth', sim: 'Simulator' },
+  sources: { you: 'YOU', ai: 'AI', device: 'DEVICE', app: 'APP' },
+} as const;

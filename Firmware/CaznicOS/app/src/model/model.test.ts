@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import * as graph from './graph';
+import { hasErrors, validateConfig } from './validate';
+import { deriveSettings } from './settings';
+import { tidyLayout } from './layout';
+import { migrateConfig } from './migrate';
+import { defaultConfig, fixtureCatalog } from '../test/catalog-fixture';
+import type { ConfigDoc } from '../protocol/messages';
+
+const catalog = fixtureCatalog();
+const rules = (doc: ConfigDoc) => validateConfig(doc, catalog).map((p) => p.rule);
+
+describe('graph edits', () => {
+  it('adds a node with a unique id and pins its setting params', () => {
+    const { doc, id } = graph.addNode(defaultConfig(), catalog, { type: 'levels', x: 0, y: 0 });
+    expect(id).toBe('levels');
+    expect(doc.settings).toContainEqual({ node: 'levels', param: 'levels' });
+    const again = graph.addNode(doc, catalog, { type: 'levels', x: 0, y: 0 });
+    expect(again.id).toBe('levels_2');
+  });
+
+  it('stores only values that differ from the default', () => {
+    const doc = graph.setParams(defaultConfig(), catalog, 'motor', { max_speed: 80, freq_hz: 1000 });
+    expect(graph.findNode(doc, 'motor')!.params).toEqual({ max_speed: 80 });
+    const back = graph.setParams(doc, catalog, 'motor', { max_speed: 100 });
+    expect(graph.findNode(back, 'motor')!.params).toBeUndefined();
+  });
+
+  it('replaces the link into an input (one link per input)', () => {
+    const doc = graph.connect(defaultConfig(), { node: 'trig', port: 'down' }, { node: 'motor', port: 'speed' });
+    expect(doc.links.filter(([, to]) => to === 'motor.speed')).toEqual([['trig.down', 'motor.speed']]);
+  });
+
+  it('renames a node and carries links and settings', () => {
+    const doc = graph.renameNode(defaultConfig(), 'speed', { id: 'stage' });
+    expect(doc.links).toContainEqual(['stage.value', 'motor.speed']);
+    expect(doc.settings![0]!.node).toBe('stage');
+  });
+
+  it('removes nodes with their links and pins', () => {
+    const doc = graph.removeNodes(defaultConfig(), ['speed']);
+    expect(doc.links.some(([from, to]) => from.startsWith('speed.') || to.startsWith('speed.'))).toBe(false);
+    expect(doc.settings!.some((s) => s.node === 'speed')).toBe(false);
+  });
+});
+
+describe('validation', () => {
+  it('accepts the default configuration', () => {
+    expect(hasErrors(validateConfig(defaultConfig(), catalog))).toBe(false);
+  });
+
+  it('reports unknown types, ports and bad params', () => {
+    let doc = defaultConfig();
+    doc = { ...doc, nodes: [...doc.nodes, { id: 'ghost', type: 'nope' }] };
+    doc = { ...doc, links: [...doc.links, ['speed.nope', 'leds.level']] };
+    doc = graph.setParams(doc, catalog, 'motor', { max_speed: 150 });
+    expect(rules(doc)).toEqual(expect.arrayContaining(['unknown_type', 'port', 'param']));
+  });
+
+  it('reports type mismatches and cycles', () => {
+    let doc = graph.addNode(defaultConfig(), catalog, { type: 'map_range', id: 'a', x: 0, y: 0 }).doc;
+    doc = graph.addNode(doc, catalog, { type: 'map_range', id: 'b', x: 0, y: 0 }).doc;
+    doc = graph.connect(doc, { node: 'a', port: 'out' }, { node: 'b', port: 'in' });
+    doc = graph.connect(doc, { node: 'b', port: 'out' }, { node: 'a', port: 'in' });
+    expect(rules(doc)).toContain('cycle');
+  });
+
+  it('allows feedback through a previous node', () => {
+    let doc = graph.addNode(defaultConfig(), catalog, { type: 'map_range', id: 'a', x: 0, y: 0 }).doc;
+    doc = graph.addNode(doc, catalog, { type: 'previous', id: 'p', x: 0, y: 0 }).doc;
+    doc = graph.connect(doc, { node: 'a', port: 'out' }, { node: 'p', port: 'in' });
+    doc = graph.connect(doc, { node: 'p', port: 'out' }, { node: 'a', port: 'in' });
+    expect(rules(doc)).not.toContain('cycle');
+  });
+
+  it('reports two modules claiming one button or overlapping LEDs', () => {
+    let doc = graph.addNode(defaultConfig(), catalog, { type: 'button', id: 'trig2', params: { button: 'trig' }, x: 0, y: 0 }).doc;
+    doc = graph.addNode(doc, catalog, { type: 'led_strip', id: 'leds2', params: { first: 5, count: 4 }, x: 0, y: 0 }).doc;
+    expect(rules(doc).filter((r) => r === 'resource')).toHaveLength(2);
+  });
+});
+
+describe('settings, layout, migration', () => {
+  it('derives the Settings tab from pins', () => {
+    const groups = deriveSettings(defaultConfig(), catalog);
+    expect(groups.map((g) => g.title)).toEqual(['Speed', 'Motor']);
+    expect(groups[1]!.fields[0]).toMatchObject({ label: 'Maximum speed', value: 100 });
+  });
+
+  it('lays out nodes left to right by depth', () => {
+    const positions = tidyLayout(defaultConfig(), catalog);
+    expect(positions.trig!.x).toBeLessThan(positions.speed!.x);
+    expect(positions.speed!.x).toBeLessThan(positions.motor!.x);
+  });
+
+  it('rejects newer formats', () => {
+    expect(() => migrateConfig({ ...defaultConfig(), caznic: 2 })).toThrow();
+  });
+});
