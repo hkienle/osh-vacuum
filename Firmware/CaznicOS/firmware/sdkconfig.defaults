@@ -1,0 +1,40 @@
+# CaznicOS on Main PCB V2: ESP32-S3-WROOM-1-N16R8 (16 MB flash, 8 MB octal PSRAM).
+# Hardware settings as proven by the V2 test suite; memory settings from PLAN §3.5.
+CONFIG_IDF_TARGET="esp32s3"
+
+# ---------------------------------------------------------------- flash and partitions
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# ---------------------------------------------------------------- PSRAM (JSON documents, cJSON trees, buffers)
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+# The module is rated for 85 °C ambient only with PSRAM ECC (hardware rules); costs 1/16 of the PSRAM.
+CONFIG_SPIRAM_ECC_ENABLE=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+
+# ---------------------------------------------------------------- console: logs on UART0 (J40 pins 11/12)
+# USB-Serial-JTAG carries only the link protocol.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# ---------------------------------------------------------------- Bluetooth: NimBLE peripheral, one connection
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=y
+CONFIG_BT_NIMBLE_ROLE_BROADCASTER=y
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=n
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=n
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
+CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=247
+CONFIG_BT_NIMBLE_LOG_LEVEL_WARNING=y
+
+# ---------------------------------------------------------------- FreeRTOS and system
+CONFIG_FREERTOS_HZ=1000
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288
+CONFIG_GPIO_CTRL_FUNC_IN_IRAM=y
+CONFIG_COMPILER_OPTIMIZATION_PERF=y

@@ -29,6 +29,7 @@ npm run dev:desktop       # desktop app (Tauri) with the MCP server on 127.0.0.1
 npm test                  # core, drivers and app tests
 npm run test:native -w @caznic/desktop   # Rust tests of the desktop app
 npm run build:desktop     # macOS .app/.dmg or Windows installer
+npm run firmware:build    # ESP-IDF build; firmware/build.sh flash writes it to a board on USB
 ```
 
 Both apps flash the firmware they ship with: build it, then `npm run firmware:copy` puts the images and their

@@ -3,7 +3,14 @@
 #  - everywhere else (host tests, caznic-tool, WebAssembly) it is a plain static library `caznic_core`.
 # The core includes no ESP-IDF or FreeRTOS header; a platform links its own implementation of hal/hal.h.
 
-file(GLOB_RECURSE CAZNIC_CORE_SOURCES CONFIGURE_DEPENDS
+# ESP-IDF first reads every component's CMakeLists.txt in script mode (to collect requirements), where
+# CONFIGURE_DEPENDS is an error; the real configure run re-globs on every build.
+set(CAZNIC_GLOB_FLAGS CONFIGURE_DEPENDS)
+if(CMAKE_BUILD_EARLY_EXPANSION)
+  set(CAZNIC_GLOB_FLAGS "")
+endif()
+
+file(GLOB_RECURSE CAZNIC_CORE_SOURCES ${CAZNIC_GLOB_FLAGS}
   "${CMAKE_CURRENT_LIST_DIR}/base/*.c"
   "${CMAKE_CURRENT_LIST_DIR}/services/*.c"
   "${CMAKE_CURRENT_LIST_DIR}/graph/*.c"
@@ -21,7 +28,9 @@ if(ESP_PLATFORM)
   idf_component_register(
     SRCS ${CAZNIC_CORE_SOURCES} ${CAZNIC_CJSON_SOURCES}
     INCLUDE_DIRS ${CAZNIC_CORE_INCLUDES})
-  target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wextra -Werror)
+  # Problem paths ("nodes/3/params/…") are cut to their buffers on purpose; GCC's truncation analysis would flag every
+  # one of those snprintf calls (clang on the host does not have this warning).
+  target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wextra -Werror -Wno-format-truncation)
 else()
   add_library(caznic_cjson STATIC ${CAZNIC_CJSON_SOURCES})
   target_include_directories(caznic_cjson PUBLIC "${CMAKE_CURRENT_LIST_DIR}/third_party/cjson")
