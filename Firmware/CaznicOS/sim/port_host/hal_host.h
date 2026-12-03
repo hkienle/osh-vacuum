@@ -1,0 +1,70 @@
+// hal_host.h – Host implementation of hal.h on a virtual clock: board state the plant and tests can inspect and drive.
+// Nothing here waits for real time; halDelayMs advances the virtual clock.
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "caznic/limits.h"
+#include "hal/hal.h"
+
+// Everything the core can switch or read through the HAL, as plain state.
+typedef struct {
+  // outputs driven by the core
+  bool         rails[RAIL_COUNT];
+  bool         motorEn;
+  bool         brushEn;
+  hal_motsig_t sigMode;
+  float        pwmFreqHz;
+  float        pwmDuty;
+  uint32_t     uartBaud;
+  char         uartParity;
+  bool         statLed;
+  uint8_t      leds[kMaxLedPixels * 3];  // GRB as written
+  size_t       ledCount;
+  uint32_t     ledWrites;
+  uint32_t     i2cSpeed;
+  uint32_t     kills;                    // halOutputsKill() calls
+  // inputs read by the core (driven by the plant and by tests)
+  bool         buttons[BTN_COUNT];
+  bool         faultLow;
+  uint32_t     tacho;
+  uint32_t     ntcMv;
+  bool         ntcAdcOk;
+  float        chipC;
+  // system
+  uint32_t     bootCounter;
+  hal_wake_t   wake;
+  hal_button_t wakeBtn;
+  uint32_t     resetRequests;
+  hal_reset_t  lastReset;
+  bool         sleepRequested;
+} host_board_t;
+
+typedef err_t ( *host_i2c_fn )( uint8_t t_addr, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn );
+typedef void ( *host_link_fn )( hal_link_t t_link, const uint8_t * t_buf, size_t t_n );
+
+// The board state (single instance).
+host_board_t * halHostBoard( void );
+
+// Power-on state: clock at 0, everything off, buttons released, boot counter and wake cause kept unless t_coldBoot.
+void halHostReset( bool t_coldBoot );
+
+// Advances the virtual clock.
+void halHostAdvanceUs( uint64_t t_us );
+
+// Routes I2C transactions (fake bus); NULL = every address NACKs.
+void halHostSetI2c( host_i2c_fn t_fn );
+
+// Routes TX bytes of a link; NULL drops them. t_connected sets what halLinkConnected reports.
+void halHostSetLink( hal_link_t t_link, host_link_fn t_fn, bool t_connected );
+
+// Raises the fault line (asserted = true): calls the registered fault handler on the falling edge, like the ISR.
+void halHostSetFaultLine( bool t_asserted );
+
+// Silences halLog output on stderr (tests) or enables it (tool).
+void halHostSetLogEcho( bool t_on );
+
+// Root directory of the host file system; created if missing. Must be set before any halFs call.
+void halHostSetFsRoot( const char * t_dir );

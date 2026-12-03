@@ -1,0 +1,76 @@
+# CaznicOS simulator build (plain host CMake, PLAN §10.1): the portable core plus sim/port_host, the Unity test
+# suites and caznic-tool. Configure with sim/run-tests.sh, or:
+#   cmake -S sim -B sim/out/host -G Ninja && cmake --build sim/out/host && ctest --test-dir sim/out/host
+cmake_minimum_required(VERSION 3.20)
+project(caznic_sim C)
+
+option(CAZNIC_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+
+set(CAZNIC_ROOT "${CMAKE_CURRENT_LIST_DIR}/..")
+get_filename_component(CAZNIC_ROOT "${CAZNIC_ROOT}" ABSOLUTE)
+
+if(CAZNIC_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
+set(CAZNIC_WARNINGS -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes)
+
+# ---------------------------------------------------------------- core
+add_subdirectory("${CAZNIC_ROOT}/firmware/components/core" core)
+
+# ---------------------------------------------------------------- embedded assets
+# The bundled drivers and the default configuration are compiled into the image, exactly like EMBED_TXTFILES on the
+# device (PLAN §3.6), so host builds need no repository files at runtime.
+file(GLOB CAZNIC_DRIVER_FILES CONFIGURE_DEPENDS "${CAZNIC_ROOT}/drivers/*.json")
+set(CAZNIC_DEFAULT_CONFIG "${CAZNIC_ROOT}/configs/default.json")
+set(CAZNIC_ASSETS_C "${CMAKE_CURRENT_BINARY_DIR}/embedded_assets.c")
+add_custom_command(
+  OUTPUT "${CAZNIC_ASSETS_C}"
+  COMMAND ${CMAKE_COMMAND} -DOUT=${CAZNIC_ASSETS_C} -DDEFAULT_CONFIG=${CAZNIC_DEFAULT_CONFIG}
+          "-DDRIVERS=${CAZNIC_DRIVER_FILES}" -P "${CMAKE_CURRENT_LIST_DIR}/embed_assets.cmake"
+  DEPENDS ${CAZNIC_DRIVER_FILES} "${CMAKE_CURRENT_LIST_DIR}/embed_assets.cmake"
+  COMMENT "Embedding bundled drivers and the default configuration")
+
+# ---------------------------------------------------------------- host port
+file(GLOB CAZNIC_PORT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/port_host/*.c")
+add_library(caznic_port_host STATIC ${CAZNIC_PORT_SOURCES} "${CAZNIC_ASSETS_C}")
+target_include_directories(caznic_port_host PUBLIC "${CMAKE_CURRENT_LIST_DIR}/port_host")
+target_link_libraries(caznic_port_host PUBLIC caznic_core)
+target_link_libraries(caznic_core PUBLIC caznic_port_host)  # the core calls the HAL implemented here
+set_target_properties(caznic_port_host PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
+target_compile_options(caznic_port_host PRIVATE ${CAZNIC_WARNINGS})
+
+# ---------------------------------------------------------------- tests
+add_library(caznic_unity STATIC "${CMAKE_CURRENT_LIST_DIR}/third_party/unity/unity.c")
+target_include_directories(caznic_unity PUBLIC "${CMAKE_CURRENT_LIST_DIR}/third_party/unity")
+target_compile_definitions(caznic_unity PUBLIC UNITY_INCLUDE_DOUBLE UNITY_SUPPORT_64)
+
+file(GLOB CAZNIC_TEST_SUPPORT CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/tests/support/*.c")
+add_library(caznic_test_support STATIC ${CAZNIC_TEST_SUPPORT})
+target_include_directories(caznic_test_support PUBLIC "${CMAKE_CURRENT_LIST_DIR}/tests/support")
+target_link_libraries(caznic_test_support PUBLIC caznic_core caznic_port_host caznic_unity)
+target_compile_definitions(caznic_test_support PUBLIC CAZNIC_ROOT="${CAZNIC_ROOT}")
+target_compile_options(caznic_test_support PRIVATE ${CAZNIC_WARNINGS})
+
+enable_testing()
+file(GLOB CAZNIC_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/tests/test_*.c")
+foreach(test_src ${CAZNIC_TESTS})
+  get_filename_component(test_name "${test_src}" NAME_WE)
+  add_executable(${test_name} "${test_src}")
+  target_link_libraries(${test_name} PRIVATE caznic_test_support)
+  target_compile_options(${test_name} PRIVATE ${CAZNIC_WARNINGS})
+  add_test(NAME ${test_name} COMMAND ${test_name} WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+endforeach()
+
+# Layering rule of PLAN §3.1, checked on every test run.
+add_test(NAME check_layers
+         COMMAND ${CMAKE_COMMAND} -DCORE=${CAZNIC_ROOT}/firmware/components/core -P "${CMAKE_CURRENT_LIST_DIR}/tests/check_layers.cmake")
+
+# ---------------------------------------------------------------- caznic-tool
+if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/tool/caznic_tool.c")
+  add_executable(caznic-tool "${CMAKE_CURRENT_LIST_DIR}/tool/caznic_tool.c")
+  target_link_libraries(caznic-tool PRIVATE caznic_core caznic_port_host)
+  target_compile_options(caznic-tool PRIVATE ${CAZNIC_WARNINGS})
+  set_target_properties(caznic-tool PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
+endif()

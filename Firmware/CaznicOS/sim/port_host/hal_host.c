@@ -1,0 +1,255 @@
+// hal_host.c – Host implementation of hal.h on a virtual clock: board state the plant and tests can inspect and drive.
+// Single-threaded: mutexes and critical sections are no-ops; halDelayMs advances the virtual clock.
+#include "hal_host.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static host_board_t m_board;
+static uint64_t     m_nowUs = 0;
+static host_i2c_fn  m_i2c   = NULL;
+static host_link_fn m_linkFn[LINK_COUNT];
+static bool         m_linkUp[LINK_COUNT];
+static hal_fault_fn m_faultHandler = NULL;
+static bool         m_logEcho      = false;
+static int          m_mutexDummy   = 0;
+
+host_board_t * halHostBoard( void ) { return &m_board; }
+
+void halHostReset( bool t_coldBoot ) {
+
+  uint32_t     boot = m_board.bootCounter;
+  hal_wake_t   wake = m_board.wake;
+  hal_button_t btn  = m_board.wakeBtn;
+  memset( &m_board, 0, sizeof m_board );
+  m_board.ntcAdcOk = true;
+  m_board.ntcMv    = 3250;  // open input: pulled up to 3V3_EXT
+  m_board.chipC    = 35.0f;
+  if ( !t_coldBoot ) {
+
+    m_board.bootCounter = boot;
+    m_board.wake        = wake;
+    m_board.wakeBtn     = btn;
+  }
+  m_nowUs        = 0;
+  m_faultHandler = NULL;
+}
+
+void halHostAdvanceUs( uint64_t t_us ) { m_nowUs += t_us; }
+
+void halHostSetI2c( host_i2c_fn t_fn ) { m_i2c = t_fn; }
+
+void halHostSetLink( hal_link_t t_link, host_link_fn t_fn, bool t_connected ) {
+
+  m_linkFn[t_link] = t_fn;
+  m_linkUp[t_link] = t_connected;
+}
+
+void halHostSetFaultLine( bool t_asserted ) {
+
+  bool falling      = t_asserted && !m_board.faultLow;
+  m_board.faultLow  = t_asserted;
+  if ( falling ) {
+
+    halOutputsKill();
+    if ( m_faultHandler ) {
+
+      m_faultHandler();
+    }
+  }
+}
+
+void halHostSetLogEcho( bool t_on ) { m_logEcho = t_on; }
+
+// ---------------------------------------------------------------- time and synchronisation
+
+uint32_t halNowMs( void ) { return (uint32_t)( m_nowUs / 1000u ); }
+
+uint64_t halNowUs( void ) { return m_nowUs; }
+
+void halDelayMs( uint32_t t_ms ) { m_nowUs += (uint64_t)t_ms * 1000u; }
+
+void halDelayUs( uint32_t t_us ) { m_nowUs += t_us; }
+
+hal_mutex_t halMutexCreate( void ) { return &m_mutexDummy; }
+
+void halMutexLock( hal_mutex_t t_m ) { (void)t_m; }
+
+void halMutexUnlock( hal_mutex_t t_m ) { (void)t_m; }
+
+void halCriticalEnter( void ) {}
+
+void halCriticalExit( void ) {}
+
+// ---------------------------------------------------------------- memory
+
+void * halMemAlloc( size_t t_size, uint32_t t_caps ) {
+
+  (void)t_caps;
+  return malloc( t_size );
+}
+
+void halMemFree( void * t_ptr ) { free( t_ptr ); }
+
+// ---------------------------------------------------------------- outputs
+
+void halRailSet( hal_rail_t t_rail, bool t_on ) { m_board.rails[t_rail] = t_on; }
+
+bool halRailGet( hal_rail_t t_rail ) { return m_board.rails[t_rail]; }
+
+void halMotorEnable( bool t_on ) { m_board.motorEn = t_on; }
+
+void halBrushEnable( bool t_on ) { m_board.brushEn = t_on; }
+
+void halOutputsKill( void ) {
+
+  m_board.motorEn = false;
+  m_board.brushEn = false;
+  m_board.kills++;
+}
+
+bool halFaultLineLow( void ) { return m_board.faultLow; }
+
+void halFaultSetHandler( hal_fault_fn t_handler ) { m_faultHandler = t_handler; }
+
+void halMotorSigMode( hal_motsig_t t_mode ) {
+
+  m_board.sigMode = t_mode;
+  if ( MOTSIG_PWM != t_mode ) {
+
+    m_board.pwmDuty = 0;
+  }
+}
+
+void halMotorPwm( float t_freqHz, float t_duty01 ) {
+
+  m_board.pwmFreqHz = t_freqHz;
+  m_board.pwmDuty   = t_duty01 < 0 ? 0 : t_duty01 > 1 ? 1 : t_duty01;
+}
+
+void halMotorUartConfig( uint32_t t_baud, char t_parity ) {
+
+  m_board.uartBaud   = t_baud;
+  m_board.uartParity = t_parity;
+}
+
+size_t halMotorUartWrite( const uint8_t * t_buf, size_t t_n ) {
+
+  (void)t_buf;
+  return t_n;
+}
+
+size_t halMotorUartRead( uint8_t * t_buf, size_t t_max ) {
+
+  (void)t_buf;
+  (void)t_max;
+  return 0;
+}
+
+uint32_t halTachoCount( void ) { return m_board.tacho; }
+
+bool halButtonRaw( hal_button_t t_btn ) { return t_btn < BTN_COUNT && m_board.buttons[t_btn]; }
+
+void halStatLed( bool t_on ) { m_board.statLed = t_on; }
+
+void halLedsWrite( const uint8_t * t_grb, size_t t_count ) {
+
+  if ( t_count > kMaxLedPixels ) {
+
+    t_count = kMaxLedPixels;
+  }
+  memcpy( m_board.leds, t_grb, t_count * 3 );
+  m_board.ledCount = t_count;
+  m_board.ledWrites++;
+}
+
+bool halNtcMillivolts( uint32_t * t_mv ) {
+
+  *t_mv = m_board.ntcMv;
+  return m_board.ntcAdcOk;
+}
+
+bool halChipTempC( float * t_c ) {
+
+  *t_c = m_board.chipC;
+  return true;
+}
+
+// ---------------------------------------------------------------- I2C
+
+err_t halI2cXfer( uint8_t t_addr, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn ) {
+
+  if ( !m_board.rails[RAIL_3V3_EXT] ) {
+
+    return ERR_BUS;  // pull-ups unpowered: SDA/SCL stuck low
+  }
+  m_nowUs += 100 + ( t_wn + t_rn ) * 25;  // ~400 kHz transfer time
+  return m_i2c ? m_i2c( t_addr, t_w, t_wn, t_r, t_rn ) : ERR_NACK;
+}
+
+void halI2cSetSpeed( uint32_t t_hz ) { m_board.i2cSpeed = t_hz; }
+
+err_t halI2cRecover( void ) { return m_board.rails[RAIL_3V3_EXT] ? ERR_OK : ERR_BUS; }
+
+void halI2cLineLevels( bool * t_sda, bool * t_scl ) {
+
+  *t_sda = m_board.rails[RAIL_3V3_EXT];
+  *t_scl = m_board.rails[RAIL_3V3_EXT];
+}
+
+// ---------------------------------------------------------------- link
+
+size_t halLinkWrite( hal_link_t t_link, const uint8_t * t_buf, size_t t_n ) {
+
+  if ( m_linkFn[t_link] ) {
+
+    m_linkFn[t_link]( t_link, t_buf, t_n );
+  }
+  return t_n;
+}
+
+bool halLinkConnected( hal_link_t t_link ) { return m_linkUp[t_link]; }
+
+// ---------------------------------------------------------------- system
+
+void halReset( hal_reset_t t_mode ) {
+
+  m_board.resetRequests++;
+  m_board.lastReset = t_mode;
+}
+
+void halSleep( void ) { m_board.sleepRequested = true; }
+
+hal_wake_t halWakeCause( hal_button_t * t_btn ) {
+
+  if ( t_btn ) {
+
+    *t_btn = m_board.wakeBtn;
+  }
+  return m_board.wake;
+}
+
+void halChipInfo( hal_chip_info_t * t_info ) {
+
+  memset( t_info, 0, sizeof *t_info );
+  strcpy( t_info->model, "host" );
+  strcpy( t_info->mac, "02:00:00:00:CA:21" );
+  strcpy( t_info->resetReason, "power_on" );
+  t_info->flashBytes = 16u * 1024u * 1024u;
+  t_info->psramBytes = 8u * 1024u * 1024u;
+  t_info->cpuMhz     = 240;
+}
+
+uint32_t halBootCounterGet( void ) { return m_board.bootCounter; }
+
+void halBootCounterSet( uint32_t t_value ) { m_board.bootCounter = t_value; }
+
+void halLog( hal_log_level_t t_level, const char * t_text ) {
+
+  static const char * const kTags[] = { "E", "W", "I", "D" };
+  if ( m_logEcho ) {
+
+    fprintf( stderr, "[%8.3f] %s %s\n", (double)m_nowUs / 1e6, kTags[t_level & 3], t_text );
+  }
+}

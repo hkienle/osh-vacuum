@@ -1,0 +1,110 @@
+// hal.h – The only interface between the portable core and a platform (PLAN §3.3).
+// Semantic board functions, no pin numbers. Implemented by port_esp32 (device) and sim/port_host (host, WASM).
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "base/err.h"
+
+// ---------------------------------------------------------------- time and synchronisation
+uint32_t halNowMs( void );                 // monotonic milliseconds since boot
+uint64_t halNowUs( void );                 // monotonic microseconds since boot
+void     halDelayMs( uint32_t t_ms );      // blocks the calling task (host: advances the virtual clock)
+void     halDelayUs( uint32_t t_us );      // short busy wait (host: advances the virtual clock)
+
+typedef void * hal_mutex_t;
+hal_mutex_t halMutexCreate( void );        // NULL on failure; the host build may return a dummy handle
+void        halMutexLock( hal_mutex_t t_m );
+void        halMutexUnlock( hal_mutex_t t_m );
+void        halCriticalEnter( void );      // short section shared with other tasks (never with ISRs doing I/O)
+void        halCriticalExit( void );
+
+// ---------------------------------------------------------------- memory (PLAN §3.5)
+enum { HAL_MEM_FAST = 1, HAL_MEM_BIG = 2 };  // internal RAM vs. PSRAM; the host maps both to malloc
+void * halMemAlloc( size_t t_size, uint32_t t_caps );
+void   halMemFree( void * t_ptr );
+
+// ---------------------------------------------------------------- power rails
+typedef enum { RAIL_3V3_EXT = 0, RAIL_5V_EXT, RAIL_COUNT } hal_rail_t;
+void halRailSet( hal_rail_t t_rail, bool t_on );
+bool halRailGet( hal_rail_t t_rail );
+
+// ---------------------------------------------------------------- power outputs
+void halMotorEnable( bool t_on );   // MOT_EN (IO42): battery to J20 and V_MOT
+void halBrushEnable( bool t_on );   // BRUSH_EN (IO45)
+void halOutputsKill( void );        // ISR-safe: MOT_EN and BRUSH_EN low immediately
+
+// ---------------------------------------------------------------- fault line PWR_FLT_N (IO39)
+typedef void ( *hal_fault_fn )( void );
+bool halFaultLineLow( void );                        // true while the line is asserted
+void halFaultSetHandler( hal_fault_fn t_handler );   // called from ISR context after halOutputsKill()
+
+// ---------------------------------------------------------------- motor signal J61 (IO17 TX/PWM, IO18 RX)
+typedef enum { MOTSIG_OFF = 0, MOTSIG_PWM, MOTSIG_UART } hal_motsig_t;
+void   halMotorSigMode( hal_motsig_t t_mode );
+void   halMotorPwm( float t_freqHz, float t_duty01 );              // duty 0..1, not inverted by the HAL
+void   halMotorUartConfig( uint32_t t_baud, char t_parity );       // parity 'N', 'E' or 'O'; RX inverted inside
+size_t halMotorUartWrite( const uint8_t * t_buf, size_t t_n );
+size_t halMotorUartRead( uint8_t * t_buf, size_t t_max );
+
+// ---------------------------------------------------------------- tacho J61 pin 4 (IO16)
+uint32_t halTachoCount( void );  // monotonic count of tacho pulses
+
+// ---------------------------------------------------------------- buttons
+typedef enum { BTN_TRIG = 0, BTN_PLUS, BTN_MINUS, BTN_BOOT, BTN_COUNT } hal_button_t;
+bool halButtonRaw( hal_button_t t_btn );  // true while pressed (electrical level, not debounced)
+
+// ---------------------------------------------------------------- status LED and LED strip
+void halStatLed( bool t_on );
+void halLedsWrite( const uint8_t * t_grb, size_t t_count );  // t_count pixels, 3 bytes each in GRB order
+
+// ---------------------------------------------------------------- analog
+bool halNtcMillivolts( uint32_t * t_mv );  // NTC divider at IO4, false if the ADC read failed
+bool halChipTempC( float * t_c );          // ESP32 internal temperature sensor
+
+// ---------------------------------------------------------------- I2C (IO8 SDA, IO9 SCL)
+// One transaction: write t_wn bytes, then (repeated START) read t_rn bytes. t_wn = t_rn = 0 probes the address.
+// Returns ERR_OK, ERR_NACK, ERR_BUS or ERR_TIMEOUT.
+err_t halI2cXfer( uint8_t t_addr, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn );
+void  halI2cSetSpeed( uint32_t t_hz );
+err_t halI2cRecover( void );                       // nine clocks + STOP
+void  halI2cLineLevels( bool * t_sda, bool * t_scl );
+
+// ---------------------------------------------------------------- files (LittleFS on the device)
+typedef void ( *hal_fs_list_fn )( void * t_ctx, const char * t_name, size_t t_size );
+err_t halFsRead( const char * t_path, void * t_buf, size_t t_max, size_t * t_n );   // ERR_NOT_FOUND, ERR_TOO_LARGE
+err_t halFsWrite( const char * t_path, const void * t_buf, size_t t_n );           // atomic: temp file + rename
+err_t halFsRemove( const char * t_path );
+err_t halFsList( const char * t_dir, hal_fs_list_fn t_fn, void * t_ctx );           // file names without directory
+err_t halFsFree( size_t * t_total, size_t * t_used );
+err_t halFsFormat( void );                                                          // factory reset: erase storage
+
+// ---------------------------------------------------------------- link transports
+// RX bytes are pushed by the port with linkRxBytes() (caznic/core.h).
+typedef enum { LINK_USB = 0, LINK_BLE, LINK_COUNT } hal_link_t;
+size_t halLinkWrite( hal_link_t t_link, const uint8_t * t_buf, size_t t_n );  // bytes accepted, never blocks
+bool   halLinkConnected( hal_link_t t_link );
+
+// ---------------------------------------------------------------- system
+typedef enum { HAL_RESET_NORMAL = 0, HAL_RESET_BOOTLOADER, HAL_RESET_SAFE } hal_reset_t;
+typedef enum { HAL_WAKE_POWER_ON = 0, HAL_WAKE_BUTTON, HAL_WAKE_OTHER } hal_wake_t;
+typedef enum { HAL_LOG_ERROR = 0, HAL_LOG_WARN, HAL_LOG_INFO, HAL_LOG_DEBUG } hal_log_level_t;
+
+typedef struct {
+  char     model[16];        // "esp32s3", "host"
+  char     mac[18];          // "AA:BB:CC:DD:EE:FF"
+  char     resetReason[16];  // "power_on", "software", "panic", "watchdog", "deep_sleep", …
+  uint32_t flashBytes;
+  uint32_t psramBytes;
+  uint32_t cpuMhz;
+} hal_chip_info_t;
+
+void       halReset( hal_reset_t t_mode );                // does not return on the device
+void       halSleep( void );                              // deep sleep, wake on TRIG / PLUS / MINUS
+hal_wake_t halWakeCause( hal_button_t * t_btn );          // t_btn receives the wake button for HAL_WAKE_BUTTON
+void       halChipInfo( hal_chip_info_t * t_info );
+uint32_t   halBootCounterGet( void );                     // survives a reset (RTC memory), 0 after power-on
+void       halBootCounterSet( uint32_t t_value );
+void       halLog( hal_log_level_t t_level, const char * t_text );
