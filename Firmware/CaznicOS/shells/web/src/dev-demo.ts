@@ -11,21 +11,21 @@ import { FakeDevice, DeviceErrorReply } from '../../../app/src/test/fake-device'
 import { FIXTURE_DESCRIPTORS, defaultConfig } from '../../../app/src/test/catalog-fixture';
 
 const DRIVERS: NodeTypeDescriptor[] = [
-  driver('sht40', 'SHT40', [
+  driver('sht40', 'SHT40', ['0x44', '0x45'], [
     { id: 'temperature', name: 'Temperature', type: 'num', unit: '°C', range: [-40, 125], decimals: 1, widget: 'thermo' },
     { id: 'humidity', name: 'Humidity', type: 'num', unit: '%', range: [0, 100], decimals: 0, widget: 'bar' },
   ]),
   {
-    ...driver('icm20948', 'Motion', [
+    ...driver('icm20948', 'Motion', ['0x68', '0x69'], [
       { id: 'pitch', name: 'Pitch', type: 'num', unit: '°', decimals: 0 },
       { id: 'roll', name: 'Roll', type: 'num', unit: '°', decimals: 0 },
     ]),
     dashboard: { widget: 'imu', ports: { pitch: 'pitch', roll: 'roll' } },
   },
-  driver('vl53l1x', 'Distance', [{ id: 'distance', name: 'Distance', type: 'num', unit: 'mm', range: [0, 400], decimals: 0, widget: 'spark' }]),
+  driver('vl53l1x', 'Distance', ['0x29'], [{ id: 'distance', name: 'Distance', type: 'num', unit: 'mm', range: [0, 400], decimals: 0, widget: 'spark' }]),
 ];
 
-function driver(id: string, name: string, outputs: NodeTypeDescriptor['outputs']): NodeTypeDescriptor {
+function driver(id: string, name: string, addr: string[], outputs: NodeTypeDescriptor['outputs']): NodeTypeDescriptor {
   return {
     type: `drv:${id}`,
     rev: 1,
@@ -35,13 +35,30 @@ function driver(id: string, name: string, outputs: NodeTypeDescriptor['outputs']
     source: 'driver',
     inputs: [],
     outputs,
-    params: [{ id: 'addr', name: 'Address', type: 'addr', default: '0x44' }],
+    params: [{ id: 'addr', name: 'Address', type: 'addr', default: addr[0]! }],
     resources: ['i2c:none:{addr}'],
-    driver: { id, version: '1.0.0', kind: 'sensor', i2c: { addr: ['0x44'] } },
+    driver: { id, version: '1.0.0', kind: 'sensor', i2c: { addr } },
   } as NodeTypeDescriptor;
 }
 
 const CATALOG = [...FIXTURE_DESCRIPTORS, ...DRIVERS];
+
+/** What a scan finds: the three modules of the demo configuration plus a second motion sensor that is not used yet. */
+const DEMO_BUS = [
+  { addr: '0x29', matches: ['drv:vl53l1x'], used_by: 'distance' },
+  { addr: '0x44', matches: ['drv:sht40'], used_by: 'climate' },
+  { addr: '0x68', matches: ['drv:icm20948'], used_by: null },
+  { addr: '0x69', matches: ['drv:icm20948'], used_by: 'motion' },
+];
+
+/** The app caches catalogs by hash, so the demo's hash follows its content (edits show up after a reload). */
+const CATALOG_HASH = `demo-${contentHash(JSON.stringify(CATALOG))}`;
+
+function contentHash(text: string): string {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (Math.imul(31, h) + text.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(16);
+}
 
 function demoConfig(): ConfigDoc {
   const doc = defaultConfig();
@@ -210,7 +227,7 @@ class DemoDevice extends FakeDevice {
     switch (cmd) {
       case 'hello':
         this.start();
-        return { proto: 1, fw: '0.1.0-demo', board: 'main-v2', name: 'Caznic-DEMO', caps: [], catalog_hash: 'demo-1', control: true };
+        return { proto: 1, fw: '0.1.0-demo', board: 'main-v2', name: 'Caznic-DEMO', caps: [], catalog_hash: CATALOG_HASH, control: true };
       case 'catalog.get':
         return this.stage(JSON.stringify(CATALOG));
       case 'drv.list':
@@ -264,6 +281,8 @@ class DemoDevice extends FakeDevice {
         return {};
       case 'sys.set':
         return {};
+      case 'i2c.scan':
+        return { bus: { sda: true, scl: true }, found: DEMO_BUS };
       default:
         return {};
     }

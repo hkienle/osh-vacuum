@@ -1,0 +1,815 @@
+/*
+ * Configuration editor (PLAN §9.5, §9.6): palette | canvas | inspector, problems bar along the bottom.
+ * Nodes are ink on paper: colour belongs to ports and wires, state to the header stripe, selection to the accent.
+ */
+
+.configuration {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr) 304px;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'palette canvas inspector'
+    'problems problems problems';
+}
+
+@media (max-width: 1080px) {
+  .configuration {
+    grid-template-columns: 200px minmax(0, 1fr) 264px;
+  }
+}
+
+/* Palette ------------------------------------------------------------------------------------------------------------ */
+
+.palette {
+  grid-area: palette;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+}
+
+.paletteSearch {
+  flex: none;
+  padding: var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+
+.paletteSearch input {
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  outline: none;
+}
+
+.paletteSearch input:focus {
+  border-color: var(--line-strong);
+}
+
+.paletteList {
+  flex: 1;
+  overflow: auto;
+  padding: var(--s1) 0 var(--s4);
+}
+
+.paletteSection {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s2) 0 var(--s1);
+}
+
+.paletteHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-height: 24px;
+  margin: 0;
+  padding: 0 var(--s3);
+}
+
+.paletteHead h3 {
+  margin: 0;
+}
+
+.paletteItem {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 28px;
+  padding: 0 var(--s3);
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: grab;
+}
+
+.paletteItem:hover,
+.paletteItem:focus-visible {
+  background: var(--surface);
+}
+
+.paletteItem:active {
+  cursor: grabbing;
+}
+
+.paletteItem svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.paletteName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.paletteMeta {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.paletteAdd {
+  flex: none;
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
+
+.paletteNote {
+  margin: 0;
+  padding: var(--s1) var(--s3);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+/* Canvas ------------------------------------------------------------------------------------------------------------- */
+
+.canvas {
+  grid-area: canvas;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.canvas :global(.react-flow) {
+  --xy-background-color: var(--bg);
+  --xy-background-pattern-dots-color: var(--line);
+  --xy-selection-background-color: var(--accent-soft);
+  --xy-selection-border: 1px solid var(--accent);
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: var(--accent-soft);
+  --xy-minimap-node-background-color: var(--line);
+}
+
+.canvas :global(.react-flow__node) {
+  border-radius: var(--radius);
+}
+
+.canvas :global(.react-flow__minimap) {
+  border: 1px solid var(--line);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.toolbarRule {
+  width: 1px;
+  height: 16px;
+  margin: 0 var(--s1);
+  background: var(--line);
+}
+
+.zoom {
+  min-width: 48px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.canvasEmpty {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+  pointer-events: none;
+  color: var(--text-muted);
+}
+
+.canvasEmpty > * {
+  pointer-events: auto;
+}
+
+/* Node --------------------------------------------------------------------------------------------------------------- */
+
+.node {
+  --stripe: var(--line-strong);
+  position: relative;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--stripe);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.node[data-selected='true'] {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.node:is([data-state='init'], [data-state='overrun'], [data-state='stale']) {
+  --stripe: var(--warn);
+}
+
+.node:is([data-state='error'], [data-state='missing']) {
+  --stripe: var(--error);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 var(--s2);
+  border-bottom: 1px solid var(--line);
+}
+
+.glyph {
+  display: flex;
+  flex: none;
+  color: var(--text-muted);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.titleInput {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 var(--s1);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  outline: none;
+}
+
+.nodeId {
+  flex: none;
+  max-width: 72px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  color: var(--text-faint);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rows {
+  padding: var(--s1) 0;
+}
+
+/* Inputs left, outputs right; each side shrinks by its content, so a row with one side uses the full width. */
+.row {
+  display: flex;
+  justify-content: space-between;
+  height: 24px;
+  align-items: center;
+}
+
+.inCell,
+.outCell {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  min-width: 0;
+}
+
+.inCell {
+  padding-left: var(--s3);
+}
+
+.outCell {
+  justify-content: flex-end;
+  margin-left: auto;
+  padding-right: var(--s3);
+}
+
+.portName {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fallback {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.value {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.value[data-invalid] {
+  color: var(--warn);
+}
+
+.swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+/*
+ * Handles: a 16 px hit area; the visible glyph is drawn by ::before in the port's shape and colour (PLAN §9.3):
+ * num ●, bool ◆, color ■, text ▬. Filled when connected (or true, for bools).
+ */
+.handle {
+  --port: var(--port-num);
+  width: 16px;
+  height: 16px;
+  border: none;
+  background: transparent;
+}
+
+.handle::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1.5px solid var(--port);
+  border-radius: 50%;
+  background: var(--raised);
+  transition: transform var(--t-fast), opacity var(--t-fast);
+}
+
+.handle[data-filled='true']::before {
+  background: var(--port);
+}
+
+.handle[data-type='bool'] {
+  --port: var(--port-bool);
+}
+
+.handle[data-type='bool']::before {
+  border-radius: 0;
+  transform: rotate(45deg) scale(0.86);
+}
+
+.handle[data-type='color'] {
+  --port: var(--port-color);
+}
+
+.handle[data-type='color']::before {
+  border-radius: 0;
+}
+
+.handle[data-type='text'] {
+  --port: var(--port-text);
+}
+
+.handle[data-type='text']::before {
+  inset: 5px 3px;
+  border-radius: 0;
+}
+
+.handle[data-flash]::before {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* While a wire is dragged: fitting ports stay, the others dim, the one under the pointer grows. */
+.handle[data-fits='false'] {
+  opacity: 0.2;
+}
+
+.handle:global(.valid)::before,
+.handle[data-fits='true']:hover::before {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.inline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: 6px var(--s2) var(--s2);
+  border-top: 1px solid var(--line);
+  cursor: default;
+}
+
+.inlineField {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* Controls keep their compact width (a number is 64 px), so the label gets the rest. */
+.inlineField > :last-child {
+  justify-self: end;
+  max-width: 112px;
+}
+
+.inlineLabel {
+  overflow: hidden;
+  color: var(--text-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.unknown {
+  margin: 0;
+  padding: var(--s2);
+  color: var(--error);
+}
+
+/* Wires -------------------------------------------------------------------------------------------------------------- */
+
+.wire {
+  --wire: var(--port-num);
+}
+
+.wire[data-type='bool'] {
+  --wire: var(--port-bool);
+}
+
+.wire[data-type='color'] {
+  --wire: var(--port-color);
+}
+
+.wire[data-type='text'] {
+  --wire: var(--port-text);
+}
+
+.wireStroke {
+  fill: none;
+  stroke: var(--wire);
+  stroke-width: 1.5;
+}
+
+.wire[data-selected='true'] .wireStroke {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+/* A false bool: a wide stroke with the background drawn down its middle reads as a hollow wire. */
+.wire[data-hollow='true'] .wireStroke {
+  stroke-width: 4;
+}
+
+.wireCore {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.wire[data-invalid='true'] .wireStroke {
+  stroke: var(--warn);
+  stroke-dasharray: 4 3;
+}
+
+.wireHit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+}
+
+.wireLabel {
+  position: absolute;
+  z-index: 10;
+  pointer-events: all;
+}
+
+.wireInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 128px;
+  padding: 6px var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+}
+
+.wireSpark {
+  display: block;
+  width: 120px;
+  height: 28px;
+  margin-top: 2px;
+}
+
+.wireSpark polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+
+.mismatch {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--warn);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.mismatch:hover {
+  background: var(--warn-soft);
+}
+
+.connectionLine path {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.connectionLine[data-status='valid'] path {
+  stroke: var(--accent);
+  stroke-dasharray: none;
+}
+
+/* Add menu ----------------------------------------------------------------------------------------------------------- */
+
+.addMenu {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-float);
+}
+
+.addSearch {
+  height: 36px;
+  padding: 0 var(--s3);
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  outline: none;
+}
+
+.addResults {
+  max-height: 320px;
+  margin: 0;
+  padding: var(--s1) 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.addItem {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 30px;
+  padding: 0 var(--s3);
+  cursor: pointer;
+}
+
+.addItem svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.addItem[data-active='true'] {
+  background: var(--accent-soft);
+}
+
+.addName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.addCategory {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.addEmpty {
+  padding: var(--s2) var(--s3);
+  color: var(--text-muted);
+}
+
+/* Inspector ---------------------------------------------------------------------------------------------------------- */
+
+.inspector {
+  grid-area: inspector;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  border-left: 1px solid var(--line);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s4);
+  border-bottom: 1px solid var(--line);
+}
+
+.section:last-child {
+  border-bottom: none;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin: 0;
+}
+
+.inspectorTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.inspectorTitle h2 {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.groupHead {
+  margin: 0;
+}
+
+.summary {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s1) var(--s3);
+  margin: 0;
+}
+
+.facts dt {
+  margin: 0;
+}
+
+.facts dd {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.outputs {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outputs li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 24px;
+}
+
+.outputs li > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.problemLine {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--error);
+}
+
+.problemLine[data-severity='warning'] {
+  color: var(--warn);
+}
+
+/* Problems bar ------------------------------------------------------------------------------------------------------- */
+
+.problems {
+  grid-area: problems;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  min-height: 32px;
+  max-height: 96px;
+  padding: 7px var(--s4);
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.problems > :global(.label) {
+  flex: none;
+  line-height: 18px;
+}
+
+.problemList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.problem {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+}
+
+.problem[data-severity='error'] {
+  color: var(--error);
+}
+
+.problem[data-severity='warning'] {
+  color: var(--warn);
+}
+
+.problem:enabled:hover .problemText {
+  text-decoration: underline;
+}
+
+.problemNode {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.problemsNone {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+}

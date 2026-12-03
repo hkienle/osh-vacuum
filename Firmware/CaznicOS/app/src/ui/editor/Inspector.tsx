@@ -1,0 +1,293 @@
+/**
+ * The inspector (PLAN §9.5, §9.6): what is selected, in full. Nothing selected shows the configuration; one module
+ * shows its name, state, parameters (Main, then Expert) with the "show in Settings" flag, and its outputs; several
+ * modules show what can be done to all of them.
+ */
+import { useMemo } from 'react';
+import { Copy, Trash } from 'lucide-react';
+import s from './editor.module.css';
+import { act } from '../../api';
+import { getState, useStore } from '../../state/store';
+import { useLiveValue } from '../../state/live';
+import { findNode, isPinned } from '../../model/graph';
+import { paramVisible } from '../../model/catalog';
+import type { ConfigNode, NodeTypeDescriptor, ParamDesc, PortDesc } from '../../protocol/messages';
+import { Badge, Button, Field, PortGlyph, TextField } from '../components';
+import { ParamField } from '../params/ParamField';
+import { useExpert, useProblems } from '../hooks';
+import { formatPortValue } from '../format';
+import { CategoryGlyph } from './CategoryGlyph';
+import { CATEGORY_LABEL, connectedInputs, idFollowingLabel } from './graph-view';
+
+const ICON = { size: 14, strokeWidth: 1.5 };
+const NODE_ID_RULE = /^[a-z][a-z0-9_]{0,15}$/;
+
+export function Inspector() {
+  const selection = useStore((st) => st.graph.selection);
+  return (
+    <aside className={s.inspector} aria-label="Inspector">
+      {selection.length === 0 && <ConfigurationInfo />}
+      {selection.length === 1 && <ModuleInspector id={selection[0]!} />}
+      {selection.length > 1 && <MultiSelection ids={selection} />}
+    </aside>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Nothing selected: the configuration
+
+function ConfigurationInfo() {
+  const doc = useStore((st) => st.graph.doc);
+  const expert = useExpert();
+  const problems = useProblems();
+  const errors = problems.filter((p) => p.severity === 'error').length;
+  return (
+    <>
+      <section className={s.section}>
+        <h2 className={`label ${s.sectionHead}`}>Configuration</h2>
+        <Field label="Name">
+          <TextField value={doc.name} maxLength={40} onChange={(name) => name.trim() && void act('graph.rename_config', { name: name.trim() })} aria-label="Configuration name" />
+        </Field>
+        <Field label="Note" info="A line about what this configuration does. Shown in the configuration list.">
+          <TextField value={doc.note ?? ''} maxLength={200} placeholder="What it does" onChange={(note) => void act('graph.rename_config', { name: doc.name, note })} aria-label="Note" />
+        </Field>
+      </section>
+      <section className={s.section}>
+        <dl className={s.facts}>
+          <Fact label="Modules" value={doc.nodes.length} />
+          <Fact label="Wires" value={doc.links.length} />
+          <Fact label="In Settings" value={doc.settings?.length ?? 0} />
+          <Fact label="Problems" value={problems.length ? `${errors} errors · ${problems.length - errors} warnings` : 'none'} />
+          {expert && <Fact label="Id" value={doc.id} />}
+        </dl>
+      </section>
+      <section className={s.section}>
+        <p className={s.summary}>Select a module to see and change its parameters.</p>
+      </section>
+    </>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string | number }) {
+  return (
+    <>
+      <dt className="label">{label}</dt>
+      <dd>{value}</dd>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// One module
+
+function ModuleInspector({ id }: { id: string }) {
+  const node = useStore((st) => findNode(st.graph.doc, id));
+  const descriptor = useStore((st) => (node ? st.catalog.index.get(node.type) : undefined));
+  if (!node) return null;
+  if (!descriptor) {
+    return (
+      <section className={s.section}>
+        <h2 className="title">{node.ui?.label ?? node.id}</h2>
+        <p className={s.problemLine}>Unknown type "{node.type}". Install its driver or remove the module.</p>
+        <ModuleActions ids={[id]} />
+      </section>
+    );
+  }
+  return (
+    <>
+      <ModuleHead node={node} descriptor={descriptor} />
+      <ModuleParams node={node} descriptor={descriptor} />
+      {descriptor.outputs.length > 0 && <ModuleOutputs node={node} descriptor={descriptor} />}
+      <section className={s.section}>
+        <ModuleActions ids={[id]} />
+      </section>
+    </>
+  );
+}
+
+function ModuleHead({ node, descriptor }: { node: ConfigNode; descriptor: NodeTypeDescriptor }) {
+  const expert = useExpert();
+  const status = useStore((st) => st.device.nodeStatus[node.id]);
+  const problems = useProblems().filter((p) => p.node === node.id);
+  const title = node.ui?.label ?? descriptor.name;
+
+  const rename = (label: string) => {
+    const trimmed = label.trim();
+    if (!trimmed) return;
+    const follow = expert ? {} : idFollowingLabel(getState().graph.doc, node.id, trimmed);
+    void act('graph.rename_node', { node: node.id, label: trimmed, ...follow });
+  };
+
+  return (
+    <section className={s.section}>
+      <div className={s.sectionHead}>
+        <span className={s.inspectorTitle}>
+          <CategoryGlyph category={descriptor.category} />
+          <h2 className="title">{title}</h2>
+        </span>
+        {status && status.state !== 'ok' && <Badge tone={status.state === 'missing' || status.state === 'error' ? 'error' : 'warn'}>{status.state}</Badge>}
+      </div>
+      <p className={s.summary}>{descriptor.summary}</p>
+      {problems.map((p, i) => (
+        <p key={i} className={s.problemLine} data-severity={p.severity}>
+          {p.msg}
+        </p>
+      ))}
+      <Field label="Name">
+        <TextField value={title} maxLength={40} onChange={rename} aria-label="Module name" />
+      </Field>
+      {expert && (
+        <Field label="Id" info="Used in wires, expressions and over MCP. Wires and settings follow a change.">
+          <TextField
+            value={node.id}
+            maxLength={16}
+            validate={(v) => (NODE_ID_RULE.test(v) ? null : 'a–z, 0–9 and _, starting with a letter')}
+            onChange={(next) => void act('graph.rename_node', { node: node.id, id: next })}
+            aria-label="Module id"
+          />
+        </Field>
+      )}
+      {expert && <ModuleFacts node={node} descriptor={descriptor} />}
+    </section>
+  );
+}
+
+function ModuleFacts({ node, descriptor }: { node: ConfigNode; descriptor: NodeTypeDescriptor }) {
+  const status = useStore((st) => st.device.nodeStatus[node.id]);
+  const catalog = useStore((st) => st.catalog.index);
+  const resources = catalog.resources(node);
+  return (
+    <dl className={s.facts}>
+      <Fact label="Type" value={`${descriptor.type} · rev ${descriptor.rev}`} />
+      <Fact label="Kind" value={CATEGORY_LABEL[descriptor.category]} />
+      {descriptor.driver && <Fact label="Driver" value={`${descriptor.driver.id} ${descriptor.driver.version}`} />}
+      {status?.period_ms !== undefined && <Fact label="Period" value={`${status.period_ms} ms`} />}
+      {resources.length > 0 && <Fact label="Uses" value={resources.join(', ')} />}
+    </dl>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Parameters
+
+function ModuleParams({ node, descriptor }: { node: ConfigNode; descriptor: NodeTypeDescriptor }) {
+  const expert = useExpert();
+  const catalog = useStore((st) => st.catalog.index);
+  const doc = useStore((st) => st.graph.doc);
+  const values = catalog.effectiveParams(node);
+  const wired = useMemo(() => wiredParams(descriptor, connectedInputs(doc.links, node.id)), [descriptor, doc.links, node.id]);
+  const visible = descriptor.params.filter((p) => paramVisible(p, values));
+  const main = visible.filter((p) => !p.expert);
+  const advanced = expert ? visible.filter((p) => p.expert) : [];
+  if (main.length + advanced.length === 0) return null;
+
+  const field = (param: ParamDesc) => (
+    <ParamField
+      key={param.id}
+      param={param}
+      value={values[param.id]}
+      stacked={param.type === 'expr' || param.type === 'num_list'}
+      disabled={wired.has(param.id)}
+      addresses={descriptor.driver?.i2c.addr}
+      pin={param.type === 'expr' ? undefined : { pinned: isPinned(doc, node.id, param.id), onToggle: () => void act('graph.toggle_pin', { node: node.id, param: param.id }) }}
+      onChange={(value) => void act('graph.set_params', { node: node.id, params: { [param.id]: value } })}
+    />
+  );
+
+  return (
+    <>
+      {main.length > 0 && (
+        <section className={s.section} aria-label="Parameters">
+          <h3 className={`label ${s.groupHead}`}>Parameters</h3>
+          {main.map(field)}
+        </section>
+      )}
+      {advanced.length > 0 && (
+        <section className={s.section} aria-label="Expert parameters">
+          <h3 className={`label ${s.groupHead}`}>Expert</h3>
+          {advanced.map(field)}
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Parameters that hold the value of an input which now has a wire: the wire wins, so they are shown disabled. */
+function wiredParams(descriptor: NodeTypeDescriptor, connected: Set<string>): Set<string> {
+  return new Set(descriptor.inputs.filter((p) => p.param && connected.has(p.id)).map((p) => p.param!));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Outputs and actions
+
+function ModuleOutputs({ node, descriptor }: { node: ConfigNode; descriptor: NodeTypeDescriptor }) {
+  return (
+    <section className={s.section} aria-label="Outputs">
+      <h3 className={`label ${s.groupHead}`}>Outputs</h3>
+      <ul className={s.outputs}>
+        {descriptor.outputs.map((port) => (
+          <OutputRow key={port.id} nodeId={node.id} port={port} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function OutputRow({ nodeId, port }: { nodeId: string; port: PortDesc }) {
+  const value = useLiveValue(`${nodeId}.${port.id}`);
+  const text = port.type === 'bool' ? (value === undefined ? '' : value ? 'true' : 'false') : formatPortValue(value, port.decimals ?? 1);
+  return (
+    <li title={port.info}>
+      <PortGlyph type={port.type} filled={port.type === 'bool' && value === true} />
+      <span>{port.name}</span>
+      <span className="value">
+        {text}
+        {port.unit && value !== null && value !== undefined && <span className="unit">{port.unit}</span>}
+      </span>
+    </li>
+  );
+}
+
+function ModuleActions({ ids }: { ids: string[] }) {
+  return (
+    <div className={s.actions}>
+      <Button size="s" onClick={() => void act('graph.duplicate_nodes', { nodes: ids })}>
+        <Copy {...ICON} /> Duplicate
+      </Button>
+      <Button size="s" variant="danger" onClick={() => void act('graph.remove_nodes', { nodes: ids })}>
+        <Trash {...ICON} /> Delete
+      </Button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Several modules
+
+function MultiSelection({ ids }: { ids: string[] }) {
+  const catalog = useStore((st) => st.catalog.index);
+  const doc = useStore((st) => st.graph.doc);
+  const nodes = ids.map((id) => findNode(doc, id)).filter((n): n is ConfigNode => Boolean(n));
+  return (
+    <>
+      <section className={s.section}>
+        <h2 className="title">{nodes.length} modules</h2>
+        <ul className={s.outputs}>
+          {nodes.map((n) => (
+            <li key={n.id}>
+              <span>{catalog.title(n)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className={s.section}>
+        <div className={s.actions}>
+          <Button size="s" onClick={() => void act('graph.layout', { nodes: ids })}>
+            Tidy
+          </Button>
+          <ModuleActions ids={ids} />
+        </div>
+      </section>
+    </>
+  );
+}

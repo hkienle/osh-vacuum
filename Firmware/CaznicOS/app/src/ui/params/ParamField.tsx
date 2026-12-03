@@ -102,7 +102,7 @@ function AddrControl({ value, onChange, addresses, disabled, size }: { value: Pa
   const current = value === undefined ? undefined : formatAddr(parseAddr(value));
   if (addresses && addresses.length > 1) {
     const options = addresses.map((a) => ({ value: formatAddr(parseAddr(a)), label: formatAddr(parseAddr(a)) }));
-    return <Segmented value={current} options={options} onChange={onChange} disabled={disabled} size={size} aria-label="I2C address" />;
+    return <Segmented value={current} options={options} onChange={onChange} disabled={disabled} size={size} keepCase aria-label="I2C address" />;
   }
   return (
     <TextField

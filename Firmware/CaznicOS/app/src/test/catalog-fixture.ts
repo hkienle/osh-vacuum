@@ -28,7 +28,7 @@ export const FIXTURE_DESCRIPTORS: NodeTypeDescriptor[] = [
   },
   {
     type: 'motor', rev: 1, name: 'Motor', category: 'output', summary: 'The vacuum motor', source: 'native',
-    inputs: [port('speed', 'num', { unit: '%', default: 0 }), port('enable', 'bool', { default: true })],
+    inputs: [port('speed', 'num', { unit: '%', range: [0, 100], default: 0 }), port('enable', 'bool', { default: true })],
     outputs: [port('rpm', 'num'), port('running', 'bool'), port('level', 'num')],
     params: [
       { id: 'protocol', name: 'Protocol', type: 'enum', default: 'pwm', options: [{ v: 'pwm', label: 'PWM' }, { v: 'servo', label: 'Servo' }], rebuild: true },
@@ -58,6 +58,13 @@ export const FIXTURE_DESCRIPTORS: NodeTypeDescriptor[] = [
     params: [
       { id: 'in_min', name: 'In min', type: 'num', default: 0 },
       { id: 'in_max', name: 'In max', type: 'num', default: 100 },
+      { id: 'out_min', name: 'Out min', type: 'num', default: 0 },
+      { id: 'out_max', name: 'Out max', type: 'num', default: 100 },
+      { id: 'clamp', name: 'Limit to the range', type: 'bool', default: true },
+      {
+        id: 'curve', name: 'Curve', type: 'enum', default: 'linear',
+        options: [{ v: 'linear', label: 'Linear' }, { v: 'ease', label: 'Ease' }, { v: 'exponential', label: 'Exponential' }],
+      },
     ],
     resources: [],
   },

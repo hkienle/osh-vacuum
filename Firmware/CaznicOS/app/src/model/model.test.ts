@@ -97,3 +97,48 @@ describe('settings, layout, migration', () => {
     expect(() => migrateConfig({ ...defaultConfig(), caznic: 2 })).toThrow();
   });
 });
+
+describe('fragments and insertion', () => {
+  const catalog = fixtureCatalog();
+
+  it('duplicates nodes with their inner links and fresh ids', () => {
+    const doc = defaultConfig();
+    const fragment = graph.extractFragment(doc, ['plus', 'speed']);
+    expect(fragment.links).toEqual([['plus.pressed', 'speed.up']]);
+    const { doc: next, ids } = graph.insertFragment(doc, catalog, fragment, { x: 32, y: 32 });
+    expect(ids).toEqual(['plus_2', 'speed_2']);
+    expect(next.links).toContainEqual(['plus_2.pressed', 'speed_2.up']);
+    expect(graph.findNode(next, 'speed_2')?.ui).toMatchObject({ x: 352, y: 332, label: 'Speed' });
+  });
+
+  it('numbers a copy of a copy from the original id', () => {
+    const doc = defaultConfig();
+    const once = graph.insertFragment(doc, catalog, graph.extractFragment(doc, ['speed']), { x: 0, y: 0 });
+    const twice = graph.insertFragment(once.doc, catalog, graph.extractFragment(once.doc, ['speed_2']), { x: 0, y: 0 });
+    expect(twice.ids).toEqual(['speed_3']);
+  });
+
+  it('inserts a node into a link', () => {
+    const doc = defaultConfig();
+    const { doc: next, id } = graph.insertBetween(doc, catalog, {
+      type: 'map_range',
+      from: { node: 'speed', port: 'value' },
+      to: { node: 'motor', port: 'speed' },
+      params: { in_max: 50 },
+      x: 400,
+      y: 200,
+    });
+    expect(id).toBe('map_range');
+    expect(next.links).toContainEqual(['speed.value', 'map_range.in']);
+    expect(next.links).toContainEqual(['map_range.out', 'motor.speed']);
+    expect(next.links).not.toContainEqual(['speed.value', 'motor.speed']);
+    expect(graph.findNode(next, id)?.params).toEqual({ in_max: 50 });
+  });
+
+  it('refuses a node that cannot bridge the types', () => {
+    const doc = defaultConfig();
+    expect(() =>
+      graph.insertBetween(doc, catalog, { type: 'brush', from: { node: 'speed', port: 'value' }, to: { node: 'motor', port: 'speed' }, x: 0, y: 0 }),
+    ).toThrow(/cannot sit between/);
+  });
+});

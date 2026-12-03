@@ -10,6 +10,7 @@ import type {
   ConfigListItem,
   DriverListItem,
   HelloResult,
+  I2cScanResult,
   NodeStatus,
   Problem,
   SysFrame,
@@ -65,6 +66,8 @@ export interface AppState {
     log: LogEntry[];
     /** Note shown once after the device reverted an unsaved preview. */
     notice: string | null;
+    /** The last I2C scan (palette "On the bus", Device panel). */
+    bus: { found: I2cScanResult['found']; at: number } | null;
   };
   catalog: {
     index: CatalogIndex;
@@ -100,7 +103,6 @@ export interface AppState {
     followAi: boolean;
     /** Node to centre in the editor once (set by "Show in Configuration" and by MCP). */
     focusNode: string | null;
-    paletteQuery: string;
   };
   mcp: {
     running: boolean;
@@ -113,7 +115,7 @@ export interface AppState {
 
 export const initialState = (): AppState => ({
   connection: { status: 'idle', kind: null, label: null, step: null, error: null },
-  device: { hello: null, settings: null, sys: null, nodeStatus: {}, log: [], notice: null },
+  device: { hello: null, settings: null, sys: null, nodeStatus: {}, log: [], notice: null, bus: null },
   catalog: { index: CatalogIndex.empty(), hash: null, drivers: [] },
   configs: { items: [], active: null, stored: null },
   graph: {
@@ -134,7 +136,6 @@ export const initialState = (): AppState => ({
     devicePanel: null,
     followAi: true,
     focusNode: null,
-    paletteQuery: '',
   },
   mcp: { running: false, clients: 0, lastCallAt: null, url: null },
   activity: [],

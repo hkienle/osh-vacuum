@@ -5,10 +5,10 @@
  * API commands call these functions, record undo history and send the result to the device as a preview.
  */
 import { produce } from 'immer';
-import type { ConfigDoc, ConfigNode, ParamValue, SettingPin } from '../protocol/messages';
+import type { ConfigDoc, ConfigNode, ParamValue, PortType, SettingPin } from '../protocol/messages';
 import { AppError } from '../protocol/errors';
 import type { CatalogIndex } from './catalog';
-import { formatPortRef, parsePortRef, type PortRef } from './ports';
+import { formatPortRef, parsePortRef, typesCompatible, type PortRef } from './ports';
 
 export const CONFIG_FORMAT = 1;
 export const NODE_ID_PATTERN = /^[a-z][a-z0-9_]{0,15}$/;
@@ -56,8 +56,10 @@ export function slugConfigId(text: string): string {
 
 /** A node id not used in the document, derived from `base` ("motor", "motor_2", …). */
 export function uniqueNodeId(doc: ConfigDoc, base: string): string {
-  const stem = slugNodeId(base);
-  if (!findNode(doc, stem)) return stem;
+  const slug = slugNodeId(base);
+  if (!findNode(doc, slug)) return slug;
+  // A copy of "brush_2" becomes "brush_3", not "brush_2_2".
+  const stem = slug.replace(/_\d+$/, '') || slug;
   for (let n = 2; ; n++) {
     const suffix = `_${n}`;
     const candidate = stem.slice(0, 16 - suffix.length) + suffix;
@@ -75,6 +77,36 @@ export interface AddNodeInput {
   label?: string;
   x: number;
   y: number;
+}
+
+/**
+ * Wires a freshly added node: `linkFrom` (an output) feeds its first compatible input, its first compatible output
+ * feeds `linkTo` (an input). Used when a wire is dropped on empty canvas and a module is chosen there.
+ */
+export function wireNewNode(
+  doc: ConfigDoc,
+  catalog: CatalogIndex,
+  id: string,
+  links: { linkFrom?: PortRef | undefined; linkTo?: PortRef | undefined },
+): ConfigDoc {
+  const node = requireNode(doc, id);
+  const descriptor = catalog.get(node.type);
+  let next = doc;
+  if (links.linkFrom) {
+    const source = requireNode(doc, links.linkFrom.node);
+    const outType = catalog.output(source.type, links.linkFrom.port)?.type;
+    const input = descriptor?.inputs.find((p) => outType && typesCompatible(outType, p.type));
+    if (!input) throw new AppError('bad_args', `"${node.type}" has no input for ${formatPortRef(links.linkFrom)}`);
+    next = connect(next, links.linkFrom, { node: id, port: input.id });
+  }
+  if (links.linkTo) {
+    const target = requireNode(doc, links.linkTo.node);
+    const inType = catalog.input(target.type, links.linkTo.port)?.type;
+    const output = descriptor?.outputs.find((p) => inType && typesCompatible(p.type, inType));
+    if (!output) throw new AppError('bad_args', `"${node.type}" has no output for ${formatPortRef(links.linkTo)}`);
+    next = connect(next, { node: id, port: output.id }, links.linkTo);
+  }
+  return next;
 }
 
 /** Adds a node. Returns the new document and the id that was used. */
@@ -190,6 +222,87 @@ export function linkInto(doc: ConfigDoc, to: PortRef): PortRef | null {
   const target = formatPortRef(to);
   const link = doc.links.find(([, t]) => t === target);
   return link ? parsePortRef(link[0]) : null;
+}
+
+/** The first input of `type` that `outputType` can feed, and the first output of the same family. */
+function bridgePorts(catalog: CatalogIndex, type: string, outputType: PortType, inputType: PortType): { input: string; output: string } {
+  const descriptor = catalog.get(type);
+  if (!descriptor) throw new AppError('not_found', `Unknown module type "${type}"`);
+  const input = descriptor.inputs.find((p) => typesCompatible(outputType, p.type));
+  const output = descriptor.outputs.find((p) => typesCompatible(p.type, inputType));
+  if (!input || !output) throw new AppError('bad_args', `"${type}" cannot sit between a ${outputType} output and a ${inputType} input`);
+  return { input: input.id, output: output.id };
+}
+
+/**
+ * Puts a new node into an existing path: `from → node.input`, `node.output → to`. The link `from → to` is replaced.
+ * Used for "insert Map Range" on a range mismatch and over MCP. Returns the document and the new id.
+ */
+export function insertBetween(
+  doc: ConfigDoc,
+  catalog: CatalogIndex,
+  input: { type: string; from: PortRef; to: PortRef; params?: Record<string, ParamValue>; x: number; y: number },
+): { doc: ConfigDoc; id: string } {
+  const fromNode = requireNode(doc, input.from.node);
+  const toNode = requireNode(doc, input.to.node);
+  const outType = catalog.output(fromNode.type, input.from.port)?.type;
+  const inType = catalog.input(toNode.type, input.to.port)?.type;
+  if (!outType || !inType) throw new AppError('not_found', 'Unknown port');
+  const ports = bridgePorts(catalog, input.type, outType, inType);
+  const added = addNode(doc, catalog, { type: input.type, params: input.params ?? {}, x: input.x, y: input.y });
+  const wiredIn = connect(added.doc, input.from, { node: added.id, port: ports.input });
+  return { doc: connect(wiredIn, { node: added.id, port: ports.output }, input.to), id: added.id };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fragments (copy, paste, duplicate)
+
+/** A piece of a graph: some nodes and the links between them. */
+export interface Fragment {
+  nodes: ConfigNode[];
+  links: [string, string][];
+}
+
+/** The given nodes and the links that stay inside them. */
+export function extractFragment(doc: ConfigDoc, ids: readonly string[]): Fragment {
+  const keep = new Set(ids);
+  return {
+    nodes: doc.nodes.filter((n) => keep.has(n.id)).map((n) => structuredClone(n)),
+    links: doc.links.filter(([from, to]) => keep.has(nodeOf(from)) && keep.has(nodeOf(to))).map(([f, t]) => [f, t]),
+  };
+}
+
+/**
+ * Inserts a fragment with fresh ids, shifted by `offset`. Resource conflicts (two motors) are not prevented here:
+ * validation flags them, as for any other edit. Unknown types are rejected.
+ */
+export function insertFragment(
+  doc: ConfigDoc,
+  catalog: CatalogIndex,
+  fragment: Fragment,
+  offset: { x: number; y: number },
+): { doc: ConfigDoc; ids: string[] } {
+  const renamed = new Map<string, string>();
+  let next = doc;
+  for (const node of fragment.nodes) {
+    if (!catalog.has(node.type)) throw new AppError('not_found', `Unknown module type "${node.type}"`);
+    const id = uniqueNodeId(next, node.id);
+    renamed.set(node.id, id);
+    next = produce(next, (draft) => {
+      draft.nodes.push({
+        ...structuredClone(node),
+        id,
+        ui: { ...(node.ui ?? { x: 0, y: 0 }), x: (node.ui?.x ?? 0) + offset.x, y: (node.ui?.y ?? 0) + offset.y },
+      });
+    });
+  }
+  const swap = (ref: string) => `${renamed.get(nodeOf(ref))}.${portOf(ref)}`;
+  next = produce(next, (draft) => {
+    for (const [from, to] of fragment.links) {
+      if (renamed.has(nodeOf(from)) && renamed.has(nodeOf(to))) draft.links.push([swap(from), swap(to)]);
+    }
+  });
+  return { doc: next, ids: [...renamed.values()] };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

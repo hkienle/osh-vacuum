@@ -121,6 +121,10 @@
   transition: background var(--t-fast), color var(--t-fast);
 }
 
+.segmented[data-keep-case] .segment {
+  text-transform: none;
+}
+
 .segment:hover:not(:disabled) {
   color: var(--text);
 }
@@ -496,4 +500,13 @@
 
 .colorText {
   width: 84px;
+}
+
+.color[data-size='s'] .swatch {
+  width: var(--control-h-s);
+  height: var(--control-h-s);
+}
+
+.color[data-size='s'] .colorText {
+  width: 72px;
 }

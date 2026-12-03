@@ -53,6 +53,8 @@ export const uiCommands = {
       reveal: z.boolean().optional().describe('Also switch to the Configuration tab and centre the first module'),
     }),
     needs: 'none',
+    // Selection is view state: it skips the command queue so clicks never wait behind a device round trip.
+    readOnly: true,
     log: 'mcp',
     run: async (ctx, input) => {
       const doc = getState().graph.doc;

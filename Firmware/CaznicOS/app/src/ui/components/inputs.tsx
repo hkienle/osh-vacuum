@@ -63,7 +63,7 @@ export function TextField({ value, onChange, maxLength, placeholder, size = 'm',
 export function ColorField({ value, onChange, disabled, size = 'm' }: { value: string; onChange(v: string): void; disabled?: boolean; size?: 'm' | 's' }) {
   const hex = /^#[0-9a-f]{6}$/i.test(value) ? value : '#000000';
   return (
-    <span className={s.color}>
+    <span className={s.color} data-size={size}>
       <input type="color" className={s.swatch} value={hex} disabled={disabled} aria-label="Pick a colour" onChange={(e) => onChange(e.target.value.toUpperCase())} />
       <TextField
         value={hex.toUpperCase()}

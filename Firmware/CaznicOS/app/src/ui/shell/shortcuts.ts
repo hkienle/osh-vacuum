@@ -34,3 +34,6 @@ export function isTyping(target: EventTarget | null): boolean {
   if (!el) return false;
   return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.getAttribute('role') === 'spinbutton';
 }
+
+/** The modifier as shown in shortcut hints: "⌘" on Apple platforms, "Ctrl+" elsewhere. */
+export const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl+';

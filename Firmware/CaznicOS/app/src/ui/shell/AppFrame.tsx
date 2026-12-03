@@ -2,7 +2,7 @@
  * The whole app: Connect screen until a device (or the simulator) is connected, then the frame — header, the
  * current tab, footer — plus the floating layers (device panel, dialogs, toasts).
  */
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense } from 'react';
 import s from './shell.module.css';
 import { useStore } from '../../state/store';
 import { ConfirmHost, EmptyState, Toaster, TooltipProvider } from '../components';

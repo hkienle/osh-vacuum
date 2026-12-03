@@ -5,7 +5,7 @@ import { applyDoc, commitEdit, history } from '../edit';
 import { ConfigIdText, Empty, NodeIdText, ParamValueInput, PortRefText, follow, ref } from './common';
 import { getState, patch } from '../../state/store';
 import { AppError } from '../../protocol/errors';
-import { ConfigDoc, GraphLoadResult } from '../../protocol/messages';
+import { ConfigDoc, ConfigLink, ConfigNode, GraphLoadResult } from '../../protocol/messages';
 import * as graph from '../../model/graph';
 import { tidyLayout } from '../../model/layout';
 import { migrateConfig } from '../../model/migrate';
@@ -79,11 +79,16 @@ export const graphCommands = {
       near: NodeIdText.optional().describe('Place next to this module'),
       x: z.number().optional(),
       y: z.number().optional(),
+      link_from: PortRefText.optional().describe('Output port that feeds the new module (first compatible input)'),
+      link_to: PortRefText.optional().describe('Input port the new module feeds (first compatible output)'),
     }),
     needs: 'none',
     run: async (ctx, input) => {
       const at = input.x !== undefined && input.y !== undefined ? { x: input.x, y: input.y } : placement(input.near);
-      const { doc: next, id } = graph.addNode(doc(), catalog(), { ...input, ...at });
+      const added = graph.addNode(doc(), catalog(), { ...input, ...at });
+      const id = added.id;
+      const links = { linkFrom: input.link_from ? ref(input.link_from) : undefined, linkTo: input.link_to ? ref(input.link_to) : undefined };
+      const next = graph.wireNewNode(added.doc, catalog(), id, links);
       follow(ctx, 'configuration', id);
       const problems = commitEdit(next, { kind: 'structure' });
       patch('graph', { selection: [id] });
@@ -155,6 +160,66 @@ export const graphCommands = {
       return EditResult(commitEdit(next, { kind: 'structure' }));
     },
     summarize: (input) => `${input.from ?? '…'} ✕ ${input.to}`,
+  }),
+
+  insertBetween: defineCommand({
+    name: 'graph.insert_between',
+    title: 'Insert a module into a link',
+    description:
+      'Puts a new module into an existing link: from → module → to (e.g. a map_range between a sensor and the motor speed). ' +
+      'The first compatible input and output of the module are used.',
+    input: z.object({
+      type: z.string().describe('Node type, e.g. "map_range"'),
+      from: PortRefText.describe('Output port of the existing link'),
+      to: PortRefText.describe('Input port of the existing link'),
+      params: z.record(z.string(), ParamValueInput).optional(),
+    }),
+    needs: 'none',
+    run: async (ctx, input) => {
+      const from = ref(input.from);
+      const to = ref(input.to);
+      const a = graph.findNode(doc(), from.node)?.ui;
+      const b = graph.findNode(doc(), to.node)?.ui;
+      const at = a && b ? { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) + 96 } : placement(from.node);
+      const { doc: next, id } = graph.insertBetween(doc(), catalog(), { ...input, from, to, ...at });
+      follow(ctx, 'configuration', id);
+      const problems = commitEdit(next, { kind: 'structure' });
+      patch('graph', { selection: [id] });
+      return { id, ...EditResult(problems) };
+    },
+    summarize: (input, result) => `${result.id} (${input.type}) into ${input.from} → ${input.to}`,
+  }),
+
+  duplicateNodes: defineCommand({
+    name: 'graph.duplicate_nodes',
+    title: 'Duplicate modules',
+    description: 'Copies modules with their parameters and the links between them. The copies get new ids and are selected.',
+    input: z.object({ nodes: z.array(NodeIdText).min(1) }),
+    needs: 'none',
+    run: async (ctx, input) => {
+      follow(ctx, 'configuration');
+      return pasteFragment(graph.extractFragment(doc(), input.nodes), DUPLICATE_OFFSET);
+    },
+    summarize: (_input, result) => result.ids.join(', '),
+  }),
+
+  paste: defineCommand({
+    name: 'graph.paste',
+    title: 'Paste modules',
+    description: 'Inserts modules copied from a configuration (clipboard fragment).',
+    input: z.object({
+      fragment: z.object({ nodes: z.array(ConfigNode), links: z.array(ConfigLink) }),
+      at: z.object({ x: z.number(), y: z.number() }).optional().describe('Canvas position of the top-left module'),
+    }),
+    needs: 'none',
+    mcp: false,
+    run: async (_ctx, input) => {
+      const left = Math.min(...input.fragment.nodes.map((n) => n.ui?.x ?? 0));
+      const top = Math.min(...input.fragment.nodes.map((n) => n.ui?.y ?? 0));
+      const offset = input.at ? { x: input.at.x - left, y: input.at.y - top } : DUPLICATE_OFFSET;
+      return pasteFragment(input.fragment, offset);
+    },
+    summarize: (_input, result) => result.ids.join(', '),
   }),
 
   renameNode: defineCommand({
@@ -285,6 +350,16 @@ export const graphCommands = {
     summarize: (input) => `"${input.name}"`,
   }),
 };
+
+const DUPLICATE_OFFSET = { x: 32, y: 32 };
+
+function pasteFragment(fragment: graph.Fragment, offset: { x: number; y: number }) {
+  if (fragment.nodes.length === 0) throw new AppError('bad_args', 'Nothing to paste');
+  const { doc: next, ids } = graph.insertFragment(doc(), catalog(), fragment, offset);
+  const problems = commitEdit(next, { kind: 'structure' });
+  patch('graph', { selection: ids });
+  return { ids, ...EditResult(problems) };
+}
 
 function assertCompatible(fromNode: string, fromPort: string, toNode: string, toPort: string): void {
   const a = graph.findNode(doc(), fromNode);

@@ -6,6 +6,7 @@ import { requireSession } from '../../device/session';
 import { I2cScanResult } from '../../protocol/messages';
 import { formatAddr, parseAddr } from '../../model/catalog';
 import { AppError } from '../../protocol/errors';
+import { patch } from '../../state/store';
 
 const AddrInput = z.union([z.number().int().min(0x08).max(0x77), z.string().regex(/^0x[0-9a-fA-F]{1,2}$/)]).describe('7-bit address, e.g. "0x44"');
 const HexInput = z.string().regex(/^([0-9a-fA-F]{2})*$/, 'hex bytes, e.g. "fd" or "2c06"');
@@ -20,7 +21,9 @@ export const i2cCommands = {
     readOnly: true,
     run: async (_ctx, input) => {
       const result = await requireSession().client.request('i2c.scan', { detect: Boolean(input.detect) }, { schema: I2cScanResult, timeoutMs: 8000 });
-      return { ...result, found: result.found.map((f) => ({ ...f, addr: formatAddr(parseAddr(f.addr)) })) };
+      const found = result.found.map((f) => ({ ...f, addr: formatAddr(parseAddr(f.addr)) }));
+      patch('device', { bus: { found, at: Date.now() } });
+      return { ...result, found };
     },
   }),
 

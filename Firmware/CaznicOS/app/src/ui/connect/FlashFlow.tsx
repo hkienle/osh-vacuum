@@ -29,8 +29,8 @@ export function FlashFlow({ open, onOpenChange }: { open: boolean; onOpenChange(
 
   useEffect(() => {
     if (open) void platform.flasher?.manifest().then(setManifest);
-    if (open && !flash.running) useFlash.setState({ progress: null, error: null });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when the dialog opens
+    // Reset only when the dialog opens, never while a flash runs.
+    if (open && !useFlash.getState().running) useFlash.setState({ progress: null, error: null });
   }, [open, platform]);
 
   const done = flash.progress?.stage === 'done';
