@@ -11,7 +11,6 @@ interface TextFieldProps {
   maxLength?: number | undefined;
   placeholder?: string;
   size?: 'm' | 's';
-  mono?: boolean;
   disabled?: boolean;
   invalid?: boolean;
   /** Rejects a draft before committing; return a message to show it as invalid. */

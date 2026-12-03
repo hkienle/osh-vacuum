@@ -32,6 +32,10 @@
   --port-color: #d6337f;
   --port-text: #1f9d55;
 
+  /* Board view: rings drawn on the dark PCB render, the same in both themes */
+  --board-ring: rgb(255 255 255 / 0.9);
+  --board-ring-faint: rgb(255 255 255 / 0.55);
+
   /* Floating layers only */
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.12);
   --scrim: rgb(17 17 17 / 0.28);

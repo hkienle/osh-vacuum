@@ -1,0 +1,37 @@
+/**
+ * Static build for caznic.xyz (PLAN §7.10): relative base path, installable as a PWA, works offline after the first
+ * visit (the service worker precaches the app, fonts, the WASM simulator and the firmware).
+ */
+import { readFileSync } from 'node:fs';
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+
+const rootPackage = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
+
+export default defineConfig({
+  base: './',
+  define: { __APP_VERSION__: JSON.stringify(rootPackage.version) },
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      injectRegister: 'auto',
+      manifest: {
+        name: 'CaznicOS',
+        short_name: 'CaznicOS',
+        description: 'Configure, monitor and flash the CaznicOS vacuum controller.',
+        theme_color: '#ECECE7',
+        background_color: '#ECECE7',
+        display: 'standalone',
+        icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml' }],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,webp,woff2,wasm,json,bin}'],
+        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+      },
+    }),
+  ],
+  build: { target: 'es2022', sourcemap: true },
+  server: { port: 5180 },
+});

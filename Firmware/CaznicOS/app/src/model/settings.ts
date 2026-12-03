@@ -30,7 +30,7 @@ export function deriveSettings(doc: ConfigDoc, catalog: CatalogIndex): SettingGr
     if (!node || !descriptor || !param) continue;
     let group = groups.get(node.id);
     if (!group) {
-      group = { node: node.id, title: node.ui?.label ?? descriptor.name, fields: [] };
+      group = { node: node.id, title: catalog.title(node), fields: [] };
       groups.set(node.id, group);
     }
     group.fields.push({
@@ -50,7 +50,7 @@ export function allPinCandidates(doc: ConfigDoc, catalog: CatalogIndex): { node:
       const descriptor = catalog.get(node.type);
       return {
         node: node.id,
-        title: node.ui?.label ?? descriptor?.name ?? node.id,
+        title: catalog.title(node),
         params: (descriptor?.params ?? []).filter((p) => p.type !== 'expr'),
       };
     })

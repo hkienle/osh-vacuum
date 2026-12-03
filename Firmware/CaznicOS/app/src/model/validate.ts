@@ -165,11 +165,7 @@ function checkResources(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void
   const ledRanges: { node: string; first: number; last: number }[] = [];
   const mux = doc.i2c?.mux == null ? null : parseAddr(doc.i2c.mux);
   for (const node of doc.nodes) {
-    const descriptor = catalog.get(node.type);
-    if (!descriptor) continue;
-    const values = catalog.effectiveParams(node);
-    for (const template of descriptor.resources) {
-      const resource = expandResource(template, values);
+    for (const resource of catalog.resources(node)) {
       const led = /^led:(\d+)\+(\d+)$/.exec(resource);
       if (led) {
         const first = Number(led[1]);
@@ -181,15 +177,6 @@ function checkResources(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void
     }
   }
   checkLedRanges(ledRanges, push);
-}
-
-/** Substitutes `{param}` placeholders in a resource template. */
-export function expandResource(template: string, values: Record<string, ParamValue>): string {
-  return template.replace(/\{(\w+)\}/g, (_, key: string) => {
-    const value = values[key];
-    if (key === 'addr') return String(parseAddr(value));
-    return value === undefined || value === null ? 'none' : String(value);
-  });
 }
 
 function claimResource(resource: string, nodeId: string, owners: Map<string, string>, push: Push): void {

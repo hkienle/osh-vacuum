@@ -61,10 +61,16 @@ button:disabled {
 .label {
   font-family: var(--font-mono);
   font-size: var(--fs-label);
+  font-weight: 400;
   line-height: var(--lh-label);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--text-muted);
+}
+
+/* A label used as a section heading: same size, a step heavier, so headings never shout. */
+:is(h1, h2, h3, h4).label {
+  font-weight: 500;
 }
 
 .value {

@@ -18,6 +18,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
     "@types/w3c-web-serial": "^1.0.9",
     "@types/web-bluetooth": "^0.0.22",
     "@vitejs/plugin-react": "^6.3.1",

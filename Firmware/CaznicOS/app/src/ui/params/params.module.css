@@ -1,0 +1,12 @@
+.sliderRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  flex: 1;
+  min-width: 0;
+}
+
+.expr {
+  flex: 1;
+  font-size: 12px;
+}

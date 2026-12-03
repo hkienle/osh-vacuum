@@ -242,9 +242,13 @@ export class DeviceSession {
       case 'node':
         this.applyNodeEvent(event);
         return;
-      case 'button':
-        live.set(`@btn:${String(event.btn)}`, Boolean(event.down));
+      case 'button': {
+        // The real state, and whether the press came from an app or an AI (shown as a "virtual" tag).
+        const down = Boolean(event.down);
+        live.set(`@btn:${String(event.btn)}`, down);
+        live.set(`@vbtn:${String(event.btn)}`, down && Boolean(event.virtual));
         return;
+      }
       case 'log':
         this.appendLog(String(event.lvl ?? 'info'), String(event.msg ?? ''));
         return;

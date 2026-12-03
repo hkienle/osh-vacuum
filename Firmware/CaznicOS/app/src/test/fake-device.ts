@@ -18,7 +18,7 @@ export class DeviceErrorReply extends Error {
 }
 
 export class FakeDevice implements Transport {
-  readonly info = { kind: 'usb' as const, label: 'fake' };
+  readonly info: Transport['info'] = { kind: 'usb', label: 'fake' };
   readonly requests: { cmd: string; args: Record<string, unknown> }[] = [];
   private receiver: ((bytes: Uint8Array) => void) | null = null;
   private closer: ((reason?: string) => void) | null = null;

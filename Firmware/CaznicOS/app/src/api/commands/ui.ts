@@ -48,7 +48,10 @@ export const uiCommands = {
     name: 'ui.select',
     title: 'Select modules',
     description: 'Selects modules in the editor and centres the view on them.',
-    input: z.object({ nodes: z.array(NodeIdText) }),
+    input: z.object({
+      nodes: z.array(NodeIdText),
+      reveal: z.boolean().optional().describe('Also switch to the Configuration tab and centre the first module'),
+    }),
     needs: 'none',
     log: 'mcp',
     run: async (ctx, input) => {
@@ -56,7 +59,8 @@ export const uiCommands = {
       const missing = input.nodes.filter((id) => !findNode(doc, id));
       if (missing.length) throw new AppError('not_found', `No module(s): ${missing.join(', ')}`);
       patch('graph', { selection: input.nodes });
-      if (ctx.source === 'ai') patch('ui', { tab: 'configuration', focusNode: input.nodes[0] ?? null });
+      const reveal = input.reveal ?? (ctx.source === 'ai' && getState().ui.followAi);
+      if (reveal) patch('ui', { tab: 'configuration', focusNode: input.nodes[0] ?? null });
       return {};
     },
     summarize: (input) => input.nodes.join(', '),

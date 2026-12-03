@@ -72,10 +72,30 @@ export class CatalogIndex {
     return { ...this.defaults(node.type), ...(node.params ?? {}) };
   }
 
+  /** Hardware resources a node claims, with `{param}` placeholders filled in ("btn:trig", "led:0+10"). */
+  resources(node: Pick<ConfigNode, 'type' | 'params'>): string[] {
+    const values = this.effectiveParams(node);
+    return (this.get(node.type)?.resources ?? []).map((template) => expandResource(template, values));
+  }
+
+  /** Display title of a node: its label, else the type's name, else its id. */
+  title(node: Pick<ConfigNode, 'id' | 'type' | 'ui'>): string {
+    return node.ui?.label ?? this.get(node.type)?.name ?? node.id;
+  }
+
   /** Driver node types whose I2C address list contains `addr` (for "On the bus"). */
   driversForAddress(addr: number): NodeTypeDescriptor[] {
     return this.descriptors.filter((d) => d.driver?.i2c.addr.some((a) => parseAddr(a) === addr));
   }
+}
+
+/** Substitutes `{param}` placeholders in a resource template; addresses become decimal numbers. */
+export function expandResource(template: string, values: Record<string, ParamValue>): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => {
+    const value = values[key];
+    if (key === 'addr') return String(parseAddr(value));
+    return value === undefined || value === null ? 'none' : String(value);
+  });
 }
 
 /** Accepts "0x44", "68" or 68 and returns the number, NaN when unparseable. */
