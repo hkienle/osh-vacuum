@@ -1,11 +1,11 @@
 /**
- * Browser flashing with esptool-js over Web Serial (PLAN §7.8). Firmware files and manifest.json are served with the
- * site under firmware/<version>/ (copied there by tools/copy-firmware.mjs).
+ * Browser flashing with esptool-js over Web Serial (PLAN §7.8). The site serves firmware/manifest.json and the images
+ * under firmware/<version>/ (copied there by tools/copy-firmware.mjs); each image is checked against its SHA-256.
  *
  * Only an ESP32-S3 with at least 16 MB flash is accepted. "Update" writes the images and keeps the storage partition;
  * "Erase everything" wipes the chip first.
  */
-import { ESPLoader, Transport as EspTransport, type IEspLoaderTerminal } from 'esptool-js';
+import type { ESPLoader, IEspLoaderTerminal } from 'esptool-js';
 import type { Availability, FirmwareManifest, Flasher, FlashProgress } from '@caznic/app';
 
 const MANIFEST_URL = 'firmware/manifest.json';
@@ -31,16 +31,18 @@ export function webFlasher(): Flasher {
     async flash({ erase }, onProgress) {
       const info = await manifest();
       if (!info) throw new Error('No firmware is bundled with this site');
-      const images = await Promise.all(info.parts.map(async (part) => ({ address: part.offset, data: await fetchBytes(`firmware/${part.file}`) })));
+      const images = await Promise.all(info.parts.map(async (part) => ({ address: part.offset, data: await fetchImage(part) })));
 
       const progress = (stage: FlashProgress['stage'], fraction: number, message?: string) =>
         onProgress({ stage, fraction, ...(message ? { message } : {}) });
 
       progress('connect', 0);
       const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] });
-      const transport = new EspTransport(port, false);
+      // esptool-js carries the flasher stubs of every chip; it is loaded only when someone flashes.
+      const esptool = await import('esptool-js');
+      const transport = new esptool.Transport(port, false);
       try {
-        const loader = new ESPLoader({ transport, baudrate: FLASH_BAUD, terminal: quietTerminal });
+        const loader = new esptool.ESPLoader({ transport, baudrate: FLASH_BAUD, terminal: quietTerminal });
         progress('detect', 0);
         const chip = await loader.main();
         if (!/ESP32-S3/i.test(chip)) throw new Error(`This is a ${chip}. CaznicOS needs an ESP32-S3.`);
@@ -75,8 +77,16 @@ export function webFlasher(): Flasher {
   };
 }
 
-async function fetchBytes(url: string): Promise<Uint8Array> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Missing firmware file ${url}`);
-  return new Uint8Array(await response.arrayBuffer());
+/** Downloads one image and checks it against the manifest, so a damaged or stale file is never written. */
+async function fetchImage(part: FirmwareManifest['parts'][number]): Promise<Uint8Array> {
+  const response = await fetch(`firmware/${part.file}`);
+  if (!response.ok) throw new Error(`Missing firmware file ${part.file}`);
+  const data = new Uint8Array(await response.arrayBuffer());
+  if (part.sha256 && (await sha256Hex(data)) !== part.sha256.toLowerCase()) throw new Error(`The firmware file ${part.file} is damaged. Reload the page and try again.`);
+  return data;
+}
+
+async function sha256Hex(data: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', data as Uint8Array<ArrayBuffer>);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }

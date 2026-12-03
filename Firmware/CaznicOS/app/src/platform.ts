@@ -53,10 +53,12 @@ export interface FlashProgress {
 }
 
 /** The firmware image the shell ships, as described by its `manifest.json`. */
+/** firmware/manifest.json, written by tools/copy-firmware.mjs (PLAN §7.8). */
 export interface FirmwareManifest {
   version: string;
   chip: string;
-  parts: { file: string; offset: number }[];
+  /** Images in flash order. `file` is relative to the manifest; flashers refuse an image whose SHA-256 differs. */
+  parts: { file: string; offset: number; size?: number; sha256?: string }[];
 }
 
 /** Writes the bundled firmware to an ESP32-S3. */

@@ -32,6 +32,8 @@ export default defineConfig({
       },
     }),
   ],
-  build: { target: 'es2022', sourcemap: true },
+  // The entry chunk is mostly react-dom and zod (the App API validates every command); the editor, the dashboard and
+  // esptool-js load on demand.
+  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 700 },
   server: { port: 5180 },
 });

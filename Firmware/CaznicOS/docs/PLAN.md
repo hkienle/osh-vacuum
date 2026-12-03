@@ -1750,9 +1750,10 @@ runs in controlled mode (`nodes`, `edges` derived from the working graph by a me
 
 ### 7.8 Flashing from the browser
 
-- The site ships the firmware under `/firmware/<version>/` with `manifest.json`
-  (`{version, chip: "esp32s3", parts: [{file, offset}], sha256}`): `bootloader.bin` 0x0, `partition-table.bin` 0x8000,
-  `ota_data_initial.bin` 0xf000, `caznicos.bin` 0x20000.
+- The site ships the firmware as `firmware/manifest.json` plus the images under `firmware/<version>/`
+  (`{version, chip: "esp32s3", parts: [{file, offset, size, sha256}]}`, written by `tools/copy-firmware.mjs` from the
+  ESP-IDF build's `flasher_args.json`): `bootloader.bin` 0x0, `partition-table.bin` 0x8000, `ota_data_initial.bin`
+  0xf000, `caznicos.bin` 0x20000. Flashers refuse an image whose SHA-256 differs from the manifest.
 - Flow (the same component drives the native flasher on desktop): pick port → detect chip (must be ESP32-S3) → choose
   *Update* (keeps configurations) or *Erase everything* → write with progress → reset → connect automatically.
 - `esptool-js` works over Web Serial in Chromium browsers and has a reset strategy for USB-Serial-JTAG (verified in its

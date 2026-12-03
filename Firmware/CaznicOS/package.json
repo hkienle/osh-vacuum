@@ -23,6 +23,7 @@
     "check:drivers": "node tools/check-drivers.mjs",
     "sim:build": "sim/wasm/build.sh",
     "firmware:build": "firmware/build.sh",
+    "firmware:copy": "node tools/copy-firmware.mjs",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
