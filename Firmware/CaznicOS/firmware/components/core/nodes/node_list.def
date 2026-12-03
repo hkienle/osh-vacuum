@@ -2,6 +2,19 @@
 // descriptor-carrying definition `const node_type_t g_node_<type>` in one of the files of this directory.
 // Adding a native node type = one file in nodes/ + one line here.
 
+// Inputs (on-board)
+NODE( button )
+NODE( battery )
+NODE( ntc )
+NODE( chip_temp )
+NODE( device )
+
+// Outputs (on-board)
+NODE( motor )
+NODE( brush )
+NODE( led_strip )
+NODE( status_led )
+
 // Logic
 NODE( compare )
 NODE( logic )

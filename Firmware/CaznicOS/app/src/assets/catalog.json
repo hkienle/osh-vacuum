@@ -1,5 +1,765 @@
 [
   {
+    "type": "button",
+    "rev": 1,
+    "name": "Button",
+    "category": "input",
+    "summary": "One of the buttons on the board: TRIG, PLUS or MINUS.",
+    "info": "Also pressed by the virtual buttons on the dashboard. A press is accepted after 20 ms.",
+    "outputs": [
+      {
+        "id": "down",
+        "name": "Down",
+        "type": "bool",
+        "widget": "toggle",
+        "info": "True while the button is held."
+      },
+      {
+        "id": "pressed",
+        "name": "Pressed",
+        "type": "bool",
+        "pulse": true
+      },
+      {
+        "id": "released",
+        "name": "Released",
+        "type": "bool",
+        "pulse": true
+      },
+      {
+        "id": "click",
+        "name": "Click",
+        "type": "bool",
+        "pulse": true,
+        "info": "A short press: fires when the button is released before the long-press time."
+      },
+      {
+        "id": "long",
+        "name": "Long press",
+        "type": "bool",
+        "pulse": true,
+        "info": "Fires once when the button has been held for the long-press time."
+      }
+    ],
+    "params": [
+      {
+        "id": "button",
+        "name": "Button",
+        "type": "enum",
+        "default": "trig",
+        "rebuild": true,
+        "options": [
+          {
+            "v": "trig",
+            "label": "TRIG"
+          },
+          {
+            "v": "plus",
+            "label": "PLUS"
+          },
+          {
+            "v": "minus",
+            "label": "MINUS"
+          }
+        ]
+      },
+      {
+        "id": "long_ms",
+        "name": "Long press",
+        "type": "num",
+        "default": 600,
+        "min": 200,
+        "max": 3000,
+        "step": 50,
+        "unit": "ms",
+        "expert": true
+      }
+    ],
+    "resources": [
+      "btn:{button}"
+    ],
+    "inputs": [],
+    "source": "native"
+  },
+  {
+    "type": "battery",
+    "rev": 1,
+    "name": "Battery",
+    "category": "input",
+    "summary": "Battery voltage, motor current and an estimate of the remaining charge.",
+    "info": "Measured by the current sensor on the board. The current is what the motor and the brush draw.",
+    "outputs": [
+      {
+        "id": "voltage",
+        "name": "Voltage",
+        "type": "num",
+        "unit": "V",
+        "decimals": 1,
+        "range": [
+          0,
+          30
+        ]
+      },
+      {
+        "id": "current",
+        "name": "Current",
+        "type": "num",
+        "unit": "A",
+        "decimals": 1,
+        "range": [
+          0,
+          25
+        ],
+        "widget": "spark"
+      },
+      {
+        "id": "power",
+        "name": "Power",
+        "type": "num",
+        "unit": "W",
+        "decimals": 0,
+        "range": [
+          0,
+          600
+        ]
+      },
+      {
+        "id": "percent",
+        "name": "Charge",
+        "type": "num",
+        "unit": "%",
+        "decimals": 0,
+        "range": [
+          0,
+          100
+        ],
+        "widget": "bar",
+        "info": "Estimated from the voltage at rest; it does not change while the motor draws a high current."
+      },
+      {
+        "id": "on_battery",
+        "name": "On battery",
+        "type": "bool",
+        "info": "False when the board runs from USB only."
+      }
+    ],
+    "params": [
+      {
+        "id": "cells",
+        "name": "Cells",
+        "type": "enum",
+        "default": "auto",
+        "options": [
+          {
+            "v": "auto",
+            "label": "Detect"
+          },
+          {
+            "v": 3,
+            "label": "3S"
+          },
+          {
+            "v": 4,
+            "label": "4S"
+          },
+          {
+            "v": 5,
+            "label": "5S"
+          },
+          {
+            "v": 6,
+            "label": "6S"
+          },
+          {
+            "v": 7,
+            "label": "7S"
+          }
+        ],
+        "info": "Number of cells in series. Detect reads it from the voltage at start-up."
+      },
+      {
+        "id": "cell_empty_v",
+        "name": "Empty cell",
+        "type": "num",
+        "default": 3.3,
+        "min": 2.5,
+        "max": 4,
+        "step": 0.05,
+        "unit": "V",
+        "expert": true
+      },
+      {
+        "id": "cell_full_v",
+        "name": "Full cell",
+        "type": "num",
+        "default": 4.2,
+        "min": 3.5,
+        "max": 4.4,
+        "step": 0.05,
+        "unit": "V",
+        "expert": true
+      }
+    ],
+    "resources": [
+      "battery"
+    ],
+    "inputs": [],
+    "source": "native"
+  },
+  {
+    "type": "ntc",
+    "rev": 1,
+    "name": "Temperature probe",
+    "category": "input",
+    "summary": "Temperature from an NTC probe plugged into J53, e.g. on the motor.",
+    "info": "Invalid when no probe is connected. The over-temperature protection uses the same reading.",
+    "outputs": [
+      {
+        "id": "temperature",
+        "name": "Temperature",
+        "type": "num",
+        "unit": "°C",
+        "decimals": 1,
+        "range": [
+          0,
+          100
+        ],
+        "widget": "thermo"
+      }
+    ],
+    "params": [
+      {
+        "id": "r25_ohm",
+        "name": "Resistance at 25 °C",
+        "type": "num",
+        "default": 10000,
+        "min": 1000,
+        "max": 100000,
+        "step": 100,
+        "expert": true,
+        "info": "Ohms, from the probe's data sheet."
+      },
+      {
+        "id": "beta",
+        "name": "Beta value",
+        "type": "num",
+        "default": 3950,
+        "min": 2000,
+        "max": 6000,
+        "step": 1,
+        "expert": true,
+        "info": "Kelvin, from the probe's data sheet (B25/85 or B25/50)."
+      }
+    ],
+    "resources": [
+      "ntc"
+    ],
+    "inputs": [],
+    "source": "native"
+  },
+  {
+    "type": "chip_temp",
+    "rev": 1,
+    "name": "Board temperature",
+    "category": "input",
+    "summary": "Temperature of the processor on the board.",
+    "info": "Reads a few degrees above the air around the board. Above 95 °C the motor stops for protection.",
+    "outputs": [
+      {
+        "id": "temperature",
+        "name": "Temperature",
+        "type": "num",
+        "unit": "°C",
+        "decimals": 0,
+        "range": [
+          0,
+          100
+        ],
+        "widget": "thermo"
+      }
+    ],
+    "inputs": [],
+    "params": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "device",
+    "rev": 1,
+    "name": "Device status",
+    "category": "input",
+    "summary": "Protection state, app connection and time since start.",
+    "outputs": [
+      {
+        "id": "fault",
+        "name": "Fault",
+        "type": "bool",
+        "info": "True while a protection keeps the motor off."
+      },
+      {
+        "id": "linked",
+        "name": "App connected",
+        "type": "bool"
+      },
+      {
+        "id": "uptime",
+        "name": "Uptime",
+        "type": "num",
+        "unit": "s",
+        "decimals": 0
+      }
+    ],
+    "inputs": [],
+    "params": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "motor",
+    "rev": 1,
+    "name": "Motor",
+    "category": "output",
+    "summary": "The vacuum motor on J20, controlled through the signal on J61.",
+    "info": "Runs while Enable is on and Speed is above 0. The motor starts smoothly and coasts down before it is switched off.",
+    "wide": true,
+    "inputs": [
+      {
+        "id": "speed",
+        "name": "Speed",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "default": 0
+      },
+      {
+        "id": "enable",
+        "name": "Enable",
+        "type": "bool",
+        "default": true
+      }
+    ],
+    "outputs": [
+      {
+        "id": "rpm",
+        "name": "Speed",
+        "type": "num",
+        "unit": "rpm",
+        "decimals": 0,
+        "range": [
+          0,
+          40000
+        ],
+        "widget": "gauge",
+        "info": "Measured by the tacho wire. Invalid when no tacho signal was seen."
+      },
+      {
+        "id": "running",
+        "name": "Running",
+        "type": "bool"
+      },
+      {
+        "id": "level",
+        "name": "Level",
+        "type": "num",
+        "unit": "%",
+        "decimals": 0,
+        "range": [
+          0,
+          100
+        ],
+        "widget": "bar",
+        "info": "The level the motor signal outputs right now, after the ramps."
+      }
+    ],
+    "params": [
+      {
+        "id": "protocol",
+        "name": "Signal",
+        "type": "enum",
+        "default": "pwm",
+        "rebuild": true,
+        "options": [
+          {
+            "v": "pwm",
+            "label": "PWM"
+          },
+          {
+            "v": "servo",
+            "label": "Servo (RC ESC)"
+          },
+          {
+            "v": "xiaomi",
+            "label": "Xiaomi UART (experimental)",
+            "expert": true
+          }
+        ],
+        "info": "How the motor controller expects its speed signal."
+      },
+      {
+        "id": "logic_level",
+        "name": "Signal level",
+        "type": "enum",
+        "default": "3.3",
+        "rebuild": true,
+        "expert": true,
+        "options": [
+          {
+            "v": "3.3",
+            "label": "3.3 V"
+          },
+          {
+            "v": "5",
+            "label": "5 V"
+          }
+        ],
+        "info": "Must match jumper JP60 on the board."
+      },
+      {
+        "id": "max_speed",
+        "name": "Maximum speed",
+        "type": "num",
+        "default": 100,
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "unit": "%",
+        "setting": true
+      },
+      {
+        "id": "ramp_up_s",
+        "name": "Start ramp",
+        "type": "num",
+        "default": 0.5,
+        "min": 0,
+        "max": 10,
+        "step": 0.1,
+        "unit": "s",
+        "setting": true,
+        "info": "Time from 0 to 100 %."
+      },
+      {
+        "id": "ramp_down_s",
+        "name": "Slow-down ramp",
+        "type": "num",
+        "default": 0.3,
+        "min": 0,
+        "max": 10,
+        "step": 0.1,
+        "unit": "s",
+        "info": "Time from 100 to 0 % while running. Switching off lets the motor coast."
+      },
+      {
+        "id": "tacho_ppr",
+        "name": "Tacho pulses per turn",
+        "type": "num",
+        "default": 2,
+        "min": 0,
+        "max": 12,
+        "step": 1,
+        "expert": true,
+        "info": "0 = no tacho wire connected."
+      },
+      {
+        "id": "freq_hz",
+        "name": "PWM frequency",
+        "type": "num",
+        "default": 1000,
+        "min": 50,
+        "max": 20000,
+        "step": 50,
+        "unit": "Hz",
+        "show_if": {
+          "param": "protocol",
+          "is": "pwm"
+        }
+      },
+      {
+        "id": "duty_min",
+        "name": "Duty at lowest speed",
+        "type": "num",
+        "default": 0,
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "unit": "%",
+        "expert": true,
+        "show_if": {
+          "param": "protocol",
+          "is": "pwm"
+        }
+      },
+      {
+        "id": "duty_max",
+        "name": "Duty at full speed",
+        "type": "num",
+        "default": 100,
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "unit": "%",
+        "expert": true,
+        "show_if": {
+          "param": "protocol",
+          "is": "pwm"
+        }
+      },
+      {
+        "id": "invert",
+        "name": "Inverted signal",
+        "type": "bool",
+        "default": false,
+        "expert": true,
+        "show_if": {
+          "param": "protocol",
+          "is": "pwm"
+        }
+      },
+      {
+        "id": "rate_hz",
+        "name": "Pulse rate",
+        "type": "num",
+        "default": 50,
+        "min": 50,
+        "max": 400,
+        "step": 10,
+        "unit": "Hz",
+        "show_if": {
+          "param": "protocol",
+          "is": "servo"
+        }
+      },
+      {
+        "id": "pulse_min_us",
+        "name": "Pulse at 0 % (µs)",
+        "type": "num",
+        "default": 1000,
+        "min": 500,
+        "max": 2500,
+        "step": 10,
+        "show_if": {
+          "param": "protocol",
+          "is": "servo"
+        }
+      },
+      {
+        "id": "pulse_max_us",
+        "name": "Pulse at 100 % (µs)",
+        "type": "num",
+        "default": 2000,
+        "min": 500,
+        "max": 2500,
+        "step": 10,
+        "show_if": {
+          "param": "protocol",
+          "is": "servo"
+        }
+      },
+      {
+        "id": "eco_below",
+        "name": "Eco mode below",
+        "type": "num",
+        "default": 34,
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "unit": "%",
+        "show_if": {
+          "param": "protocol",
+          "is": "xiaomi"
+        }
+      },
+      {
+        "id": "boost_above",
+        "name": "Boost mode above",
+        "type": "num",
+        "default": 67,
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "unit": "%",
+        "show_if": {
+          "param": "protocol",
+          "is": "xiaomi"
+        }
+      }
+    ],
+    "resources": [
+      "motor"
+    ],
+    "source": "native"
+  },
+  {
+    "type": "brush",
+    "rev": 1,
+    "name": "Brush",
+    "category": "output",
+    "summary": "Switches the brush motor on J22 on and off.",
+    "inputs": [
+      {
+        "id": "on",
+        "name": "On",
+        "type": "bool",
+        "default": false
+      }
+    ],
+    "resources": [
+      "brush"
+    ],
+    "outputs": [],
+    "params": [],
+    "source": "native"
+  },
+  {
+    "type": "led_strip",
+    "rev": 1,
+    "name": "LED strip",
+    "category": "output",
+    "summary": "Shows a level or a color on WS2812 LEDs connected to J60.",
+    "info": "Several LED strip modules can share one strip if their pixel ranges do not overlap. The strip current is limited to 1 A.",
+    "inputs": [
+      {
+        "id": "level",
+        "name": "Level",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "default": 100
+      },
+      {
+        "id": "color",
+        "name": "Color",
+        "type": "color",
+        "param": "color"
+      },
+      {
+        "id": "on",
+        "name": "On",
+        "type": "bool",
+        "default": true
+      }
+    ],
+    "params": [
+      {
+        "id": "first",
+        "name": "First LED",
+        "type": "num",
+        "default": 0,
+        "min": 0,
+        "max": 255,
+        "step": 1,
+        "rebuild": true,
+        "info": "Position of this module's first pixel on the strip, counting from 0."
+      },
+      {
+        "id": "count",
+        "name": "Number of LEDs",
+        "type": "num",
+        "default": 10,
+        "min": 1,
+        "max": 256,
+        "step": 1,
+        "rebuild": true,
+        "setting": true
+      },
+      {
+        "id": "effect",
+        "name": "Effect",
+        "type": "enum",
+        "default": "bar",
+        "options": [
+          {
+            "v": "bar",
+            "label": "Bar"
+          },
+          {
+            "v": "solid",
+            "label": "Solid"
+          },
+          {
+            "v": "dot",
+            "label": "Dot"
+          }
+        ]
+      },
+      {
+        "id": "color",
+        "name": "Color",
+        "type": "color",
+        "default": "#FF5A00"
+      },
+      {
+        "id": "background",
+        "name": "Background",
+        "type": "color",
+        "default": "#000000",
+        "expert": true,
+        "info": "Color of the pixels the bar or dot does not light."
+      },
+      {
+        "id": "brightness",
+        "name": "Brightness",
+        "type": "num",
+        "default": 30,
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "unit": "%",
+        "setting": true
+      },
+      {
+        "id": "reverse",
+        "name": "Reverse direction",
+        "type": "bool",
+        "default": false
+      }
+    ],
+    "resources": [
+      "led:{first}+{count}"
+    ],
+    "outputs": [],
+    "source": "native"
+  },
+  {
+    "type": "status_led",
+    "rev": 1,
+    "name": "Status LED",
+    "category": "output",
+    "summary": "The small STAT LED on the board.",
+    "info": "Without this module the LED shows the system state: on = running, slow blink = safe mode, two short blinks = fault.",
+    "inputs": [
+      {
+        "id": "on",
+        "name": "On",
+        "type": "bool",
+        "default": false
+      }
+    ],
+    "params": [
+      {
+        "id": "blink_hz",
+        "name": "Blink rate",
+        "type": "num",
+        "default": 0,
+        "min": 0,
+        "max": 10,
+        "step": 0.5,
+        "unit": "Hz",
+        "info": "0 = steady light while On."
+      }
+    ],
+    "resources": [
+      "statled"
+    ],
+    "outputs": [],
+    "source": "native"
+  },
+  {
     "type": "compare",
     "rev": 1,
     "name": "Compare",

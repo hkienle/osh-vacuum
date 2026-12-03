@@ -1,0 +1,30 @@
+{
+  "caznic": 1,
+  "id": "default",
+  "name": "Default",
+  "note": "PLUS and MINUS choose the speed, holding TRIG runs motor and brush, the LEDs show the speed.",
+  "nodes": [
+    { "id": "trig", "type": "button", "params": { "button": "trig" }, "ui": { "x": 40, "y": 60 } },
+    { "id": "plus", "type": "button", "params": { "button": "plus" }, "ui": { "x": 40, "y": 240 } },
+    { "id": "minus", "type": "button", "params": { "button": "minus" }, "ui": { "x": 40, "y": 420 } },
+    { "id": "speed", "type": "levels", "params": { "levels": [30, 60, 100] }, "ui": { "x": 320, "y": 300, "label": "Speed" } },
+    { "id": "motor", "type": "motor", "params": { "protocol": "pwm", "freq_hz": 1000 }, "ui": { "x": 620, "y": 60 } },
+    { "id": "brush", "type": "brush", "ui": { "x": 620, "y": 300 } },
+    { "id": "leds", "type": "led_strip", "params": { "count": 10, "effect": "bar" }, "ui": { "x": 620, "y": 420 } }
+  ],
+  "links": [
+    ["plus.pressed", "speed.up"],
+    ["minus.pressed", "speed.down"],
+    ["speed.value", "motor.speed"],
+    ["trig.down", "motor.enable"],
+    ["trig.down", "brush.on"],
+    ["speed.value", "leds.level"]
+  ],
+  "settings": [
+    { "node": "speed", "param": "levels", "label": "Speed levels" },
+    { "node": "motor", "param": "max_speed", "label": "Maximum speed" },
+    { "node": "motor", "param": "ramp_up_s", "label": "Start ramp" },
+    { "node": "leds", "param": "count", "label": "Number of LEDs" },
+    { "node": "leds", "param": "brightness", "label": "LED brightness" }
+  ]
+}

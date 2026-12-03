@@ -1,0 +1,30 @@
+{
+  "caznic": 1,
+  "id": "laser-input",
+  "name": "Laser Input",
+  "note": "A VL6180X distance sensor sets the speed: the closer the hand, the faster. TRIG switches the motor on and off.",
+  "nodes": [
+    { "id": "trig", "type": "button", "params": { "button": "trig" }, "ui": { "x": 40, "y": 60 } },
+    { "id": "run", "type": "toggle", "ui": { "x": 320, "y": 60 } },
+    { "id": "laser", "type": "drv:vl6180x", "params": { "addr": "0x29" }, "ui": { "x": 40, "y": 260 } },
+    { "id": "map", "type": "map_range", "params": { "in_min": 180, "in_max": 30, "out_min": 0, "out_max": 100 }, "ui": { "x": 320, "y": 260 } },
+    { "id": "idle", "type": "fallback", "params": { "value": 0 }, "ui": { "x": 560, "y": 260 } },
+    { "id": "smooth", "type": "smooth", "params": { "time_ms": 200 }, "ui": { "x": 780, "y": 260 } },
+    { "id": "motor", "type": "motor", "ui": { "x": 1020, "y": 60 } },
+    { "id": "leds", "type": "led_strip", "params": { "count": 10 }, "ui": { "x": 1020, "y": 320 } }
+  ],
+  "links": [
+    ["trig.pressed", "run.trigger"],
+    ["run.state", "motor.enable"],
+    ["laser.distance", "map.in"],
+    ["map.out", "idle.in"],
+    ["idle.out", "smooth.in"],
+    ["smooth.out", "motor.speed"],
+    ["smooth.out", "leds.level"]
+  ],
+  "settings": [
+    { "node": "map", "param": "in_min", "label": "Far distance (stop)" },
+    { "node": "map", "param": "in_max", "label": "Near distance (full speed)" },
+    { "node": "motor", "param": "max_speed", "label": "Maximum speed" }
+  ]
+}

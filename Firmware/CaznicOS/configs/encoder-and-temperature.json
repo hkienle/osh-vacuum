@@ -1,0 +1,35 @@
+{
+  "caznic": 1,
+  "id": "encoder-and-temperature",
+  "name": "Encoder and Temperature Sensor",
+  "note": "The rotary encoder sets the speed and its button starts and stops; above 35 °C the motor stops and the LEDs turn red.",
+  "nodes": [
+    { "id": "enc", "type": "drv:seesaw_encoder", "params": { "addr": "0x36" }, "ui": { "x": 40, "y": 60 } },
+    { "id": "temp", "type": "drv:sht40", "params": { "addr": "0x44" }, "ui": { "x": 40, "y": 320 } },
+    { "id": "speed", "type": "accumulate", "params": { "gain": 5, "min": 0, "max": 100, "start": 30 }, "ui": { "x": 320, "y": 60 } },
+    { "id": "run", "type": "toggle", "ui": { "x": 320, "y": 200 } },
+    { "id": "cool", "type": "compare", "params": { "op": "<", "b": 35, "hysteresis": 1 }, "ui": { "x": 320, "y": 320 } },
+    { "id": "ok", "type": "logic", "params": { "op": "and" }, "ui": { "x": 560, "y": 240 } },
+    { "id": "tint", "type": "select_color", "params": { "a": "#FF5A00", "b": "#FF1744" }, "ui": { "x": 560, "y": 420 } },
+    { "id": "motor", "type": "motor", "ui": { "x": 820, "y": 60 } },
+    { "id": "leds", "type": "led_strip", "params": { "count": 10 }, "ui": { "x": 820, "y": 320 } }
+  ],
+  "links": [
+    ["enc.position", "speed.in"],
+    ["enc.button", "run.trigger"],
+    ["temp.temperature", "cool.a"],
+    ["run.state", "ok.a"],
+    ["cool.out", "ok.b"],
+    ["speed.value", "motor.speed"],
+    ["ok.out", "motor.enable"],
+    ["cool.out", "tint.cond"],
+    ["tint.color", "leds.color"],
+    ["tint.color", "enc.color"],
+    ["speed.value", "leds.level"]
+  ],
+  "settings": [
+    { "node": "cool", "param": "b", "label": "Temperature limit" },
+    { "node": "speed", "param": "gain", "label": "Speed change per encoder step" },
+    { "node": "motor", "param": "max_speed", "label": "Maximum speed" }
+  ]
+}

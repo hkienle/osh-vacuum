@@ -51,7 +51,10 @@ static void nodeStart( node_ctx_t * t_n ) {
   if ( ERR_OK != err ) {
 
     t_n->failed = true;
-    nodeFail( t_n, errName( err ), "the module could not start" );
+    if ( NODE_ERROR != t_n->status ) {  // keep a more specific error the init hook reported
+
+      nodeFail( t_n, errName( err ), "the module could not start" );
+    }
     for ( uint8_t k = 0; k < t_n->desc->outCount; ++k ) {
 
       outInvalid( t_n, k );

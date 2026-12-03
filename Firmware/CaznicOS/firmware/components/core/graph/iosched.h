@@ -19,3 +19,6 @@ void ioschedStep( void );
 
 // Forgets which configuration's bus settings are applied (after runtimeInit, in tests and at boot).
 void ioschedReset( void );
+
+// 3V3_EXT came back after being off: every I/O node runs its start hook again and the bus settings are re-applied.
+void ioschedRestartAll( void );

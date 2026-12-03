@@ -11,7 +11,8 @@
 #include "hal/hal.h"
 #include "services/i2cbus.h"
 
-static uint32_t m_busGen;  // generation whose bus settings (speed, multiplexer) are applied
+static uint32_t m_busGen;      // generation whose bus settings (speed, multiplexer) are applied
+static bool     m_restartAll;  // the bus lost power: start every I/O node again
 
 static bool due( uint32_t t_now, uint32_t t_at ) { return (int32_t)( t_now - t_at ) >= 0; }
 
@@ -49,7 +50,7 @@ static void startNode( node_ctx_t * t_n, uint32_t t_now ) {
     return;
   }
   hookFailed( t_n, err );
-  bool missing  = ERR_NACK == err;
+  bool missing  = errIsBus( err );  // no answer, or no bus (3V3_EXT off): retried every second
   t_n->ioNextMs = t_now + ( missing ? kIoRetryMissingMs : kIoRetryErrorMs );
   setState( t_n, missing ? NODE_MISSING : NODE_ERROR, &t_n->ioErr );
 }
@@ -62,7 +63,7 @@ static void runFailed( node_ctx_t * t_n, err_t t_err, uint32_t t_now ) {
 
     return;
   }
-  bool missing   = ERR_NACK == t_err || ERR_TIMEOUT == t_err || ERR_BUS == t_err;
+  bool missing   = errIsBus( t_err );
   t_n->ioPhase   = IO_PHASE_START;
   t_n->ioFails   = 0;
   t_n->ioNextMs  = t_now + ( missing ? kIoRetryMissingMs : kIoRetryErrorMs );
@@ -180,7 +181,17 @@ static void configureBus( const graph_t * t_g ) {
   i2cbusConfigure( hz, t_g->cfg->mux );
 }
 
-void ioschedReset( void ) { m_busGen = 0; }
+void ioschedReset( void ) {
+
+  m_busGen     = 0;
+  m_restartAll = false;
+}
+
+void ioschedRestartAll( void ) {
+
+  m_busGen     = 0;  // the multiplexer forgot its channel too
+  m_restartAll = true;
+}
 
 void ioschedStep( void ) {
 
@@ -193,8 +204,10 @@ void ioschedStep( void ) {
     node_ctx_t * n = &g->nodes[k];
     if ( n->type->io && !n->failed ) {
 
+      n->ioRestart = n->ioRestart || m_restartAll;
       stepNode( n, now );
     }
   }
+  m_restartAll = m_restartAll && !g;  // keep the request until a graph has seen it
   runtimeIoLeave();
 }

@@ -39,7 +39,7 @@ add_custom_command(
   OUTPUT "${CAZNIC_ASSETS_C}"
   COMMAND ${CMAKE_COMMAND} -DOUT=${CAZNIC_ASSETS_C} -DDEFAULT_CONFIG=${CAZNIC_DEFAULT_CONFIG}
           "-DDRIVERS=${CAZNIC_DRIVER_ARG}" -P "${CMAKE_CURRENT_LIST_DIR}/embed_assets.cmake"
-  DEPENDS ${CAZNIC_DRIVER_FILES} "${CMAKE_CURRENT_LIST_DIR}/embed_assets.cmake"
+  DEPENDS ${CAZNIC_DRIVER_FILES} "${CAZNIC_DEFAULT_CONFIG}" "${CMAKE_CURRENT_LIST_DIR}/embed_assets.cmake"
   COMMENT "Embedding bundled drivers and the default configuration"
   VERBATIM)
 

@@ -25,12 +25,18 @@ static struct {
 static int  m_stickyCount;
 static char m_label[80];  // "levels step 3" while graphEnvRun runs, for failure messages
 
+void graphEnvPrepare( void ) {
+
+  m_stickyCount = 0;
+  m_label[0]    = 0;
+  problemsInit( &m_problems, m_items, kProblemCap );
+}
+
 void graphEnvSetUp( void ) {
 
   testEnvBase();
   m_liveAtStart = memLiveBlocks();
-  m_stickyCount = 0;
-  problemsInit( &m_problems, m_items, kProblemCap );
+  graphEnvPrepare();
   catalogInit();
   TEST_ASSERT_EQUAL_INT_MESSAGE( 0, nodesRegister( &m_problems ), m_problems.count ? m_problems.items[0].msg : "?" );
   runtimeInit();

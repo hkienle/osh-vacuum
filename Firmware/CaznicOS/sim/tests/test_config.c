@@ -49,7 +49,7 @@ static void test_native_catalog_shape( void ) {
       TEST_ASSERT_TRUE( 0 != strcmp( jsonStr( it, "type", "" ), jsonStr( other, "type", "" ) ) );
     }
   }
-  TEST_ASSERT_EQUAL_STRING( "compare", jsonStr( cJSON_GetArrayItem( cat, 0 ), "type", "" ) );  // node_list.def order
+  TEST_ASSERT_EQUAL_STRING( "button", jsonStr( cJSON_GetArrayItem( cat, 0 ), "type", "" ) );  // node_list.def order
   cJSON_Delete( cat );
   const catalog_entry_t * select = catalogFind( "select" );
   TEST_ASSERT_EQUAL_INT( 0, select->desc.inputs[1].param );  // port "a" takes its default from parameter "a"

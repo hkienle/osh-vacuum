@@ -12,6 +12,9 @@
 // Resets base modules, the catalog (all native types, descriptors must be valid) and the runtime.
 void graphEnvSetUp( void );
 
+// Only the helpers' own state (problem list, forced inputs), for fixtures that set up the core themselves.
+void graphEnvPrepare( void );
+
 // Frees runtime and catalog and fails if memory blocks leaked since graphEnvSetUp.
 void graphEnvTearDown( void );
 
