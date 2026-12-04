@@ -4,7 +4,7 @@
  * a module's body goes, and that letting a picked-up wire go on empty canvas removes it.
  */
 import { useEffect, useMemo } from 'react';
-import { useConnection, useReactFlowStoreApi } from '@xyflow/react';
+import { useConnection, useReactFlowStoreApi, useViewportStore } from '@xyflow/react';
 import s from './editor.module.css';
 import { useStore } from '../../state/store';
 import { formatPortRef, type PortRef } from '../../model/ports';
@@ -29,6 +29,9 @@ export function DragHint() {
   const lifted = useEditor((st) => st.lifted);
   const doc = useStore((st) => st.graph.doc);
   const catalog = useStore((st) => st.catalog.index);
+  const width = useViewportStore((st) => st.width);
+  // On a phone the finger covers what is next to it, and the canvas is too narrow for a line beside it.
+  const pinned = width < PIN_BELOW;
 
   const key = connection.inProgress
     ? [connection.fromNode.id, connection.fromHandle.id, connection.fromHandle.type, connection.toHandle?.nodeId, connection.toHandle?.id, connection.toHandle?.type, Math.round(connection.pointer.x / 8), Math.round(connection.pointer.y / 8)].join('|')
@@ -86,8 +89,21 @@ export function DragHint() {
 
   if (!connection.inProgress || !hint.text) return null;
   return (
-    <div className={s.dragHint} data-tone={hint.tone} role="status" style={{ left: connection.pointer.x + 16, top: connection.pointer.y + 16 }}>
+    <div className={s.dragHint} data-tone={hint.tone} data-pinned={pinned || undefined} role="status" style={pinned ? undefined : hintPosition(connection.pointer, width)}>
       {hint.text}
     </div>
   );
+}
+
+/** The hint's width on a wide canvas (editor.module.css .dragHint), and the gap to the pointer. */
+const HINT = { width: 280, min: 200, gap: 16 } as const;
+/** Below this canvas width the hint sits along the top of the canvas instead of next to the finger. */
+const PIN_BELOW = 640;
+
+/** Down-right of the pointer, or down-left of it where the canvas ends: the hint keeps its width. */
+function hintPosition(pointer: { x: number; y: number }, width: number): { left: number; top: number; maxWidth: number } {
+  const room = width - pointer.x - HINT.gap - 8;
+  if (room >= HINT.min) return { left: pointer.x + HINT.gap, top: pointer.y + HINT.gap, maxWidth: Math.min(HINT.width, room) };
+  const maxWidth = Math.min(HINT.width, Math.max(HINT.min, pointer.x - HINT.gap - 8));
+  return { left: Math.max(8, pointer.x - HINT.gap - maxWidth), top: pointer.y + HINT.gap, maxWidth };
 }

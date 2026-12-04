@@ -3,14 +3,14 @@
  * shows its name, state, parameters (Main, then Expert) with the "show in Settings" flag, and its outputs; several
  * modules show what can be done to all of them.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Copy, Trash, X } from 'lucide-react';
 import s from './editor.module.css';
 import { act, run } from '../../api';
-import { getState, useStore } from '../../state/store';
+import { useStore } from '../../state/store';
 import { useLiveValue } from '../../state/live';
 import { findNode, isPinned, sameValue } from '../../model/graph';
-import { isCodeBlock, isCodeLogic, paramVisible, resolveParam } from '../../model/catalog';
+import { formatAddr, isCodeBlock, isCodeLogic, paramVisible, parseAddr, resolveParam } from '../../model/catalog';
 import { setValueOf } from '../../model/settings';
 import { formatValue } from '../../api/names';
 import type { ConfigNode, DriverCode, DriverInfo, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc, SetValues } from '../../protocol/messages';
@@ -24,12 +24,12 @@ import { libraryPackageBySha } from '../../device/drivers';
 import { formatBytes, shortSha, type PackageBundle } from '../../device/package';
 import { CategoryGlyph, CustomMark } from './CategoryGlyph';
 import { SourceDialog } from './SourceView';
-import { CATEGORY_LABEL, connectedInputs, connectedOutputs, idFollowingLabel } from './graph-view';
+import { CATEGORY_LABEL, addressClash, connectedInputs, connectedOutputs, resourceLabel, type AddressClash } from './graph-view';
 import { parsePortRef, visiblePorts } from '../../model/ports';
-import { inputItems } from './NodeView';
+import { inputItems, stateLabel, stateTone } from './NodeView';
 import { connectCandidates, portLabel } from './ContextMenu';
 import { completeWire } from './wire-drag';
-import { setNodeParams } from './set-params';
+import { renameModule, setNodeParams } from './set-params';
 
 const ICON = { size: 14, strokeWidth: 1.5 };
 const NODE_ID_RULE = /^[a-z][a-z0-9_]{0,15}$/;
@@ -81,25 +81,35 @@ function ConfigurationInfo() {
   );
 }
 
-/** The device menu (PLUS + MINUS held 2 s): on or off, and on which display. Only with a display in the configuration. */
+/**
+ * The device menu (PLUS + MINUS held 2 s): on or off, and on which display. Shown with a display in the configuration,
+ * and whenever the menu names a display, so a name that is no display of this configuration (any more) can be seen and
+ * cleared.
+ */
 function DeviceMenu() {
   const doc = useStore((st) => st.graph.doc);
   const catalog = useStore((st) => st.catalog.index);
   const displays = doc.nodes.filter((n) => catalog.get(n.type)?.driver?.display);
-  if (displays.length === 0) return null;
-  const on = doc.menu !== false;
   const chosen = doc.menu ? doc.menu.display : undefined;
-  const options = [{ value: '', label: 'The first display' }, ...displays.map((n) => ({ value: n.id, label: catalog.title(n) }))];
+  if (displays.length === 0 && !chosen) return null;
+  const on = doc.menu !== false;
+  const stale = chosen !== undefined && !displays.some((n) => n.id === chosen);
+  const options = [
+    { value: '', label: 'The first display' },
+    ...displays.map((n) => ({ value: n.id, label: catalog.title(n) })),
+    ...(stale ? [{ value: chosen, label: `"${chosen}": no display here` }] : []),
+  ];
   return (
     <section className={s.section} aria-label="Device menu">
       <Field label="Device menu" info="Hold PLUS and MINUS for 2 s: the display shows the Settings, PLUS and MINUS move, TRIG changes a value. The motor stays off meanwhile.">
         <Toggle on={on} onChange={(next) => void act('graph.set_menu', { on: next, display: next ? (chosen ?? null) : null })} aria-label="Device menu" />
       </Field>
-      {on && displays.length > 1 && (
+      {on && (displays.length > 1 || chosen !== undefined) && (
         <Field label="On display">
           <Select value={chosen ?? ''} options={options} onChange={(display) => void act('graph.set_menu', { on: true, display: display || null })} aria-label="Menu display" />
         </Field>
       )}
+      {on && stale && <p className={s.problemLine} data-severity="warning">The menu opens on the first display: "{chosen}" is no display of this configuration.</p>}
     </section>
   );
 }
@@ -150,9 +160,7 @@ function ModuleHead({ node, descriptor }: { node: ConfigNode; descriptor: NodeTy
 
   const rename = (label: string) => {
     const trimmed = label.trim();
-    if (!trimmed) return;
-    const follow = expert ? {} : idFollowingLabel(getState().graph.doc, node.id, trimmed);
-    void act('graph.rename_node', { node: node.id, label: trimmed, ...follow });
+    if (trimmed) void renameModule(node.id, trimmed, expert);
   };
 
   return (
@@ -163,9 +171,7 @@ function ModuleHead({ node, descriptor }: { node: ConfigNode; descriptor: NodeTy
           <h2 className="title">{title}</h2>
           {isCodeBlock(descriptor) && <CustomMark />}
         </span>
-        {status && status.state !== 'ok' && (
-          <Badge tone={status.state === 'missing' || status.state === 'error' ? 'error' : 'warn'}>{(status.err && CODE_ERRORS[status.err.code]?.label) ?? status.state}</Badge>
-        )}
+        {status && status.state !== 'ok' && <Badge tone={stateTone(status)}>{stateLabel(status)}</Badge>}
       </div>
       <p className={s.summary}>{descriptor.summary}</p>
       {status?.state === 'error' && status.err && CODE_ERRORS[status.err.code] && <p className={s.problemLine}>{CODE_ERRORS[status.err.code]!.text}</p>}
@@ -204,7 +210,7 @@ function ModuleFacts({ node, descriptor }: { node: ConfigNode; descriptor: NodeT
       <Fact label="Kind" value={CATEGORY_LABEL[descriptor.category]} />
       {descriptor.driver && <Fact label="Driver" value={`${descriptor.driver.id} ${descriptor.driver.version}`} />}
       {status?.period_ms !== undefined && <Fact label="Period" value={`${status.period_ms} ms`} />}
-      {resources.length > 0 && <Fact label="Uses" value={resources.join(', ')} />}
+      {resources.length > 0 && <Fact label="Uses" value={resources.map(resourceLabel).join(', ')} />}
       {descriptor.driver?.code && <CodeFacts nodeId={node.id} name={descriptor.name} driver={descriptor.driver} code={descriptor.driver.code} />}
     </dl>
   );
@@ -231,7 +237,7 @@ function CodeFacts({ nodeId, name, driver, code }: { nodeId: string; name: strin
       <Fact label="Code" value={code.backend === 'native' ? 'native, built into the firmware' : 'WebAssembly'} />
       {code.backend === 'wasm' && <Fact label="Size" value={formatBytes(code.bytes)} />}
       {code.sha256 && <Fact label="Build" value={`${driver.version} · ${shortSha(code.sha256)}`} />}
-      {use && budget && <Fact label="Limit use" value={limitUse(use, budget)} />}
+      {code.backend === 'wasm' && use && budget && <Fact label="Limit use" value={limitUse(use, budget)} />}
       <dt className="label">Source</dt>
       <dd>
         <ViewSource id={driver.id} name={name} sha256={code.sha256} />
@@ -293,12 +299,16 @@ function ModuleParams({ node, descriptor }: { node: ConfigNode; descriptor: Node
   const canReset = online && control;
   const wired = useMemo(() => wiredParams(descriptor, connectedInputs(doc.links, node.id)), [descriptor, doc.links, node.id]);
   const visible = descriptor.params.filter((p) => paramVisible(p, values));
-  const main = visible.filter((p) => !p.expert);
+  // Simple mode hides the I2C address, except while it clashes: then it is the one thing to change.
+  const clash = expert ? null : addressClash(doc, catalog, node.id);
+  const address = clash ? visible.find((p) => p.type === 'addr' && p.expert) : undefined;
+  const main = [...(address ? [address] : []), ...visible.filter((p) => !p.expert)];
   const advanced = expert ? visible.filter((p) => p.expert) : [];
   if (main.length + advanced.length === 0) return null;
 
   const field = (raw: ParamDesc) => {
     const param = resolveParam(raw, values);
+    if (clash && raw === address) return <AddressField key={param.id} node={node} param={param} value={values[param.id]} clash={clash} addresses={descriptor.driver?.i2c?.addr} />;
     return param.hardware ? (
       <HardwareParam key={param.id} node={node} param={param} value={values[param.id]} />
     ) : (
@@ -343,19 +353,58 @@ function setValueProps(nodeId: string, param: ParamDesc, configured: ParamValue 
   const set = setValueOf(param, key, setValues);
   if (set === undefined || sameValue(set, configured)) return {};
   return {
-    note: `Default · set in Settings: ${formatValue(set, param)}`,
-    actions: (
-      <>
+    note: (
+      <NoteActions text={`Default · set in Settings: ${formatValue(set, param)}`}>
         <Button size="s" onClick={() => void act('settings.use_as_default', { keys: [key] })}>
           Use as default
         </Button>
         <Button size="s" disabled={!canReset} onClick={() => void act('settings.reset', { keys: [key] })}>
           Reset
         </Button>
-      </>
+      </NoteActions>
     ),
   };
 }
+
+/**
+ * A field's note with small buttons after it ("Only here", "Reset"). They sit under the control, not beside it, and
+ * wrap onto a line of their own when the inspector is narrow.
+ */
+function NoteActions({ text, children }: { text: string; children: ReactNode }) {
+  return (
+    <span className={s.noteLine}>
+      <span>{text}</span>
+      <span className={s.noteActions}>{children}</span>
+    </span>
+  );
+}
+
+/**
+ * The I2C address in Simple mode, shown while it clashes with another module's or a part of the device: a choice of
+ * the addresses the board can be set to, with the name the driver gives each ("Address 0x41 (A0 bridged)").
+ */
+function AddressField({ node, param, value, clash, addresses }: { node: ConfigNode; param: ParamDesc; value: ParamValue | undefined; clash: AddressClash; addresses: readonly string[] | undefined }) {
+  const doc = useStore((st) => st.graph.doc);
+  const catalog = useStore((st) => st.catalog.index);
+  const choices = param.options?.length ? param.options : (addresses ?? []).map((a) => ({ v: a, label: a }));
+  const options = choices.map((o) => {
+    const hex = formatAddr(parseAddr(o.v));
+    const named = o.label && o.label.toUpperCase() !== hex.toUpperCase() ? ` (${o.label})` : '';
+    return { value: hex, label: `Address ${hex}${named}` };
+  });
+  const other = clash.with ? findNode(doc, clash.with) : undefined;
+  const who = other ? `"${catalog.title(other)}"` : clash.addr === BOARD_SENSOR ? 'The current sensor on the board' : 'The I2C multiplexer';
+  return (
+    <Field
+      label="Address"
+      info="The I2C address the module's board is set to (solder jumpers or a switch on the board). Two devices on one cable need different addresses."
+      note={`${who} answers at ${formatAddr(clash.addr)} too. Set this board to another address and choose it here.`}
+    >
+      <Select value={value === undefined ? undefined : formatAddr(parseAddr(value))} options={options} keepCase onChange={(v) => void setNodeParams(node.id, { [param.id]: v })} aria-label="I2C address" />
+    </Field>
+  );
+}
+const BOARD_SENSOR = 0x45;
 
 /**
  * A fact of the vacuum (motor signal, LED count): its value comes from My vacuum and changing it there changes it for
@@ -388,21 +437,23 @@ function HardwareParam({ node, param, value }: { node: ConfigNode; param: ParamD
           toConfig(v);
           setOverriding(false);
         }}
-        note={catalog.hardwareValue(node.type, param.id) === undefined ? 'Only here · Apply makes it the value of My vacuum' : `Only in this configuration · My vacuum: ${formatValue(profile, param)}`}
-        actions={
-          <Button
-            size="s"
-            onClick={() => {
-              setOverriding(false);
-              if (overridden && profile !== undefined) toConfig(profile);
-            }}
-          >
-            Use My vacuum
-          </Button>
+        note={
+          <NoteActions text={catalog.hardwareValue(node.type, param.id) === undefined ? 'Only here · Apply makes it the value of My vacuum' : `Only in this configuration · My vacuum: ${formatValue(profile, param)}`}>
+            <Button
+              size="s"
+              onClick={() => {
+                setOverriding(false);
+                if (overridden && profile !== undefined) toConfig(profile);
+              }}
+            >
+              Use My vacuum
+            </Button>
+          </NoteActions>
         }
       />
     );
   }
+  const where = online ? 'My vacuum · every configuration' : 'My vacuum · connect to change';
   return (
     <ParamField
       param={param}
@@ -410,13 +461,16 @@ function HardwareParam({ node, param, value }: { node: ConfigNode; param: ParamD
       stacked={stacked}
       disabled={!online || !control}
       onChange={(v) => void act('hardware.set', { values: { [key]: v } })}
-      note={online ? 'My vacuum · every configuration' : 'My vacuum · connect to change'}
-      actions={
+      note={
         expert ? (
-          <Button size="s" onClick={() => setOverriding(true)}>
-            Only here
-          </Button>
-        ) : null
+          <NoteActions text={where}>
+            <Button size="s" onClick={() => setOverriding(true)}>
+              Only here
+            </Button>
+          </NoteActions>
+        ) : (
+          where
+        )
       }
     />
   );
@@ -596,7 +650,7 @@ function OutputRow({ nodeId, port }: { nodeId: string; port: PortDesc }) {
   const candidates = useCandidates(nodeId, port.id, 'source');
   const ref = `${nodeId}.${port.id}`;
   const wired = doc.links.filter(([f]) => f === ref);
-  const text = port.type === 'bool' ? (value === undefined ? '' : value ? 'true' : 'false') : formatPortValue(value, port.decimals ?? 1);
+  const text = port.type === 'bool' ? (value === undefined || value === null ? '--' : value ? 'true' : 'false') : formatPortValue(value, port.decimals ?? 1);
   return (
     <li className={s.wireBlock} title={port.info}>
       <div className={s.wireRow}>

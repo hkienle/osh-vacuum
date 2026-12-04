@@ -8,7 +8,7 @@ import { Background, BackgroundVariant, MiniMap, Panel, ReactFlow, useReactFlow,
 import { LayoutGrid, Maximize, Minus, Plus, Redo2, Undo2 } from 'lucide-react';
 import s from './editor.module.css';
 import { act } from '../../api';
-import { useStore } from '../../state/store';
+import { getState, useStore } from '../../state/store';
 import { rememberView, viewOf } from '../../state/workspace';
 import { useExpert } from '../hooks';
 import { Button, IconButton } from '../components';
@@ -17,7 +17,8 @@ import { NodeView } from './NodeView';
 import { ConnectionLine, WireEdge } from './WireEdge';
 import { AddMenu, type AddMenuRequest } from './AddMenu';
 import { DRAG_TYPE, useAddModule } from './add';
-import { FIT_OPTIONS, useCanvasKeys, useCanvasPointer, useDeletion, useFlowEdges, useFlowNodes, useFocusNode, useNodeEvents, useWiring } from './canvas-hooks';
+import { useCanvasKeys, useCanvasPointer, useDeletion, useFlowEdges, useFlowNodes, useFocusNode, useNarrow, useNodeEvents, useWiring } from './canvas-hooks';
+import { MINIMAP, fitNow, initialFitOptions, minimapShown } from './graph-view';
 import { ContextMenu } from './ContextMenu';
 import { DragHint } from './DragHint';
 import { setEditor, useEditor } from './editor-state';
@@ -31,6 +32,8 @@ const ICON = { size: 16, strokeWidth: 1.5 };
 export function GraphCanvas() {
   const configId = useStore((st) => st.graph.doc.id);
   const expert = useExpert();
+  const narrow = useNarrow();
+  const minimap = minimapShown(expert, narrow);
   const menu = useEditor((st) => st.addMenu);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const wrapper = useRef<HTMLDivElement>(null);
@@ -84,7 +87,7 @@ export function GraphCanvas() {
         connectionLineComponent={ConnectionLine}
         defaultViewport={saved}
         fitView={!saved}
-        fitViewOptions={FIT_OPTIONS}
+        fitViewOptions={initialFitOptions(minimap, narrow)}
         minZoom={ZOOM.min}
         maxZoom={ZOOM.max}
         snapToGrid
@@ -101,7 +104,7 @@ export function GraphCanvas() {
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} />
         <CanvasToolbar onAdd={(e) => openMenuAt(belowButton(e))} />
         <ZoomControls />
-        {expert && <MiniMap position="bottom-right" pannable zoomable ariaLabel="Overview" />}
+        {minimap && <MiniMap position="bottom-right" pannable zoomable ariaLabel="Overview" style={{ width: MINIMAP.width, height: MINIMAP.height, margin: MINIMAP.margin }} />}
         <DragHint />
       </ReactFlow>
       {nodes.length === 0 && <EmptyCanvas onAdd={() => openMenuAt(centre())} />}
@@ -141,7 +144,7 @@ function CanvasToolbar({ onAdd }: { onAdd(e: ReactMouseEvent<HTMLButtonElement>)
   const flow = useReactFlow();
   const tidy = async () => {
     await act('graph.layout', {});
-    requestAnimationFrame(() => void flow.fitView({ ...FIT_OPTIONS, duration: 300 }));
+    requestAnimationFrame(() => void flow.fitView({ ...fitNow(getState().ui.mode === 'expert'), duration: 300 }));
   };
   return (
     <Panel position="top-left" className={s.toolbar}>
@@ -166,7 +169,7 @@ function ZoomControls() {
       </span>
       <IconButton label="Zoom in" icon={<Plus {...ICON} />} onClick={() => void flow.zoomIn({ duration: 150 })} />
       <span className={s.toolbarRule} />
-      <IconButton label="Show everything" shortcut="Home" icon={<Maximize {...ICON} />} onClick={() => void flow.fitView(FIT_OPTIONS)} />
+      <IconButton label="Show everything" shortcut="Home" icon={<Maximize {...ICON} />} onClick={() => void flow.fitView(fitNow(getState().ui.mode === 'expert'))} />
     </Panel>
   );
 }

@@ -14,9 +14,11 @@ import { groupMembers, linkedInputs } from '../../model/wiring';
 import type { ConfigDoc, PortDesc } from '../../protocol/messages';
 import type { CatalogIndex } from '../../model/catalog';
 import { copiedFragment } from './clipboard';
-import { FIT_OPTIONS, inputDesc, outputDesc } from './graph-view';
+import { fitNow, inputDesc, outputDesc } from './graph-view';
 import { setEditor, useEditor, type MenuRequest, type MenuTarget } from './editor-state';
 import { completeWire, judge } from './wire-drag';
+import { useInWindow } from './in-window';
+import { ResultList, activeOption, optionId } from './ResultList';
 
 type Point = { x: number; y: number };
 
@@ -146,15 +148,22 @@ function MenuPanel({ request }: { request: MenuRequest }) {
   const items = useMenuItems(request, () => setPicking(true));
   const close = () => setEditor({ menu: null });
   const ref = useRef<HTMLDivElement>(null);
+  const at = useInWindow(ref, request.client);
 
   useEffect(() => {
     const onPointer = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setEditor({ menu: null });
+    // Escape closes it wherever the focus is: a long press leaves the focus on the page, not in the menu.
+    const onKey = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && !ref.current?.contains(e.target as Node) && setEditor({ menu: null });
     window.addEventListener('pointerdown', onPointer, true);
-    return () => window.removeEventListener('pointerdown', onPointer, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('keydown', onKey);
+    };
   }, []);
 
   return (
-    <div ref={ref} className={s.addMenu} style={menuPosition(request.client)} data-context-menu>
+    <div ref={ref} className={s.addMenu} style={at} data-context-menu>
       {picking && request.target.kind === 'port' ? (
         <ConnectPicker target={request.target} onClose={close} />
       ) : (
@@ -259,7 +268,7 @@ function useMenuItems(request: MenuRequest, startPicking: () => void): Item[] {
           disabled: doc.nodes.length === 0,
           run: done(async () => {
             await act('graph.layout', {});
-            requestAnimationFrame(() => void flow.fitView({ ...FIT_OPTIONS, duration: 300 }));
+            requestAnimationFrame(() => void flow.fitView({ ...fitNow(getState().ui.mode === 'expert'), duration: 300 }));
           }),
         },
       ];
@@ -305,21 +314,28 @@ function ConnectPicker({ target, onClose }: { target: Extract<MenuTarget, { kind
           setActive(0);
         }}
         aria-label="Search ports"
+        {...activeOption(PICKER_LIST, shown.length ? active : -1)}
       />
-      <ul className={s.addResults} role="listbox" aria-label="Ports that fit">
+      <ResultList id={PICKER_LIST} label="Ports that fit" active={shown.length ? active : -1}>
         {shown.length === 0 && <li className={s.addEmpty}>No port fits.</li>}
         {shown.map((c, i) => (
-          <li key={c.ref} role="option" aria-selected={i === active} className={s.addItem} data-active={i === active} onPointerEnter={() => setActive(i)} onClick={() => pick(c)}>
+          <li
+            key={c.ref}
+            id={optionId(PICKER_LIST, i)}
+            role="option"
+            aria-selected={i === active}
+            className={s.addItem}
+            data-active={i === active}
+            onPointerEnter={() => setActive(i)}
+            onClick={() => pick(c)}
+          >
             <span className={s.addName}>{c.label}</span>
             {c.replaces && <span className={s.addCategory}>replaces {c.replaces}</span>}
           </li>
         ))}
-      </ul>
+      </ResultList>
     </div>
   );
 }
 
-/** Keeps a menu inside the window. */
-function menuPosition(client: Point): { left: number; top: number } {
-  return { left: Math.min(client.x, window.innerWidth - 288), top: Math.min(client.y, window.innerHeight - 240) };
-}
+const PICKER_LIST = 'connect-picker-results';
