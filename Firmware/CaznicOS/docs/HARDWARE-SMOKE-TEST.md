@@ -227,3 +227,45 @@ node sdk/bin/caznic-driver.mjs bundle sdk/examples/demo_counter -o demo_counter.
    app (*Flash* on the connect screen picks the 4 MB layout): the image with the VM (about 1.06 MB) fits the 1.5 MB app
    slot. It boots without errors in the log, connects, and steps 7 and 8 work on it (the packages go into its 896 kB
    of storage).
+
+## 18. Bundled code drivers
+
+The code drivers compiled into the firmware (DRIVERS.md "Examples"). Their test vectors are synthetic; these steps are
+the first check on real parts, and a good run is worth keeping as a test vector (`drivers_test` with
+`as_test_vector`).
+
+**ICM-20948** (Adafruit 4554 or SparkFun, 0x69; 0x68 by jumper) on Qwiic, lying flat with the X arrow forward, away
+from motors and steel; no *ICM-20948* node in the graph:
+
+1. *Drivers* lists *ICM-20948 fusion* as bundled, native. Add it at 0x69: the node is *ok*, the inspector shows
+   10 ms, back end native and about 1 ms of import time; a scan now shows 0x0C too (the compass through bypass).
+2. Flat and still: *Roll* and *Pitch* 0 ± 2°, *az* about +1.00 g, *gx*–*gz* within ±2 °/s, *Compass* on, the field
+   25–65 µT in total (central Europe: *mz* about −44 µT, the horizontal part about 20 µT).
+3. Lift the Y side: *Roll* goes positive (about 90 at 90°). Dip the X side: *Pitch* goes positive.
+4. X arrow to magnetic north (a phone compass): *Heading* about 0/360; 90° clockwise reads about 90. To calibrate,
+   set the offsets to 0, turn the board through every direction, and set each offset to the middle of its axis's
+   minimum and maximum: the error drops to a few degrees.
+5. A fast 180° turn: the heading follows without overshoot. Shaking: roll and pitch stay within 1–2°. 60 s still:
+   the heading stays within about 1°.
+6. A magnet next to the board: *Compass* goes off, *mx*–*mz* have no value, the heading holds on the gyroscope. Take
+   it away: the heading eases back.
+7. Unplug and replug: the node goes *missing* and starts again cleanly.
+
+**BNO085** (Adafruit 4754 at 0x4A, or SparkFun BNO080 at 0x4B; check the address jumper) on Qwiic:
+
+1. *Scan*: 0x4A or 0x4B shows up. `i2c_transfer` reading 4 bytes gives `00 00 00 00` or a plausible SHTP header
+   (length below 0x400, channel 0–5).
+2. `drivers_test {id: "bno085", addr, polls: 20, trace: true}`: detect is ok and the log says
+   "SH-2 part …, version …"; init is ok within about 0.3–1 s (the advertisement read as 256 bytes plus a continuation,
+   then `01` on channel 1); the polls have values and the log has no "bad SHTP header".
+3. Add the *BNO085* node. Flat with the X arrow to north (a phone compass): *Heading* ≈ 0, X arrow east ≈ 90. Tip
+   the X arrow down: *Pitch* rises. Lift the Y side: *Roll* rises. If the heading is 90° off, the world frame
+   assumption (east-north-up) is wrong. *Heading from* = *Gyro only*: 0 at the start, turning right increases it.
+4. Turn the board slowly in a figure eight: *Calibration* (Expert) reaches 2–3 and *Heading accuracy* shrinks.
+5. Short the board's RST pin to GND for a moment: the log says "the hub restarted: report enabled again" and the
+   values come back within a poll or two.
+6. Clock stretching: run the graph for 10 minutes; the node shows no `timeout` or `bus` errors. With a logic analyser
+   on SCL/SDA (IO8/IO9), measure the longest time the BNO085 holds SCL low, above all during the advertisement read
+   right after a reset. If it comes near the ESP32-S3's SCL timeout, or `timeout` errors appear, the I2C port needs a
+   longer `scl_wait_us` (`hal_i2c.c`); try 100 kHz meanwhile.
+

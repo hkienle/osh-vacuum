@@ -75,6 +75,14 @@ bool toolInit( void ) {
       fprintf( stderr, "bundled driver: %s:%d %s\n", items[k].path, items[k].col, items[k].msg );
     }
   }
+  problemsInit( &problems, items, 8 );
+  if ( 0 != drvRegistryLoadNative( &problems ) ) {  // the bundled code packages, as the device registers them
+
+    for ( uint16_t k = 0; k < problems.count; ++k ) {
+
+      fprintf( stderr, "bundled code package: %s:%d %s\n", items[k].path, items[k].col, items[k].msg );
+    }
+  }
   return true;
 }
 

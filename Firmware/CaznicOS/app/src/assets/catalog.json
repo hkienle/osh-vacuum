@@ -13095,5 +13095,666 @@
       "i2c:{mux_ch}:{addr}"
     ],
     "source": "driver"
+  },
+  {
+    "type": "drv:bno085",
+    "rev": 1,
+    "name": "BNO085",
+    "category": "device",
+    "summary": "Orientation sensor with its own sensor fusion",
+    "search": [
+      "imu",
+      "orientation",
+      "heading",
+      "compass",
+      "quaternion",
+      "fusion",
+      "gyro",
+      "bno080",
+      "bno086",
+      "Lage",
+      "Ausrichtung",
+      "Kompass",
+      "Neigung",
+      "Lagesensor"
+    ],
+    "driver": {
+      "id": "bno085",
+      "version": "1.0.0",
+      "kind": "sensor",
+      "vendor": "CEVA",
+      "links": {
+        "product": "https://www.adafruit.com/product/4754"
+      },
+      "i2c": {
+        "addr": [
+          "0x4A",
+          "0x4B"
+        ],
+        "current_ma": 12
+      },
+      "commands": true,
+      "code": {
+        "abi": 1,
+        "backend": "native",
+        "bytes": 0,
+        "sha256": "",
+        "period_ms": 20
+      }
+    },
+    "inputs": [],
+    "outputs": [
+      {
+        "id": "heading",
+        "name": "Heading",
+        "type": "num",
+        "unit": "°",
+        "range": [
+          0,
+          360
+        ],
+        "decimals": 0,
+        "info": "Where the X arrow on the board points, clockwise: 0 north, 90 east (with Gyro only: from the start direction)."
+      },
+      {
+        "id": "pitch",
+        "name": "Pitch",
+        "type": "num",
+        "unit": "°",
+        "range": [
+          -90,
+          90
+        ],
+        "decimals": 0,
+        "info": "Tilt of the X arrow: positive when it points down."
+      },
+      {
+        "id": "roll",
+        "name": "Roll",
+        "type": "num",
+        "unit": "°",
+        "range": [
+          -180,
+          180
+        ],
+        "decimals": 0,
+        "info": "Tilt about the X arrow: positive when the Y side rises."
+      },
+      {
+        "id": "accuracy",
+        "name": "Heading accuracy",
+        "type": "num",
+        "unit": "°",
+        "range": [
+          0,
+          90
+        ],
+        "decimals": 0,
+        "info": "The sensor's own estimate of its heading error. Only with Compass; it shrinks after a few slow turns."
+      },
+      {
+        "id": "calibration",
+        "name": "Calibration",
+        "type": "num",
+        "range": [
+          0,
+          3
+        ],
+        "decimals": 0,
+        "expert": true,
+        "info": "Status of the report: 0 unreliable, 1 low, 2 medium, 3 high."
+      },
+      {
+        "id": "qw",
+        "name": "Quaternion w",
+        "type": "num",
+        "range": [
+          -1,
+          1
+        ],
+        "decimals": 4,
+        "expert": true,
+        "info": "Rotation from the board to east-north-up, as the sensor reports it."
+      },
+      {
+        "id": "qx",
+        "name": "Quaternion x",
+        "type": "num",
+        "range": [
+          -1,
+          1
+        ],
+        "decimals": 4,
+        "expert": true
+      },
+      {
+        "id": "qy",
+        "name": "Quaternion y",
+        "type": "num",
+        "range": [
+          -1,
+          1
+        ],
+        "decimals": 4,
+        "expert": true
+      },
+      {
+        "id": "qz",
+        "name": "Quaternion z",
+        "type": "num",
+        "range": [
+          -1,
+          1
+        ],
+        "decimals": 4,
+        "expert": true
+      }
+    ],
+    "params": [
+      {
+        "id": "mode",
+        "name": "Heading from",
+        "type": "enum",
+        "default": 0,
+        "options": [
+          {
+            "v": 0,
+            "label": "Compass (magnetic north)"
+          },
+          {
+            "v": 1,
+            "label": "Gyro only (start direction)"
+          }
+        ],
+        "info": "Compass gives a true heading, but steel, magnets and motors close by bend it. Gyro only ignores the magnetometer: heading 0 is the direction at start, and it drifts slowly over the hours."
+      },
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x4A",
+            "label": "0x4A"
+          },
+          {
+            "v": "0x4B",
+            "label": "0x4B"
+          }
+        ],
+        "default": "0x4A",
+        "rebuild": true,
+        "expert": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true,
+        "expert": true
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
+    "dashboard": {
+      "widget": "imu",
+      "ports": {
+        "pitch": "pitch",
+        "roll": "roll",
+        "yaw": "heading"
+      }
+    },
+    "source": "driver"
+  },
+  {
+    "type": "drv:icm20948_fusion",
+    "rev": 1,
+    "name": "ICM-20948 fusion",
+    "category": "device",
+    "summary": "9-axis motion sensor fused to roll, pitch and heading",
+    "search": [
+      "imu",
+      "compass",
+      "heading",
+      "orientation",
+      "madgwick",
+      "fusion",
+      "gyroscope",
+      "magnetometer",
+      "tilt",
+      "Kompass",
+      "Ausrichtung",
+      "Lage",
+      "Neigung"
+    ],
+    "driver": {
+      "id": "icm20948_fusion",
+      "version": "1.0.0",
+      "kind": "sensor",
+      "vendor": "TDK InvenSense",
+      "links": {
+        "product": "https://www.adafruit.com/product/4554",
+        "datasheet": "https://invensense.tdk.com/products/motion-tracking/9-axis/icm-20948/"
+      },
+      "i2c": {
+        "addr": [
+          "0x69",
+          "0x68"
+        ],
+        "aux": [
+          "0x0C"
+        ],
+        "current_ma": 4
+      },
+      "commands": true,
+      "code": {
+        "abi": 1,
+        "backend": "native",
+        "bytes": 0,
+        "sha256": "",
+        "period_ms": 10
+      }
+    },
+    "inputs": [],
+    "outputs": [
+      {
+        "id": "roll",
+        "name": "Roll",
+        "type": "num",
+        "unit": "°",
+        "range": [
+          -180,
+          180
+        ],
+        "decimals": 1,
+        "info": "Turn about the sensor's X axis, positive when its Y side rises."
+      },
+      {
+        "id": "pitch",
+        "name": "Pitch",
+        "type": "num",
+        "unit": "°",
+        "range": [
+          -90,
+          90
+        ],
+        "decimals": 1,
+        "info": "Turn about the sensor's Y axis, positive when its X side dips (as the icm20948 driver)."
+      },
+      {
+        "id": "heading",
+        "name": "Heading",
+        "type": "num",
+        "unit": "°",
+        "range": [
+          0,
+          360
+        ],
+        "decimals": 1,
+        "info": "Clockwise from magnetic north to the sensor's X axis. Without a compass reading it follows the gyroscope alone and drifts slowly."
+      },
+      {
+        "id": "compass",
+        "expert": true,
+        "name": "Compass in use",
+        "type": "bool",
+        "info": "The magnetometer steers the heading: it has a fresh reading without overflow."
+      },
+      {
+        "id": "qw",
+        "expert": true,
+        "name": "Quaternion w",
+        "type": "num",
+        "range": [
+          -1,
+          1
+        ],
+        "decimals": 3,
+        "info": "The orientation (w, x, y, z): turns the sensor's axes into north, west, up."
+      },
+      {
+        "id": "qx",
+        "expert": true,
+        "name": "Quaternion x",
+        "type": "num",
+        "range": [
+          -1,
+          1
+        ],
+        "decimals": 3
+      },
+      {
+        "id": "qy",
+        "expert": true,
+        "name": "Quaternion y",
+        "type": "num",
+        "range": [
+          -1,
+          1
+        ],
+        "decimals": 3
+      },
+      {
+        "id": "qz",
+        "expert": true,
+        "name": "Quaternion z",
+        "type": "num",
+        "range": [
+          -1,
+          1
+        ],
+        "decimals": 3
+      },
+      {
+        "id": "ax",
+        "expert": true,
+        "name": "Accel X",
+        "type": "num",
+        "unit": "g",
+        "range": [
+          -2,
+          2
+        ],
+        "decimals": 2
+      },
+      {
+        "id": "ay",
+        "expert": true,
+        "name": "Accel Y",
+        "type": "num",
+        "unit": "g",
+        "range": [
+          -2,
+          2
+        ],
+        "decimals": 2
+      },
+      {
+        "id": "az",
+        "expert": true,
+        "name": "Accel Z",
+        "type": "num",
+        "unit": "g",
+        "range": [
+          -2,
+          2
+        ],
+        "decimals": 2
+      },
+      {
+        "id": "gx",
+        "expert": true,
+        "name": "Gyro X",
+        "type": "num",
+        "unit": "°/s",
+        "range": [
+          -500,
+          500
+        ],
+        "decimals": 0
+      },
+      {
+        "id": "gy",
+        "expert": true,
+        "name": "Gyro Y",
+        "type": "num",
+        "unit": "°/s",
+        "range": [
+          -500,
+          500
+        ],
+        "decimals": 0
+      },
+      {
+        "id": "gz",
+        "expert": true,
+        "name": "Gyro Z",
+        "type": "num",
+        "unit": "°/s",
+        "range": [
+          -500,
+          500
+        ],
+        "decimals": 0
+      },
+      {
+        "id": "mx",
+        "expert": true,
+        "name": "Mag X",
+        "type": "num",
+        "unit": "µT",
+        "range": [
+          -100,
+          100
+        ],
+        "decimals": 0,
+        "info": "In the accelerometer's axes (the AK09916's Y and Z point the other way), compass offsets subtracted. No value while the compass gives none."
+      },
+      {
+        "id": "my",
+        "expert": true,
+        "name": "Mag Y",
+        "type": "num",
+        "unit": "µT",
+        "range": [
+          -100,
+          100
+        ],
+        "decimals": 0
+      },
+      {
+        "id": "mz",
+        "expert": true,
+        "name": "Mag Z",
+        "type": "num",
+        "unit": "µT",
+        "range": [
+          -100,
+          100
+        ],
+        "decimals": 0
+      },
+      {
+        "id": "temperature",
+        "expert": true,
+        "name": "Chip temperature",
+        "type": "num",
+        "unit": "°C",
+        "range": [
+          -40,
+          85
+        ],
+        "decimals": 1,
+        "widget": "thermo",
+        "info": "Temperature of the sensor chip, usually a few degrees above the air."
+      }
+    ],
+    "params": [
+      {
+        "id": "beta",
+        "name": "Drift correction",
+        "type": "num",
+        "default": 0.1,
+        "min": 0.01,
+        "max": 1,
+        "step": 0.01,
+        "info": "How hard gravity and the compass pull the gyroscope's estimate back (Madgwick's β). Higher corrects drift sooner but lets vibration and magnetic disturbance through; lower is smoother."
+      },
+      {
+        "id": "accel_range",
+        "name": "Acceleration range",
+        "type": "enum",
+        "default": 0,
+        "options": [
+          {
+            "v": 0,
+            "label": "±2 g"
+          },
+          {
+            "v": 1,
+            "label": "±4 g"
+          },
+          {
+            "v": 2,
+            "label": "±8 g"
+          },
+          {
+            "v": 3,
+            "label": "±16 g"
+          }
+        ],
+        "info": "Larger ranges handle shocks, smaller ranges resolve gentle tilts.",
+        "expert": true
+      },
+      {
+        "id": "gyro_range",
+        "name": "Rotation range",
+        "type": "enum",
+        "default": 1,
+        "options": [
+          {
+            "v": 0,
+            "label": "±250 °/s"
+          },
+          {
+            "v": 1,
+            "label": "±500 °/s"
+          },
+          {
+            "v": 2,
+            "label": "±1000 °/s"
+          },
+          {
+            "v": 3,
+            "label": "±2000 °/s"
+          }
+        ],
+        "info": "Highest rotation speed that is measured without clipping. The fusion adds the rotation up, so a clipped bump turns the heading: the default leaves room.",
+        "expert": true
+      },
+      {
+        "id": "mag_offset_x",
+        "name": "Compass offset X",
+        "type": "num",
+        "unit": "µT",
+        "default": 0,
+        "min": -1000,
+        "max": 1000,
+        "step": 0.1,
+        "expert": true,
+        "info": "Hard-iron offset in the axes of mx, my, mz. Set all three to 0, turn the mounted sensor slowly through every direction, then set each to the middle of the lowest and highest value its axis showed."
+      },
+      {
+        "id": "mag_offset_y",
+        "name": "Compass offset Y",
+        "type": "num",
+        "unit": "µT",
+        "default": 0,
+        "min": -1000,
+        "max": 1000,
+        "step": 0.1,
+        "expert": true
+      },
+      {
+        "id": "mag_offset_z",
+        "name": "Compass offset Z",
+        "type": "num",
+        "unit": "µT",
+        "default": 0,
+        "min": -1000,
+        "max": 1000,
+        "step": 0.1,
+        "expert": true
+      },
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x69",
+            "label": "0x69"
+          },
+          {
+            "v": "0x68",
+            "label": "0x68"
+          }
+        ],
+        "default": "0x69",
+        "rebuild": true,
+        "expert": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true,
+        "expert": true
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}",
+      "i2c:{mux_ch}:0x0C"
+    ],
+    "dashboard": {
+      "widget": "imu",
+      "ports": {
+        "pitch": "pitch",
+        "roll": "roll",
+        "yaw": "heading"
+      }
+    },
+    "source": "driver"
   }
 ]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import bundled from '../assets/catalog.json';
 import { CatalogIndex } from './catalog';
@@ -9,7 +9,10 @@ import { sha256Hex, writeBundle } from '../device/package';
 import type { ConfigNode, NodeTypeDescriptor } from '../protocol/messages';
 
 const catalog = new CatalogIndex(bundled as unknown as NodeTypeDescriptor[]);
-const file = (id: string) => readFileSync(resolve(process.cwd(), '../drivers', `${id}.json`), 'utf8');
+const drivers = resolve(process.cwd(), '../drivers');
+// A declarative driver is drivers/<id>.json, a bundled code package drivers/<id>/driver.json.
+const file = (id: string) =>
+  readFileSync(existsSync(resolve(drivers, `${id}.json`)) ? resolve(drivers, `${id}.json`) : resolve(drivers, id, 'driver.json'), 'utf8');
 const nodes = (...types: string[]): ConfigNode[] => types.map((type, i) => ({ id: `n${i}`, type, ui: { x: 0, y: 0 } }));
 
 describe('what a driver can do (proposal §2.5)', () => {

@@ -451,7 +451,7 @@ A custom block is a driver or a logic block written in C (proposal §1). It is b
 and the device runs that module in a VM with fixed memory and a budget per call. Bundled, reviewed packages can be
 compiled into the firmware instead. This section is the guide to read before writing one (`drivers_guide` with
 section `code`); `sdk/examples/demo_counter` (a logic block) and `sdk/examples/demo_servo` (an I2C actuator) are the
-worked examples.
+worked examples, and [Examples](#examples) lists the larger ones.
 
 ### When to write code
 
@@ -904,8 +904,9 @@ Without the desktop app, build on the command line and give the bundle text to `
 The same sources and the same imports serve both, so test vectors give the same results. Which one runs: a bundled
 package runs natively when it is compiled in; an installed package runs in the VM when the firmware has one, else
 natively when it is compiled in, else not at all (`unsupported`). A native package is ordinary firmware code: it is
-reviewed like any native node, since nothing contains it. M23 bundles no package; for comparing back ends,
-`caznic-tool` builds `sdk/examples` and `sim/tests/packages` natively with `-DCAZNIC_NATIVE_EXTRA=<dir>`.
+reviewed like any native node, since nothing contains it. The firmware bundles `bno085` and `icm20948_fusion`
+(M24); for comparing back ends, `caznic-tool` builds `sdk/examples` and `sim/tests/packages` natively with
+`-DCAZNIC_NATIVE_EXTRA=<dir>`.
 
 ### The node type a package becomes
 
@@ -917,3 +918,35 @@ reviewed like any native node, since nothing contains it. M23 bundles no package
   has none of them.
 - Resources as for a driver file, aux addresses included; a logic block takes none.
 - `drv.list` marks packages with `code` (`wasm` or `native`) and `bytes`.
+
+### Examples
+
+- **`sdk/examples/pid`** is the reference for code logic: a PID controller to read next to the built-in *PID* block
+  (`math_pid.c`), with the same parameters and behaviour (derivative on the measurement, anti-windup that stops the
+  integral exactly at the limit, Min…Max, Reverse, "Output when off"). It takes dt from `cz_micros()` rather than the
+  nominal period, so the gains keep their meaning per second when polls come late; the first poll after a start is P
+  only, and a gap over 0.5 s starts the time base again. Its gains and limits are `live`: an empty `drv_write` (with
+  `write.min_ms` 1000) keeps the integral when they change instead of restarting the block. The setpoint is an input
+  only, because a package input cannot fall back to a parameter: wire a *Number* block for a fixed one. Seven logic
+  vectors cover P, the integral, anti-windup, the derivative, Enable, invalid inputs and Reverse. 837 bytes, about 100
+  instructions per poll.
+- **`drivers/icm20948_fusion`** is the bundled driver example, compiled natively into the firmware. Every 10 ms it
+  reads the ICM-20948's accelerometer and gyroscope and the AK09916 compass (aux 0x0C, through bypass), and a Madgwick
+  filter fuses them into *Roll*, *Pitch* and a magnetic *Heading* (0–360°); the quaternion, the raw axes and a
+  *Compass* flag are expert outputs, *Drift correction* is the filter gain β, and hard-iron offsets correct the
+  compass. The first sample sets the orientation directly (gravity and the tilt-corrected compass); later ones
+  integrate the gyroscope over the real time since the last one (`cz_micros`) and then correct towards gravity and,
+  while the compass has a reading from the last 100 ms, towards north (6-DOF otherwise). Fusion belongs inside the
+  driver that reads the sensor, not in a logic block over another driver's outputs, which would mix three
+  unsynchronised rates. It replaces the declarative `icm20948` driver: the resource check refuses both on one chip.
+  Nine vectors carry detect, init and poll transcripts with the fused values they must give; a poll uses about 1 200
+  instructions and under 1 ms of bus time.
+- **`drivers/bno085`** (BNO085, BNO080, BNO086) is a bundled code driver, compiled natively into the firmware. It is a
+  small SHTP/SH-2 client of its own rather than CEVA's SH-2 library. `drv_detect` asks for the product ID; `drv_init`
+  soft-resets the hub, waits for its reset message and enables a rotation report at the poll period (*Heading from*:
+  the rotation vector with the magnetometer, or the game rotation vector without it). Packets longer than one
+  256-byte transfer are read as continuations, and a malformed header fails the call instead of reading on. `drv_poll`
+  keeps the last values when no report came, enables the report again when the hub's reset message shows up or after
+  a second without reports, and fails after three seconds so the node restarts the hub. Its vectors show what
+  transcripts of a stateful protocol look like: a full boot with a continued advertisement, a batched packet, a hub
+  reset and an empty poll.

@@ -788,7 +788,7 @@ Resource `i2c:<mux_ch>:<addr>`.
 | `deadband` · Deadband | `in` num | `out` num | `width` 1 | Output changes only when the input moved more than `width` from the last output (noisy sliders). |
 | `accumulate` · Accumulate | `in` num · `reset` bool | `value` num | `gain` 1 · `min` 0 · `max` 100 · `start` 0 **S** | Adds `gain ×` each change of `in` to `value`, clamped. Turns an endless encoder position into a bounded level without a dead zone. |
 | `expression` · Expression | `a` `b` `c` `d` num | `out` num | `expr` "a" | Formula in the driver expression language (§5.5) over the inputs. **E** |
-| `pid` · PID | `setpoint` num (param) · `measured` num · `enable` bool (true) | `out` num · `error` num | `kp` 1 · `ki` 0 · `kd` 0 · `out_min` 0 · `out_max` 100 · `off_value` 0 · `reverse` false | Derivative on the measurement, anti-windup by conditional integration; off or invalid gives `off_value` and clears the integral. **E** |
+| `pid` · PID | `setpoint` num (param) · `measured` num · `enable` bool (true) | `out` num · `error` num | `kp` 1 · `ki` 0 · `kd` 0 · `out_min` 0 · `out_max` 100 · `off_value` 0 · `reverse` false | Derivative on the measurement, anti-windup that stops the integral where the output reaches a limit; off or invalid gives `off_value` and clears the integral. **E** |
 | `rate` · Rate of change | `value` num | `rate` num/s | `smooth` 0.2 s | Change per second, smoothed. **E** |
 | `peak` · Peak hold | `value` num · `reset` bool | `peak` num | `mode` max \| min | Highest (lowest) value since the last rising `reset`. **E** |
 
@@ -1545,7 +1545,7 @@ to a WebAssembly module (proposal §1). The guide for authors, people and AI ali
   most 4 packages and 6 code blocks.
 - **Native back end**: bundled, reviewed packages (`drivers/<id>/` with `"native": true`) compile into the firmware
   from the same sources (`native_packages.cmake`) and run without the VM, with the import-time budget only and one
-  instance per package. M23 bundles none.
+  instance per package. The firmware bundles `bno085` and `icm20948_fusion` (M24).
 - **Building**: `@caznic/sdk` builds with clang and wasm-ld of LLVM 21 compiled to WebAssembly (`@yowasp/clang`), so
   Node and the desktop app (`drivers_build`) give byte-identical modules. `caznic-tool driver check|test|build`
   checks packages on the host, on either back end.
@@ -2588,8 +2588,10 @@ Emscripten), WAMR 2.4.6 with metering, the `drvvm` task and the iosched hand-off
 native back end, `caznic-tool driver`, and from M24's list already `drivers_build` and the guide's code section
 (§5.10, DRIVERS.md "Code"). Verified without hardware by `test_vm` (module rules, budgets, traps), `test_code_*`
 (loader, nodes, vectors, back-end parity, end to end), `test_kvstore` and `test_proto_code`, SDK reproducibility
-(`caznic-driver build --check`) and the app's Vitest cases; on hardware by HARDWARE-SMOKE-TEST.md §17. Next: M24
-(code examples `icm20948_fusion`, `bno085`, `pid`) and M25 (review pass).
+(`caznic-driver build --check`) and the app's Vitest cases; on hardware by HARDWARE-SMOKE-TEST.md §17. **M24, custom
+blocks: AI and examples, is done**: `pid` as the SDK example of a logic block, and `bno085` (SH-2 over SHTP) and
+`icm20948_fusion` (Madgwick) as bundled native drivers, each with test vectors that both back ends pass; the catalog
+lists bundled code packages. On hardware by HARDWARE-SMOKE-TEST.md §18. Next: M25 (review pass).
 
 ---
 
