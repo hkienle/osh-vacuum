@@ -9,7 +9,7 @@ import type { z } from 'zod';
 import type { Transport } from '../platform';
 import { Emitter } from '../lib/emitter';
 import { LineDecoder, encodeLine, type LineStats } from '../protocol/framing';
-import { AppError } from '../protocol/errors';
+import { AppError, LINK_TIMEOUT_HINT } from '../protocol/errors';
 import { ResponseFrame } from '../protocol/messages';
 
 export interface ClientOptions {
@@ -179,7 +179,7 @@ export class DeviceClient {
     if (!pending) return;
     this.inFlight.delete(id);
     this.counters.timeouts++;
-    pending.reject(new AppError('timeout', `No answer to "${pending.cmd}"`));
+    pending.reject(new AppError('timeout', `No answer to "${pending.cmd}"`, { hint: LINK_TIMEOUT_HINT }));
     this.pump();
   }
 

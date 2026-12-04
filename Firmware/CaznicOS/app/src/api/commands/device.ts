@@ -3,14 +3,20 @@ import { z } from 'zod';
 import { defineCommand, type CommandContext } from '../registry';
 import { Empty } from './common';
 import { isUnsaved } from './graph';
-import { getSession, requireSession } from '../../device/session';
+import { getSession, requireSession, type DeviceSession } from '../../device/session';
+import { ArmResult, preview } from '../../device/preview';
 import { AppError } from '../../protocol/errors';
+import { GraphGetResult, type ConfigNode } from '../../protocol/messages';
+import { parseConfigText } from '../../model/migrate';
 import { getState } from '../../state/store';
 import { askUser } from '../../state/confirm';
 import { releaseAllHolds } from '../../device/holds';
-import { armSentence, commandsSentence, configReach } from '../../model/reach';
+import { armSentence, commandsSentence, configReach, reachesBeyond } from '../../model/reach';
 
 const Ok = z.looseObject({});
+
+/** The defaults the board was designed for (PLAN §5.3); past them the person confirms. */
+export const SAFE_LIMITS = { current_a: 20, cell_min_v: 3.0, ntc_max_c: 80 } as const;
 
 const SettingsInput = z
   .object({
@@ -27,6 +33,46 @@ const SettingsInput = z
     ble: z.object({ mode: z.enum(['always', 'button', 'off']).optional().describe('always = advertise all the time; button = only for 2 min after PLUS and MINUS are held together for 2 s; off = no Bluetooth') }).optional(),
   })
   .describe('Any subset of the device settings');
+
+type Protect = NonNullable<z.output<typeof SettingsInput>['protect']>;
+
+/**
+ * Limits past the board's defaults are confirmed by the person, whoever asks (the Settings screen, an AI, a script).
+ * Simple mode shows them read-only, so they are not changed there at all.
+ */
+async function confirmLimits(ctx: CommandContext, protect: Protect | undefined): Promise<void> {
+  if (!protect || !Object.values(protect).some((v) => v !== undefined)) return;
+  if (getState().ui.mode !== 'expert') {
+    throw new AppError('refused', 'Safety limits are read-only in Simple mode', {
+      hint: 'Switch to Expert mode (Settings › Safety) to change them.',
+    });
+  }
+  const past: string[] = [];
+  if (protect.current_a !== undefined && protect.current_a > SAFE_LIMITS.current_a) past.push(`a current limit of ${protect.current_a} A`);
+  if (protect.cell_min_v !== undefined && protect.cell_min_v < SAFE_LIMITS.cell_min_v) past.push(`a cut-off of ${protect.cell_min_v} V per cell`);
+  if (protect.ntc_max_c !== undefined && protect.ntc_max_c > SAFE_LIMITS.ntc_max_c) past.push(`a temperature limit of ${protect.ntc_max_c} °C`);
+  if (!past.length) return;
+  const what = past.join(' and ');
+  const ok = await askUser({
+    title: 'Protect less than the default?',
+    body: `${what[0]!.toUpperCase()}${what.slice(1)} ${past.length > 1 ? 'go' : 'goes'} past the default the board was designed for. Only do this if the motor, battery and wiring are rated for it.`,
+    confirm: 'Change',
+    danger: true,
+    requestedBy: ctx.source,
+  });
+  if (!ok) throw new AppError('cancelled', 'Cancelled: the limits stay as they were');
+}
+
+/**
+ * The modules the device runs. While the device is behind (the working graph has errors or was refused) that is an
+ * older graph than the editor shows, and the arm question has to name what arming really lets move.
+ */
+async function runningNodes(session: DeviceSession): Promise<ConfigNode[]> {
+  await preview.flush();
+  if (!getState().graph.behind) return getState().graph.doc.nodes;
+  const { text } = await session.fetchDocument('graph.get', {}, GraphGetResult);
+  return parseConfigText(text).nodes;
+}
 
 /** Turning Bluetooth off over a Bluetooth link ends that link, button-only hides the device: ask first. */
 async function confirmBluetoothChange(ctx: CommandContext, mode: string | undefined): Promise<void> {
@@ -88,10 +134,12 @@ export const deviceCommands = {
   setSettings: defineCommand({
     name: 'device.set_settings',
     title: 'Change device settings',
-    description: 'Changes device settings (stored immediately on the device). Changing the Bluetooth mode over a Bluetooth connection asks the user first.',
+    description:
+      'Changes device settings (stored immediately on the device). Safety limits change only in Expert mode, and a limit past the default (current above 20 A, cut-off below 3.0 V per cell, temperature above 80 °C) asks the user first, as does changing the Bluetooth mode over a Bluetooth connection.',
     input: SettingsInput,
     needs: 'control',
     run: async (ctx, input) => {
+      await confirmLimits(ctx, input.protect);
       await confirmBluetoothChange(ctx, input.ble?.mode);
       const session = requireSession();
       await session.client.request('sys.set', input, { schema: Ok });
@@ -132,29 +180,38 @@ export const deviceCommands = {
     name: 'device.arm_outputs',
     title: 'Arm outputs during preview',
     description:
-      'Allows motor, brush and actuator modules (relays, servos) to run while an unsaved preview is active (they are held off otherwise). With actuators in the configuration the person confirms what it lets move.',
+      'Allows motor, brush and actuator modules (relays, servos) to run while an unsaved preview is active (they are held off otherwise). With actuators or modules that send commands in the running graph the person confirms what it lets move, every time. A preview that adds such a module drops the arm.',
     input: z.object({ armed: z.boolean() }),
     needs: 'control',
     run: async (ctx, input) => {
-      const { graph, catalog } = getState();
-      const reach = configReach(graph.doc.nodes, catalog.index);
-      const beyond = reach.moves.some((m) => m !== 'the motor' && m !== 'the brush') || reach.commands.length > 0;
-      if (input.armed && beyond) {
-        const ok = await askUser({
-          title: 'Arm the outputs?',
-          body: [
-            armSentence(reach),
-            'STOP, a fault, the device menu and losing the app hold them again: the device sends the safe bytes of each module. That is best effort, not the hard cut of motor and brush, and the current limits do not see modules with their own supply.',
-            commandsSentence(reach),
-          ]
-            .filter(Boolean)
-            .join(' '),
-          confirm: 'Arm',
-          requestedBy: ctx.source,
-        });
-        if (!ok) throw new AppError('cancelled', 'Cancelled: the outputs stay held');
+      const session = requireSession();
+      if (input.armed) {
+        const { catalog, ui } = getState();
+        const nodes = await runningNodes(session);
+        if (nodes.some((n) => reachesBeyond(catalog.index.get(n.type)))) {
+          const reach = configReach(nodes, catalog.index);
+          const holds =
+            ui.mode === 'expert'
+              ? 'the device sends the safe bytes of each module'
+              : 'the device puts each module back into its safe state';
+          const ok = await askUser({
+            title: 'Arm the outputs?',
+            body: [
+              armSentence(reach),
+              `STOP, a fault, the device menu and losing the app hold them again: ${holds}. That is best effort, not the hard cut of motor and brush, and the current limits do not see modules with their own supply.`,
+              commandsSentence(reach),
+            ]
+              .filter(Boolean)
+              .join(' '),
+            confirm: 'Arm',
+            requestedBy: ctx.source,
+          });
+          if (!ok) throw new AppError('cancelled', 'Cancelled: the outputs stay held');
+        }
       }
-      await requireSession().client.request('safety.arm', input, { schema: Ok });
+      const result = await session.client.request('safety.arm', input, { schema: ArmResult });
+      // The sys frames say it too, but only twice a second: the switch follows the answer at once.
+      session.setArmed(result.armed ?? input.armed);
       return {};
     },
     summarize: (input) => (input.armed ? 'armed' : 'disarmed'),

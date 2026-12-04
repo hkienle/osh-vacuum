@@ -15,7 +15,7 @@ import { Empty, ParamValueInput, follow } from './common';
 import { getSession, type DeviceSession } from '../../device/session';
 import { getState, patch } from '../../state/store';
 import { AppError } from '../../protocol/errors';
-import { deriveHardware, deriveSettings, settable, type HardwareField, type SettingField } from '../../model/settings';
+import { deriveHardware, deriveSettings, pendingPin, settable, type HardwareField, type SettingField } from '../../model/settings';
 import { setParams, findNode } from '../../model/graph';
 import { hasErrors, paramIssue } from '../../model/validate';
 import { HardwareResult, ValuesResult, type ConfigDoc, type ParamDesc, type ParamValue } from '../../protocol/messages';
@@ -33,7 +33,20 @@ function requireValuesSession(): DeviceSession {
   const session = valuesSession();
   if (session) return session;
   if (!getSession()) throw new AppError('disconnected', 'Settings are stored on the device: connect one first (or use the simulator).');
+  if (getState().connection.status !== 'ready') throw new AppError('disconnected', 'Reconnecting… Settings can be changed again once the device is back.');
   throw new AppError('unsupported', 'This firmware keeps no set values; update it, or change the configuration with graph_set_params.');
+}
+
+/**
+ * Refuses a setting pinned only in the unsaved changes: the configuration the device runs does not pin it, so the
+ * device would refuse its set value (or keep it for the wrong configuration). Checked before anything is sent.
+ */
+function refusePendingPin(doc: ConfigDoc, key: string): void {
+  if (!pendingPin(doc, getState().configs.stored, key)) return;
+  const field = deriveSettings(doc, getState().catalog.index).flatMap((g) => g.fields).find((f) => f.key === key);
+  throw new AppError('bad_args', `${field?.label ?? key} is new in the unsaved changes: Apply first, then change it`, {
+    hint: 'Apply (configs_save) stores the configuration with this setting; after that it can be changed here.',
+  });
 }
 
 function requireControl(): void {
@@ -52,13 +65,14 @@ function describeParam(param: ParamDesc) {
   };
 }
 
-function settingOut(field: SettingField) {
+function settingOut(field: SettingField, pending: boolean) {
   return {
     key: field.key,
     label: field.label,
     value: field.value,
     default: field.configured,
     ...(field.set ? { set: true } : {}),
+    ...(pending ? { pending: 'new in the unsaved changes: changeable after Apply (configs_save)' } : {}),
     ...(field.settable ? {} : { fixed: field.param.hardware ? 'hardware fact: change it with hardware_set' : 'changes the structure: change it in the configuration' }),
     ...describeParam(field.param),
   };
@@ -84,7 +98,10 @@ function pinnedSetting(doc: ConfigDoc, key: string): { node: string; param: Para
   if (!param) throw new AppError('not_found', `"${nodeId}" has no parameter "${paramId}"`);
   if (param.hardware) throw new AppError('bad_args', `${key} is a fact of the vacuum: change it with hardware_set (My vacuum)`);
   if (!doc.settings?.some((pin) => pin.node === nodeId && pin.param === paramId)) {
-    throw new AppError('bad_args', `${key} is not one of the configuration's settings (pin it with graph_pin_settings, or use graph_set_params)`);
+    throw new AppError(
+      'bad_args',
+      `${key} is not one of the configuration's settings (pin it with graph_pin_settings and store that with configs_save before setting it, or change the configuration with graph_set_params)`,
+    );
   }
   if (!settable(param)) throw new AppError('bad_args', `${key} changes the configuration's structure: change it with graph_set_params`);
   return { node: nodeId, param };
@@ -135,7 +152,11 @@ export const settingsCommands = {
       return {
         configuration: configs.active ?? graph.doc.id,
         stored_on_device: Boolean(valuesSession()),
-        groups: groups.map((g) => ({ module: g.node, title: g.title, fields: g.fields.map(settingOut) })),
+        groups: groups.map((g) => ({
+          module: g.node,
+          title: g.title,
+          fields: g.fields.map((f) => settingOut(f, Boolean(valuesSession()) && pendingPin(graph.doc, configs.stored, f.key))),
+        })),
       };
     },
   }),
@@ -144,7 +165,7 @@ export const settingsCommands = {
     name: 'settings.set',
     title: 'Change settings',
     description:
-      'Changes settings, keyed "module.parameter". They take effect at once and are stored on the device for the running configuration, without changing the configuration itself (settings_reset undoes them). Only parameters the configuration pinned as settings.',
+      'Changes settings, keyed "module.parameter". They take effect at once and are stored on the device for the running configuration, without changing the configuration itself (settings_reset undoes them). Only parameters the configuration pinned as settings; a pin that is new in the unsaved changes (settings_get: pending) works after Apply.',
     input: z.object({ values: z.record(SettingKey, ParamValueInput).describe('e.g. {"speed.levels": [40, 70, 100]}') }),
     needs: 'none',
     run: async (ctx, input) => {
@@ -159,6 +180,7 @@ export const settingsCommands = {
       const doc = getState().graph.doc;
       for (const [key, value] of Object.entries(input.values)) {
         const { param } = pinnedSetting(doc, key);
+        refusePendingPin(doc, key);
         const issue = paramIssue(param, value);
         if (issue) throw new AppError('bad_args', `${key}: ${issue}`);
       }
@@ -181,6 +203,7 @@ export const settingsCommands = {
     needs: 'control',
     run: async (ctx, input) => {
       const session = requireValuesSession();
+      for (const key of input.keys ?? []) refusePendingPin(getState().graph.doc, key);
       follow(ctx, 'settings');
       const result = await session.client.request('values.reset', input.keys ? { keys: input.keys } : {}, { schema: ValuesResult });
       storeValues(result);

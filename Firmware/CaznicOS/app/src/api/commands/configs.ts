@@ -12,7 +12,7 @@ import { ConfigIdText, Empty, follow } from './common';
 import { isUnsaved } from './graph';
 import { requireSession } from '../../device/session';
 import { preview } from '../../device/preview';
-import { restoreDraft } from '../../device/drafts';
+import { releaseDraft, restoreDraft } from '../../device/drafts';
 import { AppError } from '../../protocol/errors';
 import { ConfigDoc, GraphLoadResult } from '../../protocol/messages';
 import { getState, patch } from '../../state/store';
@@ -30,7 +30,7 @@ const CfgOk = z.looseObject({});
  * values the device dropped because they no longer fit the stored configuration ("<node>.<param>").
  */
 async function writeConfig(doc: ConfigDoc, activate: boolean): Promise<string[]> {
-  const problems = validateConfig(doc, getState().catalog.index);
+  const problems = validateConfig(doc, getState().catalog.index, getState().device.hello?.limits);
   if (hasErrors(problems)) throw new AppError('invalid_graph', 'The configuration has problems', { details: problems });
   const session = requireSession();
   const write = async () => {
@@ -70,17 +70,27 @@ function settingName(doc: ConfigDoc, key: string): string {
   return node && param ? `${catalog.title(node)} › ${param.name}` : key;
 }
 
-/** Asks before a command drops unsaved edits of the working graph; throws `cancelled` when the person says no. */
+/**
+ * Asks before a command drops unsaved edits of the working graph; throws `cancelled` when the person says no. A yes
+ * also ends their draft once the editor leaves the configuration.
+ */
 async function confirmDiscard(ctx: CommandContext, action: { doing: string; verb: string }): Promise<void> {
   if (!isUnsaved()) return;
+  const { doc } = getState().graph;
   const ok = await askUser({
     title: 'Discard unsaved changes?',
-    body: `The changes to "${getState().graph.doc.name}" are not stored. ${action.doing} drops them.`,
+    body: `The changes to "${doc.name}" are not stored. ${action.doing} drops them.`,
     confirm: `Discard and ${action.verb}`,
     danger: true,
     requestedBy: ctx.source,
   });
   if (!ok) throw new AppError('cancelled', 'Cancelled: the working graph has unsaved changes');
+  releaseDraft(doc.id);
+}
+
+/** Parser and schema details for Expert mode and AI clients; Simple mode just says it is no configuration. */
+function parseDetail(ctx: CommandContext): { detail: boolean } {
+  return { detail: ctx.source === 'ai' || getState().ui.mode === 'expert' };
 }
 
 /** Asks before Apply overwrites a different stored configuration. */
@@ -178,6 +188,8 @@ export const configCommands = {
       const doc = ConfigDoc.parse({ ...working, ...(input.id ? { id: input.id } : {}), ...(input.name ? { name: input.name } : {}) });
       await confirmJ40Uart(ctx, doc.nodes);
       const dropped = await writeConfig(doc, true);
+      // Stored under another id: the old configuration's draft is done with.
+      if (doc.id !== working.id) releaseDraft(working.id);
       // The device moves hardware values into My vacuum (proposal §5.4): the editor takes the document as stored.
       const stored = carriesHardware(doc) ? await requireSession().readConfig(doc.id) : doc;
       patch('configs', { stored, active: doc.id });
@@ -199,6 +211,7 @@ export const configCommands = {
     run: async () => {
       const before = getState().graph.doc;
       const session = requireSession();
+      releaseDraft(before.id);
       await preview.reset();
       await session.ownChange(async () => {
         await session.client.request('cfg.revert', {}, { schema: CfgOk });
@@ -213,10 +226,13 @@ export const configCommands = {
   create: defineCommand({
     name: 'configs.new',
     title: 'New configuration',
-    description: 'Starts a new working configuration (empty, or a copy of the current one) under a new id. Apply stores it.',
+    description:
+      'Starts a new working configuration (empty, or a copy of the current one) under a new id. Apply stores it. Starting an empty one while the working graph has unsaved changes asks the user first.',
     input: z.object({ name: z.string().min(1).max(40), copy: z.boolean().optional().describe('Start from the current working graph') }),
     needs: 'none',
     run: async (ctx, input) => {
+      // A copy takes the unsaved changes along; an empty start drops them.
+      if (!input.copy) await confirmDiscard(ctx, { doing: 'Starting a new configuration', verb: 'start' });
       const id = freeConfigId(input.name);
       const base = input.copy ? { ...getState().graph.doc, id, name: input.name } : emptyConfig(id, input.name);
       follow(ctx, 'configuration');
@@ -303,7 +319,7 @@ export const configCommands = {
     }),
     needs: 'control',
     run: async (ctx, input) => {
-      let doc = typeof input.json === 'string' ? parseConfigText(input.json) : migrateConfig(input.json);
+      let doc = typeof input.json === 'string' ? parseConfigText(input.json, parseDetail(ctx)) : migrateConfig(input.json, parseDetail(ctx));
       if (!input.replace && getState().configs.items.some((c) => c.id === doc.id)) doc = { ...doc, id: freeConfigId(doc.id) };
       if (!doc.nodes.every((n) => n.ui)) doc = moveNodes(doc, tidyLayout(doc, getState().catalog.index));
       if (input.activate) await confirmDiscard(ctx, { doing: 'Activating the import', verb: 'activate' });
@@ -334,14 +350,15 @@ export const configCommands = {
   importFile: defineCommand({
     name: 'configs.import_file',
     title: 'Import from a file',
-    description: 'Opens a configuration file and loads it as the working graph (Apply stores it).',
+    description: 'Opens a configuration file and loads it as the working graph (Apply stores it). Unsaved changes ask first.',
     input: Empty,
     needs: 'none',
     mcp: false,
     run: async (ctx) => {
       const text = await ctx.platform.files.open('.json,application/json');
       if (text === null) return { opened: false };
-      const doc = parseConfigText(text);
+      const doc = parseConfigText(text, parseDetail(ctx));
+      await confirmDiscard(ctx, { doing: 'Opening the file', verb: 'open' });
       const laidOut = doc.nodes.every((n) => n.ui) ? doc : moveNodes(doc, tidyLayout(doc, getState().catalog.index));
       const id = getState().configs.items.some((c) => c.id === laidOut.id) ? freeConfigId(laidOut.id) : laidOut.id;
       commitEdit({ ...laidOut, id }, { kind: 'structure' });

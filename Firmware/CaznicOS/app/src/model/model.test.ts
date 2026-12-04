@@ -133,9 +133,10 @@ describe('J40 modules', () => {
       { id: 'air', type: 'drv:co2' },
       { id: 'air2', type: 'drv:co2' },
     ]).filter((p) => p.rule === 'resource');
+    // Modules are named by their title (the fixture's descriptors are named by their type).
     expect(found.map((p) => p.msg)).toEqual([
-      'J40 pin IO2 (as chip select) is already used by "tft"',
-      'The J40 UART is already used by "air"',
+      'J40 pin IO2 (as chip select) is already used by "drv:tft"',
+      'The J40 UART is already used by "drv:co2"',
     ]);
   });
 });

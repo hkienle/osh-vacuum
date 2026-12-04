@@ -51,13 +51,16 @@ export function setValueOf(param: ParamDesc, key: string, values: SetValues | un
  */
 export function deriveSettings(doc: ConfigDoc, catalog: CatalogIndex, values?: SetValues): SettingGroup[] {
   const groups = new Map<string, SettingGroup>();
-  for (const pin of doc.settings ?? []) {
+  const resolved = (doc.settings ?? []).flatMap((pin) => {
     const node = doc.nodes.find((n) => n.id === pin.node);
     const descriptor = node && catalog.get(node.type);
     const param = descriptor?.params.find((p) => p.id === pin.param);
-    if (!node || !descriptor || !param) continue;
+    return node && descriptor && param && paramVisible(param, catalog.effectiveParams(node)) ? [{ pin, node, param }] : [];
+  });
+  // Lists without the module (the dashboard card) cannot tell three "Brightness" apart: those get the module's title.
+  const shown = resolved.map(({ pin, param }) => pin.label ?? param.name);
+  for (const { pin, node, param } of resolved) {
     const configured = catalog.effectiveParams(node);
-    if (!paramVisible(param, configured)) continue;
     let group = groups.get(node.id);
     if (!group) {
       group = { node: node.id, title: catalog.title(node), fields: [] };
@@ -69,7 +72,7 @@ export function deriveSettings(doc: ConfigDoc, catalog: CatalogIndex, values?: S
       key,
       node: node.id,
       param: resolveParam(param, configured),
-      label: pin.label ?? param.name,
+      label: pin.label ?? (shown.filter((text) => text === param.name).length > 1 ? `${group.title} · ${param.name}` : param.name),
       value: set ?? configured[param.id],
       configured: configured[param.id],
       set: set !== undefined,
@@ -77,6 +80,17 @@ export function deriveSettings(doc: ConfigDoc, catalog: CatalogIndex, values?: S
     });
   }
   return [...groups.values()];
+}
+
+/**
+ * True when the setting `key` ("<node>.<param>") is pinned only in the unsaved changes, not in the stored configuration
+ * the device runs: the device takes no set value for it until Apply. The Settings tab marks such rows ("Apply first"),
+ * and `settings.set` refuses them before sending anything. False without a stored configuration (nothing to compare).
+ */
+export function pendingPin(doc: ConfigDoc, stored: ConfigDoc | null, key: string): boolean {
+  if (!stored) return false;
+  const pins = (d: ConfigDoc) => (d.settings ?? []).some((pin) => `${pin.node}.${pin.param}` === key);
+  return pins(doc) && !pins(stored);
 }
 
 /** Every parameter of every module, for the "Edit which settings appear" list (hardware facts live in My vacuum). */

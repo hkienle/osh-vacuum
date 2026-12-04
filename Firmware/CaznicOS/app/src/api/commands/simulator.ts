@@ -33,10 +33,11 @@ export const simulatorCommands = {
     description:
       'Simulator only: set plant values, attach or remove fake modules (they replay the driver\'s first test vector) on Qwiic (by address) or J40 (SPI by chip select, or the UART), inject a sensor value, raise a fault, change time speed.',
     input: z.object({
-      battery_v: z.number().min(0).max(40).optional(),
-      ntc_c: z.number().min(-20).max(150).optional(),
-      motor: z.object({ tacho: z.boolean().optional(), inertia_s: z.number().min(0.05).max(10).optional() }).optional(),
-      fault: z.enum(['overcurrent', 'rail_3v3']).nullable().optional().describe('null clears it'),
+      // The ranges of sim/port_host/sim_cmds.c.
+      battery_v: z.number().min(0).max(36).optional(),
+      ntc_c: z.number().min(-40).max(150).nullable().optional().describe('°C; null is an open probe'),
+      motor: z.object({ tacho: z.boolean().optional(), inertia_s: z.number().min(0.01).max(10).optional() }).optional(),
+      fault: z.enum(['overcurrent', 'rail_3v3', 'rail_5v']).nullable().optional().describe('null clears it'),
       add_device: z
         .object({
           driver: z.string(),
@@ -54,7 +55,7 @@ export const simulatorCommands = {
         })
         .optional(),
       inject: z.object({ port: PortRefText, value: z.union([z.number(), z.boolean(), z.string(), z.null()]).describe('null stops injecting') }).optional(),
-      speed: z.number().min(0.1).max(10).optional().describe('Time speed factor'),
+      speed: z.number().min(0).max(100).optional().describe('Time speed factor: 1 real time, 0 paused'),
     }),
     needs: 'device',
     run: async (_ctx, input) => {

@@ -70,6 +70,15 @@ export interface ConfigReach {
   commandsOn: CommandsOn[];
 }
 
+/**
+ * A module that arming lets move, or that commands its module whatever the arm says, beyond the motor and the brush:
+ * what the arm question names, and what a preview may not add to an armed device unasked.
+ */
+export function reachesBeyond(descriptor: NodeTypeDescriptor | undefined): boolean {
+  const driver = descriptor?.driver;
+  return Boolean(driver?.actuator?.moves || (driver?.commands && !driver.display));
+}
+
 export function configReach(nodes: readonly ConfigNode[], catalog: CatalogIndex): ConfigReach {
   const moves: string[] = [];
   const commands: string[] = [];

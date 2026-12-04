@@ -46,21 +46,33 @@ export function driverHeader(text: string): DriverHeader {
   return { id: obj.id, version: obj.version, name: typeof obj.name === 'string' ? obj.name : obj.id, ...driverReach(obj) };
 }
 
+/** "them" for what moves in the plural ("the relays"), else "it". */
+function pronoun(moves: string): 'it' | 'them' {
+  return /[^s]s$/i.test(moves.trim()) ? 'them' : 'it';
+}
+
 /**
  * What the install dialog says about a driver that moves or commands something (proposal §2.5), or null when it only
  * reads. A code package always says what its code can reach. Never "sandboxed": the host holds an actuator and limits
- * code, it does not contain what the code sends.
+ * code, it does not contain what the code sends. `expert` names safe bytes and I2C addresses; Simple mode says what
+ * they do.
  */
-export function reachText(header: DriverHeader): string | null {
+export function reachText(header: DriverHeader, expert = true): string | null {
   const parts: string[] = [];
   if (header.moves) {
+    const them = pronoun(header.moves);
+    const held = expert
+      ? `The device sends its safe bytes and holds ${them} on STOP, a fault, an unarmed preview, the device menu and before sleep.`
+      : `On STOP, a fault, an unarmed preview, the device menu and before sleep the device puts ${them} back into ${them === 'them' ? 'their' : 'its'} safe state and holds ${them} there.`;
     parts.push(
-      `${header.name} moves ${header.moves}. The device sends its safe bytes and holds it on STOP, a fault, an unarmed preview, the device menu and before sleep. That is best effort: it cannot make the module obey, and the current limits do not see a module with its own supply.`,
+      `${header.name} moves ${header.moves}. ${held} That is best effort: it cannot make the module obey, and the current limits do not see a module with its own supply.`,
     );
   }
   if (header.code) {
-    parts.push(codeSentence(header));
-    if (header.moves) parts.push('If its code fails or runs too long, the device stops its traffic and sends the safe bytes.');
+    parts.push(codeSentence(header, expert));
+    if (header.moves) {
+      parts.push(`If its code fails or runs too long, the device stops its traffic and ${expert ? 'sends the safe bytes' : 'puts what it moves back into its safe state'}.`);
+    }
   } else if (header.commands) {
     parts.push(`It sends commands to the module on J40 (${header.bus === 'spi' ? 'SPI' : 'UART'}), so it can command whatever is attached there.`);
   }
@@ -68,11 +80,13 @@ export function reachText(header: DriverHeader): string | null {
 }
 
 /** What a code package's code can reach, by its bus (M23 contract §3 D, install dialog wording). */
-function codeSentence(header: DriverHeader): string {
+function codeSentence(header: DriverHeader, expert: boolean): string {
   const name = header.name;
   switch (header.bus) {
     case 'i2c':
-      return `${name} runs its own code and can command the module at I2C address ${joinOr(header.addr ?? [])} on Qwiic: it decides itself what it sends there.`;
+      return expert
+        ? `${name} runs its own code and can command the module at I2C address ${joinOr(header.addr ?? [])} on Qwiic: it decides itself what it sends there.`
+        : `${name} runs its own code and can command any module on the Qwiic connector: it decides itself what it sends there.`;
     case 'spi':
     case 'uart':
       return `${name} runs its own code and can command the module on J40 (${header.bus.toUpperCase()}): it decides itself what it sends there.`;
