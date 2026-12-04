@@ -31,6 +31,8 @@ static const char * const kNames[ERR_COUNT] = {
   [ERR_CHECK] = "check",
   [ERR_RANGE] = "range",
   [ERR_BUDGET] = "budget",
+  [ERR_TRAP] = "trap",
+  [ERR_PENDING] = "internal",
 };
 
 const char * errName( err_t t_err ) {

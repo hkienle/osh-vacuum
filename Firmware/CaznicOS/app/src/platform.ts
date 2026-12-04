@@ -117,8 +117,39 @@ export interface McpClientSetup {
 }
 
 /** Everything a shell provides. */
+/** Files of a code package by path relative to the package ("driver.json", "src/demo.c"). */
+export type PackageFiles = Record<string, string>;
+
+/** A compiler message as clang prints it ("src/a.c:12:3: error: …"). */
+export interface BuildDiagnostic {
+  file: string;
+  line?: number;
+  col?: number;
+  severity: 'error' | 'warning' | 'note';
+  msg: string;
+}
+
+/** The result of compiling a code package (proposal §1.6). */
+export interface DriverBuild {
+  ok: boolean;
+  /** driver.json with code.wasm_sha256 set to the new module; the input text when !ok. */
+  manifest: string;
+  /** The generated src/cz_ports.h. */
+  portsHeader: string;
+  /** The module; absent when !ok. */
+  wasm?: Uint8Array;
+  /** Lower-case hex SHA-256 of wasm. */
+  sha256?: string;
+  diagnostics: BuildDiagnostic[];
+  /** Compiler output as text. */
+  log: string;
+  ms: number;
+}
+
 export interface Platform {
   kind: 'web' | 'desktop';
+  /** Compiles a code package (desktop only). Absent where building is not available. */
+  buildDriver?: (files: PackageFiles) => Promise<DriverBuild>;
   version: string;
   transports: TransportProvider[];
   flasher: Flasher | null;

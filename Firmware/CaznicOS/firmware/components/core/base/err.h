@@ -35,6 +35,9 @@ typedef enum {
   ERR_CHECK,
   ERR_RANGE,
   ERR_BUDGET,
+  // Code blocks (M23)
+  ERR_TRAP,     // a code block trapped
+  ERR_PENDING,  // a hook posted VM work and is called again later (never on the wire: "internal")
   ERR_COUNT
 } err_t;
 

@@ -26,7 +26,12 @@ if(APPLE)
 endif()
 
 # ---------------------------------------------------------------- core
+add_subdirectory("${CAZNIC_ROOT}/firmware/components/wamr" wamr)
 add_subdirectory("${CAZNIC_ROOT}/firmware/components/core" core)
+include("${CAZNIC_ROOT}/firmware/components/core/driver/native_packages.cmake" OPTIONAL RESULT_VARIABLE CAZNIC_NATIVE_CMAKE)
+if(CAZNIC_NATIVE_CMAKE)
+  caznic_native_packages(caznic_core)
+endif()
 
 # ---------------------------------------------------------------- embedded assets
 # The bundled drivers and the default configuration are compiled into the image, exactly like EMBED_TXTFILES on the
@@ -119,4 +124,5 @@ if(CAZNIC_TOOL_SOURCES)
   target_link_libraries(caznic-tool PRIVATE caznic_core caznic_port_host)
   target_compile_options(caznic-tool PRIVATE ${CAZNIC_WARNINGS})
   set_target_properties(caznic-tool PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
+  target_compile_definitions(caznic-tool PRIVATE CAZNIC_ROOT="${CAZNIC_ROOT}")
 endif()
