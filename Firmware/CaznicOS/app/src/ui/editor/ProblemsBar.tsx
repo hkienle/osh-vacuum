@@ -5,7 +5,8 @@
 import s from './editor.module.css';
 import { act } from '../../api';
 import { useStore } from '../../state/store';
-import { useHasControl, useHasErrors, useProblems } from '../hooks';
+import { findNode } from '../../model/graph';
+import { useExpert, useHasControl, useHasErrors, useProblems } from '../hooks';
 import { Button } from '../components';
 import type { Problem } from '../../protocol/messages';
 
@@ -51,8 +52,19 @@ function ProblemItem({ problem }: { problem: Problem }) {
   const reveal = node ? () => void act('ui.select', { nodes: [node], reveal: true }) : undefined;
   return (
     <button type="button" className={s.problem} data-severity={problem.severity} disabled={!reveal} onClick={reveal}>
-      {node && <span className={s.problemNode}>{problem.port ? `${node}.${problem.port}` : node}</span>}
+      {node && <ProblemModule node={node} port={problem.port} />}
       <span className={s.problemText}>{problem.msg}</span>
     </button>
   );
+}
+
+/** Which module a problem belongs to: its title in Simple mode, its id (and port) in Expert mode. */
+function ProblemModule({ node, port }: { node: string; port: string | undefined }) {
+  const expert = useExpert();
+  const title = useStore((st) => {
+    const found = findNode(st.graph.doc, node);
+    return found ? st.catalog.index.title(found) : node;
+  });
+  if (!expert) return <span className={s.problemTitle}>{title}</span>;
+  return <span className={s.problemNode}>{port ? `${node}.${port}` : node}</span>;
 }

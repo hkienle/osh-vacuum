@@ -295,18 +295,18 @@ static void test_display_flushes_only_changes( void ) {
   graphEnvSet( "d.line2", "'x'" );
   runMs( 300 );
   TEST_ASSERT_EQUAL_UINT32( n + 1 + 17, fakeI2cXfers() );  // one flush (max 10 per second, both changes in one)
-  // the live contrast parameter runs the write sequence
+  // the live brightness parameter (contrast, in %) runs the write sequence: 20 % is 51 of 255
   uint32_t   gen = 0;
   problem_t  items[4];
   problems_t p;
   problemsInit( &p, items, 4 );
-  cJSON * v = cJSON_CreateNumber( 16 );
+  cJSON * v = cJSON_CreateNumber( 20 );
   TEST_ASSERT_EQUAL( ERR_OK, runtimeParam( "d", "contrast", v, &p, &gen ) );
   cJSON_Delete( v );
   runMs( 200 );
   const fake_xfer_t * last = fakeI2cLogAt( fakeI2cLogCount() - 1 );
   TEST_ASSERT_EQUAL_HEX8( 0x81, last->w[1] );
-  TEST_ASSERT_EQUAL_HEX8( 16, last->w[2] );
+  TEST_ASSERT_EQUAL_HEX8( 0x33, last->w[2] );
 }
 
 // The screen chosen by Show screen, its slots, labels and icon; a screen that is not used shows Screen 1; Trend keeps

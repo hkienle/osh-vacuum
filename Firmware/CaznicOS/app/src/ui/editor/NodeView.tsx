@@ -3,12 +3,11 @@
  * left and outputs right in rows, each output with its live value; a few inline fields below. Fixed width.
  * Everything is read from the store by node id, so the canvas only passes the id.
  */
-import { memo, useEffect, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type TouchEvent as ReactTouchEvent } from 'react';
+import { memo, useEffect, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type TouchEvent as ReactTouchEvent } from 'react';
 import { Handle, Position, useConnection, useReactFlowStoreApi, type Node, type NodeProps } from '@xyflow/react';
 import s from './editor.module.css';
 import { getState, useStore } from '../../state/store';
 import { useLiveValue } from '../../state/live';
-import { act } from '../../api';
 import { findNode } from '../../model/graph';
 import { isCodeBlock, isCodeLogic, nodeTitle, paramVisible, resolveParam } from '../../model/catalog';
 import { typesCompatible, visiblePorts } from '../../model/ports';
@@ -19,10 +18,10 @@ import { useExpert } from '../hooks';
 import { formatPortValue } from '../format';
 import { CODE_ERRORS, logicTiming } from '../strings';
 import { CategoryGlyph, CustomMark } from './CategoryGlyph';
-import { NODE_WIDTH, NODE_WIDTH_WIDE, connectedInputs, connectedOutputs, idFollowingLabel } from './graph-view';
+import { NODE_WIDTH, NODE_WIDTH_WIDE, connectedInputs, connectedOutputs } from './graph-view';
 import { setEditor, useEditor } from './editor-state';
 import { dragDoc, pickUpWire, type Link } from './wire-drag';
-import { setNodeParams } from './set-params';
+import { renameModule, setNodeParams } from './set-params';
 import { wouldLoop } from '../../model/wiring';
 
 export type ModuleNode = Node<{ id: string }, 'module'>;
@@ -114,10 +113,22 @@ function NodeHeader({ node, descriptor }: { node: ConfigNode; descriptor: NodeTy
           {title}
         </span>
       )}
-      {expert && !editing && <span className={s.nodeId}>{node.id}</span>}
-      {isCodeBlock(descriptor) && <CustomMark />}
-      <NodeBadges node={node} descriptor={descriptor} />
+      <HeaderMarks node={node} descriptor={descriptor} showId={expert && !editing} />
     </div>
+  );
+}
+
+/** The id (Expert), the custom mark and the state badges, as one group that moves below the title when it must. */
+function HeaderMarks({ node, descriptor, showId }: { node: ConfigNode; descriptor: NodeTypeDescriptor; showId: boolean }) {
+  const badges = useNodeBadges(node, descriptor);
+  const custom = isCodeBlock(descriptor);
+  if (!showId && !custom && badges.length === 0) return null;
+  return (
+    <span className={s.headerMarks}>
+      {showId && <span className={s.nodeId}>{node.id}</span>}
+      {custom && <CustomMark />}
+      {badges}
+    </span>
   );
 }
 
@@ -134,7 +145,7 @@ function LogicTiming({ nodeId, descriptor }: { nodeId: string; descriptor: NodeT
   );
 }
 
-/** In Simple mode the id follows the label; in Expert mode the id is edited separately (inspector). */
+/** The title, edited in place (see `renameModule` for when the id follows it). */
 function TitleEditor({ node, initial, onDone }: { node: ConfigNode; initial: string; onDone(): void }) {
   const expert = useExpert();
   const [draft, setDraft] = useState(initial);
@@ -142,8 +153,7 @@ function TitleEditor({ node, initial, onDone }: { node: ConfigNode; initial: str
     const label = draft.trim();
     onDone();
     if (!label || label === initial) return;
-    const follow = expert ? {} : idFollowingLabel(getState().graph.doc, node.id, label);
-    void act('graph.rename_node', { node: node.id, label, ...follow });
+    void renameModule(node.id, label, expert);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') commit();
@@ -164,59 +174,76 @@ function TitleEditor({ node, initial, onDone }: { node: ConfigNode; initial: str
   );
 }
 
-function NodeBadges({ node, descriptor }: { node: ConfigNode; descriptor: NodeTypeDescriptor }) {
+/** The state badges of a module: held, disarmed, and its state when not ok. */
+function useNodeBadges(node: ConfigNode, descriptor: NodeTypeDescriptor): ReactNode[] {
   const status = useStore((st) => st.device.nodeStatus[node.id]);
   const expert = useExpert();
   const disarmed = useStore((st) => st.graph.preview && !st.device.sys?.safety.armed);
   const drivesOutputs = descriptor.resources.some((r) => r === 'motor' || r === 'brush');
   const moves = descriptor.driver?.actuator?.moves;
-  return (
-    <>
-      {moves && status?.state === 'disarmed' && (
-        <Tooltip content={`Held: the device sent the safe bytes for ${moves} and sends nothing else until the outputs may run again (arm, release STOP, close the menu).`}>
-          <span>
-            <Badge tone="warn">held</Badge>
-          </span>
-        </Tooltip>
-      )}
-      {drivesOutputs && disarmed && (
-        <Tooltip content="Motor and brush stay off during a preview until outputs are armed. The values show what they would do.">
-          <span>
-            <Badge tone="warn">disarmed</Badge>
-          </span>
-        </Tooltip>
-      )}
-      {status && status.state !== 'ok' && status.state !== 'disarmed' && (
-        <Tooltip content={stateText(status, expert)}>
-          <span>
-            <Badge tone={status.state === 'missing' || status.state === 'error' ? 'error' : 'warn'}>{stateLabel(status)}</Badge>
-          </span>
-        </Tooltip>
-      )}
-    </>
-  );
+  const badges: ReactNode[] = [];
+  if (moves && status?.state === 'disarmed') {
+    badges.push(
+      <Tooltip key="held" content={`Held: the device sent the safe bytes for ${moves} and sends nothing else until the outputs may run again (arm, release STOP, close the menu).`}>
+        <span>
+          <Badge tone="warn">held</Badge>
+        </span>
+      </Tooltip>,
+    );
+  }
+  if (drivesOutputs && disarmed) {
+    badges.push(
+      <Tooltip key="disarmed" content="Motor and brush stay off during a preview until outputs are armed. The values show what they would do.">
+        <span>
+          <Badge tone="warn">disarmed</Badge>
+        </span>
+      </Tooltip>,
+    );
+  }
+  if (status && status.state !== 'ok' && status.state !== 'disarmed') {
+    badges.push(
+      <Tooltip key="state" content={stateText(status, expert)}>
+        <span>
+          <Badge tone={stateTone(status)}>{stateLabel(status)}</Badge>
+        </span>
+      </Tooltip>,
+    );
+  }
+  return badges;
 }
 
-/** The badge of a state; a code block's own errors (trap, budget, stopped) in words. */
-function stateLabel(status: NodeStatus): string | undefined {
+/** The badge of a state in words, the same on the module and in the inspector; a code block's own errors (trap,
+ *  budget, stopped) by name. */
+export function stateLabel(status: NodeStatus): string {
   const code = status.state === 'error' && status.err ? CODE_ERRORS[status.err.code] : undefined;
   return code?.label ?? STATE_LABEL[status.state];
 }
 
-/** What the badge's tooltip says: a code error in words, its raw message only in Expert mode. */
-function stateText(status: NodeStatus, expert: boolean): string | undefined {
-  const code = status.state === 'error' && status.err ? CODE_ERRORS[status.err.code] : undefined;
-  if (!code) return status.err?.msg ?? STATE_TEXT[status.state];
-  return expert && status.err?.msg ? `${code.text} ${status.err.msg}` : code.text;
+export function stateTone(status: NodeStatus): 'error' | 'warn' {
+  return status.state === 'missing' || status.state === 'error' ? 'error' : 'warn';
 }
 
-const STATE_LABEL: Record<string, string> = { init: 'starting', missing: 'not found', error: 'error', overrun: 'slow' };
-const STATE_TEXT: Record<string, string> = {
+/**
+ * What the badge's tooltip says: a code error in words, its raw message only in Expert mode. Simple mode hides the
+ * address (unless it clashes with another module's), so there a module that does not answer points to its cable only.
+ */
+function stateText(status: NodeStatus, expert: boolean): string | undefined {
+  const code = status.state === 'error' && status.err ? CODE_ERRORS[status.err.code] : undefined;
+  if (code) return expert && status.err?.msg ? `${code.text} ${status.err.msg}` : code.text;
+  if (status.state === 'missing' && !expert) return MISSING_SIMPLE;
+  return status.err?.msg ?? STATE_TEXT[status.state];
+}
+
+const STATE_LABEL: Record<NodeStatus['state'], string> = { ok: 'ok', init: 'starting', missing: 'not found', error: 'error', overrun: 'slow', disarmed: 'held' };
+const STATE_TEXT: Record<NodeStatus['state'], string> = {
+  ok: 'The module runs.',
   init: 'The module is starting up.',
   missing: 'The device does not answer. Check the cable and the address.',
   error: 'The module reported an error.',
   overrun: 'The module takes longer than its poll interval.',
+  disarmed: 'Held until the outputs may run again.',
 };
+const MISSING_SIMPLE = 'The device does not answer. Check its cable.';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Ports
@@ -367,12 +394,15 @@ function GroupCell({ nodeId, item, linkInto, dragFrom }: { nodeId: string; item:
   );
 }
 
-/** The value an unconnected input uses (its parameter or default), as short text. */
+/** The value an unconnected input uses (its parameter or default), as short text with its unit ("90 °"). */
 function defaultText(port: PortDesc, params: Record<string, unknown>): string | null {
   const value = port.param ? params[port.param] : port.default;
   if (value === undefined || value === null) return null;
   if (typeof value === 'boolean') return value ? 'on' : 'off';
-  return typeof value === 'number' ? formatPortValue(value, port.decimals ?? 0) : String(value);
+  if (typeof value !== 'number') return String(value);
+  const text = formatPortValue(value, port.decimals ?? 0);
+  if (!port.unit) return text;
+  return port.unit === '°' ? `${text}°` : `${text} ${port.unit}`;
 }
 
 interface OutputCellProps {

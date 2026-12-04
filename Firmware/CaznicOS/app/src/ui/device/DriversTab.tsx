@@ -155,9 +155,12 @@ function NativeDevices() {
 /** Drivers installed from this app before (on any device), offered for this one. Hidden when there are none. */
 function LibraryDrivers() {
   const onDevice = useStore((st) => st.catalog.drivers);
+  const catalog = useStore((st) => st.catalog.index);
   const expert = useExpert();
   const list = useQuery('drivers.list', {}, onDevice);
-  const missing = (list.data?.library ?? []).filter((l) => !onDevice.some((d) => d.id === l.id && d.version === l.version));
+  // The device's module types say which drivers it has, also where its driver list is incomplete.
+  const versionOnDevice = (id: string): string | undefined => onDevice.find((d) => d.id === id)?.version ?? catalog.get(`drv:${id}`)?.driver?.version;
+  const missing = (list.data?.library ?? []).filter((l) => versionOnDevice(l.id) !== l.version);
   if (missing.length === 0) return null;
 
   return (
@@ -168,7 +171,7 @@ function LibraryDrivers() {
       <p className={s.note}>Drivers you installed from this app before, ready for this device.</p>
       <ul className={s.list}>
         {missing.map((l) => {
-          const other = onDevice.find((d) => d.id === l.id);
+          const other = versionOnDevice(l.id);
           return (
             <li key={l.id} className={s.row}>
               <div className={s.rowMain}>
@@ -180,11 +183,11 @@ function LibraryDrivers() {
                   <span className={`${s.rowDetail} ${s.mono}`}>
                     drv:{l.id} · {l.version}
                     {l.package ? ` · wasm ${formatBytes(l.package.bytes)}` : ''}
-                    {other ? ` · ${other.version} on the device` : ''}
+                    {other ? ` · ${other} on the device` : ''}
                   </span>
                 ) : (
                   <span className={s.rowDetail}>
-                    {plainDetail(undefined, l.version, other ? `the device has version ${other.version}` : 'not on the device yet')}
+                    {plainDetail(undefined, l.version, other ? `the device has version ${other}` : 'not on the device yet')}
                   </span>
                 )}
               </div>

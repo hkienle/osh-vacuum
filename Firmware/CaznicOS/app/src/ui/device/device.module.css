@@ -118,6 +118,25 @@
   font-size: 12px;
   line-height: 16px;
   color: var(--error-text);
+  overflow-wrap: anywhere;
+}
+
+/* A failed step: the message, then the raw error behind "Details". */
+.errorBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.errorDetails summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.errorDetails pre {
+  margin-top: var(--s1);
 }
 
 /* Rows --------------------------------------------------------------------------------------------------------------- */
@@ -153,8 +172,9 @@
 
 .rowTitle {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s2);
+  gap: var(--s1) var(--s2);
   min-width: 0;
 }
 
@@ -257,6 +277,19 @@
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
 }
 
+/* On a phone the fields go two to a row and the form's button (its last child) gets a row of its own. */
+@media (max-width: 640px) {
+  .form,
+  .form[data-cols] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .form > :last-child {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
 .formField {
   display: flex;
   flex-direction: column;
@@ -308,6 +341,17 @@
   min-height: 52px;
   padding: var(--s2) 0;
   border-bottom: 1px solid var(--line);
+}
+
+/* On a phone a step's controls go under its text. */
+@media (max-width: 640px) {
+  .step {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  .step > .actions {
+    grid-column: 2;
+  }
 }
 
 .stepNum {

@@ -9,6 +9,17 @@ import { askUser } from '../../state/confirm';
 import { linksHiddenBy } from '../../model/wiring';
 import type { ParamValue } from '../../protocol/messages';
 import { portLabel } from './ContextMenu';
+import { idFollowingLabel, idMayFollowLabel } from './graph-view';
+
+/**
+ * A new name for a module, from its title bar or the inspector. In Simple mode the id follows the label for a module
+ * added in the unsaved changes; an applied module keeps its id (see `idMayFollowLabel`). Expert mode edits the id itself.
+ */
+export async function renameModule(node: string, label: string, expert: boolean): Promise<void> {
+  const { graph, configs, device } = getState();
+  const follow = !expert && idMayFollowLabel(configs.stored, graph.doc, node, device.values?.values) ? idFollowingLabel(graph.doc, node, label) : {};
+  await act('graph.rename_node', { node, label, ...follow });
+}
 
 export async function setNodeParams(node: string, params: Record<string, ParamValue>): Promise<void> {
   const { doc } = getState().graph;

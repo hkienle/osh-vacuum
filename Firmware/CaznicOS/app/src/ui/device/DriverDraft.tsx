@@ -1,7 +1,9 @@
 /**
- * A driver file opened from disk (PLAN §5.9): three steps in the order they are meant to be done. Check needs no
- * hardware, Test runs it against the part on the bus with a full trace (and offers the trace as a test vector for the
- * file), Install adds the module type to the device.
+ * A driver file or code package opened from disk (PLAN §5.9): three steps in the order they are meant to be done.
+ * Check runs the format checks and the file's test vectors (a driver file needs no hardware, a code package the device
+ * or the simulator), Test runs it on the device with a full trace (and offers the trace as a test vector for the
+ * file), Install adds the module type to the device. Each step says what it does for this kind of file: a logic block
+ * has no bus.
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { ClipboardCopy, X } from 'lucide-react';
@@ -37,6 +39,8 @@ export function DriverDraft({ file, onClose }: { file: DriverFile; onClose(): vo
   const [test, setTest] = useState<TestResult | null>(null);
   const [addr, setAddr] = useAddress(file.json);
   const bus = useMemo(() => draftBus(file.json), [file.json]);
+  const kind = useMemo(() => draftKind(file.json), [file.json]);
+  const texts = STEP_TEXT[kind];
 
   /** Runs one step; a failed step shows its error as a toast and keeps the previous result. */
   const step = async <T,>(name: Step, run: () => Promise<T | undefined>, keep: (result: T) => void) => {
@@ -75,15 +79,15 @@ export function DriverDraft({ file, onClose }: { file: DriverFile; onClose(): vo
       </div>
 
       <ol className={s.steps}>
-        <DraftStep n={1} title="Check" text="Format and the file's own test vectors. Needs no hardware.">
-          <Button size="s" disabled={busy !== null} onClick={() => void runCheck()}>
+        <DraftStep n={1} title="Check" text={texts.check}>
+          <Button size="s" disabled={busy !== null || (kind !== 'driver' && !online)} onClick={() => void runCheck()}>
             {busy === 'check' ? 'Checking…' : 'Check'}
           </Button>
         </DraftStep>
         {check && <CheckReport result={check} />}
 
-        <DraftStep n={2} title="Test" text="Runs it against the part on the bus: init and three polls, with a bus trace.">
-          {bus === 'i2c' ? <AddressPicker addresses={addr.options} value={addr.value} onChange={setAddr} /> : <span className={s.mono}>{bus === 'none' ? 'no bus' : busLabel(bus)}</span>}
+        <DraftStep n={2} title="Test" text={texts.test}>
+          {bus === 'i2c' ? <AddressPicker addresses={addr.options} value={addr.value} onChange={setAddr} /> : bus === 'none' ? null : <span className={s.mono}>{busLabel(bus)}</span>}
           <Button size="s" disabled={busy !== null || !online || (bus === 'i2c' && !addr.value)} onClick={() => void runTest()}>
             {busy === 'test' ? 'Testing…' : 'Test on device'}
           </Button>
@@ -130,6 +134,26 @@ function draftManifest(json: string): Record<string, unknown> {
   const raw = JSON.parse(json) as Record<string, unknown>;
   return typeof raw.czpkg === 'number' && typeof raw.manifest === 'string' ? (JSON.parse(raw.manifest) as Record<string, unknown>) : raw;
 }
+
+/** A driver file (sequences), a code package for a module on a bus, or a logic block (code, no bus). */
+type DraftKind = 'driver' | 'package' | 'logic';
+
+function draftKind(json: string): DraftKind {
+  try {
+    const manifest = draftManifest(json);
+    if (!manifest.code) return 'driver';
+    return driverBus(manifest as Parameters<typeof driverBus>[0]) ? 'package' : 'logic';
+  } catch {
+    return 'driver';
+  }
+}
+
+const PACKAGE_CHECK = "Format, the code and the package's own test vectors. Needs the device or the simulator.";
+const STEP_TEXT: Record<DraftKind, { check: string; test: string }> = {
+  driver: { check: "Format and the file's own test vectors. Needs no hardware.", test: 'Runs it against the part on the bus: init and three polls, with a bus trace.' },
+  package: { check: PACKAGE_CHECK, test: 'Runs its code against the part on the bus: init and three polls, with a bus trace and what the code used.' },
+  logic: { check: PACKAGE_CHECK, test: 'Runs its code on the device: init and three polls, with what the code used. A logic block uses no bus.' },
+};
 
 /** The bus a driver file's module is on (I2C when the file says nothing readable); "none" for code logic. */
 function draftBus(json: string): ModuleBus | 'none' {
@@ -214,13 +238,13 @@ function TestReport({ result }: { result: TestResult }) {
         <Badge tone={result.init.ok ? 'ok' : 'error'} dot>
           {result.init.ok ? 'init ok' : 'init failed'}
         </Badge>
-        {!result.init.ok && result.init.err !== undefined && <span className={s.error}>{describe(result.init.err)}</span>}
         {vector !== undefined && (
           <Button size="s" variant="quiet" onClick={() => void copyText(JSON.stringify(vector, null, 2), 'Test vector')}>
             <ClipboardCopy {...ICON} /> Copy as test vector
           </Button>
         )}
       </div>
+      {!result.init.ok && result.init.err !== undefined && <SequenceError err={result.init.err} />}
       {ports.length > 0 && (
         <table className={s.table}>
           <thead>
@@ -270,6 +294,31 @@ function formatRaw(value: PortValue | undefined): string {
   return typeof value === 'number' ? String(Math.round(value * 1000) / 1000) : formatPortValue(value);
 }
 
-function describe(value: unknown): string {
-  return typeof value === 'string' ? value : JSON.stringify(value);
+/**
+ * A failed step's error: its message in words, wrapped to the panel ("drv_init returned -1 (nack)"), and the raw
+ * error object on demand.
+ */
+function SequenceError({ err }: { err: unknown }) {
+  const { text, details } = describeError(err);
+  return (
+    <div className={s.errorBlock}>
+      <p className={s.error}>{text}</p>
+      {details && (
+        <details className={s.errorDetails}>
+          <summary>Details</summary>
+          <pre className={s.result}>{details}</pre>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function describeError(err: unknown): { text: string; details: string | null } {
+  if (typeof err === 'string') return { text: err, details: null };
+  if (!err || typeof err !== 'object') return { text: String(err), details: null };
+  const { msg, code } = err as { msg?: unknown; code?: unknown };
+  const message = typeof msg === 'string' && msg ? msg : null;
+  const name = typeof code === 'string' && code ? code : null;
+  const text = message && name ? `${message} (${name})` : (message ?? name ?? 'Failed');
+  return { text, details: JSON.stringify(err, null, 2) };
 }

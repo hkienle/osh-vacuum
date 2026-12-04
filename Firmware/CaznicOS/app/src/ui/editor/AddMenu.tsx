@@ -13,6 +13,8 @@ import { useExpert } from '../hooks';
 import { CategoryGlyph } from './CategoryGlyph';
 import { CATEGORY_LABEL } from './graph-view';
 import { searchTypes, useAddModule, type PortFilter } from './add';
+import { useInWindow } from './in-window';
+import { ResultList, activeOption, optionId } from './ResultList';
 
 const MAX_RESULTS = 12;
 
@@ -41,6 +43,7 @@ export function AddMenu({ request, onClose }: { request: AddMenuRequest; onClose
     [catalog, query, expert, filter, insert],
   );
   const ref = useRef<HTMLDivElement>(null);
+  const at = useInWindow(ref, request.client);
 
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
@@ -72,7 +75,7 @@ export function AddMenu({ request, onClose }: { request: AddMenuRequest; onClose
   };
 
   return (
-    <div ref={ref} className={s.addMenu} style={menuPosition(request.client)} role="dialog" aria-label="Add a module" onKeyDown={onKeyDown}>
+    <div ref={ref} className={s.addMenu} style={at} role="dialog" aria-label="Add a module" onKeyDown={onKeyDown}>
       <input
         className={s.addSearch}
         autoFocus
@@ -80,13 +83,14 @@ export function AddMenu({ request, onClose }: { request: AddMenuRequest; onClose
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         aria-label="Search modules"
-        aria-controls="add-menu-results"
+        {...activeOption(RESULTS, results.length ? active : -1)}
       />
-      <ul id="add-menu-results" className={s.addResults} role="listbox">
+      <ResultList id={RESULTS} label="Modules" active={results.length ? active : -1}>
         {results.length === 0 && <li className={s.addEmpty}>No module matches.</li>}
         {results.map((d, i) => (
           <li
             key={d.type}
+            id={optionId(RESULTS, i)}
             role="option"
             aria-selected={i === active}
             className={s.addItem}
@@ -99,17 +103,9 @@ export function AddMenu({ request, onClose }: { request: AddMenuRequest; onClose
             <span className={s.addCategory}>{CATEGORY_LABEL[d.category]}</span>
           </li>
         ))}
-      </ul>
+      </ResultList>
     </div>
   );
 }
 
-/** Keeps the menu inside the window: it opens down-right of the pointer, or up/left near an edge. */
-function menuPosition(client: { x: number; y: number }): { left: number; top: number } {
-  const width = 280;
-  const height = 360;
-  return {
-    left: Math.min(client.x, window.innerWidth - width - 8),
-    top: Math.min(client.y, window.innerHeight - height - 8),
-  };
-}
+const RESULTS = 'add-menu-results';

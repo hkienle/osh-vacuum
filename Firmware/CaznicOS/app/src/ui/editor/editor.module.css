@@ -282,12 +282,17 @@
   --stripe: var(--error);
 }
 
+/*
+ * The title bar wraps: the title keeps its length on the first line and the id, the custom mark and the state badges
+ * go to a second line when they do not fit beside it. Only a title wider than the module itself is cut.
+ */
 .header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 var(--s2);
+  gap: 4px 6px;
+  min-height: 30px;
+  padding: 6px var(--s2);
   border-bottom: 1px solid var(--line);
 }
 
@@ -298,17 +303,30 @@
 }
 
 .title {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   font-size: var(--fs-body);
   font-weight: 500;
+  line-height: 18px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
+/* The id, the custom mark and the badges: together, right-aligned, on the title's line or the next one. */
+.headerMarks {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 6px;
+  max-width: 100%;
+  margin-left: auto;
+}
+
 .titleInput {
-  flex: 1;
+  flex: 1 1 120px;
   min-width: 0;
   height: 22px;
   padding: 0 var(--s1);
@@ -421,6 +439,28 @@
   border-radius: 50%;
   background: var(--raised);
   transition: transform var(--t-fast), opacity var(--t-fast);
+}
+
+/* On a touch screen a port takes a finger: the hit area grows outward from the module (left of an input, right of an
+   output), so it does not cover the module's own controls, and up and down to the middle of the gap to the next port
+   (rows are 24 px apart), so neighbours do not take each other's touches. */
+@media (pointer: coarse) {
+  .handle::after {
+    content: '';
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+  }
+
+  .handle:global(.target)::after {
+    left: -18px;
+    right: 0;
+  }
+
+  .handle:global(.source)::after {
+    left: 0;
+    right: -18px;
+  }
 }
 
 .handle[data-filled='true']::before {
@@ -744,6 +784,14 @@
   pointer-events: none;
 }
 
+/* Phone: along the top of the canvas, below its toolbars, the canvas's full width. */
+.dragHint[data-pinned] {
+  top: 60px;
+  left: 8px;
+  right: 8px;
+  max-width: none;
+}
+
 .dragHint[data-tone='warn'] {
   border-color: var(--warn);
   color: var(--warn-text);
@@ -896,16 +944,19 @@
   border-bottom: none;
 }
 
+/* The module's title, then its state badge; the badge moves under a long title instead of squeezing it. */
 .sectionHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s2);
+  gap: var(--s1) var(--s2);
   margin: 0;
 }
 
 .inspectorTitle {
   display: flex;
+  flex: 1 1 160px;
   align-items: center;
   gap: var(--s2);
   min-width: 0;
@@ -913,9 +964,22 @@
 
 .inspectorTitle h2 {
   margin: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A field's note with small buttons ("Only here", "Reset"): they wrap under the text when the inspector is narrow. */
+.noteLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+
+.noteActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
 }
 
 .groupHead {
@@ -952,14 +1016,14 @@
   margin: 0;
 }
 
+/* A long fact ("Uses", limit use) wraps instead of losing its end. */
 .facts dd {
   margin: 0;
-  overflow: hidden;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: 12px;
   text-align: right;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .outputs {
@@ -1122,6 +1186,10 @@
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-muted);
+}
+
+.problemTitle {
+  font-weight: 600;
 }
 
 .behind {
