@@ -20,7 +20,7 @@
   align-items: baseline;
   justify-content: space-between;
   padding-bottom: var(--s2);
-  border-bottom: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--rule);
 }
 
 .status {

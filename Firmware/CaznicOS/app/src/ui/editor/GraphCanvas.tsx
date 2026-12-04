@@ -3,11 +3,12 @@
  * Behaviour lives in canvas-hooks.ts; this file assembles it.
  */
 import { useCallback, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
-import { Background, BackgroundVariant, MiniMap, Panel, ReactFlow, useReactFlow, useViewport, type Viewport } from '@xyflow/react';
+import { Background, BackgroundVariant, MiniMap, Panel, ReactFlow, useReactFlow, useViewport } from '@xyflow/react';
 import { LayoutGrid, Maximize, Minus, Plus, Redo2, Undo2 } from 'lucide-react';
 import s from './editor.module.css';
 import { act } from '../../api';
 import { useStore } from '../../state/store';
+import { rememberView, viewOf } from '../../state/workspace';
 import { useExpert } from '../hooks';
 import { Button, IconButton } from '../components';
 import { MOD } from '../shell/shortcuts';
@@ -22,9 +23,6 @@ const EDGE_TYPES = { wire: WireEdge };
 const SNAP_GRID: [number, number] = [8, 8];
 const ZOOM = { min: 0.25, max: 2 };
 const ICON = { size: 16, strokeWidth: 1.5 };
-
-/** The last view of each configuration, for this session. */
-const savedViewports = new Map<string, Viewport>();
 
 export function GraphCanvas() {
   const configId = useStore((st) => st.graph.doc.id);
@@ -49,7 +47,7 @@ export function GraphCanvas() {
   useCanvasKeys(openMenuAt, pointer, centre);
   useFocusNode();
 
-  const saved = savedViewports.get(configId);
+  const saved = viewOf(configId);
   const onDoubleClick = (e: ReactMouseEvent) => {
     if ((e.target as Element).classList.contains('react-flow__pane')) openMenuAt({ x: e.clientX, y: e.clientY });
   };
@@ -75,7 +73,7 @@ export function GraphCanvas() {
         {...nodeEvents}
         {...wiring}
         onBeforeDelete={onBeforeDelete}
-        onMoveEnd={(_e, viewport) => savedViewports.set(configId, viewport)}
+        onMoveEnd={(_e, viewport) => rememberView(configId, viewport)}
         onPaneContextMenu={(e) => e.preventDefault()}
         connectionLineComponent={ConnectionLine}
         defaultViewport={saved}

@@ -98,8 +98,8 @@
   gap: var(--s2);
   padding: var(--s3);
   background: var(--raised);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
+  border: 1px solid var(--frame);
+  border-radius: var(--radius-l);
   box-shadow: var(--shadow-float);
 }
 
@@ -178,7 +178,7 @@
 
 .pinName {
   display: block;
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: var(--fs-label);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;

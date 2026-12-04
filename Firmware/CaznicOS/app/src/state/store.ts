@@ -24,6 +24,8 @@ export type ConnectionStatus = 'idle' | 'connecting' | 'ready' | 'reconnecting' 
 export type Tab = 'dashboard' | 'configuration' | 'settings';
 export type Mode = 'simple' | 'expert';
 export type ThemeChoice = 'light' | 'dark' | 'system';
+/** Classic: hard lines, mono labels, orange. Modern: soft lines, rounded, Jost, the caznic purple. */
+export type Design = 'classic' | 'modern';
 export type DevicePanelTab = 'configurations' | 'drivers' | 'bus' | 'firmware' | 'log' | 'simulator';
 export type ActivitySource = 'you' | 'ai' | 'device' | 'app';
 
@@ -108,6 +110,7 @@ export interface AppState {
     tab: Tab;
     mode: Mode;
     theme: ThemeChoice;
+    design: Design;
     devicePanel: DevicePanelTab | null;
     followAi: boolean;
     /** Node to centre in the editor once (set by "Show in Configuration" and by MCP). */
@@ -145,6 +148,7 @@ export const initialState = (): AppState => ({
     tab: 'dashboard',
     mode: 'simple',
     theme: 'system',
+    design: 'classic',
     devicePanel: null,
     followAi: true,
     focusNode: null,

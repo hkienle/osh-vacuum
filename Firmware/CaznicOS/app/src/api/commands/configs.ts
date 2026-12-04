@@ -11,6 +11,7 @@ import { ConfigIdText, Empty, follow } from './common';
 import { isUnsaved } from './graph';
 import { requireSession } from '../../device/session';
 import { preview } from '../../device/preview';
+import { restoreDraft } from '../../device/drafts';
 import { AppError } from '../../protocol/errors';
 import { ConfigDoc, GraphLoadResult } from '../../protocol/messages';
 import { getState, patch } from '../../state/store';
@@ -116,14 +117,16 @@ export const configCommands = {
   activate: defineCommand({
     name: 'configs.activate',
     title: 'Switch configuration',
-    description: 'Makes a stored configuration active and runs it. When the working graph has unsaved changes the user is asked first.',
+    description:
+      'Makes a stored configuration active and runs it. When the working graph has unsaved changes the user is asked first. Unsaved edits kept from an earlier session come back into the editor (restored_edits).',
     input: z.object({ id: ConfigIdText }),
     needs: 'control',
     run: async (ctx, input) => {
       await confirmDiscard(ctx, { doing: 'Switching', verb: 'switch' });
       await activateStored(input.id);
-      follow(ctx, 'dashboard');
-      return { active: input.id };
+      const restored = await restoreDraft(ctx.platform.prefs);
+      follow(ctx, restored ? 'configuration' : 'dashboard');
+      return { active: input.id, restored_edits: restored };
     },
     summarize: (input) => input.id,
     describe: (input, _result, names) => names.config(input.id),

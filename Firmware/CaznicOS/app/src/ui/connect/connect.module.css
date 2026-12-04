@@ -16,7 +16,7 @@
 }
 
 .brand {
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: 13px;
   letter-spacing: 0.24em;
   font-weight: 500;
@@ -46,16 +46,17 @@
   justify-content: space-between;
   min-height: 168px;
   padding: var(--s4);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
+  border: 1px solid var(--frame);
+  border-radius: var(--radius-l);
   background: var(--surface);
   text-align: left;
   transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+  box-shadow: var(--shadow-card);
 }
 
 .tile:hover:not(:disabled):not([data-busy='true']) {
-  background: var(--line-strong);
-  color: var(--bg);
+  background: var(--ink);
+  color: var(--ink-text);
 }
 
 .tile:hover:not(:disabled) .tileVerb {
@@ -79,7 +80,7 @@
 }
 
 .tileName {
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: 20px;
   letter-spacing: 0.04em;
   font-weight: 400;
@@ -120,7 +121,7 @@
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-l);
   background: var(--raised);
 }
 
@@ -168,7 +169,7 @@
 }
 
 .sim:hover {
-  text-decoration-color: var(--line-strong);
+  text-decoration-color: var(--focus-line);
 }
 
 .error {
@@ -177,7 +178,7 @@
   gap: var(--s3);
   padding: var(--s3);
   border: 1px solid var(--error);
-  border-radius: var(--radius);
+  border-radius: var(--radius-l);
   background: var(--error-soft);
 }
 
@@ -227,7 +228,7 @@
   min-height: 40px;
   padding: var(--s1) var(--s2) var(--s1) var(--s3);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-l);
   background: var(--surface);
 }
 
@@ -261,14 +262,14 @@
   gap: var(--s1);
   padding: var(--s3);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-l);
   background: var(--raised);
   text-align: left;
 }
 
 .choice[data-selected='true'] {
-  border-color: var(--line-strong);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+  border-color: var(--focus-line);
+  box-shadow: inset 0 0 0 1px var(--focus-line);
 }
 
 .port {

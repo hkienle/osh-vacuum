@@ -8,7 +8,7 @@
   padding: 0 6px;
   border: 1px solid currentColor;
   border-radius: var(--radius);
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: 10px;
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
@@ -112,7 +112,7 @@
 .meterFill {
   position: absolute;
   inset: 0 auto 0 0;
-  background: var(--line-strong);
+  background: var(--ink);
   transition: width var(--t-value);
 }
 
@@ -142,7 +142,7 @@
 }
 
 .cell[data-on='true'] {
-  background: var(--line-strong);
+  background: var(--ink);
 }
 
 /* Empty state: one line, one action */

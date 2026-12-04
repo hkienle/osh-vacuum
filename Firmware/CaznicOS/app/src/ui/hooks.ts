@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getState, useStore } from '../state/store';
 import { hasErrors } from '../model/validate';
+import { hasUnsavedEdits } from '../model/graph';
 import { isUnsaved } from '../api/commands/graph';
 import { run, type CommandName, type InputOf, type OutputOf } from '../api';
 
@@ -9,7 +10,7 @@ import { run, type CommandName, type InputOf, type OutputOf } from '../api';
 export function useUnsaved(): boolean {
   const doc = useStore((s) => s.graph.doc);
   const stored = useStore((s) => s.configs.stored);
-  return useMemo(() => (stored ? JSON.stringify(doc) !== JSON.stringify(stored) : doc.nodes.length > 0), [doc, stored]);
+  return useMemo(() => hasUnsavedEdits(doc, stored), [doc, stored]);
 }
 
 /** All problems (local + device), errors first. */

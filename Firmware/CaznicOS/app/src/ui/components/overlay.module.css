@@ -35,7 +35,7 @@
 
 .infoDot:hover,
 .infoDot:focus-visible {
-  border-color: var(--line-strong);
+  border-color: var(--focus-line);
   color: var(--text);
 }
 
@@ -43,8 +43,8 @@
   z-index: 50;
   min-width: 200px;
   background: var(--raised);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
+  border: 1px solid var(--frame);
+  border-radius: var(--radius-l);
   box-shadow: var(--shadow-float);
   animation: fadeIn var(--t-fast);
 }
@@ -69,8 +69,8 @@
   overflow: auto;
   transform: translate(-50%, -50%);
   background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
+  border: 1px solid var(--frame);
+  border-radius: var(--radius-l);
   box-shadow: var(--shadow-float);
   padding: var(--s6);
   display: flex;
@@ -112,7 +112,7 @@
   bottom: 0;
   width: min(560px, 100vw);
   background: var(--surface);
-  border-left: 1px solid var(--line-strong);
+  border-left: 1px solid var(--frame);
   box-shadow: var(--shadow-float);
   display: flex;
   flex-direction: column;
@@ -150,9 +150,9 @@
   overflow-wrap: anywhere;
   padding: var(--s2) var(--s3);
   background: var(--raised);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--frame);
   border-left-width: 3px;
-  border-radius: var(--radius);
+  border-radius: var(--radius-l);
   box-shadow: var(--shadow-float);
   animation: fadeIn var(--t-fast);
 }

@@ -112,7 +112,7 @@ export const connectionCommands = {
         }
         const session = await DeviceSession.connect(transport, ctx.platform, onStep, resume);
         patch('connection', { status: 'ready', label: session.label, step: null });
-        patch('ui', { tab: 'dashboard', devicePanel: null });
+        patch('ui', { devicePanel: null }); // the tab stays the one the person last used (restored after a reload)
         await ctx.platform.prefs.set(LAST_DEVICE_KEY, { transport: input.transport, device: hint?.id ?? null });
         const hello = getState().device.hello!;
         return { connected: true, device: hello.name, firmware: hello.fw, configuration: getState().configs.active };

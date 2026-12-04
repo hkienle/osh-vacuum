@@ -11,6 +11,7 @@ import { live } from '../state/live';
 import { setProviders } from '../device/transports';
 import { getSession } from '../device/session';
 import { useConfirm } from '../state/confirm';
+import { deviceOf, draftKey, watchDrafts } from '../device/drafts';
 import type { Platform } from '../platform';
 
 const prefs = new Map<string, unknown>();
@@ -177,4 +178,69 @@ describe('app against the simulated device', () => {
     expect(frame.w).toBe(13);
     expect(new Set(frame.px!.match(/.{6}/g))).toEqual(new Set(['00FF00']));
   }, 15_000);
+});
+
+describe('unsaved edits outlive the app', () => {
+  let stopDrafts: () => void;
+  beforeEach(() => {
+    stopDrafts = watchDrafts(platform.prefs);
+  });
+  afterEach(() => stopDrafts());
+
+  const keyOf = (configId: string) => draftKey(deviceOf(getState().device.hello)!, configId);
+  /** Writes what is waiting, as the page does when it is hidden or unloaded. */
+  const flushDrafts = () => window.dispatchEvent(new Event('pagehide'));
+
+  /** Like a reload: the app starts empty and connects again (to a device that, like a real one, dropped the preview). */
+  async function restart(): Promise<void> {
+    flushDrafts();
+    await getSession()?.disconnect();
+    useStore.setState(initialState());
+    history.reset();
+    sim = new InProcessSimTransport({ wasmBinary: wasm, realTime: true });
+    await run('connection.connect', { transport: 'sim' });
+  }
+
+  it('brings the edits back into the editor after a reload, marked as not on the device until Send', async () => {
+    const { id } = await run('graph.add_node', { type: 'oscillator' });
+    await restart();
+    const { graph, device } = getState();
+    expect(graph.doc.nodes.map((n) => n.id)).toContain(id);
+    expect(graph.behind).toBe(true);
+    expect(device.notice).toMatch(/back from last time/);
+    await run('graph.send', {});
+    expect(getState().graph.behind).toBe(false);
+    await until(() => getState().graph.preview); // the device runs it as a preview now
+  });
+
+  it('ends the draft with Apply and with Revert', async () => {
+    await run('graph.add_node', { type: 'oscillator' });
+    flushDrafts();
+    expect(prefs.get(keyOf('default'))).toMatchObject({ doc: { id: 'default' } });
+    await run('configs.save', {});
+    flushDrafts();
+    expect(prefs.get(keyOf('default'))).toBeNull();
+
+    await run('graph.add_node', { type: 'oscillator' });
+    flushDrafts();
+    expect(prefs.get(keyOf('default'))).not.toBeNull();
+    await run('configs.revert', {});
+    flushDrafts();
+    expect(prefs.get(keyOf('default'))).toBeNull();
+  });
+
+  it('moves the draft along when the edits become a new configuration', async () => {
+    await run('graph.add_node', { type: 'oscillator' });
+    const created = await run('configs.new', { name: 'Bench test', copy: true });
+    flushDrafts();
+    expect(prefs.get(keyOf('default'))).toBeNull();
+    expect(prefs.get(keyOf(created.id))).toMatchObject({ doc: { id: created.id } });
+  });
+
+  it('leaves a stored configuration alone when nothing was changed', async () => {
+    await restart();
+    expect(getState().graph.behind).toBe(false);
+    expect(getState().device.notice ?? '').not.toMatch(/back from last time/);
+    expect(prefs.has(keyOf('default'))).toBe(false);
+  });
 });

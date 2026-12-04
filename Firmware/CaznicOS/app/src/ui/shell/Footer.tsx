@@ -1,23 +1,17 @@
-/** Footer: activity strip (who changed what, incl. AI), Simple/Expert, theme, version. */
+/** Footer: activity strip (who changed what, incl. AI), Simple/Expert, appearance (design and theme), version. */
 import { Popover } from 'radix-ui';
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { Palette } from 'lucide-react';
 import s from './shell.module.css';
 import o from '../components/overlay.module.css';
-import { useStore, type ActivityEntry, type ThemeChoice } from '../../state/store';
+import { useStore, type ActivityEntry } from '../../state/store';
 import { act } from '../../api';
 import { IconButton, Segmented } from '../components';
 import { LABEL } from '../strings';
 import { formatClock } from '../format';
 import { useExpert } from '../hooks';
 
-const THEMES: ThemeChoice[] = ['system', 'light', 'dark'];
-const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
-
 export function Footer({ version }: { version: string }) {
   const mode = useStore((st) => st.ui.mode);
-  const theme = useStore((st) => st.ui.theme);
-  const ThemeIcon = THEME_ICON[theme];
-  const nextTheme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]!;
 
   return (
     <footer className={s.footer}>
@@ -29,9 +23,42 @@ export function Footer({ version }: { version: string }) {
         options={[{ value: 'simple', label: 'Simple' }, { value: 'expert', label: 'Expert' }]}
         onChange={(next) => void act('ui.set_mode', { mode: next })}
       />
-      <IconButton size="s" label={`Theme: ${theme}`} icon={<ThemeIcon size={14} strokeWidth={1.5} />} onClick={() => void act('ui.set_theme', { theme: nextTheme })} />
+      <Appearance />
       <span className={s.version}>v{version}</span>
     </footer>
+  );
+}
+
+/** Design (Classic / Modern) and theme (follow the system, light, dark), both stored for the next start. */
+function Appearance() {
+  const design = useStore((st) => st.ui.design);
+  const theme = useStore((st) => st.ui.theme);
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <IconButton size="s" label="Appearance" icon={<Palette size={14} strokeWidth={1.5} />} />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content className={`${o.popover} ${s.appearance}`} side="top" align="end" sideOffset={8} aria-label="Appearance">
+          <span className="label">Design</span>
+          <Segmented
+            size="s"
+            aria-label="Design"
+            value={design}
+            options={[{ value: 'classic', label: 'Classic' }, { value: 'modern', label: 'Modern' }]}
+            onChange={(next) => void act('ui.set_design', { design: next })}
+          />
+          <span className="label">Theme</span>
+          <Segmented
+            size="s"
+            aria-label="Theme"
+            value={theme}
+            options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]}
+            onChange={(next) => void act('ui.set_theme', { theme: next })}
+          />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 

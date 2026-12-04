@@ -42,7 +42,7 @@
   padding: 0;
   border: none;
   background: none;
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: var(--fs-label);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
@@ -216,7 +216,7 @@
 
 .table th {
   padding: 0 var(--s2) var(--s1) 0;
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: var(--fs-label);
   font-weight: 400;
   letter-spacing: var(--tracking-label);

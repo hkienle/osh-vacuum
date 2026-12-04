@@ -1604,7 +1604,7 @@ for the code (`protocol/errors.ts`).
 | Accessible primitives | Radix UI (tooltip, popover, dialog, select, tabs) | MIT |
 | Charts | uPlot (sparklines, history) | MIT |
 | Icons | Lucide, plus a few own glyphs for port types | ISC |
-| Fonts | Inter, JetBrains Mono, bundled locally | OFL |
+| Fonts | Inter, JetBrains Mono, Jost (Modern design), bundled locally | OFL |
 | Styling | Plain CSS with design tokens (CSS custom properties) and CSS Modules; no utility framework | – |
 | Tests | Vitest, React Testing Library, Playwright | MIT / Apache-2.0 |
 | Browser flashing | `esptool-js` (Espressif) | Apache-2.0 (verified) |
@@ -1680,7 +1680,7 @@ One Zustand store with slices; components subscribe with selectors.
 | `catalog` | node type descriptors by type; driver list |
 | `configs` | stored configurations (metadata), active id |
 | `graph` | the **working graph** (what the editor shows and the device previews), problems, dirty flag, generation, node status |
-| `ui` | tab, selection, simple/expert, theme, panels |
+| `ui` | tab, selection, simple/expert, theme, design, panels |
 | `activity` | command log (who, what, result) for the activity feed |
 
 High-rate data stays **outside** React state: `live.ts` keeps the latest value and a ring buffer (60 s) per port and
@@ -1691,6 +1691,23 @@ API; each produces an undo entry. After every edit the working graph is validate
 connected and local validation has no errors, sent as a preview: parameter changes with `graph.param` immediately
 (throttled to 20 Hz while dragging), structural changes with `graph.load` debounced by 150 ms. The device's answer
 (problems, generation) is merged into the `graph` slice.
+
+**Nothing is lost on a reload.** Everything the person sets or does is kept through `platform.prefs` (localStorage on
+the web, the app's store file on the desktop):
+
+| Kept | Where | Comes back |
+|---|---|---|
+| Simple/Expert, theme, design, follow AI | the `ui.set_*` commands | before the first render (no flicker) |
+| Last device | `connection.connect` | the Connect screen offers it again |
+| Tab | `state/workspace.ts` | after connecting, the tab the person was on |
+| Editor view (pan, zoom) per configuration | `state/workspace.ts` (the last 24) | when the canvas opens that configuration |
+| Unsaved graph edits per device and configuration | `device/drafts.ts` | when that configuration is loaded again |
+
+A draft is written 300 ms after an edit and at once when the page is hidden or unloaded. It comes back when the
+connection handshake or a switch of configurations loads the configuration it belongs to, as "not on the device yet"
+(like after a reconnect): the device keeps running the stored version until Send, Revert drops the edits, Apply stores
+them. If the stored version changed meanwhile the note says so. A draft ends when the edits are stored (Apply), dropped
+(Revert, undo back to the stored version) or left behind (switching with Discard, saving under a new id).
 
 ### 7.5 App API – the single command registry
 
@@ -1993,11 +2010,23 @@ controls, and nothing on screen that does not do or say something.
    moves between the modes; Expert only adds.
 6. **Safe by default, obvious when live.** Outputs that move things are disarmed during preview and say so.
 
-### 9.2 Light / dark
+### 9.2 Light / dark, Classic / Modern
 
 **Light is the default** (off-white instrument panel, the TE look). A dark theme ships as well because the token
-system makes it nearly free and workshops are often dim; it follows the system setting on first start and can be
-switched in the footer. All colours go through tokens; no component contains a literal colour.
+system makes it nearly free and workshops are often dim; it follows the system setting on first start. All colours go
+through tokens; no component contains a literal colour.
+
+Two **designs** share every component and differ only in tokens:
+
+- **Classic** (default): the instrument panel described here. Hard 1 px lines in the strongest neutral, 2 px radii,
+  mono uppercase labels, orange accent.
+- **Modern**: the caznic.xyz look. Thin low-contrast lines, depth from soft shadows, 8 px radii for controls and 14 px
+  for cards and floating layers, Jost for text and labels (values stay JetBrains Mono, tabular), and the caznic purple
+  as accent: `hsl(259 48% 52%)` in light (a step darker than the site's neon so white text on it reads), the neon
+  `hsl(259 52% 64%)` with dark text in dark. The primary button glows faintly.
+
+Both choices sit behind the palette button in the footer ("Appearance") and are stored. `<html data-design
+data-theme>` selects the token set; tokens.css has one block per combination.
 
 ### 9.3 Tokens
 
@@ -2018,6 +2047,18 @@ switched in the footer. All colours go through tokens; no component contains a l
 | `--port-bool` | `#2F6BFF` | `#5C8DFF` | Bool ports and wires |
 | `--port-color` | `#D6337F` | `#F0569C` | Color ports and wires |
 | `--port-text` | `#1F9D55` | `#35C46F` | Text ports and wires |
+
+The strongest neutral plays several roles in Classic; each has its own token so Modern can soften it alone:
+
+| Role token | Classic | Modern | Use |
+|---|---|---|---|
+| `--rule` | `--line-strong` | `--line` | structural lines (under the header, above the controls bar) |
+| `--frame` | `--line-strong` | `--line` | outline of floating layers, framed tiles, node header stripe |
+| `--focus-line` | `--line-strong` | `--accent` | a control's border on hover and focus |
+| `--ink`, `--ink-text` | `--line-strong`, `--bg` | `--accent`, `--accent-ink` | "on" and "chosen" fills (segment, toggle, slider, meters) and what sits on them |
+| `--font-label` | JetBrains Mono | Jost | labels, segments, tabs, badges |
+| `--radius`, `--radius-l` | 2 px, 2 px | 8 px, 14 px | controls; cards, menus, dialogs |
+| `--shadow-card`, `--glow` | none | soft | cards and hardware buttons; the primary button |
 
 Accent is reserved. A screen normally shows it in at most two places (the primary action and the current selection).
 Status colours are never used decoratively. Port type is always encoded by colour **and** shape (num ●, bool ◆,
@@ -2084,7 +2125,7 @@ interpolate over 80 ms; a wire that carries a changing value shows a faint movin
 ├────────────────────────────────────────────────────────────────────────────────────────────────────┤
 │                                           tab content                                                │
 ├────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ACTIVITY ▸ AI  graph_connect speed.value → leds.level  ok        SIMPLE|EXPERT   ◐ theme   v1.0.0     │
+│ ACTIVITY ▸ AI  graph_connect speed.value → leds.level  ok        SIMPLE|EXPERT   ◐ look    v1.0.0     │
 └────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -2092,7 +2133,7 @@ Header, left to right in order of permanence: product, tabs, then the configurat
 Revert, Apply — Apply is the single accent button and is enabled only when the working graph differs from the stored
 one and has no errors), then device state (battery, link chip), then STOP at the far right edge. On the desktop
 shell an `AI` chip appears left of the link chip when an MCP client is connected. The footer holds the activity
-strip, the Simple/Expert switch, theme and version.
+strip, the Simple/Expert switch, the appearance (design and theme) and version.
 
 **Connect**
 

@@ -1,4 +1,4 @@
-/** What the person sees: tabs, panels, selection, Simple/Expert, theme. Plus `app.status` for MCP clients. */
+/** What the person sees: tabs, panels, selection, Simple/Expert, theme and design. Plus `app.status` for MCP clients. */
 import { z } from 'zod';
 import { defineCommand } from '../registry';
 import { Empty, NodeIdText } from './common';
@@ -96,6 +96,21 @@ export const uiCommands = {
     run: async (ctx, input) => {
       patch('ui', { theme: input.theme });
       await ctx.platform.prefs.set('ui.theme', input.theme);
+      return {};
+    },
+  }),
+
+  setDesign: defineCommand({
+    name: 'ui.set_design',
+    title: 'Design',
+    description: 'Classic (hard lines, orange) or Modern (soft lines, purple).',
+    input: z.object({ design: z.enum(['classic', 'modern']) }),
+    needs: 'none',
+    mcp: false,
+    log: 'never',
+    run: async (ctx, input) => {
+      patch('ui', { design: input.design });
+      await ctx.platform.prefs.set('ui.design', input.design);
       return {};
     },
   }),

@@ -396,6 +396,15 @@ export function changedNodeIds(before: ConfigDoc, after: ConfigDoc): string[] {
   return [...changed].filter((id) => after.nodes.some((n) => n.id === id));
 }
 
+/**
+ * The working graph differs from the stored configuration (behaviour or layout). Without a stored one, any module is
+ * an unsaved change.
+ */
+export function hasUnsavedEdits(doc: ConfigDoc, stored: ConfigDoc | null): boolean {
+  if (!stored) return doc.nodes.length > 0;
+  return JSON.stringify(doc) !== JSON.stringify(stored);
+}
+
 /** Canonical JSON of a document without canvas positions, for "is it different from the stored one?". */
 export function behaviourKey(doc: ConfigDoc): string {
   const nodes = doc.nodes.map(({ id, type, params }) => ({ id, type, params: params ?? {} }));

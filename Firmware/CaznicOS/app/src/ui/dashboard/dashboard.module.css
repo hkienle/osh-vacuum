@@ -58,11 +58,13 @@
   margin: 0;
 }
 
+/* Two readouts side by side (volts and percent); the second moves below when the column is too narrow (phones). */
 .pair {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--s3);
+  gap: 0 var(--s3);
 }
 
 .levelRow {
@@ -88,7 +90,7 @@
 }
 
 .stateWord {
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: var(--fs-readout-m);
   line-height: 24px;
   text-transform: uppercase;
@@ -190,8 +192,9 @@
   padding: var(--s3);
   background: var(--raised);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-l);
   min-width: 0;
+  box-shadow: var(--shadow-card);
 }
 
 .card[data-size='2'] {
@@ -248,7 +251,7 @@
   gap: var(--s6);
   min-height: 76px;
   padding: var(--s2) var(--s4);
-  border-top: 1px solid var(--line-strong);
+  border-top: 1px solid var(--rule);
   background: var(--surface);
   overflow-x: auto;
 }
@@ -311,7 +314,8 @@
   height: 56px;
   padding: 0;
   background: var(--raised);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--frame);
+  box-shadow: var(--shadow-card);
   border-radius: var(--radius);
   cursor: pointer;
   touch-action: none;
@@ -346,7 +350,7 @@
 }
 
 .hwLabel {
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: var(--fs-label);
   line-height: var(--lh-label);
   letter-spacing: var(--tracking-label);
@@ -359,7 +363,7 @@
   padding: 0 4px;
   background: var(--accent);
   color: var(--accent-ink);
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: 9px;
   line-height: 14px;
   letter-spacing: var(--tracking-label);
@@ -367,11 +371,12 @@
   border-radius: var(--radius);
 }
 
+/* Groups keep their width: on a narrow screen the bar scrolls sideways instead of squeezing them into each other. */
 .controlGroup {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--s2);
-  min-width: 0;
 }
 
 .controlGroup[data-off] {

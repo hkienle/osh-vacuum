@@ -10,7 +10,10 @@ import './ui/base.css';
 import type { Platform, TransportProvider } from './platform';
 import { initApi, getRegistry } from './api';
 import { setProviders } from './device/transports';
-import { patch, type Mode, type ThemeChoice } from './state/store';
+import { getState, patch, type Design, type Mode, type ThemeChoice } from './state/store';
+import { applyAppearance } from './ui/shell/theme';
+import { restoreWorkspace, watchWorkspace } from './state/workspace';
+import { watchDrafts } from './device/drafts';
 import { App } from './ui/shell/AppFrame';
 import { dismissAiQuestion } from './state/confirm';
 
@@ -28,23 +31,32 @@ export async function mountApp(root: HTMLElement, platform: Platform, options: M
   initApi(platform);
   setProviders([...platform.transports, ...(options.extraTransports ?? [])]);
   await restorePreferences(platform);
+  const stopWatching = [watchWorkspace(), watchDrafts(platform.prefs)];
   watchMcp(platform);
   const reactRoot = createRoot(root);
   reactRoot.render(createElement(StrictMode, null, createElement(App, { platform })));
-  return () => reactRoot.unmount();
+  return () => {
+    reactRoot.unmount();
+    for (const stop of stopWatching) stop();
+  };
 }
 
+/** The person's settings and workspace, before the first render so nothing flickers or jumps. */
 async function restorePreferences(platform: Platform): Promise<void> {
-  const [mode, theme, followAi] = await Promise.all([
+  const [mode, theme, design, followAi] = await Promise.all([
     platform.prefs.get<Mode>('ui.mode'),
     platform.prefs.get<ThemeChoice>('ui.theme'),
+    platform.prefs.get<Design>('ui.design'),
     platform.prefs.get<boolean>('ui.followAi'),
+    restoreWorkspace(platform.prefs),
   ]);
   patch('ui', {
-    ...(mode ? { mode } : {}),
-    ...(theme ? { theme } : {}),
-    ...(followAi !== undefined ? { followAi } : {}),
+    ...(mode === 'simple' || mode === 'expert' ? { mode } : {}),
+    ...(theme === 'system' || theme === 'light' || theme === 'dark' ? { theme } : {}),
+    ...(design === 'classic' || design === 'modern' ? { design } : {}),
+    ...(typeof followAi === 'boolean' ? { followAi } : {}),
   });
+  applyAppearance(getState().ui.design, getState().ui.theme);
 }
 
 function watchMcp(platform: Platform): void {

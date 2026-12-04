@@ -25,7 +25,7 @@
   align-items: center;
   gap: var(--s4);
   padding: 0 var(--s3) 0 var(--s4);
-  border-bottom: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--rule);
   background: var(--bg);
   min-width: 0;
 }
@@ -36,7 +36,7 @@
 }
 
 .brand {
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-weight: 500;
   font-size: 12px;
   letter-spacing: 0.14em;
@@ -64,7 +64,7 @@
   border: none;
   background: transparent;
   padding: 0 var(--s2);
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: var(--fs-label);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
@@ -125,7 +125,7 @@
 }
 
 .switcher:hover {
-  border-color: var(--line-strong);
+  border-color: var(--focus-line);
 }
 
 .switcherName {
@@ -140,8 +140,8 @@
   min-width: 240px;
   padding: var(--s1);
   background: var(--raised);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
+  border: 1px solid var(--frame);
+  border-radius: var(--radius-l);
   box-shadow: var(--shadow-float);
 }
 
@@ -364,7 +364,7 @@
 }
 
 .link:hover {
-  border-color: var(--line-strong);
+  border-color: var(--focus-line);
 }
 
 .link[data-state='reconnecting'] {
@@ -414,9 +414,9 @@
   gap: 6px;
   height: 22px;
   padding: 0 var(--s2);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--frame);
   border-radius: 11px;
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: 10px;
   letter-spacing: var(--tracking-label);
 }
@@ -436,7 +436,7 @@
   border-radius: var(--radius);
   background: transparent;
   color: var(--error-text);
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-weight: 500;
   font-size: 13px;
   letter-spacing: 0.12em;
@@ -454,7 +454,7 @@
 }
 
 .fault {
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: var(--fs-label);
   letter-spacing: var(--tracking-label);
   color: var(--error-text);
@@ -497,7 +497,7 @@
 }
 
 .source {
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: 10px;
   letter-spacing: var(--tracking-label);
   padding: 0 4px;
@@ -540,6 +540,16 @@
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-muted);
+}
+
+/* Appearance: two rows, label left, choice right */
+.appearance {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3) var(--s4);
+  padding: var(--s3) var(--s4);
 }
 
 .activityPanel {

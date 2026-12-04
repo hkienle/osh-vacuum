@@ -75,7 +75,7 @@
 }
 
 .paletteSearch input:focus {
-  border-color: var(--line-strong);
+  border-color: var(--focus-line);
 }
 
 .paletteList {
@@ -180,7 +180,7 @@
 }
 
 .canvas :global(.react-flow__node) {
-  border-radius: var(--radius);
+  border-radius: var(--radius-l);
 }
 
 .canvas :global(.react-flow__minimap) {
@@ -193,7 +193,7 @@
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-l);
   background: var(--raised);
 }
 
@@ -233,12 +233,12 @@
 /* Node --------------------------------------------------------------------------------------------------------------- */
 
 .node {
-  --stripe: var(--line-strong);
+  --stripe: var(--frame);
   position: relative;
   background: var(--raised);
   border: 1px solid var(--line);
   border-top: 2px solid var(--stripe);
-  border-radius: var(--radius);
+  border-radius: var(--radius-l);
   color: var(--text);
   font-size: 12px;
   line-height: 16px;
@@ -247,7 +247,7 @@
 .aiFlash {
   position: absolute;
   inset: -3px;
-  border-radius: calc(var(--radius) + 3px);
+  border-radius: calc(var(--radius-l) + 3px);
   pointer-events: none;
   animation: aiFlash 1.4s ease-out forwards;
 }
@@ -566,7 +566,7 @@
   min-width: 128px;
   padding: 6px var(--s2);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-l);
   background: var(--raised);
   box-shadow: var(--shadow-float);
   pointer-events: none;
@@ -626,7 +626,7 @@
   flex-direction: column;
   width: 280px;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-l);
   background: var(--raised);
   box-shadow: var(--shadow-float);
 }
@@ -676,7 +676,7 @@
 
 .addCategory {
   flex: none;
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: var(--fs-label);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;

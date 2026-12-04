@@ -33,6 +33,7 @@ import { behaviourKey } from '../model/graph';
 import { getState, patch } from '../state/store';
 import { live } from '../state/live';
 import { dropAllHolds } from './holds';
+import { restoreDraft } from './drafts';
 import { z } from 'zod';
 
 /** Protocol versions this app speaks (current and previous, PLAN §6.5). */
@@ -132,6 +133,8 @@ export class DeviceSession {
     onStep('Running graph');
     if (await this.refreshGraph({ keepEdits: resumed })) {
       patch('device', { notice: 'Reconnected. Your edits are kept in the editor; Send in the problems bar puts them on the device.' });
+    } else if (!resumed) {
+      await restoreDraft(this.platform.prefs);
     }
     await this.refreshSettings();
     onStep('Live data');

@@ -458,6 +458,5 @@ function stripUi(document: ConfigDoc): Omit<ConfigDoc, 'nodes'> & { nodes: unkno
 /** The working graph differs from the stored active configuration (behaviour or layout). */
 export function isUnsaved(): boolean {
   const { graph: g, configs } = getState();
-  if (!configs.stored) return g.doc.nodes.length > 0;
-  return JSON.stringify(g.doc) !== JSON.stringify(configs.stored);
+  return graph.hasUnsavedEdits(g.doc, configs.stored);
 }

@@ -6,6 +6,11 @@
 @import '@fontsource/jetbrains-mono/300.css';
 @import '@fontsource/jetbrains-mono/400.css';
 @import '@fontsource/jetbrains-mono/500.css';
+/* Jost: the Modern design's text and label face (the caznic.xyz typeface) */
+@import '@fontsource/jost/300.css';
+@import '@fontsource/jost/400.css';
+@import '@fontsource/jost/500.css';
+@import '@fontsource/jost/600.css';
 
 *,
 *::before,
@@ -59,7 +64,7 @@ button:disabled {
 /* Typography roles */
 
 .label {
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: var(--fs-label);
   font-weight: 400;
   line-height: var(--lh-label);

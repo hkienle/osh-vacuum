@@ -87,7 +87,7 @@
 .tubeFill {
   position: absolute;
   inset: auto 0 0 0;
-  background: var(--line-strong);
+  background: var(--ink);
   transition: height var(--t-value);
 }
 
