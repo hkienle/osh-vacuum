@@ -471,6 +471,7 @@
         "max": 20000,
         "step": 50,
         "unit": "Hz",
+        "expert": true,
         "show_if": {
           "param": "protocol",
           "is": "pwm"
@@ -526,6 +527,7 @@
         "max": 400,
         "step": 10,
         "unit": "Hz",
+        "expert": true,
         "show_if": {
           "param": "protocol",
           "is": "servo"
@@ -539,6 +541,7 @@
         "min": 500,
         "max": 2500,
         "step": 10,
+        "expert": true,
         "show_if": {
           "param": "protocol",
           "is": "servo"
@@ -552,6 +555,7 @@
         "min": 500,
         "max": 2500,
         "step": 10,
+        "expert": true,
         "show_if": {
           "param": "protocol",
           "is": "servo"
@@ -2482,7 +2486,7 @@
     "summary": "9-axis motion sensor",
     "driver": {
       "id": "icm20948",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "kind": "sensor",
       "vendor": "TDK InvenSense",
       "links": {
@@ -2526,6 +2530,7 @@
       },
       {
         "id": "ax",
+        "expert": true,
         "name": "Accel X",
         "type": "num",
         "unit": "g",
@@ -2537,6 +2542,7 @@
       },
       {
         "id": "ay",
+        "expert": true,
         "name": "Accel Y",
         "type": "num",
         "unit": "g",
@@ -2548,6 +2554,7 @@
       },
       {
         "id": "az",
+        "expert": true,
         "name": "Accel Z",
         "type": "num",
         "unit": "g",
@@ -2559,6 +2566,7 @@
       },
       {
         "id": "gx",
+        "expert": true,
         "name": "Gyro X",
         "type": "num",
         "unit": "°/s",
@@ -2570,6 +2578,7 @@
       },
       {
         "id": "gy",
+        "expert": true,
         "name": "Gyro Y",
         "type": "num",
         "unit": "°/s",
@@ -2581,6 +2590,7 @@
       },
       {
         "id": "gz",
+        "expert": true,
         "name": "Gyro Z",
         "type": "num",
         "unit": "°/s",
@@ -2592,6 +2602,7 @@
       },
       {
         "id": "mx",
+        "expert": true,
         "name": "Mag X",
         "type": "num",
         "unit": "µT",
@@ -2604,6 +2615,7 @@
       },
       {
         "id": "my",
+        "expert": true,
         "name": "Mag Y",
         "type": "num",
         "unit": "µT",
@@ -2615,6 +2627,7 @@
       },
       {
         "id": "mz",
+        "expert": true,
         "name": "Mag Z",
         "type": "num",
         "unit": "µT",
@@ -2626,6 +2639,7 @@
       },
       {
         "id": "temperature",
+        "expert": true,
         "name": "Chip temperature",
         "type": "num",
         "unit": "°C",
@@ -2870,7 +2884,7 @@
     "summary": "12 capacitive touch pads",
     "driver": {
       "id": "mpr121",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "kind": "input",
       "vendor": "NXP",
       "links": {
@@ -2891,6 +2905,7 @@
     "outputs": [
       {
         "id": "touched",
+        "expert": true,
         "name": "Touched pads (bit mask)",
         "type": "num",
         "range": [

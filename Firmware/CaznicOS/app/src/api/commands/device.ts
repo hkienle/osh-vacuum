@@ -98,6 +98,7 @@ export const deviceCommands = {
       return getState().device.settings;
     },
     summarize: (input) => describeSettings(input),
+    describe: (input) => plainSettings(input),
   }),
 
   stop: defineCommand({
@@ -137,6 +138,7 @@ export const deviceCommands = {
       return {};
     },
     summarize: (input) => (input.armed ? 'armed' : 'disarmed'),
+    describe: (input) => (input.armed ? 'on' : 'off'),
   }),
 
   reboot: defineCommand({
@@ -150,6 +152,7 @@ export const deviceCommands = {
       return {};
     },
     summarize: (input) => input.mode,
+    describe: (input) => (input.mode === 'normal' ? '' : input.mode),
   }),
 
   log: defineCommand({
@@ -187,6 +190,34 @@ export const deviceCommands = {
     },
   }),
 };
+
+/** The labels of the Settings screen, for activity lines in Simple mode. */
+const SETTING_LABEL: Record<string, string> = {
+  'protect.current_a': 'Current limit',
+  'protect.cells': 'Battery cells',
+  'protect.cell_min_v': 'Stop below',
+  'protect.ntc_max_c': 'Temperature limit',
+  'power.sleep_after_min': 'Sleep after',
+  'ble.mode': 'Bluetooth',
+};
+const SETTING_UNIT: Record<string, string> = {
+  'protect.current_a': ' A',
+  'protect.cell_min_v': ' V per cell',
+  'protect.ntc_max_c': ' °C',
+  'power.sleep_after_min': ' min',
+};
+
+function plainSettings(input: z.output<typeof SettingsInput>): string {
+  const parts: string[] = [];
+  if (input.name) parts.push(`Name = "${input.name}"`);
+  for (const [group, values] of Object.entries({ protect: input.protect, power: input.power, ble: input.ble })) {
+    for (const [key, value] of Object.entries(values ?? {})) {
+      const id = `${group}.${key}`;
+      parts.push(`${SETTING_LABEL[id] ?? id} = ${String(value)}${SETTING_UNIT[id] ?? ''}`);
+    }
+  }
+  return parts.join(', ');
+}
 
 function describeSettings(input: z.output<typeof SettingsInput>): string {
   const parts: string[] = [];

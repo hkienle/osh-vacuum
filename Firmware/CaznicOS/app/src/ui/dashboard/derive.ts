@@ -8,6 +8,7 @@
  */
 import type { ConfigDoc, ConfigNode, NodeTypeDescriptor, PortDesc } from '../../protocol/messages';
 import { formatAddr, parseAddr, type CatalogIndex } from '../../model/catalog';
+import { visiblePorts } from '../../model/ports';
 
 export const PORT_WIDGETS = ['value', 'bar', 'gauge', 'thermo', 'slider', 'dial', 'toggle', 'touch', 'color', 'spark'] as const;
 export type PortWidget = (typeof PORT_WIDGETS)[number];
@@ -45,13 +46,16 @@ export interface ModuleCard {
   ports: PortItem[];
 }
 
-export function deriveCards(doc: ConfigDoc, catalog: CatalogIndex): ModuleCard[] {
+/** Cards for the configuration's modules. `expert`: Simple mode leaves out expert-only outputs nothing uses. */
+export function deriveCards(doc: ConfigDoc, catalog: CatalogIndex, expert: boolean): ModuleCard[] {
+  const linked = new Set(doc.links.map(([from]) => from));
   return [...doc.nodes]
     .sort(byCanvasPosition)
     .flatMap((node) => {
       const descriptor = catalog.get(node.type);
       if (!descriptor || FIXED_TYPES.has(node.type)) return [];
-      const card = cardFor(node, descriptor, catalog);
+      const used = new Set(descriptor.outputs.filter((p) => linked.has(`${node.id}.${p.id}`)).map((p) => p.id));
+      const card = cardFor(node, { ...descriptor, outputs: visiblePorts(descriptor.outputs, used, expert) }, descriptor, catalog);
       return card ? [card] : [];
     });
 }
@@ -63,9 +67,10 @@ function byCanvasPosition(a: ConfigNode, b: ConfigNode): number {
   return ay === by ? (a.ui?.x ?? 0) - (b.ui?.x ?? 0) : ay - by;
 }
 
-function cardFor(node: ConfigNode, descriptor: NodeTypeDescriptor, catalog: CatalogIndex): ModuleCard | null {
+/** `shown` has the outputs of this mode; composites draw from all of them (the touchpad needs its mask). */
+function cardFor(node: ConfigNode, shown: NodeTypeDescriptor, descriptor: NodeTypeDescriptor, catalog: CatalogIndex): ModuleCard | null {
   const composite = compositeFor(node, descriptor);
-  const ports = composite ? [] : portItems(node, descriptor);
+  const ports = composite ? [] : portItems(node, shown);
   if (!composite && ports.length === 0) return null;
   return {
     node: node.id,

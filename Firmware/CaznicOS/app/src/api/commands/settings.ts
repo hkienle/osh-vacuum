@@ -61,6 +61,10 @@ export const settingsCommands = {
       return { ok: !hasErrors(problems), problems };
     },
     summarize: (input) => Object.entries(input.values).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', '),
+    describe: (input, _result, names) =>
+      Object.entries(input.values)
+        .map(([k, v]) => `${names.ref(k)} = ${names.value(k, v)}`)
+        .join(', '),
   }),
 };
 

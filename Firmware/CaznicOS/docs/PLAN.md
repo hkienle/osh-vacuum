@@ -759,7 +759,8 @@ Resource `i2c:<mux_ch>:<addr>`.
 **Parameter types** (shared by native nodes and drivers): `num` (`min`, `max`, `step`, `unit`), `bool`, `enum`
 (`options: [{v, label}]`), `color`, `text` (≤ 32 chars), `num_list` (1–8 numbers), `addr` (I2C address from the driver's
 list), `expr`. Each may carry `info` (the text of its "i" bubble), `setting` (pinned by default), `expert`,
-`rebuild` (structural), `show_if` (`{"param": "protocol", "is": "pwm"}`; hides irrelevant fields).
+`rebuild` (structural), `show_if` (`{"param": "protocol", "is": "pwm"}`; hides irrelevant fields). Ports may carry
+`expert` too (§9.8).
 
 ### 4.6 Resource and validation rules
 
@@ -2242,13 +2243,19 @@ top line in ink — not by filling nodes with colour; colour belongs to ports an
 
 | | Simple | Expert adds |
 |---|---|---|
-| Board | Connector name, purpose, connected module, pin function | Nets, GPIO numbers, levels, limits, live pin states, rails, test points |
-| Editor | Labels, main parameters, live values | Node ids, expert parameters, `expression` and `previous` nodes, tick time, minimap, wire activity |
-| Dashboard | Module cards | Raw values, poll rate, bus errors per module |
-| Device panel | Configurations, Drivers, Firmware | Bus tools, Log, protocol statistics |
-| Motor | PWM and servo | Experimental protocols |
+| Board | Connector name, purpose, connected module, pin function | Nets, GPIO numbers, levels, limits, live pin states, rails, test points, I2C addresses |
+| Editor | Labels, main parameters, live values; outputs meant for everyone | Node ids, expert parameters and outputs (raw sensor axes, bit masks), `expression` and `previous` nodes, tick time, minimap, wire activity |
+| Palette "On the bus" | Found modules, numbered ("2nd") or by hub channel | I2C addresses |
+| Dashboard | Module cards | Raw values, addresses, poll rate, bus errors per module |
+| Device panel | Configurations, Drivers (maker, version, origin; install from the library), Firmware | Driver files (load, test, export) and ids, Bus tools, Log, protocol statistics, simulator addresses |
+| Activity | Command title, plain text with module and parameter names | MCP tool name, text with ids |
+| Motor | PWM and servo, maximum speed, ramps | Signal timing (PWM frequency, pulse rate and widths), duty range, inversion, tacho, experimental protocols |
 
 The switch is global, in the footer, remembered per installation. Default: Simple.
+
+An output marked `expert` (a raw value an ordinary user has no use for) stays hidden in Simple mode until a link uses it,
+so a configuration built in Expert mode never hides what it depends on. When a new module is wired automatically (a
+wire dropped on empty canvas), it is wired through a port meant for everyone where one fits.
 
 ### 9.9 Where "i" bubbles go
 

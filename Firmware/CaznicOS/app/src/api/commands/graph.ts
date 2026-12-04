@@ -65,6 +65,7 @@ export const graphCommands = {
       return EditResult(commitEdit(laidOut, { kind: 'structure' }));
     },
     summarize: (_input, result) => (result.ok ? 'replaced the graph' : `replaced the graph, ${result.problems.length} problems`),
+    describe: (_input, result) => (result.ok ? '' : `${result.problems.length} problems`),
   }),
 
   addNode: defineCommand({
@@ -95,6 +96,7 @@ export const graphCommands = {
       return { id, ...EditResult(problems) };
     },
     summarize: (input, result) => `${result.id} (${input.type})`,
+    describe: (_input, result, names) => names.module(result.id),
   }),
 
   removeNodes: defineCommand({
@@ -110,6 +112,7 @@ export const graphCommands = {
       return EditResult(problems);
     },
     summarize: (input) => input.nodes.join(', '),
+    describe: (input, _result, names) => names.modules(input.nodes),
   }),
 
   remove: defineCommand({
@@ -130,6 +133,10 @@ export const graphCommands = {
       return EditResult(problems);
     },
     summarize: (input) => [...input.nodes, ...input.links.map((l) => `${l.from} ✕ ${l.to}`)].join(', '),
+    describe: (input, _result, names) =>
+      [input.nodes.length ? names.modules(input.nodes) : '', input.links.length ? `${input.links.length} ${input.links.length === 1 ? 'link' : 'links'}` : '']
+        .filter(Boolean)
+        .join(', '),
   }),
 
   setParams: defineCommand({
@@ -150,6 +157,10 @@ export const graphCommands = {
       return EditResult(commitEdit(next, edit));
     },
     summarize: (input) => Object.entries(input.params).map(([k, v]) => `${input.node}.${k} = ${JSON.stringify(v)}`).join(', '),
+    describe: (input, _result, names) =>
+      Object.entries(input.params)
+        .map(([k, v]) => `${names.ref(`${input.node}.${k}`)} = ${names.value(`${input.node}.${k}`, v)}`)
+        .join(', '),
   }),
 
   connect: defineCommand({
@@ -166,6 +177,7 @@ export const graphCommands = {
       return EditResult(commitEdit(graph.connect(doc(), from, to), { kind: 'structure' }));
     },
     summarize: (input) => `${input.from} → ${input.to}`,
+    describe: (input, _result, names) => `${names.ref(input.from)} → ${names.ref(input.to)}`,
   }),
 
   disconnect: defineCommand({
@@ -180,6 +192,7 @@ export const graphCommands = {
       return EditResult(commitEdit(next, { kind: 'structure' }));
     },
     summarize: (input) => `${input.from ?? '…'} ✕ ${input.to}`,
+    describe: (input, _result, names) => names.ref(input.to),
   }),
 
   reconnect: defineCommand({
@@ -197,6 +210,7 @@ export const graphCommands = {
       return EditResult(commitEdit(next, { kind: 'structure' }));
     },
     summarize: (input) => `${input.from} → ${input.to}`,
+    describe: (input, _result, names) => `${names.ref(input.from)} → ${names.ref(input.to)}`,
   }),
 
   insertBetween: defineCommand({
@@ -225,6 +239,7 @@ export const graphCommands = {
       return { id, ...EditResult(problems) };
     },
     summarize: (input, result) => `${result.id} (${input.type}) into ${input.from} → ${input.to}`,
+    describe: (input, result, names) => `${names.module(result.id)} into ${names.ref(input.from)} → ${names.ref(input.to)}`,
   }),
 
   duplicateNodes: defineCommand({
@@ -238,6 +253,7 @@ export const graphCommands = {
       return pasteFragment(graph.extractFragment(doc(), input.nodes), DUPLICATE_OFFSET);
     },
     summarize: (_input, result) => result.ids.join(', '),
+    describe: (_input, result, names) => names.modules(result.ids),
   }),
 
   paste: defineCommand({
@@ -257,6 +273,7 @@ export const graphCommands = {
       return pasteFragment(input.fragment, offset);
     },
     summarize: (_input, result) => result.ids.join(', '),
+    describe: (_input, result, names) => names.modules(result.ids),
   }),
 
   renameNode: defineCommand({
@@ -272,6 +289,7 @@ export const graphCommands = {
       return EditResult(commitEdit(next, { kind: idChanged ? 'structure' : 'layout' }));
     },
     summarize: (input) => [input.node, input.id && `→ ${input.id}`, input.label && `"${input.label}"`].filter(Boolean).join(' '),
+    describe: (input, _result, names) => (input.label ? `"${input.label}"` : names.module(input.id ?? input.node)),
   }),
 
   moveNodes: defineCommand({
@@ -315,6 +333,7 @@ export const graphCommands = {
       return EditResult(commitEdit(graph.setSettingPins(doc(), input.settings), { kind: 'layout' }));
     },
     summarize: (input) => `${input.settings.length} settings`,
+    describe: (input) => `${input.settings.length} settings`,
   }),
 
   togglePin: defineCommand({
@@ -329,6 +348,7 @@ export const graphCommands = {
       return { pinned: graph.isPinned(doc(), input.node, input.param) };
     },
     summarize: (input, result) => `${input.node}.${input.param} ${result.pinned ? 'pinned' : 'unpinned'}`,
+    describe: (input, result, names) => `${names.ref(`${input.node}.${input.param}`)} ${result.pinned ? 'shown in Settings' : 'removed from Settings'}`,
   }),
 
   validate: defineCommand({
@@ -401,6 +421,7 @@ export const graphCommands = {
       return {};
     },
     summarize: (input) => `"${input.name}"`,
+    describe: (input) => `"${input.name}"`,
   }),
 };
 

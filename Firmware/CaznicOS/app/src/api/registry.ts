@@ -11,6 +11,7 @@ import { AppError, toAppError } from '../protocol/errors';
 import { getState, useStore, type ActivityEntry, type ActivitySource } from '../state/store';
 import { getSession } from '../device/session';
 import { noteAiEdit } from './edit';
+import { namesFor, type Names } from './names';
 
 /** What a command needs before it can run. */
 export type Needs = 'none' | 'device' | 'control';
@@ -39,8 +40,11 @@ export interface CommandDef<I extends z.ZodType = z.ZodType, O = unknown, N exte
   /** Logging: "always" (default for mutating commands), "mcp" (only calls from an AI), "never". */
   log?: 'always' | 'mcp' | 'never';
   run(ctx: CommandContext, input: z.output<I>): Promise<O>;
-  /** One-line activity text, e.g. "speed.value → leds.level". */
+  /** One-line activity text with ids for Expert mode, e.g. "speed.value → leds.level". */
   summarize?(input: z.output<I>, result: O): string;
+  /** The same in plain words for Simple mode, e.g. "Speed levels › Value → LED strip › Level". Without it Simple
+   *  mode shows the title alone, so leave it out rather than repeat ids. */
+  describe?(input: z.output<I>, result: O, names: Names): string;
 }
 
 /** Declares a command. The literal name is kept in the type so the UI gets typed calls (see api/index.ts). */
@@ -126,39 +130,63 @@ export class Registry {
   private async runOne(def: CommandDef, input: unknown, source: ActivitySource): Promise<unknown> {
     try {
       checkNeeds(def.needs);
-      const before = getState().graph.doc;
+      const before = getState();
       const result = await def.run({ source, platform: this.platform }, input);
-      if (source === 'ai') noteAiEdit(before, getState().graph.doc);
-      this.log(def, input, result, source, null);
+      if (source === 'ai') noteAiEdit(before.graph.doc, getState().graph.doc);
+      this.log(def, input, result, source, null, before);
       return result;
     } catch (error) {
       const appError = toAppError(error);
-      this.log(def, input, undefined, source, appError);
+      this.log(def, input, undefined, source, appError, getState());
       throw appError;
     }
   }
 
-  private log(def: CommandDef, input: unknown, result: unknown, source: ActivitySource, error: AppError | null): void {
+  private log(
+    def: CommandDef,
+    input: unknown,
+    result: unknown,
+    source: ActivitySource,
+    error: AppError | null,
+    before: ReturnType<typeof getState>,
+  ): void {
     const mode = def.log ?? (def.readOnly ? 'mcp' : 'always');
     if (mode === 'never' || (mode === 'mcp' && source !== 'ai')) return;
-    let summary = '';
-    try {
-      summary = error ? error.message : (def.summarize?.(input as never, result as never) ?? '');
-    } catch {
-      summary = '';
-    }
+    const summary = error ? error.message : attempt(() => def.summarize?.(input as never, result as never));
+    const plain = error ? error.message : attempt(() => def.describe?.(input as never, result as never, namesAround(before)));
     const entry: ActivityEntry = {
       seq: ++this.seq,
       at: Date.now(),
       source,
       command: def.name,
+      title: def.title,
       summary,
+      plain,
       ok: !error,
       ...(error ? { error: error.toJSON() } : {}),
     };
     useStore.setState((state) => ({ activity: appendActivity(state.activity, entry) }));
     if (source === 'ai') useStore.setState((state) => ({ mcp: { ...state.mcp, lastCallAt: entry.at } }));
   }
+}
+
+/** A summary text, or '' when the command has none or it throws (a log line never breaks a command). */
+function attempt(text: () => string | undefined): string {
+  try {
+    return text() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** Names from the state after the command, falling back to the state before it (for removed things). */
+function namesAround(before: ReturnType<typeof getState>): Names {
+  const after = getState();
+  return namesFor({
+    docs: [after.graph.doc, before.graph.doc],
+    configs: [...after.configs.items, ...before.configs.items],
+    catalog: after.catalog.index,
+  });
 }
 
 function appendActivity(list: ActivityEntry[], entry: ActivityEntry): ActivityEntry[] {

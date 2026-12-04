@@ -29,3 +29,17 @@ const CONVERSIONS: Record<PortType, PortType[]> = {
 export function typesCompatible(from: PortType, to: PortType): boolean {
   return from === to || CONVERSIONS[from].includes(to);
 }
+
+/** The ports a mode shows: everything in Expert; in Simple, expert-only ports only while a link uses them. */
+export function visiblePorts<P extends { id: string; expert?: boolean | undefined }>(
+  ports: readonly P[],
+  linked: ReadonlySet<string>,
+  expert: boolean,
+): P[] {
+  return ports.filter((p) => expert || !p.expert || linked.has(p.id));
+}
+
+/** The first port that passes `fits`, preferring ones meant for everyone over expert-only ones. */
+export function firstFitting<P extends { expert?: boolean | undefined }>(ports: readonly P[], fits: (port: P) => boolean): P | undefined {
+  return ports.find((p) => !p.expert && fits(p)) ?? ports.find(fits);
+}

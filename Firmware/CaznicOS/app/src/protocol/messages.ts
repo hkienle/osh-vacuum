@@ -33,6 +33,8 @@ export const PortDesc = z.looseObject({
   pulse: z.boolean().optional(),
   widget: z.string().optional(),
   info: z.string().optional(),
+  /** Raw or technical value (sensor axes, bit masks): shown in Simple mode only while a link uses it. */
+  expert: z.boolean().optional(),
 });
 export type PortDesc = z.infer<typeof PortDesc>;
 

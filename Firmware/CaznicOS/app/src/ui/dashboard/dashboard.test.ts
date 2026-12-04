@@ -39,7 +39,14 @@ const IMU = driver('drv:icm20948', {
   dashboard: { widget: 'imu', ports: { pitch: 'pitch', roll: 'roll' } },
 });
 
-const catalog = new CatalogIndex([...FIXTURE_DESCRIPTORS, SHT40, IMU]);
+const LIGHT = driver('drv:veml7700', {
+  outputs: [
+    { id: 'lux', name: 'Illuminance', type: 'num', unit: 'lx' },
+    { id: 'raw', name: 'Raw count', type: 'num', expert: true },
+  ],
+});
+
+const catalog = new CatalogIndex([...FIXTURE_DESCRIPTORS, SHT40, IMU, LIGHT]);
 
 function withModules(): ConfigDoc {
   const doc = defaultConfig();
@@ -52,12 +59,12 @@ function withModules(): ConfigDoc {
 
 describe('dashboard cards', () => {
   it('builds cards for modules only, in canvas order', () => {
-    const cards = deriveCards(withModules(), catalog);
+    const cards = deriveCards(withModules(), catalog, true);
     expect(cards.map((c) => c.node)).toEqual(['climate', 'imu']);
   });
 
   it('uses port hints and the driver address', () => {
-    const [climate] = deriveCards(withModules(), catalog);
+    const [climate] = deriveCards(withModules(), catalog, true);
     expect(climate!.ports.map((p) => [p.key, p.widget])).toEqual([
       ['climate.temperature', 'thermo'],
       ['climate.humidity', 'bar'],
@@ -67,9 +74,19 @@ describe('dashboard cards', () => {
   });
 
   it('replaces port widgets with a composite widget', () => {
-    const imu = deriveCards(withModules(), catalog)[1]!;
+    const imu = deriveCards(withModules(), catalog, true)[1]!;
     expect(imu.composite).toMatchObject({ widget: 'imu', ports: { pitch: 'imu.pitch', roll: 'imu.roll' } });
     expect(imu.ports).toEqual([]);
+  });
+
+  it('leaves expert-only outputs out in Simple mode unless a link uses them', () => {
+    const doc = withModules();
+    doc.nodes.push({ id: 'light', type: 'drv:veml7700', ui: { x: 900, y: 700 } });
+    const keys = (expert: boolean) => deriveCards(doc, catalog, expert).find((c) => c.node === 'light')!.ports.map((p) => p.key);
+    expect(keys(true)).toEqual(['light.lux', 'light.raw']);
+    expect(keys(false)).toEqual(['light.lux']);
+    doc.links.push(['light.raw', 'motor.speed']);
+    expect(keys(false)).toEqual(['light.lux', 'light.raw']);
   });
 
   it('falls back to value for unknown hints and picks defaults by type', () => {

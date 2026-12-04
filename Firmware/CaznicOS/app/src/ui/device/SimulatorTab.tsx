@@ -9,7 +9,7 @@ import s from './device.module.css';
 import { act, type InputOf } from '../../api';
 import { useStore } from '../../state/store';
 import { formatAddr, parseAddr } from '../../model/catalog';
-import { useQuery } from '../hooks';
+import { useExpert, useQuery } from '../hooks';
 import { Button, EmptyState, Field, IconButton, NumberField, Segmented, Select, Toggle, type SegmentedOption } from '../components';
 
 /** `sim.get` is loosely typed on the wire; read what is there and ignore the rest. */
@@ -92,11 +92,16 @@ function Plant({ state, set }: { state: SimState; set(input: SimInput): Promise<
 
 function Devices({ devices, set }: { devices: SimState['devices']; set(input: SimInput): Promise<void> }) {
   const catalog = useStore((st) => st.catalog.index);
+  const expert = useExpert();
   const nameOf = (id: string) => catalog.driver(id)?.name ?? id;
   return (
     <section className={s.section}>
       <h3 className="label">Qwiic devices</h3>
-      <p className={s.note}>Fake parts answer from their driver's test vectors (the RGB matrix is a modelled chip). Scan the bus to find them. A part on a channel brings a PCA9546 multiplexer at 0x70 with it.</p>
+      <p className={s.note}>
+        {expert
+          ? "Fake parts answer from their driver's test vectors (the RGB matrix is a modelled chip). Scan the bus to find them. A part on a channel brings a PCA9546 multiplexer at 0x70 with it."
+          : 'Fake parts answer like the real ones. Scan the bus to find them. A part on a channel comes with a Qwiic hub.'}
+      </p>
       {devices.length === 0 ? (
         <EmptyState text="No devices attached." />
       ) : (
@@ -108,10 +113,14 @@ function Devices({ devices, set }: { devices: SimState['devices']; set(input: Si
               <li key={`${addr}/${d.mux_ch ?? '-'}`} className={s.row}>
                 <div className={s.rowMain}>
                   <span className={s.rowName}>{nameOf(d.driver)}</span>
-                  <span className={`${s.rowDetail} ${s.mono}`}>
-                    drv:{d.driver} · {addr}
-                    {d.mux_ch !== null && d.mux_ch !== undefined ? ` · mux ${d.mux_ch}` : ''}
-                  </span>
+                  {expert ? (
+                    <span className={`${s.rowDetail} ${s.mono}`}>
+                      drv:{d.driver} · {addr}
+                      {d.mux_ch !== null && d.mux_ch !== undefined ? ` · mux ${d.mux_ch}` : ''}
+                    </span>
+                  ) : (
+                    <span className={s.rowDetail}>{d.mux_ch !== null && d.mux_ch !== undefined ? `Channel ${d.mux_ch}` : 'Plugged in directly'}</span>
+                  )}
                 </div>
                 <div className={s.rowActions}>
                   <IconButton label="Detach" icon={<X size={14} strokeWidth={1.5} />} onClick={() => void set({ remove_device: { addr, ...route } })} />
@@ -129,8 +138,10 @@ function Devices({ devices, set }: { devices: SimState['devices']; set(input: Si
 /** Where a fake part is plugged in: the main bus, or a multiplexer channel (the simulator then adds a PCA9546). */
 const CHANNELS = [{ value: 'none', label: 'Direct' }, ...[0, 1, 2, 3].map((ch) => ({ value: String(ch), label: `Channel ${ch}` }))];
 
+/** Simple mode attaches a part at its first address; Expert mode can pick another one (two equal parts, one bus). */
 function AttachDevice({ onAttach }: { onAttach(device: { driver: string; addr: string; mux_ch?: number }): Promise<void> }) {
   const catalog = useStore((st) => st.catalog.index);
+  const expert = useExpert();
   const parts = catalog.qwiicTypes.flatMap((d) => (d.driver ? [{ value: d.driver.id, label: d.name }] : []));
   const [driver, setDriver] = useState<string | undefined>(undefined);
   const [addr, setAddr] = useState<string | undefined>(undefined);
@@ -139,15 +150,17 @@ function AttachDevice({ onAttach }: { onAttach(device: { driver: string; addr: s
   const chosenAddr = addr && addresses.includes(addr) ? addr : addresses[0];
 
   return (
-    <div className={s.form} data-cols="3">
+    <div className={s.form} data-cols={expert ? '3' : '2'}>
       <label className={s.formField}>
-        <span className="label">Driver</span>
-        <Select value={driver} options={parts} onChange={setDriver} size="s" placeholder="Choose" aria-label="Driver" />
+        <span className="label">Part</span>
+        <Select value={driver} options={parts} onChange={setDriver} size="s" placeholder="Choose" aria-label="Part" />
       </label>
-      <label className={s.formField}>
-        <span className="label">Address</span>
-        <Select value={chosenAddr} options={addresses.map((a) => ({ value: a, label: a }))} onChange={setAddr} size="s" disabled={!driver} keepCase aria-label="Address" />
-      </label>
+      {expert && (
+        <label className={s.formField}>
+          <span className="label">Address</span>
+          <Select value={chosenAddr} options={addresses.map((a) => ({ value: a, label: a }))} onChange={setAddr} size="s" disabled={!driver} keepCase aria-label="Address" />
+        </label>
+      )}
       <label className={s.formField}>
         <span className="label">Plugged into</span>
         <Select value={channel} options={CHANNELS} onChange={setChannel} size="s" aria-label="Plugged into" />

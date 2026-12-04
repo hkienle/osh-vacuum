@@ -90,6 +90,7 @@ export const liveCommands = {
       return {};
     },
     summarize: (input) => `${input.button} for ${input.duration_ms} ms`,
+    describe: (input) => `${input.button} for ${input.duration_ms} ms`,
   }),
 
   buttonDown: defineCommand({
@@ -138,6 +139,7 @@ export const liveCommands = {
       return {};
     },
     summarize: (input) => `${input.port} = ${JSON.stringify(input.value)} for ${input.duration_ms} ms`,
+    describe: (input, _result, names) => `${names.ref(input.port)} = ${names.value(input.port, input.value)} for ${input.duration_ms} ms`,
   }),
 
   clearOverrides: defineCommand({
@@ -151,5 +153,6 @@ export const liveCommands = {
       return {};
     },
     summarize: (input) => input.port ?? 'all',
+    describe: (input, _result, names) => (input.port ? names.ref(input.port) : 'all'),
   }),
 };

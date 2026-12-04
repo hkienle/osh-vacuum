@@ -8,7 +8,7 @@ import { produce } from 'immer';
 import type { ConfigDoc, ConfigNode, ParamValue, PortType, SettingPin } from '../protocol/messages';
 import { AppError } from '../protocol/errors';
 import type { CatalogIndex } from './catalog';
-import { formatPortRef, parsePortRef, typesCompatible, type PortRef } from './ports';
+import { firstFitting, formatPortRef, parsePortRef, typesCompatible, type PortRef } from './ports';
 
 export const CONFIG_FORMAT = 1;
 export const NODE_ID_PATTERN = /^[a-z][a-z0-9_]{0,15}$/;
@@ -98,14 +98,14 @@ export function wireNewNode(
   if (links.linkFrom) {
     const source = requireNode(doc, links.linkFrom.node);
     const outType = catalog.output(source.type, links.linkFrom.port)?.type;
-    const input = descriptor?.inputs.find((p) => outType && typesCompatible(outType, p.type));
+    const input = firstFitting(descriptor?.inputs ?? [], (p) => Boolean(outType && typesCompatible(outType, p.type)));
     if (!input) throw new AppError('bad_args', `"${node.type}" has no input for ${formatPortRef(links.linkFrom)}`);
     next = connect(next, links.linkFrom, { node: id, port: input.id });
   }
   if (links.linkTo) {
     const target = requireNode(doc, links.linkTo.node);
     const inType = catalog.input(target.type, links.linkTo.port)?.type;
-    const output = descriptor?.outputs.find((p) => inType && typesCompatible(p.type, inType));
+    const output = firstFitting(descriptor?.outputs ?? [], (p) => Boolean(inType && typesCompatible(p.type, inType)));
     if (!output) throw new AppError('bad_args', `"${node.type}" has no output for ${formatPortRef(links.linkTo)}`);
     next = connect(next, { node: id, port: output.id }, links.linkTo);
   }

@@ -246,7 +246,8 @@ another device in the graph slows the bus below that, the configuration gets the
 the sequence just takes longer than its budget).
 
 `expert: true` on a parameter or port hides it in the app's simple mode: raw axes, register masks, chip temperatures,
-addresses. Every driver should still make sense with only its non-expert ports.
+addresses. Every driver should still make sense with only its non-expert ports. An expert output that a link uses is
+shown in simple mode as well, and a dashboard composite (the touchpad, the tilt view) may draw from expert outputs.
 
 ## Checking
 
@@ -288,8 +289,8 @@ vectors present and, for non-display drivers, at least one with a non-empty `exp
 | `veml7700` | Vishay VEML7700 | lux | Gain automatic by default (Vishay's rule: raise the gain at ≤ 100 counts, with hysteresis, so ×1 and ×2 stay below 100 lx) or fixed; integration time 100 ms (both expert). 0.0042 lx/count at ×2 and 800 ms (datasheet rev. 1.8); Vishay's non-linearity correction (application note 84323, 2025) at ×1/8 and ×1/4. Settings change in shutdown; `init` waits for the first full integration; no value when saturated. |
 | `lps33hw` | ST LPS33HW | pressure (hPa), temperature | Software reset polled until done, then 10 Hz continuous mode with block data update; values update only when new data is flagged. |
 | `vl6180x` | ST VL6180X | distance (mm) | Loads ST's recommended settings when fresh out of reset. Non-blocking single-shot ranging: each poll (20 ms) collects a finished range and starts the next, so the io task never waits for the up to ~55 ms convergence; a range without result is restarted after 120 ms. Invalid when nothing is in range. |
-| `icm20948` | TDK ICM-20948 | pitch, roll, ax…az, gx…gz, mx…mz, temperature | Pitch and roll from gravity (no fusion). Digital low-pass at about 24 Hz for the 50 Hz poll. The magnetometer (AK09916, aux 0x0C, through bypass) runs at 100 Hz, entered via power-down; no value on magnetic overflow; its Y and Z axes point opposite to the accelerometer's. Ranges are expert parameters. |
-| `mpr121` | NXP MPR121 | touched (mask), pad0…pad11 | Touch and release thresholds (expert). The over-current flag (REXT) fails the poll, so the node resets the chip. |
+| `icm20948` | TDK ICM-20948 | pitch, roll, ax…az, gx…gz, mx…mz, temperature | Pitch and roll from gravity (no fusion); the raw axes and the chip temperature are expert outputs. Digital low-pass at about 24 Hz for the 50 Hz poll. The magnetometer (AK09916, aux 0x0C, through bypass) runs at 100 Hz, entered via power-down; no value on magnetic overflow; its Y and Z axes point opposite to the accelerometer's. Ranges are expert parameters. |
+| `mpr121` | NXP MPR121 | touched (mask), pad0…pad11 | Touch and release thresholds (expert); the mask is an expert output that feeds the dashboard's touchpad. The over-current flag (REXT) fails the poll, so the node resets the chip. |
 | `seesaw_neoslider` | Adafruit NeoSlider | position % · color | Four pixels show `color`; `reverse` parameter. Full white draws far more than the typical current. Detected by its seesaw product code 5295, so a scan tells it from the encoder and the RGB matrix. |
 | `seesaw_encoder` | Adafruit I2C rotary encoder | position (steps), button · color | Position counts from 0 at start, one step per detent; one pixel. Detected by its seesaw product code 4991. |
 | `pcf8574` | NXP/TI PCF8574 | pin0…pin7 · low0…low7 | Quasi-bidirectional: `lowN` true pulls pin N low (LEDs, relays to GND); false releases it (input with weak pull-up). Pins read back on `pinN`. 100 kHz device: it slows the whole bus (a 128×64 frame then takes about 100 ms). |

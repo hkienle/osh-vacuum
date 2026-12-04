@@ -71,6 +71,8 @@ export interface BusEntry {
   params: Record<string, ParamValue>;
   /** Where it was found, for the label: "0x44", or "0x44 · ch 1" behind a multiplexer. */
   where: string;
+  /** The same for Simple mode, without hex: "ch 1" behind a multiplexer, "2nd" for a second one of a type, else "". */
+  plainWhere: string;
 }
 
 /** The descriptor's I2C address parameter. */
@@ -112,10 +114,26 @@ export function busEntries(
         descriptor,
         params: { [param]: formatAddr(addr), ...(behindMux ? { [MUX_PARAM]: mux } : {}) },
         where: behindMux ? `${formatAddr(addr)} · ch ${mux}` : formatAddr(addr),
+        plainWhere: behindMux ? `ch ${mux}` : '',
       });
     }
   }
-  return entries;
+  return numberTwins(entries);
+}
+
+const ORDINAL = ['', '2nd', '3rd', '4th'];
+
+/** Two found devices of one type on the same channel differ only by address: Simple mode numbers them instead. */
+function numberTwins(entries: BusEntry[]): BusEntry[] {
+  const seen = new Map<string, number>();
+  return entries.map((e) => {
+    const key = `${e.descriptor.type} ${e.plainWhere}`;
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    if (n === 1) return e;
+    const ordinal = ORDINAL[n - 1] ?? `${n}th`;
+    return { ...e, plainWhere: e.plainWhere ? `${e.plainWhere} · ${ordinal}` : ordinal };
+  });
 }
 
 function OnTheBus() {
@@ -123,6 +141,7 @@ function OnTheBus() {
   const catalog = useStore((st) => st.catalog.index);
   const doc = useStore((st) => st.graph.doc);
   const online = useOnline();
+  const expert = useExpert();
   const [scanning, setScanning] = useState(false);
   const entries = useMemo(() => (bus ? busEntries(bus.found, catalog, doc) : []), [bus, catalog, doc]);
 
@@ -140,7 +159,7 @@ function OnTheBus() {
         <IconButton label={online ? 'Scan the Qwiic bus' : 'Connect a device to scan'} icon={<RefreshCw size={14} strokeWidth={1.5} />} size="s" disabled={!online || scanning} onClick={() => void scan()} />
       </div>
       {entries.map((e) => (
-        <PaletteItem key={`${e.descriptor.type}@${e.where}`} descriptor={e.descriptor} addr={e.where} params={e.params} />
+        <PaletteItem key={`${e.descriptor.type}@${e.where}`} descriptor={e.descriptor} found={expert ? e.where : e.plainWhere} params={e.params} />
       ))}
       {entries.length === 0 && <p className={s.paletteNote}>{busNote(bus, scanning)}</p>}
       {bus?.mux && !scanning && <p className={s.paletteNote}>Multiplexer found: modules behind it show their channel (ch 0–3).</p>}
@@ -159,12 +178,12 @@ function busNote(bus: { found: readonly unknown[] } | null, scanning: boolean): 
 
 interface PaletteItemProps {
   descriptor: NodeTypeDescriptor;
-  /** Shown for bus devices. */
-  addr?: string;
+  /** Set for devices found on the bus: where it was found (may be empty in Simple mode). */
+  found?: string;
   params?: Record<string, ParamValue>;
 }
 
-function PaletteItem({ descriptor, addr, params }: PaletteItemProps) {
+function PaletteItem({ descriptor, found, params }: PaletteItemProps) {
   const add = useAddModule();
   const onDragStart = (e: DragEvent) => {
     e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ type: descriptor.type, params }));
@@ -175,8 +194,8 @@ function PaletteItem({ descriptor, addr, params }: PaletteItemProps) {
       <button type="button" className={s.paletteItem} draggable onDragStart={onDragStart} onClick={() => void add(descriptor.type, params ? { params } : {})}>
         <CategoryGlyph category={descriptor.category} />
         <span className={s.paletteName}>{descriptor.name}</span>
-        {addr && <span className={s.paletteMeta}>{addr}</span>}
-        {addr && <span className={s.paletteAdd}>+</span>}
+        {found && <span className={s.paletteMeta}>{found}</span>}
+        {found !== undefined && <span className={s.paletteAdd}>+</span>}
       </button>
     </Tooltip>
   );

@@ -1,7 +1,8 @@
 /**
  * Drivers (PLAN §5, §9.5): an opened driver file to check, test and install; the drivers on the device (bundled with
  * the firmware or installed); the Qwiic devices the firmware drives natively (no file); and drivers from this app's
- * library that this device does not have yet.
+ * library that this device does not have yet. Simple mode names maker and origin instead of ids, and leaves driver
+ * files (load, export) to Expert mode.
  */
 import { useState } from 'react';
 import { Download, Trash, Upload } from 'lucide-react';
@@ -9,7 +10,7 @@ import s from './device.module.css';
 import { act } from '../../api';
 import { useStore } from '../../state/store';
 import type { DriverListItem } from '../../protocol/messages';
-import { useQuery } from '../hooks';
+import { useExpert, useQuery } from '../hooks';
 import { Badge, Button, EmptyState, IconButton } from '../components';
 import { DriverDraft, type DriverFile } from './DriverDraft';
 
@@ -35,14 +36,17 @@ export function DriversTab() {
 
 function DeviceDrivers({ onOpenFile }: { onOpenFile(): void }) {
   const drivers = useStore((st) => st.catalog.drivers);
+  const expert = useExpert();
   const sorted = [...drivers].sort((a, b) => Number(b.source === 'installed') - Number(a.source === 'installed') || a.name.localeCompare(b.name));
   return (
     <section className={s.section}>
       <div className={s.sectionHead}>
         <h3 className="label">On the device</h3>
-        <Button size="s" onClick={onOpenFile}>
-          <Upload {...ICON} /> Load driver file
-        </Button>
+        {expert && (
+          <Button size="s" onClick={onOpenFile}>
+            <Upload {...ICON} /> Load driver file
+          </Button>
+        )}
       </div>
       {sorted.length === 0 ? (
         <EmptyState text="No drivers on the device." />
@@ -57,8 +61,22 @@ function DeviceDrivers({ onOpenFile }: { onOpenFile(): void }) {
   );
 }
 
+const ORIGIN = { bundled: 'comes with the firmware', installed: 'installed' } as const;
+
+/** Simple mode's detail line: maker, version and where the driver came from, all in words. */
+function plainDetail(vendor: string | undefined, version: string | undefined, origin: string): string {
+  return [vendor, version && `version ${version}`, origin].filter(Boolean).join(' · ');
+}
+
+/** The maker a driver's descriptor names (Sensirion, NXP, …). */
+function useVendor(type: string): string | undefined {
+  return useStore((st) => st.catalog.index.get(type)?.driver?.vendor);
+}
+
 function DeviceDriverRow({ driver }: { driver: DriverListItem }) {
   const removable = driver.source === 'installed';
+  const expert = useExpert();
+  const vendor = useVendor(`drv:${driver.id}`);
   return (
     <li className={s.row}>
       <div className={s.rowMain}>
@@ -70,12 +88,16 @@ function DeviceDriverRow({ driver }: { driver: DriverListItem }) {
             </Badge>
           )}
         </div>
-        <span className={`${s.rowDetail} ${s.mono}`}>
-          drv:{driver.id} · {driver.version} · {driver.source}
-        </span>
+        {expert ? (
+          <span className={`${s.rowDetail} ${s.mono}`}>
+            drv:{driver.id} · {driver.version} · {driver.source}
+          </span>
+        ) : (
+          <span className={s.rowDetail}>{plainDetail(vendor, driver.version, ORIGIN[driver.source])}</span>
+        )}
       </div>
       <div className={s.rowActions}>
-        <IconButton label="Export file" icon={<Download {...ICON} />} onClick={() => void act('drivers.export', { id: driver.id })} />
+        {expert && <IconButton label="Export file" icon={<Download {...ICON} />} onClick={() => void act('drivers.export', { id: driver.id })} />}
         {removable && (
           <IconButton
             label={driver.in_use ? 'In use by a configuration' : 'Remove'}
@@ -92,6 +114,7 @@ function DeviceDriverRow({ driver }: { driver: DriverListItem }) {
 /** Qwiic devices with a driver compiled into the firmware (the RGB matrix): listed so nobody looks for a file. */
 function NativeDevices() {
   const catalog = useStore((st) => st.catalog.index);
+  const expert = useExpert();
   const native = catalog.qwiicTypes.filter((d) => d.source !== 'driver');
   if (native.length === 0) return null;
   return (
@@ -104,9 +127,13 @@ function NativeDevices() {
           <li key={d.type} className={s.row}>
             <div className={s.rowMain}>
               <span className={s.rowName}>{d.name}</span>
-              <span className={`${s.rowDetail} ${s.mono}`}>
-                {d.type} · {d.driver?.version} · firmware
-              </span>
+              {expert ? (
+                <span className={`${s.rowDetail} ${s.mono}`}>
+                  {d.type} · {d.driver?.version} · firmware
+                </span>
+              ) : (
+                <span className={s.rowDetail}>{plainDetail(d.driver?.vendor, undefined, 'part of the firmware')}</span>
+              )}
             </div>
           </li>
         ))}
@@ -118,6 +145,7 @@ function NativeDevices() {
 /** Drivers installed from this app before (on any device), offered for this one. Hidden when there are none. */
 function LibraryDrivers() {
   const onDevice = useStore((st) => st.catalog.drivers);
+  const expert = useExpert();
   const list = useQuery('drivers.list', {}, onDevice);
   const missing = (list.data?.library ?? []).filter((l) => !onDevice.some((d) => d.id === l.id && d.version === l.version));
   if (missing.length === 0) return null;
@@ -135,10 +163,16 @@ function LibraryDrivers() {
             <li key={l.id} className={s.row}>
               <div className={s.rowMain}>
                 <span className={s.rowName}>{l.name}</span>
-                <span className={`${s.rowDetail} ${s.mono}`}>
-                  drv:{l.id} · {l.version}
-                  {other ? ` · ${other.version} on the device` : ''}
-                </span>
+                {expert ? (
+                  <span className={`${s.rowDetail} ${s.mono}`}>
+                    drv:{l.id} · {l.version}
+                    {other ? ` · ${other.version} on the device` : ''}
+                  </span>
+                ) : (
+                  <span className={s.rowDetail}>
+                    {plainDetail(undefined, l.version, other ? `the device has version ${other.version}` : 'not on the device yet')}
+                  </span>
+                )}
               </div>
               <div className={s.rowActions}>
                 <Button size="s" onClick={() => void act('drivers.install', { id: l.id, force: Boolean(other) })}>

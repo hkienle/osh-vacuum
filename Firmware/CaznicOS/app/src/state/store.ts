@@ -38,7 +38,12 @@ export interface ActivityEntry {
   at: number;
   source: ActivitySource;
   command: string;
+  /** The command's title, shown instead of its name in Simple mode. */
+  title: string;
+  /** Activity text with ids (Expert mode). */
   summary: string;
+  /** The same in plain words (Simple mode); empty when the title says it all. */
+  plain: string;
   ok: boolean;
   error?: ErrorInfo;
 }

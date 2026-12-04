@@ -11,7 +11,7 @@ import { useLiveValue } from '../../state/live';
 import { act } from '../../api';
 import { findNode } from '../../model/graph';
 import { nodeTitle, paramVisible } from '../../model/catalog';
-import { typesCompatible } from '../../model/ports';
+import { typesCompatible, visiblePorts } from '../../model/ports';
 import type { ConfigNode, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc, PortType } from '../../protocol/messages';
 import { Badge, Tooltip } from '../components';
 import { ParamControl } from '../params/ParamField';
@@ -35,16 +35,19 @@ export const NodeView = memo(function NodeView({ id, selected }: NodeProps<Modul
   const status = useStore((st) => st.device.nodeStatus[id]?.state);
   const aiAt = useStore((st) => (st.ui.aiChanged?.ids.includes(id) ? st.ui.aiChanged.at : null));
   const dragFrom = useDragOrigin();
+  const expert = useExpert();
   if (!node) return null;
   if (!descriptor) return <UnknownNode node={node} selected={selected} />;
 
   const inputs = connectedInputs(links, id);
   const outputs = connectedOutputs(links, id);
+  const shownInputs = visiblePorts(descriptor.inputs, inputs, expert);
+  const shownOutputs = visiblePorts(descriptor.outputs, outputs, expert);
   const values = catalog.effectiveParams(node);
   const inline = inlineParams(descriptor, inputs, values);
   // An input whose value is edited inline below needs no fallback text on its row.
   const inlined = new Set(inline.map((p) => p.id));
-  const rows = Math.max(descriptor.inputs.length, descriptor.outputs.length);
+  const rows = Math.max(shownInputs.length, shownOutputs.length);
 
   return (
     <div className={s.node} data-selected={selected} data-state={status ?? 'ok'} style={{ width: descriptor.wide ? NODE_WIDTH_WIDE : NODE_WIDTH }}>
@@ -52,8 +55,8 @@ export const NodeView = memo(function NodeView({ id, selected }: NodeProps<Modul
       <div className={s.rows}>
         {Array.from({ length: rows }, (_, i) => (
           <div className={s.row} key={i}>
-            <InputCell nodeId={id} port={descriptor.inputs[i]} values={values} inlined={inlined} connected={inputs} dragFrom={dragFrom} />
-            <OutputCell nodeId={id} port={descriptor.outputs[i]} connected={outputs} dragFrom={dragFrom} />
+            <InputCell nodeId={id} port={shownInputs[i]} values={values} inlined={inlined} connected={inputs} dragFrom={dragFrom} />
+            <OutputCell nodeId={id} port={shownOutputs[i]} connected={outputs} dragFrom={dragFrom} />
           </div>
         ))}
       </div>

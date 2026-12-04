@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "mpr121", "version": "1.0.2",
+  "driver": 1, "id": "mpr121", "version": "1.0.3",
   "name": "MPR121", "summary": "12 capacitive touch pads", "category": "input",
   "vendor": "NXP",
   "links": { "product": "https://www.adafruit.com/product/4830", "datasheet": "https://www.nxp.com/docs/en/data-sheet/MPR121.pdf" },
@@ -12,7 +12,7 @@
       "info": "Keep it below the touch threshold." }
   ],
   "outputs": [
-    { "id": "touched", "name": "Touched pads (bit mask)", "type": "num", "range": [0, 4095], "decimals": 0,
+    { "id": "touched", "expert": true, "name": "Touched pads (bit mask)", "type": "num", "range": [0, 4095], "decimals": 0,
       "info": "Bit mask of the touched pads: pad 0 = 1, pad 1 = 2, pad 2 = 4, …" },
     { "id": "pad0", "name": "Pad 0", "type": "bool", "widget": "touch" },
     { "id": "pad1", "name": "Pad 1", "type": "bool", "widget": "touch" },

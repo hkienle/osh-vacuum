@@ -40,7 +40,7 @@ test('a Qwiic module found on the bus joins the configuration and shows live val
   // plug a simulated SHT40 in through the Device panel's simulator tab
   await page.getByRole('banner').getByRole('button', { name: /^Caznic-/ }).click();
   await page.getByRole('tab', { name: 'Simulator' }).click();
-  await page.getByRole('combobox', { name: 'Driver' }).click();
+  await page.getByRole('combobox', { name: 'Part' }).click();
   await page.getByRole('option', { name: /SHT40/ }).click();
   await page.getByRole('button', { name: 'Attach' }).click();
   await page.keyboard.press('Escape');
@@ -67,15 +67,23 @@ test('an applied configuration survives a reload', async ({ page }) => {
   await expect(page.locator('.react-flow__node').filter({ hasText: /Oscillator/ })).toHaveCount(1);
 });
 
-test('the main screens fit a phone: no sideways scrolling, STOP in view', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await connectSimulator(page);
-  for (const name of ['Dashboard', 'Configuration', 'Settings']) {
-    await openTab(page, name);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(375);
-    await expect(page.getByRole('button', { name: 'STOP', exact: true })).toBeInViewport({ ratio: 1 });
-  }
-});
+for (const width of [375, 320]) {
+  test(`the main screens fit a ${width} px phone: no sideways scrolling, STOP in view, header parts apart`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await connectSimulator(page);
+    // the battery reading takes its room in the header once the first telemetry is in
+    await expect(page.getByRole('main')).toContainText('%');
+    for (const name of ['Dashboard', 'Configuration', 'Settings']) {
+      await openTab(page, name);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(width);
+      await expect(page.getByRole('button', { name: 'STOP', exact: true })).toBeInViewport({ ratio: 1 });
+      // Revert and Apply end before the device group starts (they overlapped it at 320 px once)
+      const apply = await page.getByRole('banner').getByRole('button', { name: 'Apply' }).boundingBox();
+      const device = await page.getByRole('banner').locator('[class*="deviceGroup"]').boundingBox();
+      expect(apply && device && apply.x + apply.width <= device.x, name).toBe(true);
+    }
+  });
+}
 
 test('the main screens have no serious accessibility problems, light and dark', async ({ page }) => {
   // rule id and the offending elements only, so a failure reads in one line per problem

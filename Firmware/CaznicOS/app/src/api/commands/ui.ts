@@ -42,6 +42,7 @@ export const uiCommands = {
       return {};
     },
     summarize: (input) => [input.tab, input.panel].filter(Boolean).join(' · '),
+    describe: (input) => [input.tab, input.panel].filter(Boolean).join(' · '),
   }),
 
   select: defineCommand({
@@ -66,6 +67,7 @@ export const uiCommands = {
       return {};
     },
     summarize: (input) => input.nodes.join(', '),
+    describe: (input, _result, names) => names.modules(input.nodes),
   }),
 
   setMode: defineCommand({

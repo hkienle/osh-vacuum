@@ -126,6 +126,7 @@ export const connectionCommands = {
       }
     },
     summarize: (input, result) => (result.connected ? `${input.transport}: ${result.device}` : 'cancelled'),
+    describe: (_input, result) => (result.connected ? (result.device ?? '') : 'cancelled'),
   }),
 
   cancel: defineCommand({

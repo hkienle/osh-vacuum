@@ -17,7 +17,8 @@ import { ParamField } from '../params/ParamField';
 import { useExpert, useProblems } from '../hooks';
 import { formatPortValue } from '../format';
 import { CategoryGlyph } from './CategoryGlyph';
-import { CATEGORY_LABEL, connectedInputs, idFollowingLabel } from './graph-view';
+import { CATEGORY_LABEL, connectedInputs, connectedOutputs, idFollowingLabel } from './graph-view';
+import { visiblePorts } from '../../model/ports';
 
 const ICON = { size: 14, strokeWidth: 1.5 };
 const NODE_ID_RULE = /^[a-z][a-z0-9_]{0,15}$/;
@@ -221,11 +222,15 @@ function wiredParams(descriptor: NodeTypeDescriptor, connected: Set<string>): Se
 // Outputs and actions
 
 function ModuleOutputs({ node, descriptor }: { node: ConfigNode; descriptor: NodeTypeDescriptor }) {
+  const expert = useExpert();
+  const links = useStore((st) => st.graph.doc.links);
+  const shown = visiblePorts(descriptor.outputs, connectedOutputs(links, node.id), expert);
+  if (shown.length === 0) return null;
   return (
     <section className={s.section} aria-label="Outputs">
       <h3 className={`label ${s.groupHead}`}>Outputs</h3>
       <ul className={s.outputs}>
-        {descriptor.outputs.map((port) => (
+        {shown.map((port) => (
           <OutputRow key={port.id} nodeId={node.id} port={port} />
         ))}
       </ul>

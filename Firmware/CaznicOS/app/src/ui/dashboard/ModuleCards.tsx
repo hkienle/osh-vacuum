@@ -16,7 +16,8 @@ import type { NodeStatus } from '../../protocol/messages';
 export function ModuleCards() {
   const doc = useStore((st) => st.graph.doc);
   const catalog = useStore((st) => st.catalog.index);
-  const cards = useMemo(() => deriveCards(doc, catalog), [doc, catalog]);
+  const expert = useExpert();
+  const cards = useMemo(() => deriveCards(doc, catalog, expert), [doc, catalog, expert]);
 
   return (
     <aside className={s.modules} aria-label="Modules">
@@ -51,7 +52,7 @@ function Card({ card }: { card: ModuleCard }) {
     <section className={s.card} data-size={card.size} data-unavailable={unavailable} aria-label={card.title}>
       <header className={s.cardHead}>
         <h3 className="label">{card.title}</h3>
-        {card.address && (expert || unavailable) && <span className="value muted">{card.address}</span>}
+        {card.address && expert && <span className="value muted">{card.address}</span>}
         <NodeBadge status={status} />
         <IconButton
           className={s.cardReveal}

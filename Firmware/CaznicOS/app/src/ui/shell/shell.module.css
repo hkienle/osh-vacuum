@@ -340,6 +340,13 @@
   }
 }
 
+/* Smallest phones (320 px): Revert and Apply need the row, the battery is on the dashboard in large print anyway. */
+@media (max-width: 359px) {
+  .deviceGroup .battery {
+    display: none;
+  }
+}
+
 /* Link chip */
 
 .link {
@@ -507,6 +514,12 @@
 .command {
   font-family: var(--font-mono);
   font-size: 12px;
+}
+
+/* Simple mode names the command in words ("Set module parameters"), not as a tool id. */
+.command[data-plain='true'] {
+  font-family: inherit;
+  color: var(--text);
 }
 
 .summary {

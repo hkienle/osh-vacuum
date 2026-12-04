@@ -126,6 +126,7 @@ export const configCommands = {
       return { active: input.id };
     },
     summarize: (input) => input.id,
+    describe: (input, _result, names) => names.config(input.id),
   }),
 
   save: defineCommand({
@@ -146,6 +147,7 @@ export const configCommands = {
       return { id: doc.id, name: doc.name };
     },
     summarize: (_input, result) => `${result.name} (${result.id})`,
+    describe: (_input, result) => `"${result.name}"`,
   }),
 
   revert: defineCommand({
@@ -182,6 +184,7 @@ export const configCommands = {
       return { id };
     },
     summarize: (input, result) => `"${input.name}" (${result.id})`,
+    describe: (input) => `"${input.name}"`,
   }),
 
   rename: defineCommand({
@@ -203,6 +206,7 @@ export const configCommands = {
       return {};
     },
     summarize: (input) => `${input.id} → "${input.name}"`,
+    describe: (input) => `"${input.name}"`,
   }),
 
   remove: defineCommand({
@@ -228,6 +232,7 @@ export const configCommands = {
       return {};
     },
     summarize: (input) => input.id,
+    describe: (input, _result, names) => names.config(input.id),
   }),
 
   duplicate: defineCommand({
@@ -244,6 +249,7 @@ export const configCommands = {
       return { id: copy.id };
     },
     summarize: (input, result) => `${input.id} → ${result.id}`,
+    describe: (input, _result, names) => names.config(input.id),
   }),
 
   import: defineCommand({
@@ -266,6 +272,7 @@ export const configCommands = {
       return { id: doc.id, name: doc.name };
     },
     summarize: (_input, result) => `"${result.name}" (${result.id})`,
+    describe: (_input, result) => `"${result.name}"`,
   }),
 
   exportFile: defineCommand({
@@ -281,6 +288,7 @@ export const configCommands = {
       return { file: `${doc.id}.caznic.json` };
     },
     summarize: (_input, result) => result.file,
+    describe: (_input, result) => result.file,
   }),
 
   importFile: defineCommand({
@@ -301,5 +309,6 @@ export const configCommands = {
       return { opened: true, id };
     },
     summarize: (_input, result) => (result.opened ? `${result.id}` : 'cancelled'),
+    describe: (_input, result) => (result.opened ? '' : 'cancelled'),
   }),
 };

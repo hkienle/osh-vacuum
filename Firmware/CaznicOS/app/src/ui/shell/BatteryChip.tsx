@@ -11,7 +11,12 @@ export function BatteryChip() {
   if (!bat || bat.v === null) return null;
   const estimate = batteryEstimate(bat.v, cellsSetting, cellMin);
   if (!estimate) {
-    return <span className="value muted">{bat.v.toFixed(1)}<span className="unit">V</span></span>;
+    return (
+      <span className={`value muted ${s.battery}`}>
+        {bat.v.toFixed(1)}
+        <span className="unit">V</span>
+      </span>
+    );
   }
   return (
     <Tooltip content={`${bat.v.toFixed(1)} V · ${estimate.cells} cells · ${(bat.v / estimate.cells).toFixed(2)} V per cell${bat.i !== null ? ` · ${bat.i.toFixed(1)} A` : ''}`}>

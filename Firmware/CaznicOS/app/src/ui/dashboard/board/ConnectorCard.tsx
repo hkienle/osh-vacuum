@@ -50,6 +50,7 @@ function connectorFor(place: string): Connector | undefined {
 
 function Users({ place, users }: { place: string; users: NodeUse[] }) {
   const status = useStore((st) => st.device.nodeStatus);
+  const expert = useExpert();
   const qwiic = (QWIIC_PORTS as readonly string[]).includes(place);
   if (users.length === 0) {
     return <p className={`muted ${s.cardUsers}`}>{qwiic ? 'No Qwiic modules in this configuration.' : 'Not used by this configuration.'}</p>;
@@ -62,7 +63,7 @@ function Users({ place, users }: { place: string; users: NodeUse[] }) {
         {users.map((u) => (
           <li key={u.node}>
             <span>{u.title}</span>
-            {qwiic && <span className="value muted">{i2cAddress(u.resource)}</span>}
+            {qwiic && expert && <span className="value muted">{i2cAddress(u.resource)}</span>}
             <StateBadge state={status[u.node]?.state} />
           </li>
         ))}

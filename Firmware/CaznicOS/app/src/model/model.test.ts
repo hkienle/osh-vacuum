@@ -4,6 +4,7 @@ import { hasErrors, validateConfig } from './validate';
 import { deriveSettings } from './settings';
 import { tidyLayout } from './layout';
 import { migrateConfig } from './migrate';
+import { firstFitting, visiblePorts } from './ports';
 import { defaultConfig, fixtureCatalog } from '../test/catalog-fixture';
 import type { ConfigDoc } from '../protocol/messages';
 
@@ -145,6 +146,25 @@ describe('fragments and insertion', () => {
     expect(() =>
       graph.insertBetween(doc, catalog, { type: 'brush', from: { node: 'speed', port: 'value' }, to: { node: 'motor', port: 'speed' }, x: 0, y: 0 }),
     ).toThrow(/cannot sit between/);
+  });
+});
+
+describe('expert-only ports', () => {
+  const ports = [
+    { id: 'mask', expert: true },
+    { id: 'pad0' },
+    { id: 'pad1' },
+  ];
+
+  it('are hidden in Simple mode until a link uses them', () => {
+    expect(visiblePorts(ports, new Set(), true).map((p) => p.id)).toEqual(['mask', 'pad0', 'pad1']);
+    expect(visiblePorts(ports, new Set(), false).map((p) => p.id)).toEqual(['pad0', 'pad1']);
+    expect(visiblePorts(ports, new Set(['mask']), false).map((p) => p.id)).toEqual(['mask', 'pad0', 'pad1']);
+  });
+
+  it('come last when a new module is wired automatically', () => {
+    expect(firstFitting(ports, () => true)?.id).toBe('pad0');
+    expect(firstFitting(ports, (p) => p.id === 'mask')?.id).toBe('mask');
   });
 });
 

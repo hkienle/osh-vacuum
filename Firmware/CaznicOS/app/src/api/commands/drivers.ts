@@ -125,6 +125,7 @@ export const driverCommands = {
       return input.as_test_vector ? { ...result, test_vector: toTestVector(result) } : result;
     },
     summarize: (input) => `${input.id ?? 'draft'} @ ${String(input.addr)}`,
+    describe: (input, _result, names) => (input.id ? names.type(`drv:${input.id}`) : 'draft'),
   }),
 
   install: defineCommand({
@@ -154,6 +155,7 @@ export const driverCommands = {
       return { ...result, type: `drv:${header.id}` };
     },
     summarize: (_input, result) => `${result.id} ${result.version}`,
+    describe: (_input, result, names) => `${names.type(`drv:${result.id}`)} ${result.version}`,
   }),
 
   remove: defineCommand({
@@ -179,6 +181,7 @@ export const driverCommands = {
       return {};
     },
     summarize: (input) => input.id,
+    describe: (input, _result, names) => names.type(`drv:${input.id}`),
   }),
 
   openFile: defineCommand({
@@ -195,6 +198,7 @@ export const driverCommands = {
       return { opened: true as const, json: text, ...driverHeader(text) };
     },
     summarize: (_input, result) => (result.opened ? `${result.id} ${result.version}` : 'cancelled'),
+    describe: (_input, result, names) => (result.opened ? names.type(`drv:${result.id}`) : 'cancelled'),
   }),
 
   exportFile: defineCommand({
@@ -213,6 +217,7 @@ export const driverCommands = {
       return { file: `${input.id}.json` };
     },
     summarize: (_input, result) => result.file,
+    describe: (_input, result) => result.file,
   }),
 };
 

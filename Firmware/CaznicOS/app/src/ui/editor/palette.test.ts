@@ -28,6 +28,19 @@ describe('"On the bus" entries', () => {
     expect(entries.map((e) => [e.params, e.where])).toEqual([[{ addr: '0x10', mux_ch: 1 }, '0x10 · ch 1']]);
   });
 
+  it('names places without hex for Simple mode: the channel, or "2nd" for a second one of a type', () => {
+    const twins = busEntries(
+      [
+        { addr: '0x5a', matches: ['mpr121'] },
+        { addr: '0x5b', matches: ['mpr121'] },
+        { addr: '0x10', mux_ch: 2, matches: ['veml7700'] },
+      ],
+      catalog,
+      docWith([]),
+    );
+    expect(twins.map((e) => e.plainWhere)).toEqual(['', '2nd', 'ch 2']);
+  });
+
   it('offers every driver for the address when the device names no match', () => {
     const types = busEntries([{ addr: '0x3c', matches: [] }], catalog, docWith([])).map((e) => e.descriptor.type);
     expect(types.length).toBeGreaterThan(0);

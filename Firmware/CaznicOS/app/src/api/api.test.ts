@@ -43,6 +43,15 @@ describe('App API without a device', () => {
     expect(getState().activity.map((a) => a.command)).toEqual(['graph.add_node', 'graph.connect']);
   });
 
+  it('describes edits in plain words for Simple mode, with ids for Expert mode', async () => {
+    await run('graph.set_params', { node: 'motor', params: { max_speed: 80, protocol: 'servo' } });
+    await run('graph.remove_nodes', { nodes: ['brush'] });
+    const [params, removed] = getState().activity;
+    expect(params).toMatchObject({ title: 'Set module parameters', summary: 'motor.max_speed = 80, motor.protocol = "servo"' });
+    expect(params!.plain).toBe('Motor › Maximum speed = 80 %, Motor › Protocol = Servo');
+    expect(removed!.plain).toBe('Brush');
+  });
+
   it('refuses incompatible ports with a clear error', async () => {
     await expect(run('graph.connect', { from: 'trig.down', to: 'leds.color' })).rejects.toMatchObject({ code: 'bad_args' });
   });

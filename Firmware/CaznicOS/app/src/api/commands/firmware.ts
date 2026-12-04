@@ -89,5 +89,6 @@ export const firmwareCommands = {
       }
     },
     summarize: (_input, result) => result.version,
+    describe: (_input, result) => result.version,
   }),
 };
