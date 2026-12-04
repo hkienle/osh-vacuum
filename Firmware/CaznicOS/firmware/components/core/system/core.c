@@ -13,8 +13,10 @@
 #include "driver/drv_registry.h"
 #include "graph/catalog.h"
 #include "graph/iosched.h"
+#include "graph/layers.h"
 #include "graph/runtime.h"
 #include "link/configs.h"
+#include "link/setvals.h"
 #include "link/device.h"
 #include "link/frame.h"
 #include "link/proto.h"
@@ -132,6 +134,7 @@ static void initLink( void ) {
   protoInit();
   telemetryInit();
   configsInit();
+  setvalsInit();
 }
 
 err_t coreInit( const core_platform_t * t_platform ) {
@@ -169,6 +172,7 @@ void coreShutdown( void ) {
   xferShutdown();
   frameShutdown();
   runtimeShutdown();
+  layersShutdown();
   catalogShutdown();
   drvRegistryInit();
   motorInit();

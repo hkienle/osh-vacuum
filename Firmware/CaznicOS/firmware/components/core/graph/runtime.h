@@ -39,6 +39,11 @@ char * runtimePrintLatest( uint32_t * t_gen );
 err_t runtimeParam( const char * t_node, const char * t_param, const cJSON * t_value, problems_t * t_problems,
                     uint32_t * t_gen );
 
+// Set values (graph/layers.h): changes a settable parameter of the running graph in place, without touching the
+// document, after the caller changed the layer. t_value NULL puts the document's value back. Errors as runtimeParam,
+// plus ERR_REFUSED for a parameter that is not settable.
+err_t runtimeParamValue( const char * t_node, const char * t_param, const cJSON * t_value, problems_t * t_problems );
+
 // Forces a port ("node.port", output or input) to t_value for t_ttlMs (1…5000). Refreshing an existing override
 // replaces it. Errors: ERR_NOT_FOUND, ERR_BAD_ARGS (value type, ttl), ERR_BUSY (table full).
 err_t runtimeOverrideSet( const char * t_port, const cJSON * t_value, uint32_t t_ttlMs );

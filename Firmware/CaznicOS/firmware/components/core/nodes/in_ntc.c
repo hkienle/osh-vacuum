@@ -17,9 +17,9 @@ static const char kDescriptor[] = CZ_JSON( {
       "widget": "thermo" }
   ],
   "params": [
-    { "id": "r25_ohm", "name": "Resistance at 25 °C", "type": "num", "default": 10000, "min": 1000, "max": 100000,
+    { "id": "r25_ohm", "name": "Resistance at 25 °C", "type": "num", "hardware": true, "default": 10000, "min": 1000, "max": 100000,
       "step": 100, "expert": true, "info": "Ohms, from the probe's data sheet." },
-    { "id": "beta", "name": "Beta value", "type": "num", "default": 3950, "min": 2000, "max": 6000, "step": 1,
+    { "id": "beta", "name": "Beta value", "type": "num", "hardware": true, "default": 3950, "min": 2000, "max": 6000, "step": 1,
       "expert": true, "info": "Kelvin, from the probe's data sheet (B25/85 or B25/50)." }
   ],
   "resources": [ "ntc" ]

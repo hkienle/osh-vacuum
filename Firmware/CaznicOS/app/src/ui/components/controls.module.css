@@ -489,6 +489,19 @@
   font-size: 12px;
 }
 
+.fieldNote {
+  grid-column: 2;
+  margin-top: calc(-1 * var(--s1));
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.field[data-stacked='true'] .fieldError,
+.field[data-stacked='true'] .fieldNote {
+  grid-column: 1;
+  margin-top: 0;
+}
+
 .pin {
   border: none;
   background: transparent;

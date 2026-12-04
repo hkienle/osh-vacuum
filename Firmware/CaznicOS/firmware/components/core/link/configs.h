@@ -52,16 +52,20 @@ err_t configsCheck( const char * t_text, size_t t_len, problems_t * t_problems )
 
 // cfg.write: validates, stores under the document's id; with t_activate it then runs it (stored first, so a failed
 // start leaves the document stored but not active). *t_gen is the new generation when activated (else 0). t_msg
-// explains storage refusals.
+// explains storage refusals. The configuration's set values are checked against the new document (setvalsKeep); a
+// new configuration that is activated at once starts with the set values that ran. *t_dropped lists those that no
+// longer fit (a new array the caller frees) or is NULL.
 err_t configsWrite( const char * t_text, size_t t_len, bool t_activate, problems_t * t_problems, uint32_t * t_gen,
-                    char * t_msg, size_t t_size );
+                    cJSON ** t_dropped, char * t_msg, size_t t_size );
 
 // cfg.activate: runs a stored (or the built-in) configuration and makes it active.
 err_t configsActivate( const char * t_id, problems_t * t_problems, uint32_t * t_gen );
 
 // cfg.save (Apply): stores the running graph as t_id (NULL = the active id) with name t_name (NULL = keep), makes it
-// active and ends the preview.
-err_t configsSave( const char * t_id, const char * t_name, uint32_t * t_gen, char * t_msg, size_t t_size );
+// active and ends the preview. The set values move with it (setvalsKeep); *t_dropped lists those that no longer fit
+// (a new array the caller frees) or is NULL.
+err_t configsSave( const char * t_id, const char * t_name, uint32_t * t_gen, cJSON ** t_dropped, char * t_msg,
+                   size_t t_size );
 
 // cfg.revert: discards the preview and runs the stored active configuration again.
 err_t configsRevert( problems_t * t_problems, uint32_t * t_gen );

@@ -171,7 +171,8 @@ static void paramLimits( const cJSON * t_p ) {
 static void paramNotes( const cJSON * t_p ) {
 
   static const char * const kFlags[][2] = {
-    { "setting", "pinned to Settings" }, { "expert", "Expert mode" }, { "rebuild", "restarts the node" }, { "live", "live" },
+    { "setting", "pinned to Settings" }, { "hardware", "My vacuum (hardware profile)" }, { "expert", "Expert mode" },
+    { "rebuild", "restarts the node" },  { "live", "live" },
   };
   bool first = true;
   for ( size_t k = 0; k < sizeof kFlags / sizeof kFlags[0]; ++k ) {

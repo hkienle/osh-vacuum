@@ -154,6 +154,19 @@ Each entry pins one parameter to the app's Settings tab, in list order. `node` a
 `format`) and must name an existing node and one of its parameters (rule `setting`); `label` is optional text. At
 most 32 entries.
 
+What a person changes in Settings is not written into the document: it is a **set value**, kept on the device beside
+the configuration (`/cfg/<id>.values.json`) and used instead of the document's value while it fits the parameter.
+Only parameters that change live can have one (no `rebuild`, no `hardware`, no `expr`). See PROTOCOL.md "Settings".
+
+## Hardware values
+
+Parameters marked `"hardware": true` in their descriptor (the motor's signal and timing, the LED count, battery
+cells and cell voltages, NTC values) describe the vacuum, not one configuration. The device keeps them in its
+**hardware profile** (`/sys/hardware.json`), and a node that leaves such a parameter out runs with the profile's value,
+else the default. A document should therefore leave them out. When one is stored or activated, each hardware value it
+carries moves into the profile if the profile has none for it, and is removed from the document if it equals the
+profile; a differing value stays as this configuration's override.
+
 ## Validation
 
 Every finding is an object `{rule, severity, node?, port?, param?, path?, col?, msg}`. `severity` is `error` or

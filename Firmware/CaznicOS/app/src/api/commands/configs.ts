@@ -16,6 +16,7 @@ import { AppError } from '../../protocol/errors';
 import { ConfigDoc, GraphLoadResult } from '../../protocol/messages';
 import { getState, patch } from '../../state/store';
 import { askUser } from '../../state/confirm';
+import { toast } from '../../state/toast';
 import { emptyConfig, moveNodes, slugConfigId } from '../../model/graph';
 import { migrateConfig, parseConfigText } from '../../model/migrate';
 import { hasErrors, validateConfig } from '../../model/validate';
@@ -23,8 +24,11 @@ import { tidyLayout } from '../../model/layout';
 
 const CfgOk = z.looseObject({});
 
-/** Stores `doc` on the device under its id; with `activate` it also becomes the running configuration. */
-async function writeConfig(doc: ConfigDoc, activate: boolean): Promise<void> {
+/**
+ * Stores `doc` on the device under its id; with `activate` it also becomes the running configuration. Returns the set
+ * values the device dropped because they no longer fit the stored configuration ("<node>.<param>").
+ */
+async function writeConfig(doc: ConfigDoc, activate: boolean): Promise<string[]> {
   const problems = validateConfig(doc, getState().catalog.index);
   if (hasErrors(problems)) throw new AppError('invalid_graph', 'The configuration has problems', { details: problems });
   const session = requireSession();
@@ -32,9 +36,37 @@ async function writeConfig(doc: ConfigDoc, activate: boolean): Promise<void> {
     const result = await session.sendDocument('cfg.write', JSON.stringify(doc), { activate }, GraphLoadResult);
     if (hasErrors(result.problems)) throw new AppError('invalid_graph', 'The device reports problems', { details: result.problems });
     if (activate && result.g !== undefined) patch('graph', { generation: result.g });
+    return result.dropped;
   };
-  await (activate ? session.ownChange(write) : write());
+  const dropped = await (activate ? session.ownChange(write) : write());
   await session.refreshConfigs();
+  await session.refreshValues();
+  return dropped;
+}
+
+/** The document sets a hardware parameter, which the device may move into the hardware profile when storing it. */
+function carriesHardware(doc: ConfigDoc): boolean {
+  const catalog = getState().catalog.index;
+  return doc.nodes.some((n) => Object.keys(n.params ?? {}).some((key) => catalog.param(n.type, key)?.hardware));
+}
+
+/** Tells the person which of their settings Apply dropped (proposal §5.2). */
+function noteDropped(doc: ConfigDoc, dropped: string[]): void {
+  if (!dropped.length) return;
+  const names = dropped.map((key) => settingName(doc, key));
+  toast({
+    kind: 'info',
+    title: dropped.length === 1 ? 'A changed setting was reset' : `${dropped.length} changed settings were reset`,
+    detail: `${names.join(', ')}: no longer in this configuration, or outside its range now.`,
+  });
+}
+
+function settingName(doc: ConfigDoc, key: string): string {
+  const [nodeId, paramId] = [key.slice(0, key.indexOf('.')), key.slice(key.indexOf('.') + 1)];
+  const node = doc.nodes.find((n) => n.id === nodeId);
+  const catalog = getState().catalog.index;
+  const param = node ? catalog.param(node.type, paramId) : undefined;
+  return node && param ? `${catalog.title(node)} › ${param.name}` : key;
 }
 
 /** Asks before a command drops unsaved edits of the working graph; throws `cancelled` when the person says no. */
@@ -143,11 +175,14 @@ export const configCommands = {
       await preview.flush();
       const working = getState().graph.doc;
       const doc = ConfigDoc.parse({ ...working, ...(input.id ? { id: input.id } : {}), ...(input.name ? { name: input.name } : {}) });
-      await writeConfig(doc, true);
-      patch('configs', { stored: doc, active: doc.id });
-      if (input.id || input.name) applyDoc(doc, { kind: 'layout' });
+      const dropped = await writeConfig(doc, true);
+      // The device moves hardware values into My vacuum (proposal §5.4): the editor takes the document as stored.
+      const stored = carriesHardware(doc) ? await requireSession().readConfig(doc.id) : doc;
+      patch('configs', { stored, active: doc.id });
+      if (input.id || input.name || stored !== doc) applyDoc(stored, { kind: 'layout' });
       patch('graph', { preview: false, behind: false });
-      return { id: doc.id, name: doc.name };
+      noteDropped(doc, dropped);
+      return { id: doc.id, name: doc.name, ...(dropped.length ? { dropped_settings: dropped } : {}) };
     },
     summarize: (_input, result) => `${result.name} (${result.id})`,
     describe: (_input, result) => `"${result.name}"`,

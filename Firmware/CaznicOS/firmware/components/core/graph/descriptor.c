@@ -382,14 +382,16 @@ static void parseParam( check_t * t_c, const cJSON * t_it, const char * t_path, 
     snprintf( path, sizeof path, "%s/type", t_path );
     fail( t_c, path, "parameter type must be num, bool, enum, color, text, num_list, addr or expr" );
   }
-  t_p->type    = (uint8_t)type;
-  t_p->rebuild = jsonBool( t_it, "rebuild", false );
-  t_p->live    = jsonBool( t_it, "live", false );
+  t_p->type     = (uint8_t)type;
+  t_p->rebuild  = jsonBool( t_it, "rebuild", false );
+  t_p->live     = jsonBool( t_it, "live", false );
+  t_p->hardware = jsonBool( t_it, "hardware", false );
   optional( t_c, t_it, "info", t_path, cJSON_IsString, "a string" );
   optional( t_c, t_it, "setting", t_path, cJSON_IsBool, "true or false" );
   optional( t_c, t_it, "expert", t_path, cJSON_IsBool, "true or false" );
   optional( t_c, t_it, "rebuild", t_path, cJSON_IsBool, "true or false" );
   optional( t_c, t_it, "live", t_path, cJSON_IsBool, "true or false" );
+  optional( t_c, t_it, "hardware", t_path, cJSON_IsBool, "true or false" );
   parseParamBounds( t_c, t_it, t_path, t_p );
   parseParamOptions( t_c, t_it, t_path, t_p );
   checkParamDefault( t_c, t_path, t_p );

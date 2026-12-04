@@ -17,12 +17,14 @@ import {
   DriverListItem,
   GraphGetResult,
   GraphStatus,
+  HardwareResult,
   HelloResult,
   LedFrame,
   SubSetResult,
   SysFrame,
   SysGetResult,
   ValFrame,
+  ValuesResult,
   XferHandle,
   type ConfigDoc,
 } from '../protocol/messages';
@@ -137,6 +139,7 @@ export class DeviceSession {
       await restoreDraft(this.platform.prefs);
     }
     await this.refreshSettings();
+    await this.refreshLayers();
     onStep('Live data');
     await this.subscribe();
     await this.refreshStatus();
@@ -178,7 +181,7 @@ export class DeviceSession {
       if (current) await this.platform.prefs.set(`catalog:${current}`, descriptors);
     }
     const drivers = await this.client.request('drv.list', {}, { schema: z.array(DriverListItem) });
-    patch('catalog', { index: new CatalogIndex(descriptors), hash: current, drivers });
+    patch('catalog', { index: new CatalogIndex(descriptors, getState().device.hardware ?? {}), hash: current, drivers });
     const hello = getState().device.hello;
     if (hello && current && hello.catalog_hash !== current) patch('device', { hello: { ...hello, catalog_hash: current } });
   }
@@ -226,6 +229,42 @@ export class DeviceSession {
   async refreshSettings(): Promise<void> {
     const settings = await this.client.request('sys.get', {}, { schema: SysGetResult });
     patch('device', { settings });
+  }
+
+  /** The device keeps set values and a hardware profile (firmware with `values` in its caps). */
+  get hasValues(): boolean {
+    return Boolean(getState().device.hello?.caps.includes('values'));
+  }
+
+  /** Set values and the hardware profile; without them (older firmware) both are null and Settings edits the graph. */
+  async refreshLayers(): Promise<void> {
+    if (!this.hasValues) {
+      patch('device', { values: null, hardware: null });
+      patch('catalog', { index: getState().catalog.index.withHardware({}) });
+      return;
+    }
+    await this.refreshHardware();
+    await this.refreshValues();
+  }
+
+  async refreshValues(): Promise<void> {
+    if (!this.hasValues) return;
+    const result = await this.client.request('values.get', {}, { schema: ValuesResult });
+    patch('device', { values: { cfg: result.cfg ?? null, values: result.values } });
+  }
+
+  async refreshHardware(): Promise<void> {
+    if (!this.hasValues) return;
+    this.applyHardware((await this.client.request('hw.get', {}, { schema: HardwareResult })).params);
+  }
+
+  /** Stores a hardware profile the device reported and lets the catalog use it (defaults, resources, validation). */
+  applyHardware(hardware: Record<string, unknown>): void {
+    const profile = HardwareResult.shape.params.parse(hardware);
+    const index = getState().catalog.index.withHardware(profile);
+    patch('device', { hardware: profile });
+    patch('catalog', { index });
+    patch('graph', { problems: validateConfig(getState().graph.doc, index) });
   }
 
   async refreshStatus(): Promise<void> {
@@ -375,7 +414,10 @@ export class DeviceSession {
   }
 
   private async handleConfigChange(event: Record<string, unknown>): Promise<void> {
+    if (event.what === 'values') return this.refreshValues();
+    if (event.what === 'hardware') return this.refreshHardware();
     await this.refreshConfigs();
+    if (event.what === 'active' || event.what === 'list') await this.refreshValues();  // a rename takes them along
     if (event.reverted) {
       // The device gave up the preview (it lost the link for a moment); what was being edited stays in the editor.
       const kept = await this.refreshGraph({ keepEdits: true });

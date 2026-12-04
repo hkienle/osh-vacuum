@@ -57,6 +57,7 @@ static err_t cmdHello( proto_req_t * t_req ) {
 
     cJSON_AddItemToArray( caps, cJSON_CreateString( "sim" ) );
   }
+  cJSON_AddItemToArray( caps, cJSON_CreateString( "values" ) );  // values.* and hw.* (set values, hardware profile)
   cJSON_AddItemToArray( cJSON_AddArrayToObject( r, "cfg_formats" ), cJSON_CreateNumber( 1 ) );
   cJSON_AddNumberToObject( r, "drv_caps", kDrvCaps );
   cJSON_AddStringToObject( r, "catalog_hash", hash );

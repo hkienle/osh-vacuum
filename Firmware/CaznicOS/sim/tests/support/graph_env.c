@@ -8,6 +8,7 @@
 #include "base/json.h"
 #include "base/mem.h"
 #include "graph/catalog.h"
+#include "graph/layers.h"
 #include "graph/runtime.h"
 #include "graph/validate.h"
 #include "nodes/nodes.h"
@@ -45,6 +46,7 @@ void graphEnvSetUp( void ) {
 void graphEnvTearDown( void ) {
 
   runtimeShutdown();
+  layersShutdown();
   catalogShutdown();
   TEST_ASSERT_EQUAL_INT32_MESSAGE( m_liveAtStart, memLiveBlocks(), "memory blocks leaked" );
 }

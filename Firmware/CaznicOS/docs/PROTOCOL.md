@@ -109,7 +109,7 @@ content of `r`.
 
 | `cmd` | C | Arguments | Result and notes |
 |---|---|---|---|
-| `hello` | | `control?` bool (false); `client?` text, ignored | `{proto: 1, fw, build, board, name, mac, caps, cfg_formats: [1], drv_caps: 1, catalog_hash, limits, safe_mode, boot_note, control}`. `caps` is `["ble"]`, plus `"sim"` in the simulator. `catalog_hash` is 8 hex digits. `boot_note` is text or `null`. `control`: this link holds control now. |
+| `hello` | | `control?` bool (false); `client?` text, ignored | `{proto: 1, fw, build, board, name, mac, caps, cfg_formats: [1], drv_caps: 1, catalog_hash, limits, safe_mode, boot_note, control}`. `caps` is `["ble", "values"]`, with `"sim"` after `"ble"` in the simulator; `"values"`: the device has set values and a hardware profile (`values.*`, `hw.*`). `catalog_hash` is 8 hex digits. `boot_note` is text or `null`. `control`: this link holds control now. |
 | `ping` | | – | `{ms}` (device uptime). |
 | `sys.get` | | – | `{name, protect: {current_a, cells, cell_min_v, ntc_max_c}, power: {sleep_after_min}, ble: {mode}, chip: {model, mac, cpu_mhz}, flash_mb, psram_mb, reset_reason, fw, storage?: {total, used}}`; `cells` is a number or `"auto"`. |
 | `sys.set` | C | Any subset of the settings, beside `cmd`: `name` (1–24 printable ASCII), `protect.current_a` 1–24, `protect.cells` `"auto"` or 3–7, `protect.cell_min_v` 2.5–3.7, `protect.ntc_max_c` 40–120, `power.sleep_after_min` 0–240 (0 = never), `ble.mode` `always` \| `button` \| `off` | `{name, protect, power, ble}` as in `sys.get`. Every field is checked before anything changes (`bad_args`). `storage` = applied but not stored. |
@@ -131,15 +131,41 @@ The device also goes to sleep by itself after `power.sleep_after_min` without mo
 | `catalog.get` | | – | `{x, size, crc, hash}`: download handle of the catalog JSON (an array of node type descriptors, up to 256 kB). |
 | `cfg.list` | | – | `{active, items: [{id, name, note?, size, crc, builtin}], truncated?}`. `active` is `null` when none (safe mode). Notes are cut to 80 characters and left out entirely if the list would not fit otherwise. The built-in `default` is listed (`builtin: true`) unless a stored `default` replaces it. |
 | `cfg.read` | | `id` | `{x, size, crc}`; `id` `default` without a stored file gives the built-in document. |
-| `cfg.write` | C | `x` (staged document), `activate?` bool (false) | `{problems, g?}`: validated and stored under the document's own `id`; with `activate` then run (`g`) and made active (stored first: if the start fails, the document stays stored but not active). `problems` holds the warnings. `invalid_graph`, `storage` (store full or write failed). |
+| `cfg.write` | C | `x` (staged document), `activate?` bool (false) | `{problems, g?, dropped?}`: validated and stored under the document's own `id`; with `activate` then run (`g`) and made active (stored first: if the start fails, the document stays stored but not active). `problems` holds the warnings. Hardware values move into the hardware profile first (see [Settings](#settings-set-values-and-the-hardware-profile)). The configuration's set values are checked against the new document: `dropped` lists those that no longer fit; one equal to the stored value goes silently. A new `id` written with `activate` starts with the set values that ran ("save as"). `invalid_graph`, `storage` (store full or write failed). |
 | `cfg.activate` | C | `id` | `{g, problems}`: runs a stored (or the built-in) configuration, makes it active, ends any preview. |
-| `cfg.save` | C | `id?`, `name?` (1–40 characters) | `{id, g}`: **Apply.** Stores the running graph under `id` (default: the active id), with `name` if given, makes it active and ends the preview. A new `id` is "save as". If id or name changed, the graph is reloaded so `graph.get` returns what was stored (new `g`). `bad_args` when there is no id (safe mode) and none is given. |
+| `cfg.save` | C | `id?`, `name?` (1–40 characters) | `{id, g, dropped?}`: **Apply.** Stores the running graph under `id` (default: the active id), with `name` if given, makes it active and ends the preview. A new `id` is "save as"; the set values come along. Set values are kept as with `cfg.write` (`dropped`). If id or name changed, or values were dropped, the graph is reloaded so `graph.get` returns what was stored (new `g`). `bad_args` when there is no id (safe mode) and none is given. |
 | `cfg.revert` | C | – | `{g, problems}`: discards the preview and runs the stored active configuration. `not_found` when none is active. |
 | `cfg.rename` | C | `id`, `name?`, `new_id?` (at least one) | `{}`. `exists` if `new_id` is taken (`default` counts as taken), `refused` when `default` would get another id. The active pointer follows a renamed active configuration. |
 | `cfg.delete` | C | `id` | `{}`. `refused` for `default` (it can be overwritten, not deleted), `in_use` for the active one. |
 
 `crc` values are CRC-32 (IEEE 802.3, as zlib) as 8 lowercase hex digits; configuration ids match `[a-z0-9-]{1,32}`.
-Every change posts a `cfg.changed` event.
+Every change posts a `cfg.changed` event. Renaming a configuration takes its set values along; deleting it deletes
+them.
+
+### Settings: set values and the hardware profile
+
+Two layers of parameter values that are not in the configuration document (PLAN §4.7, proposal §5). A node's parameter
+runs with: its **set value** (settable parameters only), else the document's value, else the **hardware profile**'s
+(hardware parameters only), else the descriptor's default.
+
+- **Set values** are what a person changed while using the vacuum. They belong to one stored configuration
+  (`/cfg/<id>.values.json`, keyed `"<node>.<param>"`), take effect at once, are stored at once and never change the
+  document. Only parameters the configuration pins in `settings` can have one, and only if they change live (no
+  `rebuild`, no `hardware`, no `expr`). A preview runs with the set values of the active configuration; Apply keeps
+  those that still fit (`dropped` in `cfg.write` / `cfg.save`).
+- **The hardware profile** holds facts about the vacuum, the same for every configuration (`/sys/hardware.json`, keyed
+  `"<type>.<param>"`): parameters with `"hardware": true` in the descriptor. A document that carries such a value
+  overrides the profile for that configuration. When a configuration is stored or activated, its hardware values move
+  into the profile if the profile has none for them, and values equal to the profile are removed from it; a differing
+  value stays as its override.
+
+| `cmd` | C | Arguments | Result and notes |
+|---|---|---|---|
+| `values.get` | | – | `{cfg, values}`: the configuration the set values belong to (`null` when none runs: safe mode, fallback) and its set values. |
+| `values.set` | C | `values`: `{"<node>.<param>": value, …}` | `{values}` (all set values now). Every entry is checked against the running graph before anything changes (`bad_args` names the first that does not fit: no such module or parameter, not pinned, a hardware fact, needs a rebuild, out of range). `refused` when no stored configuration runs; `busy` while a new graph starts; `storage` = applied but not stored. |
+| `values.reset` | C | `keys?`: list of `"<node>.<param>"` (all) | `{values}`; the document's value runs again. Unknown keys are ignored. |
+| `hw.get` | | – | `{params}`: the hardware profile, `{"<type>.<param>": value, …}`. |
+| `hw.set` | C | `params`: `{"<type>.<param>": value or null, …}` | `{params, g?, problems}`: `null` removes an entry (the default applies again). The running configuration restarts with the new profile (`g`, `graph.changed` with `by: "hardware"`); if it does not start with it, nothing changes (`invalid_graph` with the problems). `bad_args` for a parameter that is no hardware fact or a value that does not fit. |
 
 ### Running graph
 
@@ -278,9 +304,9 @@ they do not know.
 | `safety` | `what`, `fault?`, `on` | `what`: `fault` / `cleared` (with `fault`), `stop`, `reset`, `inhibit` (`on` = outputs inhibited now), `armed` (`on` = armed). |
 | `motor` | `state` | The motor changes state. |
 | `button` | `btn`, `down`, `virtual` | A debounced press or release (`trig`, `plus`, `minus`, `boot`), physical or virtual. |
-| `graph.changed` | `g`, `by` | A new generation started. `by`: `load`, `param`, `activate`, `revert`, `save`, `rename`, `driver`, `boot`. Not sent to the link whose `graph.load` or `graph.param` caused it (its response carried `g`); for every other cause all links get it. If two changes are queued before the first is announced, the first is reported with `by: "load"` to all links. |
+| `graph.changed` | `g`, `by` | A new generation started. `by`: `load`, `param`, `activate`, `revert`, `save`, `rename`, `driver`, `hardware`, `boot`. Not sent to the link whose `graph.load` or `graph.param` caused it (its response carried `g`); for every other cause all links get it. If two changes are queued before the first is announced, the first is reported with `by: "load"` to all links. |
 | `sub.map` | `g`, `map` | See [Telemetry](#telemetry); only to subscribed links. |
-| `cfg.changed` | `what`, `id`, `reverted?: true` | `what`: `list` (stored set changed), `active` (active configuration changed), `reverted` (a preview was dropped after the app was gone). |
+| `cfg.changed` | `what`, `id`, `reverted?: true` | `what`: `list` (stored set changed), `active` (active configuration changed), `reverted` (a preview was dropped after the app was gone), `values` (the set values of configuration `id` changed), `hardware` (the hardware profile changed; `id` is empty). |
 | `catalog.changed` | `hash` | A driver was installed or removed. |
 | `session` | `what: "control_lost"` | Only to the link that lost control to another `hello`. |
 | `log` | `lvl`, `msg` | Every log line of level `error`, `warn` or `info`. |
@@ -354,7 +380,7 @@ stdin ends, which suits scripted sessions such as `sim/tests/sessions/basic.json
 
 ```text
 > {"req":1,"cmd":"hello","control":true}
-< {"req":1,"ok":true,"r":{"proto":1,"fw":"0.1.0","build":"host",…,"caps":["ble","sim"],…,"safe_mode":false,"boot_note":null,"control":true}}
+< {"req":1,"ok":true,"r":{"proto":1,"fw":"0.1.0","build":"host",…,"caps":["ble","sim","values"],…,"safe_mode":false,"boot_note":null,"control":true}}
 > {"req":2,"cmd":"xfer.put","size":188,"crc":"87ac6744"}
 < {"req":2,"ok":true,"r":{"x":1,"chunk":1024}}
 > {"req":3,"cmd":"xfer.data","x":1,"o":0,"d":"eyJjYXpuaWMiOjEsImlkIjoic2NyaXB0Iiwi…"}

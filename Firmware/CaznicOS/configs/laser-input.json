@@ -11,7 +11,7 @@
     { "id": "idle", "type": "fallback", "params": { "value": 0 }, "ui": { "x": 560, "y": 260 } },
     { "id": "smooth", "type": "smooth", "params": { "time_ms": 200 }, "ui": { "x": 780, "y": 260 } },
     { "id": "motor", "type": "motor", "ui": { "x": 1020, "y": 60 } },
-    { "id": "leds", "type": "led_strip", "params": { "count": 10 }, "ui": { "x": 1020, "y": 320 } }
+    { "id": "leds", "type": "led_strip", "ui": { "x": 1020, "y": 320 } }
   ],
   "links": [
     ["trig.pressed", "run.trigger"],

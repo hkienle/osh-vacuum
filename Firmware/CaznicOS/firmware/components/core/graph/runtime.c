@@ -7,6 +7,7 @@
 
 #include "base/json.h"
 #include "base/log.h"
+#include "graph/layers.h"
 #include "graph/overrides.h"
 #include "graph/params.h"
 #include "graph/validate.h"
@@ -378,13 +379,16 @@ static err_t paramPrepare( const char * t_node, const char * t_param, const cJSO
   return ERR_OK;
 }
 
-// Applies a prepared non-structural change in place (under the lock).
-static void paramApply( param_change_t * t_c ) {
+// Applies a prepared non-structural change in place (under the lock); with t_doc also to the running document.
+static void paramApply( param_change_t * t_c, bool t_doc ) {
 
   node_ctx_t * n = &m_active->nodes[t_c->node];
   int          k = (int)( t_c->desc - n->desc->params );
   paramCopy( &n->params[k], &t_c->value );
-  configSetParam( m_active->cfg, (uint16_t)t_c->node, t_c->desc->id, t_c->canonical );
+  if ( t_doc ) {
+
+    configSetParam( m_active->cfg, (uint16_t)t_c->node, t_c->desc->id, t_c->canonical );
+  }
   if ( n->type->param && !n->failed ) {
 
     err_t err = n->type->param( n, t_c->desc->id );
@@ -393,6 +397,62 @@ static void paramApply( param_change_t * t_c ) {
       nodeFail( n, errName( err ), "the new parameter value was refused" );
     }
   }
+}
+
+// True if a set value replaces this parameter of node t_node (it exists and fits).
+static bool setValueRuns( const char * t_node, const param_desc_t * t_d ) {
+
+  const cJSON * v = layersSettable( t_d ) ? layersSetValue( t_node, t_d->id ) : NULL;
+  char          str[kExprTextMax + 1];
+  char          why[64];
+  param_val_t   tmp = { .strCap = paramStrCap( t_d ) };
+  tmp.str           = tmp.strCap ? str : NULL;
+  return v && paramParse( t_d, v, &tmp, why, sizeof why );
+}
+
+// The running document's value of a parameter, as a prepared change (under the lock).
+static err_t docValue( const char * t_node, const char * t_param, param_change_t * t_c ) {
+
+  char why[64];
+  t_c->node = m_active ? graphFindNode( m_active, t_node ) : -1;
+  int k     = t_c->node >= 0 ? paramIndex( m_active->nodes[t_c->node].desc, t_param ) : -1;
+  if ( k < 0 ) {
+
+    return ERR_NOT_FOUND;
+  }
+  node_ctx_t * n    = &m_active->nodes[t_c->node];
+  t_c->desc         = &n->desc->params[k];
+  t_c->value.strCap = n->params[k].strCap;
+  t_c->value.str    = t_c->value.strCap ? t_c->str : NULL;
+  if ( !layersParam( &m_active->cfg->nodes[t_c->node], t_c->desc, false, &t_c->value, why, sizeof why ) ) {
+
+    return ERR_INVALID_GRAPH;
+  }
+  t_c->unchanged = paramEqual( t_c->desc, &t_c->value, &n->params[k] );
+  return ERR_OK;
+}
+
+err_t runtimeParamValue( const char * t_node, const char * t_param, const cJSON * t_value, problems_t * t_problems ) {
+
+  param_change_t c;
+  memset( &c, 0, sizeof c );
+  runtimeLock();
+  err_t err = ERR_BUSY;
+  if ( !m_pending ) {
+
+    err = t_value ? paramPrepare( t_node, t_param, t_value, t_problems, &c ) : docValue( t_node, t_param, &c );
+  }
+  if ( ERR_OK == err && !layersSettable( c.desc ) ) {
+
+    err = ERR_REFUSED;
+  }
+  if ( ERR_OK == err && !c.unchanged ) {
+
+    paramApply( &c, false );
+  }
+  runtimeUnlock();
+  cJSON_Delete( c.canonical );
+  return err;
 }
 
 err_t runtimeParam( const char * t_node, const char * t_param, const cJSON * t_value, problems_t * t_problems,
@@ -409,9 +469,14 @@ err_t runtimeParam( const char * t_node, const char * t_param, const cJSON * t_v
   }
   else if ( ERR_OK == err ) {
 
-    if ( !c.unchanged ) {
+    if ( setValueRuns( t_node, c.desc ) ) {
 
-      paramApply( &c );
+      // A set value runs instead (layers.h): only the document's value changes, the running one stays.
+      configSetParam( m_active->cfg, (uint16_t)c.node, t_param, c.canonical );
+    }
+    else if ( !c.unchanged ) {
+
+      paramApply( &c, true );
     }
     *t_gen = m_active->gen;
   }

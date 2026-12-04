@@ -3,18 +3,20 @@
  * shows its name, state, parameters (Main, then Expert) with the "show in Settings" flag, and its outputs; several
  * modules show what can be done to all of them.
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Copy, Trash } from 'lucide-react';
 import s from './editor.module.css';
 import { act } from '../../api';
 import { getState, useStore } from '../../state/store';
 import { useLiveValue } from '../../state/live';
-import { findNode, isPinned } from '../../model/graph';
+import { findNode, isPinned, sameValue } from '../../model/graph';
 import { paramVisible } from '../../model/catalog';
-import type { ConfigNode, NodeTypeDescriptor, ParamDesc, PortDesc } from '../../protocol/messages';
+import { setValueOf } from '../../model/settings';
+import { formatValue } from '../../api/names';
+import type { ConfigNode, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc, SetValues } from '../../protocol/messages';
 import { Badge, Button, Field, PortGlyph, TextField } from '../components';
 import { ParamField } from '../params/ParamField';
-import { useExpert, useProblems } from '../hooks';
+import { useExpert, useHasControl, useOnline, useProblems } from '../hooks';
 import { formatPortValue } from '../format';
 import { CategoryGlyph } from './CategoryGlyph';
 import { CATEGORY_LABEL, connectedInputs, connectedOutputs, idFollowingLabel } from './graph-view';
@@ -176,24 +178,32 @@ function ModuleParams({ node, descriptor }: { node: ConfigNode; descriptor: Node
   const catalog = useStore((st) => st.catalog.index);
   const doc = useStore((st) => st.graph.doc);
   const values = catalog.effectiveParams(node);
+  const setValues = useStore((st) => st.device.values?.values);
+  const online = useOnline();
+  const control = useHasControl();
+  const canReset = online && control;
   const wired = useMemo(() => wiredParams(descriptor, connectedInputs(doc.links, node.id)), [descriptor, doc.links, node.id]);
   const visible = descriptor.params.filter((p) => paramVisible(p, values));
   const main = visible.filter((p) => !p.expert);
   const advanced = expert ? visible.filter((p) => p.expert) : [];
   if (main.length + advanced.length === 0) return null;
 
-  const field = (param: ParamDesc) => (
-    <ParamField
-      key={param.id}
-      param={param}
-      value={values[param.id]}
-      stacked={param.type === 'expr' || param.type === 'num_list'}
-      disabled={wired.has(param.id)}
-      addresses={descriptor.driver?.i2c.addr}
-      pin={param.type === 'expr' ? undefined : { pinned: isPinned(doc, node.id, param.id), onToggle: () => void act('graph.toggle_pin', { node: node.id, param: param.id }) }}
-      onChange={(value) => void act('graph.set_params', { node: node.id, params: { [param.id]: value } })}
-    />
-  );
+  const field = (param: ParamDesc) =>
+    param.hardware ? (
+      <HardwareParam key={param.id} node={node} param={param} value={values[param.id]} />
+    ) : (
+      <ParamField
+        key={param.id}
+        param={param}
+        value={values[param.id]}
+        stacked={param.type === 'expr' || param.type === 'num_list'}
+        disabled={wired.has(param.id)}
+        addresses={descriptor.driver?.i2c.addr}
+        pin={param.type === 'expr' ? undefined : { pinned: isPinned(doc, node.id, param.id), onToggle: () => void act('graph.toggle_pin', { node: node.id, param: param.id }) }}
+        onChange={(value) => void act('graph.set_params', { node: node.id, params: { [param.id]: value } })}
+        {...setValueProps(node.id, param, values[param.id], isPinned(doc, node.id, param.id) ? setValues : undefined, canReset)}
+      />
+    );
 
   return (
     <>
@@ -210,6 +220,94 @@ function ModuleParams({ node, descriptor }: { node: ConfigNode; descriptor: Node
         </section>
       )}
     </>
+  );
+}
+
+/**
+ * A pinned setting someone changed while using the vacuum (proposal §5.2): the field edits the configuration's
+ * default, the note shows the set value that runs, with Use as default and Reset.
+ */
+function setValueProps(nodeId: string, param: ParamDesc, configured: ParamValue | undefined, setValues: SetValues | undefined, canReset: boolean) {
+  const key = `${nodeId}.${param.id}`;
+  const set = setValueOf(param, key, setValues);
+  if (set === undefined || sameValue(set, configured)) return {};
+  return {
+    note: `Default · set in Settings: ${formatValue(set, param)}`,
+    actions: (
+      <>
+        <Button size="s" onClick={() => void act('settings.use_as_default', { keys: [key] })}>
+          Use as default
+        </Button>
+        <Button size="s" disabled={!canReset} onClick={() => void act('settings.reset', { keys: [key] })}>
+          Reset
+        </Button>
+      </>
+    ),
+  };
+}
+
+/**
+ * A fact of the vacuum (motor signal, LED count): its value comes from My vacuum and changing it there changes it for
+ * every configuration. In Expert mode one configuration can override it; an override shows the profile's value.
+ */
+function HardwareParam({ node, param, value }: { node: ConfigNode; param: ParamDesc; value: ParamValue | undefined }) {
+  const catalog = useStore((st) => st.catalog.index);
+  const profileKnown = useStore((st) => st.device.hardware !== null);
+  const expert = useExpert();
+  const online = useOnline();
+  const control = useHasControl();
+  const [overriding, setOverriding] = useState(false);
+  const key = `${node.type}.${param.id}`;
+  const own = node.params?.[param.id];
+  const profile = catalog.defaults(node.type)[param.id];
+  const overridden = own !== undefined && !sameValue(own, profile);
+  const stacked = param.type === 'num_list';
+  const toConfig = (v: ParamValue) => void act('graph.set_params', { node: node.id, params: { [param.id]: v } });
+
+  // Without a profile on the device (older firmware, offline before the first connection) the module keeps its own.
+  if (!profileKnown) return <ParamField param={param} value={value} stacked={stacked} onChange={toConfig} note={online ? undefined : 'A fact of the vacuum: My vacuum keeps it once connected'} />;
+
+  if (overridden || overriding) {
+    return (
+      <ParamField
+        param={param}
+        value={value}
+        stacked={stacked}
+        onChange={(v) => {
+          toConfig(v);
+          setOverriding(false);
+        }}
+        note={catalog.hardwareValue(node.type, param.id) === undefined ? 'Only here · Apply makes it the value of My vacuum' : `Only in this configuration · My vacuum: ${formatValue(profile, param)}`}
+        actions={
+          <Button
+            size="s"
+            onClick={() => {
+              setOverriding(false);
+              if (overridden && profile !== undefined) toConfig(profile);
+            }}
+          >
+            Use My vacuum
+          </Button>
+        }
+      />
+    );
+  }
+  return (
+    <ParamField
+      param={param}
+      value={value}
+      stacked={stacked}
+      disabled={!online || !control}
+      onChange={(v) => void act('hardware.set', { values: { [key]: v } })}
+      note={online ? 'My vacuum · every configuration' : 'My vacuum · connect to change'}
+      actions={
+        expert ? (
+          <Button size="s" onClick={() => setOverriding(true)}>
+            Only here
+          </Button>
+        ) : null
+      }
+    />
   );
 }
 

@@ -8,7 +8,9 @@ import s from './dashboard.module.css';
 import { useStore } from '../../state/store';
 import { act } from '../../api';
 import { Badge, Button, EmptyState, IconButton, Tooltip } from '../components';
-import { useExpert } from '../hooks';
+import { useExpert, useHasControl, useOnline } from '../hooks';
+import { ParamField } from '../params/ParamField';
+import { deriveSettings } from '../../model/settings';
 import { deriveCards, type ModuleCard } from './derive';
 import { COMPOSITE_COMPONENTS, PORT_WIDGET_COMPONENTS } from './widgets/registry';
 import type { NodeStatus } from '../../protocol/messages';
@@ -21,6 +23,7 @@ export function ModuleCards() {
 
   return (
     <aside className={s.modules} aria-label="Modules">
+      <SettingsCard />
       <h2 className={`label ${s.columnTitle}`}>Modules</h2>
       {cards.length === 0 ? (
         <EmptyState
@@ -39,6 +42,57 @@ export function ModuleCards() {
         </div>
       )}
     </aside>
+  );
+}
+
+/**
+ * The configuration's settings as controls (proposal §5.3): a change is a set value, stored on the device at once.
+ * Only with firmware that keeps set values; otherwise Settings edits the configuration and lives in its own tab.
+ */
+function SettingsCard() {
+  const doc = useStore((st) => st.graph.doc);
+  const catalog = useStore((st) => st.catalog.index);
+  const values = useStore((st) => st.device.values);
+  const hasValues = useStore((st) => Boolean(st.device.hello?.caps.includes('values')));
+  const online = useOnline();
+  const control = useHasControl();
+  const fields = useMemo(() => deriveSettings(doc, catalog, values?.values).flatMap((g) => g.fields.filter((f) => f.settable)), [doc, catalog, values]);
+  if (!online || !hasValues || fields.length === 0) return null;
+  return (
+    <section className={s.card} data-size={2} aria-label="Settings">
+      <header className={s.cardHead}>
+        <h3 className="label">Settings</h3>
+        <IconButton
+          className={s.cardReveal}
+          size="s"
+          variant="quiet"
+          label="Open Settings"
+          icon={<ArrowUpRight size={14} strokeWidth={1.5} />}
+          onClick={() => void act('ui.navigate', { tab: 'settings' })}
+        />
+      </header>
+      <div className={s.cardBody}>
+        {fields.map((field) => (
+          <ParamField
+            key={field.key}
+            param={field.param}
+            label={field.label}
+            value={field.value}
+            stacked
+            slider
+            disabled={!control}
+            onChange={(value) => void act('settings.set', { values: { [field.key]: value } })}
+            actions={
+              field.set ? (
+                <Button size="s" disabled={!control} onClick={() => void act('settings.reset', { keys: [field.key] })}>
+                  Reset
+                </Button>
+              ) : null
+            }
+          />
+        ))}
+      </div>
+    </section>
   );
 }
 

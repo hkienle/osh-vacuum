@@ -18,15 +18,40 @@ export const CATEGORIES: { id: NodeCategory; label: string }[] = [
   { id: 'constant', label: 'Constants' },
 ];
 
+/** The device's hardware profile (proposal §5.4): values of `hardware` parameters, keyed "<type>.<param>". */
+export type HardwareProfile = Record<string, ParamValue>;
+
 export class CatalogIndex {
   private readonly byType = new Map<string, NodeTypeDescriptor>();
 
-  constructor(readonly descriptors: readonly NodeTypeDescriptor[]) {
+  /**
+   * `hardware` is the device's hardware profile: a module that does not set a hardware parameter itself runs with the
+   * profile's value, so it counts as that parameter's default here (resources, validation, Settings, the inspector).
+   */
+  constructor(
+    readonly descriptors: readonly NodeTypeDescriptor[],
+    readonly hardware: HardwareProfile = {},
+  ) {
     for (const descriptor of descriptors) this.byType.set(descriptor.type, descriptor);
   }
 
   static empty(): CatalogIndex {
     return new CatalogIndex([]);
+  }
+
+  /** The same catalog with another hardware profile. */
+  withHardware(hardware: HardwareProfile): CatalogIndex {
+    return new CatalogIndex(this.descriptors, hardware);
+  }
+
+  /** The profile's value of a hardware parameter, or undefined (none stored, or no hardware parameter). */
+  hardwareValue(type: string, paramId: string): ParamValue | undefined {
+    return this.param(type, paramId)?.hardware ? this.hardware[`${type}.${paramId}`] : undefined;
+  }
+
+  /** Hardware parameters of a type (motor signal, LED count …), in descriptor order. */
+  hardwareParams(type: string): ParamDesc[] {
+    return (this.get(type)?.params ?? []).filter((p) => p.hardware);
   }
 
   get size(): number {
@@ -73,11 +98,12 @@ export class CatalogIndex {
     return this.get(type)?.params.find((p) => p.id === paramId);
   }
 
-  /** Default value of every parameter of a type. */
+  /** Default value of every parameter of a type: the hardware profile's for hardware parameters, else the descriptor's. */
   defaults(type: string): Record<string, ParamValue> {
     const out: Record<string, ParamValue> = {};
     for (const param of this.get(type)?.params ?? []) {
-      if (param.default !== undefined) out[param.id] = param.default;
+      const value = this.hardwareValue(type, param.id) ?? param.default;
+      if (value !== undefined) out[param.id] = value;
     }
     return out;
   }

@@ -1,15 +1,109 @@
-/* Settings tab: one readable column, groups left, fields right (PLAN §9.5 "Settings"). */
+/* Settings tab: sections on the left, one readable column on the right (proposal §5.3, PLAN §9.5 "Settings"). */
 
 .screen {
   height: 100%;
   overflow: auto;
-  display: flex;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 880px);
   justify-content: center;
+  align-items: start;
+  align-content: start;
+  gap: var(--s6);
   padding: var(--s6) var(--s6) var(--s8);
 }
 
+.nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: var(--control-h);
+  padding: 0 var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.search:focus-within {
+  border-color: var(--focus-line);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.sections {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sectionButton {
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  padding: var(--s1) var(--s2);
+  color: var(--text-muted);
+  font: inherit;
+}
+
+.sectionButton:hover {
+  color: var(--text);
+}
+
+.sectionButton[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+@media (max-width: 720px) {
+  .screen {
+    grid-template-columns: 1fr;
+    gap: var(--s4);
+    padding: var(--s4);
+  }
+
+  .nav {
+    position: static;
+  }
+
+  .sections {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .sectionButton {
+    white-space: nowrap;
+  }
+}
+
 .column {
-  width: min(880px, 100%);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s6);
+}
+
+.section {
   display: flex;
   flex-direction: column;
   gap: var(--s4);
@@ -19,8 +113,27 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  gap: var(--s4);
   padding-bottom: var(--s2);
   border-bottom: 1px solid var(--rule);
+}
+
+.title {
+  margin: 0;
+  color: var(--text);
+}
+
+.switcher,
+.line,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+
+.actions {
+  gap: var(--s4);
 }
 
 .status {

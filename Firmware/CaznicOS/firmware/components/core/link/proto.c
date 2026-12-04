@@ -21,7 +21,7 @@
 #include "services/buttons.h"
 #include "services/safety.h"
 
-enum { kMaxTables = 11, kLinesPerStep = 8 };
+enum { kMaxTables = 12, kLinesPerStep = 8 };
 
 typedef struct {
   const proto_cmd_t * cmds;
@@ -43,10 +43,10 @@ static const char * const kLinkNames[LINK_COUNT] = { "USB", "Bluetooth" };
 
 void protoInit( void ) {
 
-  static const table_t kBuiltin[] = { { g_cmdSys, 0 }, { g_cmdCfg, 0 }, { g_cmdGraph, 0 }, { g_cmdLive, 0 },
-                                      { g_cmdI2c, 0 }, { g_cmdDrv, 0 }, { g_cmdXfer, 0 } };
+  static const table_t kBuiltin[] = { { g_cmdSys, 0 }, { g_cmdCfg, 0 },  { g_cmdGraph, 0 },  { g_cmdLive, 0 },
+                                      { g_cmdI2c, 0 }, { g_cmdDrv, 0 },  { g_cmdXfer, 0 },   { g_cmdValues, 0 } };
   const size_t counts[] = { g_cmdSysCount, g_cmdCfgCount, g_cmdGraphCount, g_cmdLiveCount,
-                            g_cmdI2cCount, g_cmdDrvCount, g_cmdXferCount };
+                            g_cmdI2cCount, g_cmdDrvCount, g_cmdXferCount, g_cmdValuesCount };
   m_tableCount = 0;
   for ( size_t k = 0; k < sizeof kBuiltin / sizeof kBuiltin[0]; ++k ) {
 

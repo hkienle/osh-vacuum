@@ -2,6 +2,7 @@
  * One parameter as a Field with the right control for its type (PLAN §9.4). Used by the editor's inspector, inline
  * on nodes, and by the Settings tab, so a parameter looks and behaves the same everywhere.
  */
+import type { ReactNode } from 'react';
 import type { ParamDesc, ParamValue } from '../../protocol/messages';
 import { ColorField, Field, ListField, NumberField, Segmented, Select, Slider, TextField, Toggle } from '../components';
 import { paramIssue } from '../../model/validate';
@@ -22,13 +23,18 @@ export interface ParamFieldProps {
   disabled?: boolean;
   /** Addresses offered for `addr` parameters (from the driver descriptor). */
   addresses?: readonly string[] | undefined;
+  /** A muted line under the control (where the value comes from). */
+  note?: ReactNode;
+  /** Small buttons after the control ("Reset"). */
+  actions?: ReactNode;
 }
 
-export function ParamField({ param, value, onChange, label, stacked, slider, pin, disabled, addresses }: ParamFieldProps) {
+export function ParamField({ param, value, onChange, label, stacked, slider, pin, disabled, addresses, note, actions }: ParamFieldProps) {
   const issue = value === undefined ? null : paramIssue(param, value);
   return (
-    <Field label={label ?? param.name} info={param.info} error={issue} stacked={stacked} pin={pin}>
+    <Field label={label ?? param.name} info={param.info} error={issue} stacked={stacked} pin={pin} note={note}>
       <ParamControl param={param} value={value} onChange={onChange} slider={slider} disabled={disabled} addresses={addresses} invalid={Boolean(issue)} />
+      {actions}
     </Field>
   );
 }

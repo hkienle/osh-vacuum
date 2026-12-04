@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "base/mem.h"
+#include "graph/layers.h"
 #include "graph/params.h"
 #include "graph/resources.h"
 #include "graph/validate.h"
@@ -80,7 +81,7 @@ static void allocParams( arena_t * t_a, node_ctx_t * t_n, const cfg_node_t * t_c
     t_n->params[k].str    = t_n->params[k].strCap ? take( t_a, t_n->params[k].strCap ) : NULL;
     if ( !t_a->failed ) {
 
-      paramFromConfig( &d->params[k], t_c->params, &t_n->params[k], why, sizeof why );
+      layersParam( t_c, &d->params[k], true, &t_n->params[k], why, sizeof why );
     }
   }
   for ( uint8_t k = 0; t_n->in && t_n->params && k < d->inCount; ++k ) {

@@ -7,7 +7,7 @@
  */
 import type { ConfigDoc, ParamDesc, ParamValue, Problem } from '../protocol/messages';
 import { CatalogIndex, parseAddr } from './catalog';
-import { CONFIG_FORMAT, NODE_ID_PATTERN, RESERVED_NODE_ID, nodeOf } from './graph';
+import { CONFIG_FORMAT, NODE_ID_PATTERN, RESERVED_NODE_ID, nodeOf, sameValue } from './graph';
 import { parsePortRef, typesCompatible } from './ports';
 
 export const LIMITS = { nodes: 64, links: 160, driverNodes: 8, ledPixels: 256, docBytes: 32 * 1024 };
@@ -232,6 +232,20 @@ function addWarnings(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
   if (!motor) push({ rule: 'no_motor', severity: 'warning', msg: 'No motor module: the vacuum will not run' });
   else if (!doc.links.some(([, to]) => to === `${motor.id}.enable`)) {
     push({ rule: 'motor_always_on', severity: 'warning', node: motor.id, msg: 'Motor "enable" is not connected' });
+  }
+  for (const node of doc.nodes) {
+    for (const [key, value] of Object.entries(node.params ?? {})) {
+      const profile = catalog.hardwareValue(node.type, key);
+      if (profile === undefined || sameValue(value, profile)) continue;
+      const name = catalog.param(node.type, key)?.name ?? key;
+      push({
+        rule: 'hardware_override',
+        severity: 'warning',
+        node: node.id,
+        param: key,
+        msg: `${name} is set here (${String(value)}), My vacuum has ${String(profile)}: this configuration overrides it`,
+      });
+    }
   }
   const railMa = doc.nodes.reduce((sum, n) => sum + (catalog.get(n.type)?.driver?.i2c.current_ma ?? 0), 0);
   if (railMa > RAIL_3V3_BUDGET_MA) {

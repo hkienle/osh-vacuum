@@ -12,7 +12,7 @@
     { "id": "ok", "type": "logic", "params": { "op": "and" }, "ui": { "x": 560, "y": 240 } },
     { "id": "tint", "type": "select_color", "params": { "a": "#FF5A00", "b": "#FF1744" }, "ui": { "x": 560, "y": 420 } },
     { "id": "motor", "type": "motor", "ui": { "x": 820, "y": 60 } },
-    { "id": "leds", "type": "led_strip", "params": { "count": 10 }, "ui": { "x": 820, "y": 320 } }
+    { "id": "leds", "type": "led_strip", "ui": { "x": 820, "y": 320 } }
   ],
   "links": [
     ["enc.position", "speed.in"],

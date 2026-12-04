@@ -8,6 +8,7 @@
 
 #include "base/json.h"
 #include "base/mem.h"
+#include "graph/layers.h"
 #include "graph/params.h"
 #include "graph/resources.h"
 #include "graph/topo.h"
@@ -64,7 +65,7 @@ static bool checkParams( validator_t * t_v, const cfg_node_t * t_n ) {
   for ( uint8_t k = 0; k < d->paramCount; ++k ) {
 
     char why[64];
-    if ( !paramFromConfig( &d->params[k], t_n->params, &t_v->params.v[k], why, sizeof why ) ) {
+    if ( !layersParam( t_n, &d->params[k], false, &t_v->params.v[k], why, sizeof why ) ) {
 
       problem_t * p = report( t_v, SEV_ERROR, "param", t_n->id, "%s %s", paramName( &d->params[k] ), why );
       problemSetWhere( p, t_n->id, NULL, d->params[k].id );

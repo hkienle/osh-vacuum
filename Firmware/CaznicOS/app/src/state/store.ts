@@ -13,10 +13,11 @@ import type {
   I2cScanResult,
   NodeStatus,
   Problem,
+  SetValues,
   SysFrame,
   SysGetResult,
 } from '../protocol/messages';
-import { CatalogIndex } from '../model/catalog';
+import { CatalogIndex, type HardwareProfile } from '../model/catalog';
 import { emptyConfig } from '../model/graph';
 import type { TransportKind } from '../platform';
 
@@ -75,6 +76,13 @@ export interface AppState {
     notice: string | null;
     /** The last I2C scan (palette "On the bus", Device panel); `mux` is the multiplexer it looked behind. */
     bus: { found: I2cScanResult['found']; mux: I2cScanResult['mux']; truncated: boolean; at: number } | null;
+    /**
+     * Set values (proposal §5.2) of configuration `cfg`, keyed "<node>.<param>"; null when the device has none
+     * (older firmware) or was never read. Kept after a disconnect: Settings shows them read-only.
+     */
+    values: { cfg: string | null; values: SetValues } | null;
+    /** The hardware profile ("My vacuum"), keyed "<type>.<param>"; null as for `values`. Also in `catalog.index`. */
+    hardware: HardwareProfile | null;
   };
   catalog: {
     index: CatalogIndex;
@@ -129,7 +137,7 @@ export interface AppState {
 
 export const initialState = (): AppState => ({
   connection: { status: 'idle', kind: null, label: null, step: null, error: null },
-  device: { hello: null, settings: null, sys: null, nodeStatus: {}, log: [], notice: null, bus: null },
+  device: { hello: null, settings: null, sys: null, nodeStatus: {}, log: [], notice: null, bus: null, values: null, hardware: null },
   catalog: { index: CatalogIndex.empty(), hash: null, drivers: [] },
   configs: { items: [], truncated: false, active: null, stored: null },
   graph: {

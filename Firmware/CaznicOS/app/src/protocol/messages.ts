@@ -57,6 +57,8 @@ export const ParamDesc = z.looseObject({
   options: z.array(z.object({ v: z.union([z.number(), z.string()]), label: z.string() })).optional(),
   info: z.string().optional(),
   setting: z.boolean().optional(),
+  /** A fact about the vacuum (motor signal, LED count): its value comes from the device's hardware profile. */
+  hardware: z.boolean().optional(),
   expert: z.boolean().optional(),
   rebuild: z.boolean().optional(),
   live: z.boolean().optional(),
@@ -210,7 +212,25 @@ export const GraphGetResult = XferHandle.extend({ g: z.number().int(), preview: 
 export const GraphLoadResult = z.looseObject({
   g: z.number().int().optional(),
   problems: z.array(Problem).default([]),
+  /** Set values that no longer fit the stored configuration (`cfg.write`, `cfg.save`), keyed "<node>.<param>". */
+  dropped: z.array(z.string()).default([]),
 });
+
+/** Set values (proposal §5.2): what a person changed while using the vacuum, keyed "<node>.<param>". */
+export const SetValues = z.record(z.string(), ParamValue);
+export type SetValues = z.infer<typeof SetValues>;
+
+/** `values.get` / `values.set` / `values.reset`: `cfg` is the configuration they belong to (null: none runs). */
+export const ValuesResult = z.looseObject({ cfg: z.string().nullish(), values: SetValues });
+export type ValuesResult = z.infer<typeof ValuesResult>;
+
+/** `hw.get` / `hw.set`: the hardware profile, keyed "<type>.<param>". */
+export const HardwareResult = z.looseObject({
+  params: z.record(z.string(), ParamValue),
+  g: z.number().int().optional(),
+  problems: z.array(Problem).default([]),
+});
+export type HardwareResult = z.infer<typeof HardwareResult>;
 
 export const NodeState = z.enum(['ok', 'init', 'missing', 'error', 'overrun', 'disarmed']);
 export type NodeState = z.infer<typeof NodeState>;

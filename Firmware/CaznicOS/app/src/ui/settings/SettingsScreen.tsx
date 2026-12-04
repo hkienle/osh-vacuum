@@ -1,68 +1,95 @@
 /**
- * Settings (PLAN §9.5): "how do I tune it?". One column, groups left, fields right. First the parameters the
- * configuration pinned (they preview live and are stored with Apply), then below a rule the device's own groups
- * (Protection, Power, Device), which are stored on the device immediately.
+ * Settings (proposal §5.3, PLAN §9.5): sections by what someone wants to do, a list on the left (chips on a phone)
+ * and one search field over every setting. Every row has a label, a control with its unit, an "i" text, Reset when
+ * changed, and a line that says where the value applies.
  */
-import { useMemo, useState } from 'react';
+import { Fragment, useState } from 'react';
+import { Search } from 'lucide-react';
 import s from './settings.module.css';
-import { useStore } from '../../state/store';
-import { act } from '../../api';
-import { deriveSettings } from '../../model/settings';
-import { ParamField } from '../params/ParamField';
-import { Button, EmptyState } from '../components';
-import { useUnsaved } from '../hooks';
-import { DeviceGroups } from './DeviceGroups';
-import { PinListDialog } from './PinListDialog';
+import { useUseSection } from './UseSection';
+import { useHardwareSection } from './HardwareSection';
+import { useDeviceSection, useSafetySection } from './DeviceGroups';
+import { useAppSection } from './AppSection';
+import { rowMatches, type SectionId, type SectionView } from './types';
+
+const NAV: { id: SectionId; label: string }[] = [
+  { id: 'use', label: 'Use' },
+  { id: 'hardware', label: 'My vacuum' },
+  { id: 'safety', label: 'Safety' },
+  { id: 'device', label: 'Device' },
+  { id: 'app', label: 'App' },
+];
 
 export default function SettingsScreen() {
-  const doc = useStore((st) => st.graph.doc);
-  const catalog = useStore((st) => st.catalog.index);
-  const groups = useMemo(() => deriveSettings(doc, catalog), [doc, catalog]);
-  const unsaved = useUnsaved();
-  const [editingPins, setEditingPins] = useState(false);
+  const sections = [useUseSection(), useHardwareSection(), useSafetySection(), useDeviceSection(), useAppSection()];
+  const [current, setCurrent] = useState<SectionId>('use');
+  const [query, setQuery] = useState('');
+  const searching = query.trim().length > 0;
+  const shown = searching ? sections.map((section) => filtered(section, query)).filter((x): x is SectionView => x !== null) : sections.filter((x) => x.id === current);
 
   return (
     <div className={s.screen}>
+      <nav className={s.nav} aria-label="Settings sections">
+        <label className={s.search}>
+          <Search size={14} strokeWidth={1.5} aria-hidden />
+          <input type="search" value={query} placeholder="Search settings" onChange={(e) => setQuery(e.target.value)} aria-label="Search settings" />
+        </label>
+        <ul className={s.sections}>
+          {NAV.map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                className={s.sectionButton}
+                aria-current={!searching && current === item.id ? 'page' : undefined}
+                onClick={() => {
+                  setQuery('');
+                  setCurrent(item.id);
+                }}
+              >
+                {item.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
       <div className={s.column}>
-        <div className={s.head}>
-          <span className="label">{doc.name}</span>
-          <span className={s.status} data-unsaved={unsaved}>
-            {unsaved ? 'Not stored · Apply to keep' : 'Everything stored'}
-          </span>
-        </div>
-
-        {groups.length === 0 ? (
-          <EmptyState text="This configuration has no settings." action={<Button onClick={() => setEditingPins(true)}>Choose settings</Button>} />
-        ) : (
-          groups.map((group) => (
-            <section key={group.node} className={s.group} aria-label={group.title}>
-              <h2 className={`label ${s.groupTitle}`}>{group.title}</h2>
-              <div className={s.fields}>
-                {group.fields.map((field) => (
-                  <ParamField
-                    key={field.param.id}
-                    param={field.param}
-                    label={field.label}
-                    value={field.value}
-                    slider
-                    onChange={(value) => void act('settings.set', { values: { [`${field.node}.${field.param.id}`]: value } })}
-                  />
-                ))}
-              </div>
-            </section>
-          ))
-        )}
-
-        {groups.length > 0 && (
-          <button className={s.editPins} onClick={() => setEditingPins(true)}>
-            Edit which settings appear
-          </button>
-        )}
-
-        <hr className={s.rule} />
-        <DeviceGroups />
+        {shown.map((section) => (
+          <Section key={section.id} section={section} searching={searching} />
+        ))}
+        {searching && shown.length === 0 && <p className={s.note}>No setting matches “{query.trim()}”.</p>}
       </div>
-      <PinListDialog open={editingPins} onOpenChange={setEditingPins} />
     </div>
+  );
+}
+
+/** A section with only the rows that match, or null when none does. */
+function filtered(section: SectionView, query: string): SectionView | null {
+  const groups = section.groups
+    .map((group) => ({ ...group, rows: group.rows.filter((row) => rowMatches(row, group, query)) }))
+    .filter((group) => group.rows.length > 0);
+  return groups.length ? { ...section, groups } : null;
+}
+
+function Section({ section, searching }: { section: SectionView; searching: boolean }) {
+  return (
+    <section className={s.section} aria-label={section.title}>
+      <div className={s.head}>
+        <h2 className={`label ${s.title}`}>{section.title}</h2>
+        {section.status && <span className={s.status}>{section.status}</span>}
+      </div>
+      {!searching && section.lead}
+      {section.groups.map((group) => (
+        <section key={group.key} className={s.group} aria-label={group.title}>
+          <h3 className={`label ${s.groupTitle}`}>{group.title}</h3>
+          <div className={s.fields}>
+            {group.note}
+            {group.rows.map((row) => (
+              <Fragment key={row.key}>{row.element}</Fragment>
+            ))}
+          </div>
+        </section>
+      ))}
+      {!searching && section.footer}
+    </section>
   );
 }

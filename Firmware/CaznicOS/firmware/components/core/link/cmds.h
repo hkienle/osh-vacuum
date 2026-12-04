@@ -21,6 +21,8 @@ extern const proto_cmd_t g_cmdDrv[];    // cmd_drv.c: drv.*
 extern const size_t      g_cmdDrvCount;
 extern const proto_cmd_t g_cmdXfer[];   // cmd_xfer.c: xfer.*
 extern const size_t      g_cmdXferCount;
+extern const proto_cmd_t g_cmdValues[]; // setvals.c: values.*, hw.*
+extern const size_t      g_cmdValuesCount;
 
 // Takes the staged upload named by the argument "x" (consuming commands). *t_text is a terminated memAlloc block.
 err_t cmdTakeDocument( proto_req_t * t_req, char ** t_text, size_t * t_len );

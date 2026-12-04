@@ -22,8 +22,8 @@ static const char kDescriptor[] = CZ_JSON( {
   "params": [
     { "id": "first", "name": "First LED", "type": "num", "default": 0, "min": 0, "max": 255, "step": 1, "rebuild": true,
       "info": "Position of this module's first pixel on the strip, counting from 0." },
-    { "id": "count", "name": "Number of LEDs", "type": "num", "default": 10, "min": 1, "max": 256, "step": 1,
-      "rebuild": true, "setting": true },
+    { "id": "count", "name": "Number of LEDs", "type": "num", "hardware": true, "default": 10, "min": 1, "max": 256, "step": 1,
+      "rebuild": true },
     { "id": "effect", "name": "Effect", "type": "enum", "default": "bar",
       "options": [ { "v": "bar", "label": "Bar" }, { "v": "solid", "label": "Solid" }, { "v": "dot", "label": "Dot" } ] },
     { "id": "color", "name": "Color", "type": "color", "default": "#FF5A00" },

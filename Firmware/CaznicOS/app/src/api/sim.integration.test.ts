@@ -10,6 +10,7 @@ import { getState, initialState, useStore } from '../state/store';
 import { live } from '../state/live';
 import { setProviders } from '../device/transports';
 import { getSession } from '../device/session';
+import { isUnsaved } from './commands/graph';
 import { useConfirm } from '../state/confirm';
 import { deviceOf, draftKey, watchDrafts } from '../device/drafts';
 import type { Platform } from '../platform';
@@ -178,6 +179,84 @@ describe('app against the simulated device', () => {
     expect(frame.w).toBe(13);
     expect(new Set(frame.px!.match(/.{6}/g))).toEqual(new Set(['00FF00']));
   }, 15_000);
+});
+
+describe('settings and My vacuum on the simulated device', () => {
+  const setting = async (key: string) =>
+    (await run('settings.get', {})).groups.flatMap((g) => g.fields).find((f) => f.key === key);
+
+  it('keeps a changed setting on the device without changing the configuration, until it is reset', async () => {
+    await run('settings.set', { values: { 'speed.levels': [40, 70, 100] } });
+    await until(async () => (await liveValue('speed.value')) === 40);
+    expect(getState().device.values).toEqual({ cfg: 'default', values: { 'speed.levels': [40, 70, 100] } });
+    expect(await setting('speed.levels')).toMatchObject({ value: [40, 70, 100], default: [30, 60, 100], set: true });
+    expect(isUnsaved()).toBe(false);
+    expect(getState().graph.doc.nodes.find((n) => n.id === 'speed')?.params?.levels).toEqual([30, 60, 100]);
+
+    await run('settings.reset', { keys: ['speed.levels'] });
+    await until(async () => (await liveValue('speed.value')) === 30);
+    expect(getState().device.values?.values).toEqual({});
+  });
+
+  it('refuses what is no setting of the configuration', async () => {
+    await expect(run('settings.set', { values: { 'leds.count': 20 } })).rejects.toMatchObject({ code: 'bad_args', message: expect.stringMatching(/hardware_set/) });
+    await expect(run('settings.set', { values: { 'motor.ramp_down_s': 1 } })).rejects.toMatchObject({ code: 'bad_args' });
+    await expect(run('settings.set', { values: { 'motor.max_speed': 150 } })).rejects.toMatchObject({ code: 'bad_args' });
+    expect(getState().device.values?.values).toEqual({});
+  });
+
+  it('drops a changed setting that the applied configuration no longer has, and says which', async () => {
+    await run('settings.set', { values: { 'speed.levels': [40, 70, 100], 'motor.max_speed': 80 } });
+    await run('graph.toggle_pin', { node: 'speed', param: 'levels' });
+    const saved = await run('configs.save', {});
+    expect(saved).toMatchObject({ dropped_settings: ['speed.levels'] });
+    expect(getState().device.values?.values).toEqual({ 'motor.max_speed': 80 });
+    await until(async () => (await liveValue('speed.value')) === 30);
+  });
+
+  it('makes a changed setting the configuration\'s default', async () => {
+    await run('settings.set', { values: { 'speed.levels': [40, 70, 100] } });
+    await run('settings.use_as_default', { keys: ['speed.levels'] });
+    expect(isUnsaved()).toBe(true);
+    await run('configs.save', {});
+    expect(getState().device.values?.values).toEqual({});
+    const stored = await run('configs.get', { id: 'default' });
+    expect(stored.nodes.find((n) => n.id === 'speed')?.params?.levels).toEqual([40, 70, 100]);
+    expect(await liveValue('speed.value')).toBe(40);
+  });
+
+  it('changes My vacuum for every configuration without touching the configuration', async () => {
+    const generation = getState().graph.generation;
+    await run('hardware.set', { values: { 'led_strip.count': 24 } });
+    expect(getState().device.hardware).toEqual({ 'led_strip.count': 24 });
+    expect(getState().graph.generation).toBeGreaterThan(generation);
+    expect(getState().catalog.index.defaults('led_strip').count).toBe(24);
+    expect(isUnsaved()).toBe(false);
+    const field = (await run('hardware.get', {})).groups.find((g) => g.type === 'led_strip')?.fields.find((f) => f.key === 'led_strip.count');
+    expect(field).toMatchObject({ value: 24 });
+    expect(field).not.toHaveProperty('default');
+
+    await run('hardware.set', { values: { 'led_strip.count': null } });
+    expect(getState().device.hardware).toEqual({});
+    await expect(run('hardware.set', { values: { 'motor.max_speed': 50 } })).rejects.toMatchObject({ code: 'bad_args' });
+  });
+
+  it('moves a hardware value of an applied configuration into My vacuum', async () => {
+    await run('graph.set_params', { node: 'leds', params: { count: 30 } });
+    await run('configs.save', {});
+    await until(() => getState().device.hardware?.['led_strip.count'] === 30);
+    expect(getState().graph.doc.nodes.find((n) => n.id === 'leds')?.params?.count).toBeUndefined();
+    expect(isUnsaved()).toBe(false);
+    const stored = await run('configs.get', { id: 'default' });
+    expect(stored.nodes.find((n) => n.id === 'leds')?.params?.count).toBeUndefined();
+  });
+
+  it('shows the last known settings read-only once the device is gone', async () => {
+    await run('settings.set', { values: { 'motor.max_speed': 80 } });
+    await getSession()?.disconnect();
+    expect(getState().device.values?.values).toEqual({ 'motor.max_speed': 80 });
+    await expect(run('settings.set', { values: { 'motor.max_speed': 70 } })).rejects.toMatchObject({ code: 'disconnected' });
+  });
 });
 
 describe('unsaved edits outlive the app', () => {

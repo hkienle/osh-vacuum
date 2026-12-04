@@ -9,6 +9,8 @@ interface Props {
   /** Up to two sentences for the "i" bubble. */
   info?: string | undefined;
   error?: string | null | undefined;
+  /** A muted line under the control: where the value comes from and where it applies ("Set · default 30"). */
+  note?: ReactNode;
   /** Label above the control (narrow panels) instead of left of it. */
   stacked?: boolean;
   /** Shows the "pin to Settings" flag. */
@@ -17,7 +19,7 @@ interface Props {
 }
 
 /** Label + control (+ info, + pin flag, + error). The only way parameters are laid out. */
-export function Field({ label, info, error, stacked, pin, children }: Props) {
+export function Field({ label, info, error, note, stacked, pin, children }: Props) {
   return (
     <div className={s.field} data-stacked={stacked}>
       <span className={s.fieldLabel}>
@@ -37,6 +39,7 @@ export function Field({ label, info, error, stacked, pin, children }: Props) {
         )}
       </span>
       {error && <span className={s.fieldError}>{error}</span>}
+      {note && !error && <span className={s.fieldNote}>{note}</span>}
     </div>
   );
 }

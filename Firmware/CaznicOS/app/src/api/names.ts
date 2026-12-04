@@ -79,12 +79,13 @@ export function namesFor({ docs, configs, catalog }: NamesSource): Names {
   };
 }
 
-function formatValue(value: unknown, desc: ParamDesc | PortDesc | undefined): string {
+/** A parameter or port value as people read it: option label, on/off, "30 / 60 / 100 %", number with unit. */
+export function formatValue(value: unknown, desc: ParamDesc | PortDesc | undefined): string {
   const options = (desc as Partial<ParamDesc> | undefined)?.options; // ports have none
   const option = options?.find((o) => o.v === value);
   if (option) return option.label;
   if (typeof value === 'boolean') return value ? 'on' : 'off';
-  if (Array.isArray(value)) return value.join(', ');
+  if (Array.isArray(value)) return value.join(' / ') + (desc?.unit ? ` ${desc.unit}` : '');
   if (typeof value === 'number') return desc?.unit ? `${value} ${desc.unit}` : String(value);
   if (value === null || value === undefined) return '–';
   return String(value);

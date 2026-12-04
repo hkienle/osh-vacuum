@@ -31,13 +31,13 @@ static const char kDescriptor[] = CZ_JSON( {
       "info": "False when the board runs from USB only." }
   ],
   "params": [
-    { "id": "cells", "name": "Cells", "type": "enum", "default": "auto",
+    { "id": "cells", "name": "Cells", "type": "enum", "hardware": true, "default": "auto",
       "options": [ { "v": "auto", "label": "Detect" }, { "v": 3, "label": "3S" }, { "v": 4, "label": "4S" },
                    { "v": 5, "label": "5S" }, { "v": 6, "label": "6S" }, { "v": 7, "label": "7S" } ],
       "info": "Number of cells in series. Detect reads it from the voltage at start-up." },
-    { "id": "cell_empty_v", "name": "Empty cell", "type": "num", "default": 3.3, "min": 2.5, "max": 4.0, "step": 0.05,
+    { "id": "cell_empty_v", "name": "Empty cell", "type": "num", "hardware": true, "default": 3.3, "min": 2.5, "max": 4.0, "step": 0.05,
       "unit": "V", "expert": true },
-    { "id": "cell_full_v", "name": "Full cell", "type": "num", "default": 4.2, "min": 3.5, "max": 4.4, "step": 0.05,
+    { "id": "cell_full_v", "name": "Full cell", "type": "num", "hardware": true, "default": 4.2, "min": 3.5, "max": 4.4, "step": 0.05,
       "unit": "V", "expert": true }
   ],
   "resources": [ "battery" ]

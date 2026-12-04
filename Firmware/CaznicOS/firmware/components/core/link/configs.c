@@ -18,6 +18,7 @@
 #include "graph/validate.h"
 #include "link/device.h"
 #include "link/proto.h"
+#include "link/setvals.h"
 #include "link/telemetry.h"
 #include "services/safety.h"
 #include "services/storage.h"
@@ -192,6 +193,7 @@ err_t configsLoadFallback( const char * t_why ) {
   problems_t problems;
   problemsInit( &problems, items, kProblemsMax );
   const core_file_t * def = devicePlatform()->defaultConfig;
+  setvalsUse( kBuiltinConfigId );
   err_t err = def && def->len ? runText( def->text, def->len, &problems, NULL, "boot" ) : ERR_NOT_FOUND;
   if ( ERR_OK != err ) {
 
@@ -200,6 +202,7 @@ err_t configsLoadFallback( const char * t_why ) {
               t_why ? "; " : "", problems.count ? items[0].msg : errName( err ) );
     deviceSetBootNote( note );
     logWrite( HAL_LOG_ERROR, "%s", note );
+    setvalsUse( "" );
     runText( kEmptyConfig, sizeof kEmptyConfig - 1, &problems, NULL, "boot" );
     setActive( "", false );
   }
@@ -225,6 +228,7 @@ void configsBoot( bool t_safeMode ) {
   if ( t_safeMode ) {
 
     problemsInit( &problems, items, kProblemsMax );
+    setvalsUse( "" );
     runText( kEmptyConfig, sizeof kEmptyConfig - 1, &problems, NULL, "boot" );
     setActive( "", false );
     configsSetPreview( false );
@@ -329,6 +333,31 @@ err_t configsCheck( const char * t_text, size_t t_len, problems_t * t_problems )
 
 static void postCfg( const char * t_what, const char * t_id ) { eventsPost( EVT_CFG_CHANGED, t_what, t_id, 0, 0 ); }
 
+// t_text with its hardware values moved into the profile (setvals.h) as a new memAlloc block; NULL when that changes
+// nothing (or the text is no JSON object: validation reports it).
+static char * migrated( const char * t_text, size_t t_len ) {
+
+  cJSON * root = jsonParse( t_text, t_len );
+  char *  out  = cJSON_IsObject( root ) && setvalsMigrate( root ) ? jsonPrint( root ) : NULL;
+  cJSON_Delete( root );
+  return out;
+}
+
+// Runs a document with the set values of configuration t_id; the previous set values come back if it does not start.
+static err_t runAs( const char * t_id, const char * t_text, size_t t_len, problems_t * t_problems, uint32_t * t_gen,
+                    const char * t_by ) {
+
+  char prev[kCfgIdMax + 1];
+  strCopy( prev, sizeof prev, setvalsOwner() );
+  setvalsUse( t_id );
+  err_t err = runText( t_text, t_len, t_problems, t_gen, t_by );
+  if ( ERR_OK != err ) {
+
+    setvalsUse( prev );
+  }
+  return err;
+}
+
 // Refuses a new id when the store is full.
 static err_t roomFor( const char * t_id, char * t_msg, size_t t_size ) {
 
@@ -357,30 +386,36 @@ static err_t storeText( const char * t_id, const char * t_text, size_t t_len, ch
 }
 
 err_t configsWrite( const char * t_text, size_t t_len, bool t_activate, problems_t * t_problems, uint32_t * t_gen,
-                    char * t_msg, size_t t_size ) {
+                    cJSON ** t_dropped, char * t_msg, size_t t_size ) {
 
-  *t_gen = 0;
-  err_t err = configsCheck( t_text, t_len, t_problems );
+  *t_gen     = 0;
+  *t_dropped = NULL;
+  err_t   err  = configsCheck( t_text, t_len, t_problems );
   cJSON * root = ERR_OK == err ? jsonParse( t_text, t_len ) : NULL;
   char    id[kCfgIdMax + 1];
   strCopy( id, sizeof id, jsonStr( root, "id", "" ) );
+  // A new configuration that starts at once was saved from what runs ("save as"): it starts with its set values.
+  bool copy = t_activate && findEntry( id ) < 0 && setvalsOwner()[0];
+  // Hardware values move into the profile, after the check, so a refused document changes nothing.
+  char * moved = root && setvalsMigrate( root ) ? jsonPrint( root ) : NULL;
   cJSON_Delete( root );
-  if ( ERR_OK != err ) {
+  if ( moved ) {
 
-    return err;
+    t_text = moved;
+    t_len  = strlen( moved );
   }
   // Stored first, started second: a graph never runs from text that a failed write left only in RAM.
-  err = roomFor( id, t_msg, t_size );
+  err = ERR_OK == err ? roomFor( id, t_msg, t_size ) : err;
   err = ERR_OK == err ? storeText( id, t_text, t_len, t_msg, t_size ) : err;
-  if ( ERR_OK != err ) {
+  if ( ERR_OK == err ) {
 
-    return err;
+    postCfg( "list", id );
+    *t_dropped = setvalsKeep( t_text, t_len, id, copy, false );  // runAs loads them
   }
-  postCfg( "list", id );
-  if ( t_activate ) {
+  if ( ERR_OK == err && t_activate ) {
 
     problemsClear( t_problems );  // runText validates again and reports the same warnings
-    err = runText( t_text, t_len, t_problems, t_gen, "activate" );
+    err = runAs( id, t_text, t_len, t_problems, t_gen, "activate" );
   }
   if ( ERR_OK == err && t_activate ) {
 
@@ -388,6 +423,7 @@ err_t configsWrite( const char * t_text, size_t t_len, bool t_activate, problems
     configsSetPreview( false );
     postCfg( "active", id );
   }
+  memFree( moved );
   return err;
 }
 
@@ -400,7 +436,19 @@ err_t configsActivate( const char * t_id, problems_t * t_problems, uint32_t * t_
 
     return err;
   }
-  err = runText( text, len, t_problems, t_gen, "activate" );
+  char * moved = migrated( text, len );
+  if ( moved ) {
+
+    memFree( text );
+    text = moved;
+    len  = strlen( moved );
+    char msg[80] = "";
+    if ( findEntry( t_id ) >= 0 && ERR_OK != storeText( t_id, text, len, msg, sizeof msg ) ) {
+
+      logWrite( HAL_LOG_WARN, "%s", msg );  // runs migrated all the same; the built-in default stays as shipped
+    }
+  }
+  err = runAs( t_id, text, len, t_problems, t_gen, "activate" );
   memFree( text );
   if ( ERR_OK == err ) {
 
@@ -472,8 +520,9 @@ static char * runningAs( const char * t_id, const char * t_name, bool * t_change
 
     return NULL;
   }
-  const char * name = t_name ? t_name : jsonStr( root, "name", t_id );
-  *t_changed        = 0 != strcmp( jsonStr( root, "id", "" ), t_id ) || 0 != strcmp( jsonStr( root, "name", "" ), name );
+  const char * name  = t_name ? t_name : jsonStr( root, "name", t_id );
+  bool         moved = setvalsMigrate( root );
+  *t_changed = moved || 0 != strcmp( jsonStr( root, "id", "" ), t_id ) || 0 != strcmp( jsonStr( root, "name", "" ), name );
   cJSON_ReplaceItemInObjectCaseSensitive( root, "name", cJSON_CreateString( name ) );
   cJSON_ReplaceItemInObjectCaseSensitive( root, "id", cJSON_CreateString( t_id ) );
   text = jsonPrint( root );
@@ -483,11 +532,13 @@ static char * runningAs( const char * t_id, const char * t_name, bool * t_change
 
 static bool nameValid( const char * t_name ) { return !t_name || ( t_name[0] && strlen( t_name ) <= kCfgNameMax ); }
 
-err_t configsSave( const char * t_id, const char * t_name, uint32_t * t_gen, char * t_msg, size_t t_size ) {
+err_t configsSave( const char * t_id, const char * t_name, uint32_t * t_gen, cJSON ** t_dropped, char * t_msg,
+                   size_t t_size ) {
 
   const char * id = t_id ? t_id : m_active[0] ? m_active : NULL;
   bool         changed = false;
   *t_gen               = runtimeGeneration();
+  *t_dropped           = NULL;
   if ( !nameValid( t_name ) ) {
 
     snprintf( t_msg, t_size, "\"name\" must have 1 to %d characters", kCfgNameMax );
@@ -502,6 +553,12 @@ err_t configsSave( const char * t_id, const char * t_name, uint32_t * t_gen, cha
   strCopy( saveId, sizeof saveId, id );
   char * text = runningAs( saveId, t_name, &changed );
   err_t  err  = text ? storeText( saveId, text, strlen( text ), t_msg, t_size ) : ERR_NO_MEMORY;
+  if ( ERR_OK == err ) {
+
+    // Set values follow to the stored id; those that no longer fit go, and their parameters run the stored value.
+    *t_dropped = setvalsKeep( text, strlen( text ), saveId, true, true );
+    changed    = changed || *t_dropped;
+  }
   if ( ERR_OK == err && changed ) {
 
     problem_t  items[kProblemsMax];
@@ -577,6 +634,7 @@ err_t configsRename( const char * t_id, const char * t_name, const char * t_newI
 
     storageRemove( kStorageCfgDir, t_id );
     cacheRemove( t_id );
+    setvalsRename( t_id, newId );
   }
   if ( ERR_OK == err && wasActive ) {
 
@@ -619,6 +677,7 @@ err_t configsDelete( const char * t_id, char * t_msg, size_t t_size ) {
     return ERR_STORAGE;
   }
   cacheRemove( t_id );
+  setvalsDelete( t_id );
   postCfg( "list", t_id );
   return ERR_OK;
 }

@@ -47,7 +47,7 @@ export const FIXTURE_DESCRIPTORS: NodeTypeDescriptor[] = [
     outputs: [],
     params: [
       { id: 'first', name: 'First LED', type: 'num', default: 0, min: 0, max: 255 },
-      { id: 'count', name: 'Number of LEDs', type: 'num', default: 10, min: 1, max: 256, setting: true },
+      { id: 'count', name: 'Number of LEDs', type: 'num', default: 10, min: 1, max: 256, rebuild: true, hardware: true },
       { id: 'color', name: 'Color', type: 'color', default: '#FF5A00' },
     ],
     resources: ['led:{first}+{count}'],

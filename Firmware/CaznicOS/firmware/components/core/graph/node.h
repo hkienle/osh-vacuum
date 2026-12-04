@@ -39,6 +39,7 @@ typedef struct {
   uint8_t       type;     // param_type_t
   bool          rebuild;  // structural: a change recompiles the graph
   bool          live;     // drivers: a change runs `write` instead of `init`
+  bool          hardware; // a fact of the vacuum (motor signal, LED count …): from the hardware profile (graph/layers.h)
   bool          hasMin;
   bool          hasMax;
   float         min;

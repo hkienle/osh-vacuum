@@ -93,11 +93,16 @@ static err_t cmdWrite( proto_req_t * t_req ) {
     return err;
   }
   cmdProblemsInit( &problems );
-  err = configsWrite( text, len, activate, &problems, &gen, t_req->msg, sizeof t_req->msg );
+  cJSON * dropped = NULL;
+  err             = configsWrite( text, len, activate, &problems, &gen, &dropped, t_req->msg, sizeof t_req->msg );
   memFree( text );
   if ( ERR_OK == err && activate ) {
 
     cJSON_AddNumberToObject( t_req->r, "g", gen );
+  }
+  if ( dropped ) {
+
+    cJSON_AddItemToObject( t_req->r, "dropped", dropped );  // set values that no longer fit (proposal §5.2)
   }
   return ERR_STORAGE == err ? err : cmdProblems( t_req, &problems, err );
 }
@@ -133,11 +138,16 @@ static err_t cmdSave( proto_req_t * t_req ) {
 
     return ERR_BAD_ARGS;
   }
-  err_t err = configsSave( id, name, &gen, t_req->msg, sizeof t_req->msg );
+  cJSON * dropped = NULL;
+  err_t   err     = configsSave( id, name, &gen, &dropped, t_req->msg, sizeof t_req->msg );
   if ( ERR_OK == err ) {
 
     cJSON_AddStringToObject( t_req->r, "id", configsActive() );
     cJSON_AddNumberToObject( t_req->r, "g", gen );
+  }
+  if ( dropped ) {
+
+    cJSON_AddItemToObject( t_req->r, "dropped", dropped );  // set values that no longer fit (proposal §5.2)
   }
   return err;
 }

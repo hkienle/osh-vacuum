@@ -461,9 +461,11 @@ which matters because the battery can be pulled at any time.
 
 ```
 /cfg/<id>.json        stored configurations (id = slug, [a-z0-9-]{1,32})
+/cfg/<id>.values.json set values of configuration <id>: {"<node>.<param>": value} (§4.7.1)
 /cfg/active           text file: id of the active configuration
 /drv/<id>.json        drivers installed at runtime (bundled drivers live in the firmware image, read-only)
 /sys/settings.json    device settings: name, protection limits, power, Bluetooth mode (§3.8, §6.5)
+/sys/hardware.json    the hardware profile ("My vacuum"): {"<type>.<param>": value} (§4.7.1)
 ```
 
 Rules: every write is atomic (temp file + rename). The built-in `default` configuration and the bundled drivers are
@@ -845,6 +847,29 @@ all entries in the problems bar.
   fixtures) and writes them back after the user confirms.
 - The firmware reports `cfg_formats: [1]` in `hello`; the app refuses to send anything else.
 
+#### 4.7.1 Values outside the document: set values and the hardware profile (M17, proposal §5)
+
+A parameter runs with the first of these that applies (`graph/layers.c`, used by `compile.c` and `validate.c`):
+
+1. **A set value** (`/cfg/<id>.values.json`, keyed `"<node>.<param>"`): what a person changed while using the vacuum,
+   in Settings, on the dashboard or (M18) in the device menu. Only for parameters the configuration pins in
+   `settings` and that change live: no `rebuild`, no `hardware`, no `expr`. A set value that does not fit the
+   parameter is ignored. It never changes the document (I7), takes effect at once and is stored at once. A preview runs
+   with the set values of the active configuration. Apply (`cfg.write`, `cfg.save`) keeps those that still fit,
+   removes those equal to the stored value ("Use as default") and reports the rest as `dropped`; renaming a
+   configuration takes them along, deleting it deletes them, a configuration saved as a new one starts with them.
+2. **The document's value.**
+3. **The hardware profile** (`/sys/hardware.json`, keyed `"<type>.<param>"`): facts about the vacuum for parameters
+   with `"hardware": true` in the descriptor (motor signal and its timing, LED count, battery cells and cell voltages,
+   NTC values). The same for every configuration, so switching configurations cannot change the motor type.
+4. **The descriptor's default.**
+
+Migration: when a configuration is stored (`cfg.write`, `cfg.save`) or activated, each hardware value in it moves into
+the profile if the profile has none for that parameter, and is removed from the document if it equals the profile.
+A differing value stays as that configuration's override (the app reports it as a warning, rule
+`hardware_override`). The built-in default configuration carries no hardware values. Commands: `values.*`, `hw.*`
+(PROTOCOL.md "Settings").
+
 ### 4.8 Default configuration (`configs/default.json`, built into the firmware)
 
 PWM motor; PLUS / MINUS step the target speed; holding TRIG runs motor and brush; the LED strip shows the target speed.
@@ -857,9 +882,9 @@ PWM motor; PLUS / MINUS step the target speed; holding TRIG runs motor and brush
     { "id": "plus",  "type": "button", "params": { "button": "plus" },  "ui": { "x": 40,  "y": 240 } },
     { "id": "minus", "type": "button", "params": { "button": "minus" }, "ui": { "x": 40,  "y": 420 } },
     { "id": "speed", "type": "levels", "params": { "levels": [30, 60, 100] }, "ui": { "x": 320, "y": 300, "label": "Speed" } },
-    { "id": "motor", "type": "motor",  "params": { "protocol": "pwm", "freq_hz": 1000 }, "ui": { "x": 620, "y": 60 } },
+    { "id": "motor", "type": "motor",  "ui": { "x": 620, "y": 60 } },
     { "id": "brush", "type": "brush",  "ui": { "x": 620, "y": 300 } },
-    { "id": "leds",  "type": "led_strip", "params": { "count": 10, "effect": "bar" }, "ui": { "x": 620, "y": 420 } }
+    { "id": "leds",  "type": "led_strip", "params": { "effect": "bar" }, "ui": { "x": 620, "y": 420 } }
   ],
   "links": [
     ["plus.pressed", "speed.up"], ["minus.pressed", "speed.down"],
@@ -870,7 +895,6 @@ PWM motor; PLUS / MINUS step the target speed; holding TRIG runs motor and brush
     { "node": "speed", "param": "levels", "label": "Speed levels" },
     { "node": "motor", "param": "max_speed", "label": "Maximum speed" },
     { "node": "motor", "param": "ramp_up_s", "label": "Start ramp" },
-    { "node": "leds",  "param": "count", "label": "Number of LEDs" },
     { "node": "leds",  "param": "brightness", "label": "LED brightness" }
   ]
 }
@@ -1527,12 +1551,22 @@ stop, inhibit), `motor` (state change), `button` (`{btn, down, virtual}`), `grap
 |---|---|---|
 | `cfg.list` | – | `{active, items: [{id, name, note, size, crc, builtin}]}` |
 | `cfg.read` | `id` | `{x, size, crc}` |
-| `cfg.write` C | `x` (staged document), `activate` bool | Validates, stores under the document's `id`; with `activate` also runs it |
+| `cfg.write` C | `x` (staged document), `activate` bool | Validates, stores under the document's `id`; with `activate` also runs it. `dropped`: set values that no longer fit (§4.7.1) |
 | `cfg.activate` C | `id` | Loads the stored configuration, makes it active, discards any preview |
-| `cfg.save` C | `id`?, `name`? | **Apply**: stores the running graph (as the active id, or as a new id = save as), sets it active |
+| `cfg.save` C | `id`?, `name`? | **Apply**: stores the running graph (as the active id, or as a new id = save as), sets it active; `dropped` as for `cfg.write` |
 | `cfg.revert` C | – | Discards the preview, reloads the stored active configuration |
 | `cfg.rename` C | `id`, `name`, `new_id`? | |
 | `cfg.delete` C | `id` | Refused for the active one and for `default` (which can be overwritten, not removed) |
+
+**Set values and the hardware profile (§4.7.1)**
+
+| `cmd` | Arguments | Result |
+|---|---|---|
+| `values.get` | – | `{cfg, values}`: the set values of the configuration that runs |
+| `values.set` C | `values` `{"<node>.<param>": value}` | Checked against the running graph first, then applied live and stored; `{values}` |
+| `values.reset` C | `keys`? | Removes set values (all without `keys`); the document's values run again |
+| `hw.get` | – | `{params}`: the hardware profile, `{"<type>.<param>": value}` |
+| `hw.set` C | `params` (value or `null` = default) | Restarts the running configuration with the new profile; nothing changes if it does not start |
 
 **Running graph (preview)**
 
@@ -1792,10 +1826,21 @@ runs in controlled mode (`nodes`, `edges` derived from the working graph by a me
   hotspots, state rings and LED glow are SVG on top. A resource → connector table links nodes to places:
   `motor` → J20 + J61, `brush` → J22, `led:*` → J60, `btn:*` → J50–J52 and SW50–SW52, `ntc` → J53, `battery` → J10,
   `i2c:*` → J62–J65 (the four Qwiic ports are one bus; hovering any lists all devices), USB → J1.
-- **Settings** is derived, not designed per configuration: `model/settings.ts` maps the configuration's `settings`
-  pins to fields using each parameter's descriptor (type, range, unit, info), grouped by node; fixed groups
-  *Protection*, *Power* and *Device* come from `sys.get`. Editing a field calls the same App API command as the
-  inspector.
+- **Settings** (proposal §5.3) has five sections, a list on the left (chips on a phone) and one search over all rows:
+  *Use* (the configuration's pinned settings with a configuration switcher), *My vacuum* (the hardware profile, by
+  node type, plus the Qwiic modules found), *Safety* (protection limits; read-only in Simple, Expert asks before a
+  limit protects less than the default), *Device* (name, Bluetooth in plain words, sleep, firmware, configurations,
+  log, factory reset) and *App* (mode, design, theme, follow AI, AI access on the desktop). *Use* is derived, not
+  designed per configuration: `model/settings.ts` maps the `settings` pins to fields using each parameter's
+  descriptor, grouped by node. A change there is a set value (`settings.set` → `values.set`), stored at once and never
+  in the configuration; firmware without `values` in its caps gets the older behaviour (the change edits the working
+  graph). Every row has a scope line ("For “Default”", "Every configuration") and Reset when changed. Offline the
+  device sections show the last known values, read-only. The dashboard shows the same settings as a card.
+- **The inspector** shows a pinned parameter with a set value as "Default · set in Settings: …" with *Use as default*
+  (copies it into the configuration for Apply) and *Reset*. A hardware parameter edits My vacuum
+  (`hardware.set`); in Expert mode *Only here* makes it an override of this configuration.
+- **The catalog index carries the hardware profile** (`CatalogIndex.hardware`): it is the default of hardware
+  parameters everywhere (resources, validation, Settings, stripping defaults), as on the device.
 
 ### 7.8 Flashing from the browser
 
@@ -1957,7 +2002,9 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `graph_validate` | Validate the working graph (local + device); `device_behind` says the device runs an older graph | – |
 | `graph_send` | Send the whole working graph to the device (after a reconnect, or when `device_behind`) | – |
 | `graph_undo` · `graph_redo` | History | – |
-| `settings_get` · `settings_set` | Read / change the derived Settings tab values | `values` |
+| `settings_get` · `settings_set` | Read the settings with their set values / change them as set values (stored on the device at once, never in the configuration) | `values` |
+| `settings_reset` · `settings_use_as_default` | Remove set values / copy them into the working configuration for Apply | `keys`? |
+| `hardware_get` · `hardware_set` | Read / change My vacuum, the hardware facts every configuration uses | `values` (`null` = default) |
 | `live_read` | Current values of ports | `ports`? (default all) |
 | `live_watch` | Sample ports for a while; returns min, max, mean, last, up to 50 samples | `ports`, `duration_ms` (≤ 10 000), `hz`? |
 | `live_press_button` | Virtual button press | `button`, `duration_ms` |
@@ -2242,23 +2289,21 @@ when possible. The MCP block is the only difference between the shells.
 **Settings**
 
 ```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ DEFAULT                                               everything saved          │
-│ SPEED            Speed levels ⓘ      [30] [60] [100] [+]                        │
-│ MOTOR            Maximum speed ⓘ     ━━━━━━━━━━━━━■  100 %                      │
-│                  Start ramp ⓘ        0.5 s                                      │
-│ LED STRIP        Number of LEDs      10          LED brightness   30 %          │
-│ ───────────────────────────────────────────────────────────────────────────    │
-│ PROTECTION       Current limit ⓘ 20 A   Battery cells ⓘ [AUTO▾]   Stop below ⓘ 3.0 V/cell   │
-│                  Temperature limit ⓘ 80 °C                                      │
-│ POWER            Sleep after ⓘ 10 min                                           │
-│ DEVICE           Name  Caznic-44A6      Bluetooth ⓘ [ALWAYS▾]                   │
-└──────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────┬───────────────────────────────────────────────────────────────────────┐
+│ [⌕ Search      ] │ SETTINGS OF DEFAULT                          Stored on the device at once │
+│                  │ Configuration [Default ▾]                                                 │
+│ ▌Use             │ SPEED       Speed levels ⓘ   [40] [70] [100] [+]   [Reset]                │
+│  My vacuum       │                              Changed for “Default” · its default is 30/60/100 │
+│  Safety          │ MOTOR       Maximum speed ⓘ  ━━━━━━━━━━━━━■  100 %                       │
+│  Device          │                              For “Default”                               │
+│  App             │ LED STRIP   LED brightness   ━━━━■━━━━━━━━━   30 %                       │
+│                  │ [Reset all to defaults]   Edit which settings appear                      │
+└──────────────────┴───────────────────────────────────────────────────────────────────────┘
 ```
 
-One column, groups left, fields right, generated from the configuration's pinned parameters; the fixed groups follow
-below a rule. Changes preview live like any other edit and are stored with Apply (device groups store immediately and
-say so). A link "Edit which settings appear" opens the pin list.
+Sections left, one column of groups right (on a phone the sections become chips above it). The search filters every
+section's rows at once. *Use* stores set values at once (no Apply); *My vacuum*, *Safety* and *Device* store on the
+device at once, for every configuration; *App* stores in the app. "Edit which settings appear" opens the pin list.
 
 **Device panel** (drawer from the link chip): tabs *Configurations* (list with note, size, active marker; switch,
 rename, duplicate, delete, import, export JSON), *Drivers* (bundled / installed, version, in use; load file,
