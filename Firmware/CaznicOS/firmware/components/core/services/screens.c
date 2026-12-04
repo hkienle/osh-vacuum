@@ -453,7 +453,7 @@ static void screenTrend( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
   float lo = INFINITY, hi = -INFINITY;
   for ( uint8_t k = 0; k < t_s->trendCount; ++k ) {
 
-    if ( !isnan( t_s->trend[k] ) ) {
+    if ( isfinite( t_s->trend[k] ) ) {
 
       lo = t_s->trend[k] < lo ? t_s->trend[k] : lo;
       hi = t_s->trend[k] > hi ? t_s->trend[k] : hi;
@@ -468,11 +468,15 @@ static void screenTrend( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
     lo -= 1;
     hi += 1;
   }
+  if ( !isfinite( hi - lo ) || !( hi - lo > 0 ) ) {
+
+    return;  // a range beyond the float range, or a flat line too large for ±1 to widen: the scaling would give NaN
+  }
   int prevX = 0, prevY = 0;
   bool have = false;
   for ( uint8_t k = 0; k < t_s->trendCount; ++k ) {
 
-    if ( isnan( t_s->trend[k] ) ) {
+    if ( !isfinite( t_s->trend[k] ) ) {
 
       have = false;
       continue;
@@ -615,7 +619,8 @@ static void renderMenu( const gfx_fb_t * t_fb, const scr_menu_t * t_m ) {
       gfxFillRect( t_fb, 0, y, w, rowH, true );
     }
     char   label[kTextMax + 1];
-    size_t max = (size_t)( ( vx - 4 ) / kGfxCharW );
+    int    room = vx - 4;  // negative when the value alone is wider than the display: then no label
+    size_t max  = room > 0 ? (size_t)( room / kGfxCharW ) : 0;
     snprintf( label, sizeof label, "%.*s", (int)( max < kTextMax ? max : kTextMax ), row->label );
     gfxTextOn( t_fb, 2, ty, label, 1, !( selected && !t_m->editing ) );
     if ( selected && t_m->editing ) {

@@ -38,7 +38,9 @@ Chrome or Edge; desktop app: `npm run dev:desktop`).
 - Bluetooth: disconnect USB in the app, *Bluetooth* → `Caznic-XXXX`. Same screens, values update.
 - Leave it connected for five minutes: the link chip stays green, no reconnects in the log.
 - Bluetooth modes (Settings → Device, over USB): rename the device → a phone's Bluetooth scan shows the new name.
-  *Button*: the device disappears from the scan; hold PLUS and MINUS together for 2 s → it appears for 2 minutes.
+  *Button*: the device disappears from the scan; with no display in the configuration, hold PLUS and MINUS together
+  for 2 s → it appears for 2 minutes. With an OLED (§6) in the configuration the same chord opens the device menu
+  instead and the device stays hidden; its row *Bluetooth visible* (TRIG) makes it appear for 2 minutes.
   *Off*: an open Bluetooth connection ends and the device is not found. Set *Always* again afterwards.
 
 ## 3. On-board sensors (Dashboard)
@@ -178,7 +180,9 @@ board on J40 is optional. Nothing here may move unexpectedly: if it does, press 
    constant (0 and 180 are the ends; the pulse range is the expert parameters *Pulse at 0°* / *at 180°*).
 4. STOP: within a tick the servo goes limp and the node shows *held*. Reset STOP and arm again: it returns to the
    constant's angle without a jump through 0.
-5. Hold PLUS + MINUS 2 s (device menu): limp while the menu is open, back after leaving it (if still armed).
+5. Plug in an OLED (§6, e.g. the SSD1306 at 0x3D), add it from On the bus, and wait until it shows its screen: the
+   device menu opens only on a display that works. Hold PLUS + MINUS 2 s (device menu): limp while the menu is open,
+   back after leaving it (if still armed). Unplug the OLED while the menu is open: the menu closes.
 6. Close the app during an armed preview: limp at once; the preview reverts after 10 s, and then the stored
    configuration decides (one with the servo board moves it, as it runs without the app).
 7. Relay board (optional): an RS-485 adapter on the J40 UART with DE on IO2 (pull-down), board address 1. Add

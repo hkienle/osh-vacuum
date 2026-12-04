@@ -8,6 +8,7 @@
 
 #include "base/json.h"
 #include "base/value.h"
+#include "graph/catalog.h"
 #include "graph/layers.h"
 #include "services/battery.h"
 #include "services/buttons.h"
@@ -16,18 +17,27 @@
 #include "services/safety.h"
 
 typedef enum { PAGE_LIST = 0, PAGE_INFO } page_t;
-enum { kInfoRows = 4, kItemsMax = kMaxSettings + 2 };
+enum { kInfoRows = 4, kItemsMax = kMaxSettings + 3 };
+enum { ITEM_INFO = -1, ITEM_CLOSE = -2, ITEM_BLE = -3 };
 
 typedef struct {
-  int16_t      node;   // index in the graph; -1 = Info, -2 = Close
+  int16_t      node;   // index in the graph; < 0: a row of the menu's own (ITEM_*)
   int8_t       param;  // index in the node's parameters
   const char * label;  // the setting's label (UTF-8), NULL = the parameter's name
 } item_t;
 
 static const graph_t * m_graph;
 static bool            m_menuOn;          // the configuration does not turn the menu off
-static char            m_display[kIdMax + 1];  // the display node the menu uses ("" = not chosen yet)
-static bool            m_named;           // the configuration named the display
+static uint16_t        m_screens[kMaxDriverNodes];  // the graph's display nodes (driver nodes), in its order
+static uint8_t         m_screenCount;
+static int             m_named;           // the display node the configuration names, -1 = none (or not a display)
+static int             m_screen;          // the display node the menu (or its note) is on, -1 = none
+static char            m_display[kIdMax + 1];  // … its id ("" = none)
+static volatile bool   m_chord;           // menuHasChord
+static volatile bool   m_bleButton;       // Bluetooth's mode is "button": the menu has the "Bluetooth visible" row
+static volatile bool   m_bleVisible;
+static volatile uint8_t m_bleAsked;       // clicks on "Bluetooth visible" (control task) …
+static volatile uint8_t m_bleTaken;       // … and those the link task took
 static bool            m_open;
 static bool            m_owned;           // the buttons belong to the menu (until all are released after it closed)
 static bool            m_waitRelease;     // keys count only after PLUS and MINUS were let go
@@ -56,8 +66,12 @@ void menuInit( void ) {
 
   m_graph       = NULL;
   m_menuOn      = true;
+  m_screenCount = 0;
+  m_named       = -1;
+  m_screen      = -1;
   m_display[0]  = '\0';
-  m_named       = false;
+  m_chord       = false;
+  m_bleAsked    = m_bleTaken;
   m_open        = false;
   m_owned       = false;
   m_waitRelease = false;
@@ -75,6 +89,25 @@ void menuSetFirmware( const char * t_version ) { strCopy( m_firmware, sizeof m_f
 
 bool menuOpen( void ) { return m_open; }
 
+bool menuHasChord( void ) { return m_chord; }
+
+void menuSetBluetooth( bool t_buttonMode, bool t_visible ) {
+
+  m_bleButton  = t_buttonMode;
+  m_bleVisible = t_visible;
+}
+
+bool menuTakeBluetooth( void ) {
+
+  uint8_t asked = m_bleAsked;
+  if ( asked == m_bleTaken ) {
+
+    return false;
+  }
+  m_bleTaken = asked;
+  return true;
+}
+
 static bool due( uint32_t t_now, uint32_t t_at ) { return (int32_t)( t_now - t_at ) >= 0; }
 
 // ---------------------------------------------------------------- rows
@@ -91,7 +124,7 @@ static void buildItems( void ) {
 
   m_count = 0;
   const config_t * cfg = m_graph ? m_graph->cfg : NULL;
-  for ( uint16_t k = 0; cfg && k < cfg->settingCount && m_count < kItemsMax - 2; ++k ) {
+  for ( uint16_t k = 0; cfg && k < cfg->settingCount && m_count < kItemsMax - 3; ++k ) {
 
     int node = graphFindNode( m_graph, cfg->settings[k].node );
     int p    = node >= 0 ? paramIndex( m_graph->nodes[node].desc, cfg->settings[k].param ) : -1;
@@ -105,8 +138,12 @@ static void buildItems( void ) {
       m_items[m_count++] = ( item_t ){ (int16_t)node, (int8_t)p, cfg->settings[k].label };
     }
   }
-  m_items[m_count++] = ( item_t ){ -1, 0, "Info" };
-  m_items[m_count++] = ( item_t ){ -2, 0, "Close" };
+  if ( m_bleButton ) {
+
+    m_items[m_count++] = ( item_t ){ ITEM_BLE, 0, "Bluetooth visible" };
+  }
+  m_items[m_count++] = ( item_t ){ ITEM_INFO, 0, "Info" };
+  m_items[m_count++] = ( item_t ){ ITEM_CLOSE, 0, "Close" };
 }
 
 // The value of another parameter of the item's node, NULL when there is none.
@@ -214,6 +251,7 @@ static void itemRow( const item_t * t_it, bool t_edited, scr_row_t * t_row ) {
   if ( t_it->node < 0 ) {
 
     strCopy( t_row->label, sizeof t_row->label, t_it->label );
+    strCopy( t_row->value, sizeof t_row->value, ITEM_BLE != t_it->node ? "" : m_bleVisible ? "On" : "Off" );
     return;
   }
   const param_desc_t * d = itemParam( t_it );
@@ -389,13 +427,16 @@ static void click( void ) {
 
     post( it );
     m_editing = false;
-  } else if ( -1 == it->node ) {
+  } else if ( ITEM_INFO == it->node ) {
 
     m_page       = PAGE_INFO;
     m_infoCursor = 0;
-  } else if ( -2 == it->node ) {
+  } else if ( ITEM_CLOSE == it->node ) {
 
     closeMenu();
+  } else if ( ITEM_BLE == it->node ) {
+
+    m_bleAsked = (uint8_t)( m_bleAsked + 1 );  // the link task makes the device visible (menuTakeBluetooth)
   } else {
 
     const param_desc_t * d = itemParam( it );
@@ -457,22 +498,72 @@ static void keys( const bool t_down[BTN_COUNT], uint32_t t_now ) {
   }
 }
 
+// The display nodes of a new graph (driver nodes with a "display" block, at most kMaxDriverNodes) and the one its
+// configuration names.
+static void findScreens( void ) {
+
+  m_screenCount      = 0;
+  m_named            = -1;
+  m_screen           = -1;
+  m_display[0]       = '\0';
+  m_noteUntilMs      = 0;
+  const char * named = m_graph ? m_graph->cfg->menuDisplay : NULL;
+  for ( uint16_t k = 0; m_graph && k < m_graph->count && m_screenCount < kMaxDriverNodes; ++k ) {
+
+    const node_ctx_t * n = &m_graph->nodes[k];
+    if ( n->entry && jsonGet( jsonGet( n->entry->json, "driver" ), "display" ) ) {
+
+      m_screens[m_screenCount++] = k;
+      m_named                    = named && 0 == strcmp( named, n->id ) ? (int)k : m_named;
+    }
+  }
+}
+
+static bool screenWorks( int t_k ) { return t_k >= 0 && NODE_OK == m_graph->nodes[t_k].status; }
+
+// The display the menu opens on now: the one the configuration names if it works, else the first that works; -1 when
+// none does (a stale name, or a display that is missing or failed, must not hide an open menu).
+static int usableScreen( void ) {
+
+  if ( !m_menuOn || !m_graph ) {
+
+    return -1;
+  }
+  if ( screenWorks( m_named ) ) {
+
+    return m_named;
+  }
+  for ( uint8_t k = 0; k < m_screenCount; ++k ) {
+
+    if ( screenWorks( m_screens[k] ) ) {
+
+      return m_screens[k];
+    }
+  }
+  return -1;
+}
+
 void menuStep( const graph_t * t_graph, uint32_t t_nowMs ) {
 
   if ( t_graph != m_graph ) {
 
     closeMenu();
-    m_graph      = t_graph;
-    m_menuOn     = !t_graph || t_graph->cfg->menuOn;
-    m_named      = t_graph && t_graph->cfg->menuDisplay;
-    strCopy( m_display, sizeof m_display, m_named ? t_graph->cfg->menuDisplay : "" );
+    m_graph  = t_graph;
+    m_menuOn = !t_graph || t_graph->cfg->menuOn;
+    findScreens();
   }
   bool down[BTN_COUNT];
   for ( int k = 0; k < BTN_COUNT; ++k ) {
 
     down[k] = buttonDown( (hal_button_t)k );
   }
-  bool chord = down[BTN_PLUS] && down[BTN_MINUS] && !down[BTN_TRIG];
+  if ( m_open && !screenWorks( m_screen ) ) {
+
+    closeMenu();  // its display went away: the buttons return to the graph once all three are let go
+  }
+  int  screen = usableScreen();
+  bool chord  = down[BTN_PLUS] && down[BTN_MINUS] && !down[BTN_TRIG];
+  m_chord     = chord && ( m_open || screen >= 0 );
   if ( !chord ) {
 
     m_chordSinceMs = 0;
@@ -486,8 +577,10 @@ void menuStep( const graph_t * t_graph, uint32_t t_nowMs ) {
     if ( m_open ) {
 
       closeMenu();
-    } else if ( m_menuOn && m_display[0] && m_graph ) {
+    } else if ( screen >= 0 ) {
 
+      m_screen = screen;
+      strCopy( m_display, sizeof m_display, m_graph->nodes[screen].id );
       openMenu( t_nowMs );
     }
   }
@@ -516,15 +609,7 @@ void menuStep( const graph_t * t_graph, uint32_t t_nowMs ) {
 
 bool menuShows( const char * t_node, scr_view_t * t_view ) {
 
-  if ( !m_menuOn || !t_node ) {
-
-    return false;
-  }
-  if ( !m_display[0] ) {
-
-    strCopy( m_display, sizeof m_display, t_node );  // the first display that draws
-  }
-  if ( 0 != strcmp( m_display, t_node ) ) {
+  if ( !m_display[0] || !t_node || 0 != strcmp( m_display, t_node ) ) {
 
     return false;
   }

@@ -497,7 +497,8 @@ only if its version is higher). NVS is used only by ESP-IDF itself (PHY, BLE).
    (should be impossible, covered by a test): empty graph. The reason is kept as `boot_note` and shown by the app.
 9. Start `io`, `control`, `link`; lift the boot inhibit; start BLE. It advertises under the device name (default
    `Caznic-XXXX`, last two MAC bytes) as `ble.mode` allows: `always`; `button` only for 2 minutes after PLUS and MINUS
-   were held together for 2 s; `off` not at all (and ends a connection).
+   were held together for 2 s (with a display the device menu can open on, that chord opens the menu instead, and
+   its row *Bluetooth visible* starts the 2 minutes); `off` not at all (and ends a connection).
 10. If the wake cause is a button (deep-sleep wake), that button is reported as pressed in the first tick so the
     press that woke the device is not lost.
 
@@ -722,7 +723,7 @@ generated full list.
 
 | Type · Name | Outputs | Parameters | Behaviour · Resource |
 |---|---|---|---|
-| `button` · Button | `down` bool · `pressed` pulse · `released` pulse · `click` pulse · `long` pulse | `button` trig \| plus \| minus (D trig) · `long_ms` 600 | Debounced 20 ms, OR-ed with the virtual button from the app. `click` fires on release before `long_ms`; `long` fires once when held `long_ms`. Resource `btn:<button>`. |
+| `button` · Button | `down` bool · `pressed` pulse · `released` pulse · `click` pulse · `long` pulse | `button` trig \| plus \| minus (D trig) · `long_ms` 600 | Debounced 20 ms, OR-ed with the virtual button from the app. `click` fires on release before `long_ms`; `long` fires once when held `long_ms`. While PLUS and MINUS are held for the device menu they fire no `long`, and a press the menu takes over ends without `click`, `long` or `released`. Resource `btn:<button>`. |
 | `battery` · Battery | `voltage` V · `current` A · `power` W · `percent` % · `on_battery` bool | `cells` auto \| 3…7 (D auto) · `cell_empty_v` 3.3 · `cell_full_v` 4.2 | INA237 at 20 Hz. Current is motor + brush only (hardware). `percent` is a resting-voltage estimate, low-pass 5 s, frozen while current > 2 A. `on_battery` false when voltage < 2 V (USB only); then `voltage`, `percent` invalid. Resource `battery`. |
 | `ntc` · Temperature probe | `temperature` °C | `r25_ohm` 10000 · `beta` 3950 | External NTC on J53. Invalid when open or shorted. Resource `ntc`. |
 | `chip_temp` · Board temperature | `temperature` °C | – | ESP32 internal sensor. |
@@ -740,7 +741,7 @@ The motor's tacho is an output port of the `motor` node (one physical resource, 
 |---|---|---|---|---|
 | `motor` · Motor | `speed` % (0) · `enable` bool (true) | `rpm` rpm · `running` bool · `level` % | `protocol` pwm \| servo \| xiaomi(E) · `logic_level` 3.3 V \| 5 V (D 3.3 V; must match jumper JP60) · `max_speed` % 100 **S** · `ramp_up_s` 0.5 **S** · `ramp_down_s` 0.3 · `tacho_ppr` 2 · pwm: `freq_hz` 1000, `duty_min` 0, `duty_max` 100, `invert` false · servo: `rate_hz` 50, `pulse_min_us` 1000, `pulse_max_us` 2000 · xiaomi: `eco_below` 34, `boost_above` 67 | Run request = `enable` and `speed` > 0.5 (both valid). Target = `min(speed, max_speed)`, slew-limited, mapped to the protocol range. Start, coast-down and switch-off are done by the motor service (§3.8c). `level` is the level actually output; `rpm` is invalid without a tacho signal. Resource `motor`. |
 | `brush` · Brush | `on` bool (false) | – | – | On/off only (the hardware switch is slow; PWM is not offered). Follows safety like the motor. Resource `brush`. |
-| `led_strip` · LED strip | `level` % (100) · `color` color (param) · `on` bool (true) | – | `first` 0 · `count` 10 **S** · `effect` bar \| solid \| dot (D bar) · `color` #FF5A00 · `background` #000000 · `brightness` % 30 **S** · `reverse` false | `bar`: fills `level` of the pixel range, last pixel dimmed proportionally. `solid`: all pixels, `level` scales brightness. `dot`: one pixel at `level`. Several nodes may drive one strip if their ranges do not overlap. Resource `led:<first>..<first+count-1>`. Total ≤ 256 pixels. |
+| `led_strip` · LED strip | `level` % (100) · `color` color (param) · `on` bool (true) | – | `first` 0 · `count` 10 (a hardware value of "My vacuum", §4.7.1) · `effect` bar \| solid \| dot (D bar) · `color` #FF5A00 · `background` #000000 · `brightness` % 30 **S** · `reverse` false | `bar`: fills `level` of the pixel range, last pixel dimmed proportionally. `solid`: all pixels, `level` scales brightness. `dot`: one pixel at `level`. Several nodes may drive one strip if their ranges do not overlap. Resource `led:<first>..<first+count-1>`. Total ≤ 256 pixels. |
 | `status_led` · Status LED | `on` bool (false) | – | `blink_hz` 0 | Takes the STAT LED from the system blink codes. Resource `statled`. |
 
 #### Devices (Qwiic and J40)
@@ -773,7 +774,7 @@ Resource `i2c:<mux_ch>:<addr>`.
 | `remember` · Remember | `in` num | `out` num | `start` 0 | Keeps the last valid input through power-off (§4.7.1), one tick later like Previous value, so it may close a loop without one. |
 | `hold` · Sample & hold | `in` num · `hold` bool | `out` num | – | Follows `in`; freezes while `hold` is true. |
 | `fallback` · Fallback | `in` num | `out` num · `valid` bool | `value` 0 | Outputs `in` when valid, otherwise `value`. `out` is always valid. |
-| `previous` · Previous value | `in` num | `out` num | `start` 0 | Last tick's input. Required in every feedback loop. **E** |
+| `previous` · Previous value | `in` num | `out` num | `start` 0 | Last tick's input. A feedback loop needs it or a Remember. **E** |
 
 #### Math
 
@@ -847,7 +848,7 @@ trip); the **device** validates everything again on `graph.load` and is authorit
 | `port` | Link endpoints exist; direction output → input |
 | `type` | Types equal or implicitly convertible (§4.1) |
 | `fan_in` | At most one link per input port |
-| `cycle` | No cycle without a `previous` node |
+| `cycle` | No cycle without a `previous` or `remember` node (a type with `breaks_loops`) |
 | `resource` | No resource claimed twice: one `motor`, one `brush`, one node per button, LED ranges disjoint, I2C `(mux_ch, addr)` unique, never `0x45` (INA237) nor the mux address |
 | `i2c_mux` | `mux_ch` set only if the configuration declares a mux (`i2c.mux`) |
 | `expr` | Expressions compile; only known identifiers |

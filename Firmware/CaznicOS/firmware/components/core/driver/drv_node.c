@@ -4,6 +4,7 @@
 // to a new graph by memcpy).
 #include "driver/drv_node.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -95,12 +96,18 @@ static uint8_t screenType( node_ctx_t * t_n, uint8_t t_screen ) {
 
 static uint8_t slotInput( uint8_t t_screen, uint8_t t_slot ) { return (uint8_t)( t_screen * kDrvDispSlots + t_slot ); }
 
-// The number at the start of a text (a slot showing "23.5 °C"), rounded to 0.01 as the mirror sends it; NaN if none.
+// The number at the start of a text (a slot showing "23.5 °C"), rounded to 0.01 as the mirror sends it; NaN if none,
+// and for a number the rounding takes beyond the float range (above about 3.4e36): a Trend cannot scale infinity.
 static float textNumber( const char * t_text ) {
 
   char * end = NULL;
   double v   = strtod( t_text, &end );
-  return end == t_text || !isfinite( v ) ? NAN : roundf( (float)v * 100.0f ) / 100.0f;
+  if ( end == t_text || !( fabs( v ) <= FLT_MAX ) ) {
+
+    return NAN;
+  }
+  float r = roundf( (float)v * 100.0f ) / 100.0f;
+  return isfinite( r ) ? r : NAN;
 }
 
 // Every kTrendTicks: one sample of the number shown by each Trend screen.

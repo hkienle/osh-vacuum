@@ -261,7 +261,7 @@ static void parseMenu( config_t * t_c, problems_t * t_p ) {
   const cJSON * m = jsonGet( t_c->root, "menu" );
   t_c->menuOn      = !cJSON_IsFalse( m );
   t_c->menuDisplay = NULL;
-  if ( !m || cJSON_IsBool( m ) ) {
+  if ( !m || cJSON_IsFalse( m ) ) {
 
     return;
   }

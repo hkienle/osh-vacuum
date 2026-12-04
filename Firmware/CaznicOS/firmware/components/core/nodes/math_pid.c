@@ -20,7 +20,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "category": "math",
   "expert": true,
   "summary": "Drives an output so a measurement follows a setpoint, e.g. a constant motor speed.",
-  "info": "Output = Kp · error + Ki · ∫error dt − Kd · d(measurement)/dt, limited to Min…Max. Error = setpoint − measurement (Reverse: measurement − setpoint).",
+  "info": "Output = Kp · error + Ki · ∫error dt − Kd · d(measurement)/dt, limited to Min…Max, with error = setpoint − measurement. Reverse inverts the controller's action (all three terms change sign). The Error output is always setpoint − measurement.",
   "search": [ "pid", "regler", "controller", "control loop", "regelung", "closed loop", "feedback", "setpoint", "sollwert" ],
   "inputs": [
     { "id": "setpoint", "name": "Setpoint", "type": "num", "param": "setpoint" },

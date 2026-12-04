@@ -354,7 +354,7 @@ static void test_config_format_rules( void ) {
                                    "format" ) );
   TEST_ASSERT_TRUE( formatProblem( "{'caznic':1,'id':'t','name':'T','nodes':[],'links':[],'menu':'oled'}", "format" ) );
   TEST_ASSERT_TRUE( formatProblem( "{'caznic':1,'id':'t','name':'T','nodes':[],'links':[],'menu':{'display':3}}", "format" ) );
-  TEST_ASSERT_FALSE( formatProblem( "{'caznic':1,'id':'t','name':'T','nodes':[],'links':[],'menu':true}", "format" ) );
+  TEST_ASSERT_TRUE( formatProblem( "{'caznic':1,'id':'t','name':'T','nodes':[],'links':[],'menu':true}", "format" ) );
   // The device menu: on with the first display unless the document says otherwise.
   config_t * cfg = parseText( "{'caznic':1,'id':'t','name':'T','nodes':[],'links':[]}", &list );
   TEST_ASSERT_TRUE( cfg->menuOn );
