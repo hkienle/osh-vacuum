@@ -26,7 +26,7 @@ export function DeviceGroups() {
       <p className={s.note}>{control ? 'Stored on the device right away, for every configuration.' : 'Another app controls the device: settings are shown, not changeable.'}</p>
       <Group title="Protection">
         <Field label="Current limit" info={INFO.protectCurrent}>
-          <NumberField disabled={disabled} value={settings.protect.current_a} min={1} max={40} step={0.5} unit="A" onChange={(v) => set({ protect: { current_a: v } })} aria-label="Current limit" />
+          <NumberField disabled={disabled} value={settings.protect.current_a} min={1} max={24} step={0.5} unit="A" onChange={(v) => set({ protect: { current_a: v } })} aria-label="Current limit" />
         </Field>
         <Field label="Battery cells" info={INFO.protectCells}>
           <Select
@@ -41,7 +41,7 @@ export function DeviceGroups() {
           <NumberField disabled={disabled} value={settings.protect.cell_min_v} min={2.5} max={3.7} step={0.05} unit="V/cell" onChange={(v) => set({ protect: { cell_min_v: v } })} aria-label="Stop below" />
         </Field>
         <Field label="Temperature limit" info={INFO.protectTemp}>
-          <NumberField disabled={disabled} value={settings.protect.ntc_max_c} min={30} max={120} step={1} unit="°C" onChange={(v) => set({ protect: { ntc_max_c: v } })} aria-label="Temperature limit" />
+          <NumberField disabled={disabled} value={settings.protect.ntc_max_c} min={40} max={120} step={1} unit="°C" onChange={(v) => set({ protect: { ntc_max_c: v } })} aria-label="Temperature limit" />
         </Field>
       </Group>
       <Group title="Power">

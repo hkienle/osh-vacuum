@@ -36,9 +36,10 @@ const DEVICE_HINTS: Record<string, string> = {
 export class AppError extends Error {
   readonly code: string;
   readonly hint: string | undefined;
-  readonly details: unknown[] | undefined;
+  /** A problem list (invalid_graph, invalid_driver) or an object (i2c: code and address). */
+  readonly details: unknown;
 
-  constructor(code: string, message: string, opts: { hint?: string; details?: unknown[] } = {}) {
+  constructor(code: string, message: string, opts: { hint?: string; details?: unknown } = {}) {
     super(message);
     this.name = 'AppError';
     this.code = code;
@@ -47,12 +48,12 @@ export class AppError extends Error {
   }
 
   /** Plain object for logs, the activity feed and MCP results. */
-  toJSON(): { code: string; message: string; hint?: string; details?: unknown[] } {
+  toJSON(): { code: string; message: string; hint?: string; details?: unknown } {
     return {
       code: this.code,
       message: this.message,
       ...(this.hint ? { hint: this.hint } : {}),
-      ...(this.details ? { details: this.details } : {}),
+      ...(this.details !== undefined ? { details: this.details } : {}),
     };
   }
 }

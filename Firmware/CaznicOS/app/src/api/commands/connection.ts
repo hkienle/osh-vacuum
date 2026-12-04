@@ -92,6 +92,8 @@ export const connectionCommands = {
       // Find the device before touching the current connection: a stale id must not cost a working link.
       const hint = await findDevice(provider, input.device);
       const current = { transport: null as Transport | null, cancelled: false };
+      // Connecting again after the link was lost keeps the unsaved edits (if it is the same device).
+      const resume = getState().connection.status === 'lost' && getState().connection.kind === input.transport;
       attempt = current;
       // Every handshake step checks for Cancel; closing the transport also ends a step that waits for an answer.
       const onStep = (step: string) => {
@@ -108,7 +110,7 @@ export const connectionCommands = {
           patch('connection', { status: 'idle', step: null });
           return { connected: false };
         }
-        const session = await DeviceSession.connect(transport, ctx.platform, onStep);
+        const session = await DeviceSession.connect(transport, ctx.platform, onStep, resume);
         patch('connection', { status: 'ready', label: session.label, step: null });
         patch('ui', { tab: 'dashboard', devicePanel: null });
         await ctx.platform.prefs.set(LAST_DEVICE_KEY, { transport: input.transport, device: hint?.id ?? null });

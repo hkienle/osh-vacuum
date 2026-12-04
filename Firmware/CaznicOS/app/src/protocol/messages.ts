@@ -156,7 +156,8 @@ export type Problem = z.infer<typeof Problem>;
 export const WireError = z.looseObject({
   code: z.string(),
   msg: z.string(),
-  details: z.array(z.unknown()).optional(),
+  /** A problem list for invalid_graph / invalid_driver, an object for i2c (PROTOCOL.md). */
+  details: z.unknown().optional(),
 });
 export type WireError = z.infer<typeof WireError>;
 
@@ -198,7 +199,8 @@ export const ConfigListItem = z.looseObject({
 });
 export type ConfigListItem = z.infer<typeof ConfigListItem>;
 
-export const ConfigList = z.looseObject({ active: z.string().nullable(), items: z.array(ConfigListItem) });
+/** `truncated`: more configurations than fit one line; the rest are not listed. */
+export const ConfigList = z.looseObject({ active: z.string().nullable(), items: z.array(ConfigListItem), truncated: z.boolean().default(false) });
 export type ConfigList = z.infer<typeof ConfigList>;
 
 export const GraphGetResult = XferHandle.extend({ g: z.number().int(), preview: z.boolean() });
@@ -258,6 +260,8 @@ export const I2cScanResult = z.looseObject({
       matches: z.array(z.string()).default([]),
     }),
   ),
+  /** More devices answered than fit one line; the rest are not listed. */
+  truncated: z.boolean().default(false),
 });
 export type I2cScanResult = z.infer<typeof I2cScanResult>;
 
@@ -271,11 +275,14 @@ export const DriverListItem = z.looseObject({
 });
 export type DriverListItem = z.infer<typeof DriverListItem>;
 
-export const DriverProblem = z.looseObject({ path: z.string(), col: z.number().optional(), msg: z.string() });
+/** `path` is left out for problems of the whole file (the firmware sends empty fields not at all). */
+export const DriverProblem = z.looseObject({ path: z.string().default(''), col: z.number().optional(), msg: z.string() });
 export const DriverCheckResult = z.looseObject({
   ok: z.boolean(),
   problems: z.array(DriverProblem).default([]),
   tests: z.array(z.looseObject({ name: z.string(), pass: z.boolean(), msg: z.string().optional() })).default([]),
+  /** More problems or test results than fit one line; the first ones are listed. */
+  truncated: z.boolean().default(false),
 });
 export type DriverCheckResult = z.infer<typeof DriverCheckResult>;
 

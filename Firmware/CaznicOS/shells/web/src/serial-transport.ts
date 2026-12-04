@@ -20,13 +20,14 @@ class SerialTransport implements Transport {
     if ((event as Event & { target: SerialPort }).target === this.port) this.finish('The USB cable was unplugged');
   };
 
-  constructor(private readonly port: SerialPort) {
+  constructor(private port: SerialPort) {
     const { usbProductId } = port.getInfo();
     this.info = { kind: 'usb', label: usbProductId === USB_JTAG_PID ? 'USB' : 'Serial' };
   }
 
   async open(): Promise<void> {
     this.closing = false;
+    this.port = await this.livePort();
     await this.port.open({ baudRate: 115200, bufferSize: 16384 });
     await this.port.setSignals({ dataTerminalReady: false, requestToSend: false }).catch(() => undefined);
     navigator.serial.addEventListener('disconnect', this.onDisconnect);
@@ -86,6 +87,22 @@ class SerialTransport implements Transport {
       }
     }
     this.finish(this.closing ? 'closed' : 'The USB connection ended');
+  }
+
+  /**
+   * The port to open. A board that reset (reboot, flash) comes back as a new SerialPort object and the old one stays
+   * dead, so a reconnect takes the one granted port of the same kind that appeared instead. With none or several
+   * candidates it stays with the old object (and fails like before) rather than guess between two boards.
+   */
+  private async livePort(): Promise<SerialPort> {
+    const granted = await navigator.serial.getPorts();
+    if (granted.includes(this.port)) return this.port;
+    const { usbVendorId, usbProductId } = this.port.getInfo();
+    const same = granted.filter((p) => {
+      const info = p.getInfo();
+      return info.usbVendorId === usbVendorId && info.usbProductId === usbProductId && !p.readable;
+    });
+    return same.length === 1 ? same[0]! : this.port;
   }
 
   private finish(reason: string): void {

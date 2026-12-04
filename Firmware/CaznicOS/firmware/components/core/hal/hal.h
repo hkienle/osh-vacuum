@@ -87,6 +87,12 @@ typedef enum { LINK_USB = 0, LINK_BLE, LINK_COUNT } hal_link_t;
 size_t halLinkWrite( hal_link_t t_link, const uint8_t * t_buf, size_t t_n );  // bytes accepted, never blocks
 bool   halLinkConnected( hal_link_t t_link );
 
+// Bluetooth visibility (settings ble.mode, PLAN Q4). OFF: not advertising, a connection is ended. HIDDEN: not
+// advertising, a connection stays. VISIBLE: advertising while nobody is connected. t_name is the advertised and GAP
+// device name. Link task only; cheap when nothing changed.
+typedef enum { HAL_BLE_OFF = 0, HAL_BLE_HIDDEN, HAL_BLE_VISIBLE } hal_ble_t;
+void halBleSet( const char * t_name, hal_ble_t t_state );
+
 // ---------------------------------------------------------------- system
 typedef enum { HAL_RESET_NORMAL = 0, HAL_RESET_BOOTLOADER, HAL_RESET_SAFE } hal_reset_t;
 typedef enum { HAL_WAKE_POWER_ON = 0, HAL_WAKE_BUTTON, HAL_WAKE_OTHER } hal_wake_t;

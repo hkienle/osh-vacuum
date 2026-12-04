@@ -59,6 +59,7 @@ function Scan() {
         {lines ? ` SDA ${lines.sda ? 'high' : 'low'}, SCL ${lines.scl ? 'high' : 'low'}.` : ''}
       </p>
       {bus && (bus.found.length === 0 ? <EmptyState text="Nothing answered on the bus." /> : <ScanTable found={bus.found} />)}
+      {bus?.truncated && <p className={s.note}>More devices answered than fit in one answer; the rest are not listed.</p>}
     </section>
   );
 }

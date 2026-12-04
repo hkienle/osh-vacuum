@@ -79,8 +79,8 @@ A sequence is a list of ops. Each op is an object whose first key is the verb. U
 | set | `{ "set": { "t": "u16be(d,0) / 100" } }` | Evaluate and assign, in the order written. A target is an output, a var, or else a local of this run. `nan` marks an output invalid. |
 | check | `{ "check": "u8(id,0) == 0xB4", "else": "wrong chip id" }` | Stop the sequence with this message (code `check`) if false. |
 | if | `{ "if": "u8(m,0) & 1", "then": [...], "else": [...] }` | Conditional. |
-| until | `{ "until": "u8(s,0) & 4", "do": [...], "timeout": 50, "every": 2 }` | Run `do`, test, wait `every` ms (default 1), repeat until true. `timeout` (≤ 2000 ms) is mandatory; reaching it stops the sequence (code `timeout`). |
-| repeat | `{ "repeat": 12, "as": "k", "do": [...] }` | 1–64 times; the counter (0, 1, …) is the local `k`. |
+| until | `{ "until": "u8(s,0) & 4", "do": [...], "timeout": 50, "every": 2 }` | Run `do`, test, wait `every` ms (default 1), repeat until true. `timeout` (≤ 2000 ms) is mandatory; reaching it stops the sequence (code `timeout`). `every` must not be longer than `timeout`; the sequence's time budget counts `timeout` + `every`. |
+| repeat | `{ "repeat": 12, "as": "k", "do": [...] }` | 1–64 times; the counter (0, 1, …) is the local `k` (a new local name, not an output or var). |
 | call | `{ "call": "pixels" }` | Run a named sequence. It shares the caller's locals. No recursion. |
 | fb | `{ "fb": { "prefix": "40", "chunk": 32 } }` | Displays: the whole framebuffer in chunks, each preceded by `prefix`. |
 | fb_pages | `{ "fb_pages": { "cmd": "00 {0xB0 + page} 10 00", "prefix": "40", "chunk": 32 } }` | Displays: per 8-pixel page, `cmd` (with the local `page`), then that page's bytes in chunks. |

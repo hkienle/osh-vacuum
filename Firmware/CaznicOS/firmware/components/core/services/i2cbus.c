@@ -212,7 +212,13 @@ err_t i2cbusRecover( void ) {
   return err;
 }
 
-void i2cbusLines( bool * t_sda, bool * t_scl ) { halI2cLineLevels( t_sda, t_scl ); }
+// Reading the lines drops the bus driver (the pins become plain GPIOs), so it must not cut into a transfer.
+void i2cbusLines( bool * t_sda, bool * t_scl ) {
+
+  halMutexLock( m_lock );
+  halI2cLineLevels( t_sda, t_scl );
+  halMutexUnlock( m_lock );
+}
 
 uint32_t i2cbusErrors( void ) { return m_errors; }
 

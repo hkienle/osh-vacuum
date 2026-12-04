@@ -21,11 +21,17 @@ const CHUNK_RETRIES = 2;
 export async function uploadText(client: DeviceClient, text: string): Promise<string | number> {
   const bytes = utf8.encode(text);
   const put = await client.request('xfer.put', { size: bytes.length, crc: crc32Hex(bytes) }, { schema: PutResult });
-  let offset = 0;
-  while (offset < bytes.length) {
-    const end = Math.min(offset + put.chunk, bytes.length);
-    offset = await sendChunk(client, put.x, offset, bytes.subarray(offset, end));
-    if (offset !== end) throw new AppError('protocol', `The device expected offset ${offset} instead of ${end}`);
+  try {
+    let offset = 0;
+    while (offset < bytes.length) {
+      const end = Math.min(offset + put.chunk, bytes.length);
+      offset = await sendChunk(client, put.x, offset, bytes.subarray(offset, end));
+      if (offset !== end) throw new AppError('protocol', `The device expected offset ${offset} instead of ${end}`);
+    }
+  } catch (error) {
+    // An unfinished upload is never evicted: free its slot now rather than after 30 s, so a retry is not "busy".
+    client.request('xfer.drop', { x: put.x }).catch(() => undefined);
+    throw error;
   }
   return put.x;
 }

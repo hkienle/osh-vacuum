@@ -49,6 +49,8 @@ export function fakeSerial(granted: FakeSerialPort[], chosen: FakeSerialPort | n
       return chosen;
     }),
     getPorts: vi.fn(async () => granted),
+    /** The ports `getPorts` returns; tests change it to replug a board. */
+    granted,
     addEventListener: (_type: string, fn: (event: Event) => void) => void listeners.add(fn),
     removeEventListener: (_type: string, fn: (event: Event) => void) => void listeners.delete(fn),
     /** Fires "disconnect" the way the browser does: dispatched at the port, seen on navigator.serial. */

@@ -1,5 +1,5 @@
-// tasks.c – The four FreeRTOS tasks of PLAN §3.4 and the control watchdog timer.
-// Priorities: safety above control above io above link. Graph and I/O run on core 1, the link and NimBLE on core 0.
+// tasks.c – The FreeRTOS tasks of PLAN §3.4 and the control watchdog timer.
+// Priorities: safety above control above sense above io above link. Graph and I/O run on core 1, the link and NimBLE on core 0.
 #include "tasks.h"
 
 #include "caznic/core.h"
@@ -23,8 +23,9 @@ typedef struct {
 static const task_spec_t kTasks[] = {
   { "safety", safetyStep, kSafetyStepMs, 22, 1, 4096 },
   { "control", controlStep, kTickMs, 20, 1, 6144 },
+  { "sense", senseStep, kSenseStepMs, 15, 1, 3072 },  // above io: module inits there can take a second
   { "io", ioStep, kIoStepMs, 10, 1, 8192 },
-  { "link", linkStep, kLinkStepMs, 8, 0, 12288 },
+  { "link", linkStep, kLinkStepMs, 8, 0, 16384 },
 };
 
 // Calls the step at a fixed rate; a step that overran is followed by the next one without a pause.

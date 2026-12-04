@@ -1,9 +1,12 @@
 // link_ble.c – The Bluetooth link: NimBLE peripheral with the Nordic UART Service (NUS), one connection.
 // The app writes protocol bytes to RX and subscribes to TX notifications. Adapted from the V2 test suite (link_ble.c).
+// Name and visibility come from the core (halBleSet, settings name and ble.mode); until then it does not advertise.
 #include <string.h>
 
 #include "caznic/core.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "hal/hal.h"
 #include "host/ble_hs.h"
 #include "host/util/util.h"
 #include "nimble/nimble_port.h"
@@ -30,7 +33,10 @@ static const ble_uuid128_t kRxUuid      = BLE_UUID128_INIT( 0x9e, 0xca, 0xdc, 0x
 static const ble_uuid128_t kTxUuid      = BLE_UUID128_INIT( 0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0, 0x93, 0xf3,
                                                             0xa3, 0xb5, 0x03, 0x00, 0x40, 0x6e );
 
+static portMUX_TYPE      m_mux = portMUX_INITIALIZER_UNLOCKED;  // m_name and m_state: link task vs. NimBLE host task
 static char              m_name[kNameMax + 1];
+static hal_ble_t         m_state  = HAL_BLE_HIDDEN;
+static volatile bool     m_synced = false;
 static uint8_t           m_ownAddrType;
 static uint16_t          m_txHandle;
 static volatile uint16_t m_conn     = BLE_HS_CONN_HANDLE_NONE;
@@ -105,13 +111,24 @@ static int gapEvent( struct ble_gap_event * t_ev, void * t_arg ) {
   return 0;
 }
 
-// Name in the advertisement, the NUS UUID in the scan response (both do not fit into 31 bytes together).
+// Name in the advertisement, the NUS UUID in the scan response (both do not fit into 31 bytes together). Only while
+// visible, synced and nobody is connected.
 static void advertise( void ) {
 
+  char      name[kNameMax + 1];
+  hal_ble_t state;
+  taskENTER_CRITICAL( &m_mux );
+  memcpy( name, m_name, sizeof name );
+  state = m_state;
+  taskEXIT_CRITICAL( &m_mux );
+  if ( !m_synced || HAL_BLE_VISIBLE != state || BLE_HS_CONN_HANDLE_NONE != m_conn || !name[0] ) {
+
+    return;
+  }
   struct ble_hs_adv_fields adv = { 0 };
   adv.flags                    = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
-  adv.name                     = (const uint8_t *)m_name;
-  adv.name_len                 = (uint8_t)strlen( m_name );
+  adv.name                     = (const uint8_t *)name;
+  adv.name_len                 = (uint8_t)strlen( name );
   adv.name_is_complete         = 1;
   if ( 0 != ble_gap_adv_set_fields( &adv ) ) {
 
@@ -133,6 +150,7 @@ static void onSync( void ) {
 
   ble_hs_util_ensure_addr( 0 );
   ble_hs_id_infer_auto( 0, &m_ownAddrType );
+  m_synced = true;
   advertise();
 }
 
@@ -147,7 +165,12 @@ static void hostTask( void * t_arg ) {
 
 void portBleStart( const char * t_name ) {
 
-  strncpy( m_name, t_name, kNameMax );
+  taskENTER_CRITICAL( &m_mux );
+  if ( !m_name[0] ) {
+
+    strncpy( m_name, t_name, kNameMax );  // the core may have named it already
+  }
+  taskEXIT_CRITICAL( &m_mux );
   if ( ESP_OK != nimble_port_init() ) {
 
     ESP_LOGE( kTag, "NimBLE did not start: Bluetooth is off" );
@@ -190,3 +213,27 @@ size_t portBleWrite( const uint8_t * t_buf, size_t t_n ) {
 }
 
 bool portBleConnected( void ) { return m_notifyOn && BLE_HS_CONN_HANDLE_NONE != m_conn; }
+
+void portBleSet( const char * t_name, hal_ble_t t_state ) {
+
+  taskENTER_CRITICAL( &m_mux );
+  bool renamed = 0 != strncmp( t_name, m_name, kNameMax );
+  bool changed = renamed || t_state != m_state;
+  strncpy( m_name, t_name, kNameMax );
+  m_state = t_state;
+  taskEXIT_CRITICAL( &m_mux );
+  if ( !changed || !m_synced ) {
+
+    return;  // before the host is up, onSync applies it
+  }
+  if ( renamed ) {
+
+    ble_svc_gap_device_name_set( t_name );
+  }
+  ble_gap_adv_stop();  // start again with the new name, or stay quiet
+  if ( HAL_BLE_OFF == t_state && BLE_HS_CONN_HANDLE_NONE != m_conn ) {
+
+    ble_gap_terminate( m_conn, BLE_ERR_REM_USER_CONN_TERM );  // advertising stays off after the disconnect
+  }
+  advertise();
+}

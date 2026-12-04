@@ -112,6 +112,10 @@ static void slot( void ) {
       controlStep();
     }
   }
+  if ( 0 == m_slot % ( kSenseStepMs / kIoStepMs ) ) {
+
+    senseStep();
+  }
   ioStep();
   linkStep();
   simCmdsStep();

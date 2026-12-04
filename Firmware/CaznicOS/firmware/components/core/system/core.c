@@ -201,10 +201,11 @@ static void checkBusPower( void ) {
   ioschedRestartAll();
 }
 
+void senseStep( void ) { batteryStep(); }
+
 void ioStep( void ) {
 
   checkBusPower();
-  batteryStep();
   ntcStep();
   ioschedStep();
   ledsStep();

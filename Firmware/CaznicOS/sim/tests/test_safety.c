@@ -120,6 +120,28 @@ static void test_rail_5v_fault( void ) {
   TEST_ASSERT_EQUAL_UINT32( 0, safetyFaults() );
 }
 
+// The V_MOT switch releases the fault line as soon as the ISR cuts motor and brush: named as a power fault, no rail
+// is suspected or left off.
+static void test_motor_switch_fault_is_not_blamed_on_a_rail( void ) {
+
+  loadRig();
+  runMotor();
+  plantCfg()->fault = PLANT_FAULT_MOTOR_SWITCH;
+  harnessRun( 100 );
+  TEST_ASSERT_FALSE( halHostBoard()->motorEn );
+  TEST_ASSERT_TRUE( hasFault( FAULT_POWER ) );
+  TEST_ASSERT_FALSE( hasFault( FAULT_RAIL_5V ) );
+  TEST_ASSERT_FALSE( hasFault( FAULT_RAIL_3V3 ) );
+  TEST_ASSERT_TRUE( railsOn( RAIL_5V_EXT ) );
+  TEST_ASSERT_TRUE( railsOn( RAIL_3V3_EXT ) );
+  harnessRun( 1000 );
+  TEST_ASSERT_TRUE_MESSAGE( hasFault( FAULT_POWER ), "latched until reset" );
+  plantCfg()->fault = PLANT_FAULT_NONE;
+  safetyReset();
+  harnessRun( 20 );
+  TEST_ASSERT_EQUAL_UINT32( 0, safetyFaults() );
+}
+
 static void test_undervoltage_soft_stop_and_recovery( void ) {
 
   loadRig();
@@ -257,6 +279,7 @@ int main( void ) {
   RUN_TEST( test_lower_current_limit );
   RUN_TEST( test_rail_3v3_fault_is_named_and_recovers );
   RUN_TEST( test_rail_5v_fault );
+  RUN_TEST( test_motor_switch_fault_is_not_blamed_on_a_rail );
   RUN_TEST( test_undervoltage_soft_stop_and_recovery );
   RUN_TEST( test_temperatures );
   RUN_TEST( test_control_watchdog );

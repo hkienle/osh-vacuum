@@ -175,7 +175,8 @@ void plantStep( uint32_t t_dtMs ) {
   bool alert = b->rails[RAIL_3V3_EXT] && m_cfg.inaPresent && ( m_ina.regs[0x0B] & ( kDiagShunt | kDiagTemp ) );
   bool sw3   = PLANT_FAULT_RAIL_3V3 == m_cfg.fault && b->rails[RAIL_3V3_EXT];
   bool sw5   = PLANT_FAULT_RAIL_5V == m_cfg.fault && b->rails[RAIL_5V_EXT];
-  halHostSetFaultLine( alert || sw3 || sw5 );
+  bool swMot = PLANT_FAULT_MOTOR_SWITCH == m_cfg.fault && ( b->motorEn || b->brushEn );
+  halHostSetFaultLine( alert || sw3 || sw5 || swMot );
 }
 
 float plantRpm( void ) { return m_rpm; }

@@ -19,7 +19,30 @@ void jsonInit( void ) {
   cJSON_InitHooks( &hooks );
 }
 
-cJSON * jsonParse( const char * t_text, size_t t_len ) { return t_text ? cJSON_ParseWithLength( t_text, t_len ) : NULL; }
+// True if every number in the tree is finite. cJSON reads 1e999 as infinity; no message may carry one. The recursion is
+// bounded by CJSON_NESTING_LIMIT (16).
+static bool allFinite( const cJSON * t_item ) {
+
+  for ( ; t_item; t_item = t_item->next ) {
+
+    if ( ( cJSON_IsNumber( t_item ) && !isfinite( t_item->valuedouble ) ) || !allFinite( t_item->child ) ) {
+
+      return false;
+    }
+  }
+  return true;
+}
+
+cJSON * jsonParse( const char * t_text, size_t t_len ) {
+
+  cJSON * root = t_text ? cJSON_ParseWithLength( t_text, t_len ) : NULL;
+  if ( root && !allFinite( root ) ) {
+
+    cJSON_Delete( root );
+    return NULL;
+  }
+  return root;
+}
 
 char * jsonPrint( const cJSON * t_item ) { return cJSON_PrintUnformatted( t_item ); }
 

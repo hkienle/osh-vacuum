@@ -74,6 +74,18 @@ describe('serial transport', () => {
     expect(closed).toHaveBeenCalledWith('closed');
   });
 
+  it('reconnects to the port a reset board came back as', async () => {
+    const { serial, port, transport } = await connected();
+    serial.unplug(port);
+    await transport.close();
+    const again = new FakeSerialPort();
+    serial.granted.splice(0, serial.granted.length, again);
+    await transport.open();
+    expect(again.readable).not.toBeNull();
+    await transport.write(bytes('ping\n'));
+    expect(text(again.written)).toBe('ping\n');
+  });
+
   it('lists ports allowed before and reopens one without the chooser', async () => {
     const board = new FakeSerialPort();
     const other = new FakeSerialPort({ usbVendorId: 0x2341, usbProductId: 0x0043 });

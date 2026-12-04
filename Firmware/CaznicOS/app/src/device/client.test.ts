@@ -154,6 +154,16 @@ describe('transfer', () => {
     expect(device.uploaded(x)).toBe(text);
   });
 
+  it('frees the slot of an upload that failed half way', async () => {
+    const { device, client } = connect(() => ({}));
+    device.overrides.set('xfer.data', () => {
+      throw new DeviceErrorReply('too_large', 'past the announced size');
+    });
+    await expect(uploadText(client, 'z'.repeat(150))).rejects.toMatchObject({ code: 'too_large' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(device.requests.map((r) => r.cmd)).toContain('xfer.drop');
+  });
+
   it('rejects a damaged download', async () => {
     const { device, client } = connect(() => ({}));
     const handle = { ...device.stage('{"a":1}'), crc: '00000000' };

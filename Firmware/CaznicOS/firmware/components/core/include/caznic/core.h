@@ -35,10 +35,12 @@ err_t coreInit( const core_platform_t * t_platform );
 void coreShutdown( void );
 
 // ---------------------------------------------------------------- step functions (PLAN §3.4)
-// Period and order on the device: safetyStep 10 ms (highest priority), controlStep 10 ms, ioStep 5 ms, linkStep 5 ms.
+// Period and order on the device: safetyStep 10 ms (highest priority), controlStep 10 ms, senseStep 10 ms, ioStep 5 ms,
+// linkStep 5 ms.
 void safetyStep( void );   // fault flag bookkeeping, supervised limits, stop latch, control watchdog
 void controlStep( void );  // buttons, graph tick (runtimeTick), motor, brush, status LED
-void ioStep( void );       // battery, NTC, chip temperature, driver I/O, display flush, LED strip refresh
+void senseStep( void );    // current sense (INA237): its own task, so a slow module init on the bus never starves it
+void ioStep( void );       // NTC, chip temperature, driver I/O, display flush, LED strip refresh
 void linkStep( void );     // RX lines → commands, telemetry and events, storage writes, housekeeping
 
 // Called by a 100 ms timer independent of the tasks: cuts the power outputs if controlStep stalled for 300 ms.

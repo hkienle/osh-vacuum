@@ -30,6 +30,7 @@ enum {
 
   // Timing (PLAN §3.4)
   kTickMs          = 10,    // graph tick period (100 Hz)
+  kSenseStepMs     = 10,    // current sense step (the INA237 itself is read every kBatteryPeriodMs)
   kIoStepMs        = 5,     // io scheduler slot
   kLinkStepMs      = 5,     // link step period
   kSafetyStepMs    = 10,    // safety step period

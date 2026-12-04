@@ -58,7 +58,9 @@ bool i2cbusIsMux( uint8_t t_addr );
 
 // Nine clocks + STOP.
 err_t i2cbusRecover( void );
-void  i2cbusLines( bool * t_sda, bool * t_scl );
+
+// Levels of SDA and SCL with the bus idle (true = high). Waits for a running transfer.
+void i2cbusLines( bool * t_sda, bool * t_scl );
 
 // Failed transactions since boot (the `i2c_err` field of sys frames) and automatic recoveries of a stuck bus.
 uint32_t i2cbusErrors( void );

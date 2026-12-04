@@ -6,7 +6,15 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef enum { PLANT_FAULT_NONE = 0, PLANT_FAULT_OVERCURRENT, PLANT_FAULT_RAIL_3V3, PLANT_FAULT_RAIL_5V } plant_fault_t;
+// RAIL_*: that load switch reports while its rail is on. MOTOR_SWITCH: the V_MOT switch (U62) reports while motor or
+// brush are switched on, so cutting them releases the line at once.
+typedef enum {
+  PLANT_FAULT_NONE = 0,
+  PLANT_FAULT_OVERCURRENT,
+  PLANT_FAULT_RAIL_3V3,
+  PLANT_FAULT_RAIL_5V,
+  PLANT_FAULT_MOTOR_SWITCH
+} plant_fault_t;
 
 typedef struct {
   float         batteryV;    // open-circuit battery voltage; 0 = no battery (USB only)

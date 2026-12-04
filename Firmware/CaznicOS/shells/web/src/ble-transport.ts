@@ -9,6 +9,8 @@ const NUS_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const NUS_RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // app → device
 const NUS_TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // device → app
 const WRITE_PIECE = 240;
+/** Connecting and finding the UART service may take this long; a device that went out of range never answers. */
+const CONNECT_TIMEOUT_MS = 10_000;
 
 class BleTransport implements Transport {
   readonly info: Transport['info'];
@@ -33,6 +35,23 @@ class BleTransport implements Transport {
     const gatt = this.device.gatt;
     if (!gatt) throw new Error('This device has no GATT server');
     this.device.addEventListener('gattserverdisconnected', this.onDisconnected);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('The Bluetooth device did not answer')), CONNECT_TIMEOUT_MS);
+    });
+    try {
+      await Promise.race([this.connectUart(gatt), timeout]);
+    } catch (error) {
+      // disconnect() also aborts a connect that is still pending, so the next attempt starts clean.
+      this.device.removeEventListener('gattserverdisconnected', this.onDisconnected);
+      gatt.disconnect();
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async connectUart(gatt: BluetoothRemoteGATTServer): Promise<void> {
     const server = await gatt.connect();
     const service = await server.getPrimaryService(NUS_SERVICE);
     this.rx = await service.getCharacteristic(NUS_RX);

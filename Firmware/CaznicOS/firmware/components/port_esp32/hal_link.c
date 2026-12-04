@@ -12,6 +12,8 @@ size_t halLinkWrite( hal_link_t t_link, const uint8_t * t_buf, size_t t_n ) {
   }
 }
 
+void halBleSet( const char * t_name, hal_ble_t t_state ) { portBleSet( t_name, t_state ); }
+
 bool halLinkConnected( hal_link_t t_link ) {
 
   switch ( t_link ) {

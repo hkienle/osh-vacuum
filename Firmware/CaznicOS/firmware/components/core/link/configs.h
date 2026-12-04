@@ -50,8 +50,9 @@ err_t configsReadText( const char * t_id, char ** t_text, size_t * t_len );
 // Parses and validates a document without running it. ERR_INVALID_GRAPH when t_problems holds errors.
 err_t configsCheck( const char * t_text, size_t t_len, problems_t * t_problems );
 
-// cfg.write: validates, stores under the document's id; with t_activate it also runs it. *t_gen is the new
-// generation when activated (else 0). t_msg explains storage refusals.
+// cfg.write: validates, stores under the document's id; with t_activate it then runs it (stored first, so a failed
+// start leaves the document stored but not active). *t_gen is the new generation when activated (else 0). t_msg
+// explains storage refusals.
 err_t configsWrite( const char * t_text, size_t t_len, bool t_activate, problems_t * t_problems, uint32_t * t_gen,
                     char * t_msg, size_t t_size );
 

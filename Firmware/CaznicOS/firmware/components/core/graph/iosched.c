@@ -263,7 +263,7 @@ void ioschedStep( void ) {
     node_ctx_t * n = &g->nodes[k];
     if ( n->type->io && !n->failed ) {
 
-      n->ioRestart = n->ioRestart || m_restartAll;
+      if ( m_restartAll ) n->ioRestart = true;  // never write false: a param hook may set it meanwhile
       stepNode( n, now );
     }
   }

@@ -13,6 +13,12 @@
 
 enum { kProblemsMax = 32, kStatusBudget = 1850 };
 
+// The problem list of the command being handled. Link task only, one command at a time: 32 problems are 7.4 kB, too
+// much for the link task's stack next to a configuration or driver being compiled.
+static problem_t m_cmdItems[kProblemsMax];
+
+void cmdProblemsInit( problems_t * t_list ) { problemsInit( t_list, m_cmdItems, kProblemsMax ); }
+
 err_t cmdProblems( proto_req_t * t_req, const problems_t * t_problems, err_t t_err ) {
 
   cJSON * list = jsonFromProblems( t_problems );
@@ -52,7 +58,6 @@ static err_t cmdLoad( proto_req_t * t_req ) {
   char *     text;
   size_t     len;
   bool       dry = false;
-  problem_t  items[kProblemsMax];
   problems_t problems;
   uint32_t   gen = 0;
   if ( !protoOptBool( t_req, "dry", &dry ) ) {
@@ -64,7 +69,7 @@ static err_t cmdLoad( proto_req_t * t_req ) {
 
     return err;
   }
-  problemsInit( &problems, items, kProblemsMax );
+  cmdProblemsInit( &problems );
   if ( dry ) {
 
     configsCheck( text, len, &problems );

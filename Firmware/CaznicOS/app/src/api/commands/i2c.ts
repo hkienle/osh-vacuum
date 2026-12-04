@@ -23,7 +23,7 @@ export const i2cCommands = {
     run: async (_ctx, input) => {
       const result = await requireSession().client.request('i2c.scan', { detect: Boolean(input.detect) }, { schema: I2cScanResult, timeoutMs: 8000 });
       const found = result.found.map((f) => ({ ...f, addr: formatAddr(parseAddr(f.addr)) }));
-      patch('device', { bus: { found, mux: result.mux ?? null, at: Date.now() } });
+      patch('device', { bus: { found, mux: result.mux ?? null, truncated: result.truncated, at: Date.now() } });
       return { ...result, found };
     },
   }),

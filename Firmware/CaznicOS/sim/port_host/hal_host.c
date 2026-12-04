@@ -248,6 +248,16 @@ size_t halLinkWrite( hal_link_t t_link, const uint8_t * t_buf, size_t t_n ) {
 
 bool halLinkConnected( hal_link_t t_link ) { return m_linkUp[t_link]; }
 
+void halBleSet( const char * t_name, hal_ble_t t_state ) {
+
+  m_board.ble = t_state;
+  snprintf( m_board.bleName, sizeof m_board.bleName, "%s", t_name );
+  if ( HAL_BLE_OFF == t_state && m_linkUp[LINK_BLE] ) {
+
+    m_linkUp[LINK_BLE] = false;  // the device ends the Bluetooth connection
+  }
+}
+
 // ---------------------------------------------------------------- system
 
 void halReset( hal_reset_t t_mode ) {

@@ -25,6 +25,9 @@ extern const size_t      g_cmdXferCount;
 // Takes the staged upload named by the argument "x" (consuming commands). *t_text is a terminated memAlloc block.
 err_t cmdTakeDocument( proto_req_t * t_req, char ** t_text, size_t * t_len );
 
+// Starts the command's problem list (32 entries, shared by all commands: call once per command, link task only).
+void cmdProblemsInit( problems_t * t_list );
+
 // Problem list → error details (with t_err) or, for ERR_OK, the "problems" array of the result (warnings).
 err_t cmdProblems( proto_req_t * t_req, const problems_t * t_problems, err_t t_err );
 

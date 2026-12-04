@@ -169,6 +169,7 @@ function CheckReport({ result }: { result: CheckResult }) {
           ))}
         </ul>
       )}
+      {result.truncated && <p className={s.note}>The device listed only the first problems and test results.</p>}
       {result.tests.some((t) => !t.pass) && (
         <table className={s.table}>
           <tbody>

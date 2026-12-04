@@ -124,6 +124,10 @@ static void parseNode( config_t * t_c, uint16_t t_k, const cJSON * t_it, problem
 
     problem( t_p, "format", NULL, "Invalid module id \"%.20s\" (expected [a-z][a-z0-9_]{0,15})", n->id );
   }
+  else if ( 0 == strcmp( n->id, "system" ) ) {
+
+    problem( t_p, "format", NULL, "The id \"system\" is reserved for the board itself" );  // i2c.scan's used_by
+  }
   else if ( configFindNode( t_c, n->id ) < t_k ) {
 
     problem( t_p, "format", n->id, "Duplicate id \"%s\"", n->id );

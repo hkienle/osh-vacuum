@@ -369,22 +369,24 @@ err_t configsWrite( const char * t_text, size_t t_len, bool t_activate, problems
 
     return err;
   }
+  // Stored first, started second: a graph never runs from text that a failed write left only in RAM.
   err = roomFor( id, t_msg, t_size );
-  if ( ERR_OK == err && t_activate ) {
+  err = ERR_OK == err ? storeText( id, t_text, t_len, t_msg, t_size ) : err;
+  if ( ERR_OK != err ) {
+
+    return err;
+  }
+  postCfg( "list", id );
+  if ( t_activate ) {
 
     problemsClear( t_problems );  // runText validates again and reports the same warnings
     err = runText( t_text, t_len, t_problems, t_gen, "activate" );
   }
-  err = ERR_OK == err ? storeText( id, t_text, t_len, t_msg, t_size ) : err;
   if ( ERR_OK == err && t_activate ) {
 
     setActive( id, true );
     configsSetPreview( false );
     postCfg( "active", id );
-  }
-  if ( ERR_OK == err ) {
-
-    postCfg( "list", id );
   }
   return err;
 }

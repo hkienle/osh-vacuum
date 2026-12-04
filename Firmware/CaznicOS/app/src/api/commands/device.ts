@@ -13,26 +13,28 @@ const Ok = z.looseObject({});
 
 const SettingsInput = z
   .object({
-    name: z.string().min(1).max(24).optional().describe('Device name, also the Bluetooth name'),
+    name: z.string().min(1).max(24).optional().describe('Device name, also the Bluetooth name (applies at once)'),
     protect: z
       .object({
-        current_a: z.number().min(1).max(40).optional().describe('Motor current limit in A'),
-        cells: z.union([z.literal('auto'), z.number().int().min(1).max(8)]).optional().describe('Battery cells in series, or "auto"'),
+        current_a: z.number().min(1).max(24).optional().describe('Motor current limit in A'),
+        cells: z.union([z.literal('auto'), z.number().int().min(3).max(7)]).optional().describe('Battery cells in series, or "auto"'),
         cell_min_v: z.number().min(2.5).max(3.7).optional().describe('Undervoltage cut-off per cell in V'),
-        ntc_max_c: z.number().min(30).max(120).optional().describe('Over-temperature cut-off in °C'),
+        ntc_max_c: z.number().min(40).max(120).optional().describe('Over-temperature cut-off in °C'),
       })
       .optional(),
     power: z.object({ sleep_after_min: z.number().int().min(0).max(240).optional().describe('0 = never') }).optional(),
-    ble: z.object({ mode: z.enum(['always', 'button', 'off']).optional().describe('always = advertise all the time; button = only for 2 min after a long button press; off') }).optional(),
+    ble: z.object({ mode: z.enum(['always', 'button', 'off']).optional().describe('always = advertise all the time; button = only for 2 min after PLUS and MINUS are held together for 2 s; off = no Bluetooth') }).optional(),
   })
   .describe('Any subset of the device settings');
 
-/** Turning Bluetooth off (or to button-only) over a Bluetooth link ends that link: ask first. */
+/** Turning Bluetooth off over a Bluetooth link ends that link, button-only hides the device: ask first. */
 async function confirmBluetoothChange(ctx: CommandContext, mode: string | undefined): Promise<void> {
   if (!mode || mode === 'always' || getSession()?.kind !== 'ble') return;
   const ok = await askUser({
     title: mode === 'off' ? 'Turn Bluetooth off?' : 'Bluetooth only after a button press?',
-    body: 'This app is connected over Bluetooth, so the connection ends. Change it back over USB, or (button mode) hold a button to advertise again.',
+    body: mode === 'off'
+      ? 'This app is connected over Bluetooth, so the connection ends. Change it back over USB.'
+      : 'The connection stays, but the device is no longer visible: to connect again later, hold PLUS and MINUS together for 2 seconds.',
     confirm: mode === 'off' ? 'Turn off' : 'Change',
     danger: true,
     requestedBy: ctx.source,
@@ -106,7 +108,7 @@ export const deviceCommands = {
     needs: 'device',
     urgent: true,
     run: async () => {
-      const stop = requireSession().client.request('safety.stop', {}, { schema: Ok, timeoutMs: 1500 });
+      const stop = requireSession().client.request('safety.stop', {}, { schema: Ok, timeoutMs: 1500, urgent: true });
       await Promise.all([stop, releaseAllHolds()]);
       return {};
     },

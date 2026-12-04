@@ -54,11 +54,13 @@ static void releaseSignal( void ) {
   gpio_config( &rx );
 }
 
-// Highest duty resolution the 40 MHz clock allows at this frequency (4..14 bits).
+// Highest duty resolution the 40 MHz clock allows at this frequency (4..13 bits). Not the timer's 14 bits: at its
+// maximum resolution LEDC must not be given a duty of 2^bits (the duty counter overflows, IDF ledc.rst), and that is
+// the value for a constantly high output.
 static int pwmBitsFor( uint32_t t_hz ) {
 
   int bits = (int)floorf( log2f( (float)kLedcClockHz / (float)t_hz ) );
-  return bits < 4 ? 4 : bits > 14 ? 14 : bits;
+  return bits < 4 ? 4 : bits > 13 ? 13 : bits;
 }
 
 static bool pwmConfigure( uint32_t t_hz ) {

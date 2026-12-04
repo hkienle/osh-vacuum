@@ -39,8 +39,11 @@ function FlashFlow({ open, onOpenChange }: { open: boolean; onOpenChange(open: b
 
   useEffect(() => {
     if (open) void platform.flasher?.manifest().then(setManifest);
-    // Reset only when the dialog opens, never while a flash runs.
-    if (open && !useFlash.getState().running) useFlash.setState({ progress: null, error: null });
+    // Reset only when the dialog opens, never while a flash runs. Every opening starts at Update, never at Erase.
+    if (open && !useFlash.getState().running) {
+      useFlash.setState({ progress: null, error: null });
+      setErase(false);
+    }
   }, [open, platform]);
 
   const done = flash.progress?.stage === 'done';

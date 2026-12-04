@@ -131,7 +131,7 @@ The device also goes to sleep by itself after `power.sleep_after_min` without mo
 | `catalog.get` | | – | `{x, size, crc, hash}`: download handle of the catalog JSON (an array of node type descriptors, up to 256 kB). |
 | `cfg.list` | | – | `{active, items: [{id, name, note?, size, crc, builtin}], truncated?}`. `active` is `null` when none (safe mode). Notes are cut to 80 characters and left out entirely if the list would not fit otherwise. The built-in `default` is listed (`builtin: true`) unless a stored `default` replaces it. |
 | `cfg.read` | | `id` | `{x, size, crc}`; `id` `default` without a stored file gives the built-in document. |
-| `cfg.write` | C | `x` (staged document), `activate?` bool (false) | `{problems, g?}`: validated and stored under the document's own `id`; with `activate` also run (`g`) and made active. `problems` holds the warnings. `invalid_graph`, `storage` (store full or write failed). |
+| `cfg.write` | C | `x` (staged document), `activate?` bool (false) | `{problems, g?}`: validated and stored under the document's own `id`; with `activate` then run (`g`) and made active (stored first: if the start fails, the document stays stored but not active). `problems` holds the warnings. `invalid_graph`, `storage` (store full or write failed). |
 | `cfg.activate` | C | `id` | `{g, problems}`: runs a stored (or the built-in) configuration, makes it active, ends any preview. |
 | `cfg.save` | C | `id?`, `name?` (1–40 characters) | `{id, g}`: **Apply.** Stores the running graph under `id` (default: the active id), with `name` if given, makes it active and ends the preview. A new `id` is "save as". If id or name changed, the graph is reloaded so `graph.get` returns what was stored (new `g`). `bad_args` when there is no id (safe mode) and none is given. |
 | `cfg.revert` | C | – | `{g, problems}`: discards the preview and runs the stored active configuration. `not_found` when none is active. |
@@ -455,8 +455,8 @@ simulator commands, `safetyWatchdog` (every 20th slot), then a requested reset.
 - Each step function is always called from the same single task; different steps and `safetyWatchdog` may run
   concurrently. On a single-threaded platform mutexes and critical sections may be no-ops (as in `hal_host.c`).
 - Shared state is protected inside the core: the graph lock between the control tick, the io task and link-side
-  readers and changes; the bus lock around every I2C transaction (io task, and the link task for `i2c.*` and
-  `drv.test`); critical sections for the event queue, the log ring, the receive rings, virtual buttons and the
+  readers and changes; the bus lock around every I2C transaction (io task, sense task, and the link task for `i2c.*`
+  and `drv.test`); critical sections for the event queue, the log ring, the receive rings, virtual buttons and the
   graph hand-over to the io task.
 - Must never block: `halLinkWrite`, and everything `safetyStep` and `controlStep` call (outputs, rails, motor signal
   and UART, buttons, status LED). The tick never allocates and never touches the bus. `halI2cXfer` and file

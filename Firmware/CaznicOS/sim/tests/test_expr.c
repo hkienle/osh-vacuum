@@ -211,8 +211,10 @@ static void test_limits( void ) {
     strcat( src, "+1" );  // 97 tokens
   }
   expectError( src, 97, "more than 96 tokens" );
-  // 17 nested values on the stack
-  expectError( "1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+1))))))))))))))))", 49, "16 stack entries" );
+  // nesting stops the compiler before 17 values could pile up on the stack
+  expectError( "1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+1))))))))))))))))", 25, "nested too deeply" );
+  // with fewer levels, wide calls can still fill it
+  expectError( "clamp(1,1,clamp(1,1,clamp(1,1,clamp(1,1,clamp(1,1,clamp(1,1,clamp(1,1,clamp(1,1,clamp(1,1,1)))))))))", 87, "16 stack entries" );
   // the parser stops at the first error: 2000 '(' (or unary operators) do not recurse 2000 levels
   static char deep[2100];
   memset( deep, '(', 2000 );
@@ -220,9 +222,9 @@ static void test_limits( void ) {
   expectError( deep, 1, "too long" );
   memset( deep, 0, sizeof deep );
   memset( deep, '(', 300 );
-  expectError( deep, 41, "nested too deeply" );
+  expectError( deep, 17, "nested too deeply" );
   memset( deep, '-', 300 );
-  expectError( deep, 41, "nested too deeply" );
+  expectError( deep, 17, "nested too deeply" );
   memset( deep, ' ', 401 );
   expectError( deep, 1, "more than 400 characters" );
 }

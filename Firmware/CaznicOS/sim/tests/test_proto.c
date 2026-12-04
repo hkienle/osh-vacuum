@@ -98,8 +98,9 @@ static void test_request_errors( void ) {
   TEST_ASSERT_EQUAL_STRING( "not_found", linkEnvErr( USB, "{'cmd':'cfg.read','id':'missing'}" ) );
   linkEnvSendRaw( USB, "{\"req\":5,\"cmd\"\n", 15 );  // broken JSON: no req to echo
   linkEnvSendRaw( USB, "not a request\n", 14 );      // ignored (not a '{' line)
+  linkEnvSendRaw( USB, "{\"req\":6,\"cmd\":\"override.set\",\"value\":1e999}\n", 45 );  // infinity is no number
   harnessRun( 20 );
-  TEST_ASSERT_EQUAL( 1, linkEnvCount( USB, "\"code\":\"bad_json\"" ) );
+  TEST_ASSERT_EQUAL( 2, linkEnvCount( USB, "\"code\":\"bad_json\"" ) );
   TEST_ASSERT_NULL( linkEnvFind( USB, "not a request" ) );
   // An overlong line is answered with too_large, and the next line works again.
   char * big = malloc( 3000 );
@@ -423,6 +424,38 @@ static void test_sys_settings( void ) {
   cJSON_Delete( r );
 }
 
+// The settings reach the Bluetooth link: the name, "always" visible, "button" only for two minutes after PLUS and
+// MINUS were held for two seconds, "off" also ends a connection.
+static void test_ble_modes( void ) {
+
+  hello( USB, true );
+  harnessRun( 20 );
+  TEST_ASSERT_EQUAL( HAL_BLE_VISIBLE, halHostBoard()->ble );
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'sys.set','name':'Bench','ble':{'mode':'button'}}" ) );
+  harnessRun( 20 );
+  TEST_ASSERT_EQUAL_STRING( "Bench", halHostBoard()->bleName );
+  TEST_ASSERT_EQUAL( HAL_BLE_HIDDEN, halHostBoard()->ble );
+  harnessButton( BTN_PLUS, true );
+  harnessButton( BTN_MINUS, true );
+  harnessRun( 1500 );
+  TEST_ASSERT_EQUAL_MESSAGE( HAL_BLE_HIDDEN, halHostBoard()->ble, "not before two seconds" );
+  harnessRun( 600 );
+  harnessButton( BTN_PLUS, false );
+  harnessButton( BTN_MINUS, false );
+  harnessRun( 20 );
+  TEST_ASSERT_EQUAL( HAL_BLE_VISIBLE, halHostBoard()->ble );
+  harnessRun( 119000 );
+  TEST_ASSERT_EQUAL( HAL_BLE_VISIBLE, halHostBoard()->ble );
+  harnessRun( 2000 );
+  TEST_ASSERT_EQUAL( HAL_BLE_HIDDEN, halHostBoard()->ble );
+  hello( BLE, false );
+  hello( USB, true );
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'sys.set','ble':{'mode':'off'}}" ) );
+  harnessRun( 20 );
+  TEST_ASSERT_EQUAL( HAL_BLE_OFF, halHostBoard()->ble );
+  TEST_ASSERT_FALSE( halLinkConnected( LINK_BLE ) );
+}
+
 static void test_sys_log( void ) {
 
   hello( USB, false );
@@ -506,6 +539,7 @@ int main( void ) {
   RUN_TEST( test_safety_commands );
   RUN_TEST( test_graph_status );
   RUN_TEST( test_sys_settings );
+  RUN_TEST( test_ble_modes );
   RUN_TEST( test_sys_log );
   RUN_TEST( test_reboot_and_safe_mode );
   RUN_TEST( test_factory_reset );

@@ -145,7 +145,7 @@ class PreviewSync {
     if (!(error instanceof AppError) || error.code === 'disconnected') return;
     patch('graph', { behind: true });
     if (error.code === 'invalid_graph') {
-      const details = (error.details ?? []) as { rule?: string; msg?: string; node?: string }[];
+      const details = (Array.isArray(error.details) ? error.details : []) as { rule?: string; msg?: string; node?: string }[];
       patch('graph', {
         deviceProblems: details.map((d) => ({ rule: d.rule ?? 'device', severity: 'error' as const, msg: d.msg ?? error.message, ...(d.node ? { node: d.node } : {}) })),
       });

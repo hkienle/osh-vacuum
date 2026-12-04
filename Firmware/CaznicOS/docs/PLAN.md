@@ -115,7 +115,7 @@ Firmware/CaznicOS/
 │   │   ├── CMakeLists.txt
 │   │   ├── idf_component.yml         Managed components: cJSON, led_strip, littlefs
 │   │   ├── main.c                    app_main: boot sequence (§3.7), creates the tasks
-│   │   └── tasks.c / tasks.h         The four FreeRTOS tasks; each only calls core step functions
+│   │   └── tasks.c / tasks.h         The FreeRTOS tasks; each only calls core step functions
 │   └── components/
 │       ├── core/                     PORTABLE. No ESP-IDF or FreeRTOS includes. Built for esp32, host and wasm.
 │       │   ├── CMakeLists.txt        Dual-use: idf_component_register on ESP-IDF, plain library otherwise
@@ -377,8 +377,9 @@ All tasks live in `firmware/main/tasks.c` and contain no logic beyond calling a 
 | Fault ISR (GPIO39 falling, IRAM) | – | – | event | `halOutputsKill()` inline (direct register write), sets a flag | – |
 | `safety` | 22 | 1 | 10 ms | `safetyStep()`: fault flag, limits, watchdog of `control`, stop latch | 4 k |
 | `control` | 20 | 1 | 10 ms (100 Hz) | `buttonsStep()`, `runtimeTick()`, `motorStep()`, `brushStep()`, `statledStep()` | 6 k |
-| `io` | 10 | 1 | 5 ms scheduler slot | `ioStep()`: battery (INA237, 20 Hz), NTC (10 Hz), driver init/poll/write per schedule, display flush (≤ 10 Hz), LED strip refresh when dirty (≤ 50 Hz) | 8 k |
-| `link` | 8 | 0 | 5 ms | `linkStep()`: RX lines → dispatch, telemetry and event TX, storage writes | 12 k |
+| `sense` | 15 | 1 | 10 ms | `senseStep()`: battery and motor current (INA237, 20 Hz). Its own task, so a module init on the bus (up to about a second) never delays current sensing; the bus is locked per transfer, not per sequence | 3 k |
+| `io` | 10 | 1 | 5 ms scheduler slot | `ioStep()`: NTC (10 Hz), driver init/poll/write per schedule, display flush (≤ 10 Hz), LED strip refresh when dirty (≤ 50 Hz) | 8 k |
+| `link` | 8 | 0 | 5 ms | `linkStep()`: RX lines → dispatch, telemetry and event TX, storage writes | 16 k |
 | NimBLE host, esp_timer | default | 0 | – | – | – |
 | esp_timer watchdog (100 ms) | – | – | 100 ms | If `control` has not ticked for 300 ms → `halOutputsKill()` | – |
 
@@ -459,7 +460,9 @@ only if its version is higher). NVS is used only by ESP-IDF itself (PHY, BLE).
    log entry; it never stops the boot.
 8. Load `/cfg/<active>.json` → validate → compile. On failure: load the embedded `default`; if that fails too
    (should be impossible, covered by a test): empty graph. The reason is kept as `boot_note` and shown by the app.
-9. Start `io`, `control`, `link`; lift the boot inhibit; start BLE advertising (`Caznic-XXXX`, last two MAC bytes).
+9. Start `io`, `control`, `link`; lift the boot inhibit; start BLE. It advertises under the device name (default
+   `Caznic-XXXX`, last two MAC bytes) as `ble.mode` allows: `always`; `button` only for 2 minutes after PLUS and MINUS
+   were held together for 2 s; `off` not at all (and ends a connection).
 10. If the wake cause is a button (deep-sleep wake), that button is reported as pressed in the first tick so the
     press that woke the device is not lost.
 
@@ -483,7 +486,7 @@ to find the source, records the fault, puts the motor state machine into `FAULT`
 | Under-voltage | 3.0 V per cell, cell count auto-detected at boot from the resting voltage (3S–7S) or fixed | `protect.cells`, `protect.cell_min_v` | Soft stop, fault `undervoltage`; latched until voltage recovers by 0.3 V per cell and the run request is released |
 | Over-temperature NTC | 80 °C (only if an NTC is connected: reading valid) | `protect.ntc_max_c` | Soft stop, fault `overtemp`, re-enable below limit − 10 K |
 | Over-temperature INA237 die / ESP32 chip | 100 °C / 95 °C | fixed | Soft stop |
-| Load-switch fault (PWR_FLT_N low, no INA flag) | – | – | Hard cut via (a); rails are probed one by one to name the source; the failing rail stays off until `safety.reset` or reboot |
+| Load-switch fault (PWR_FLT_N low, no INA flag) | – | – | Hard cut via (a). If cutting motor and brush released the line, the V_MOT switch was the source (`power_fault`); otherwise the rails are probed one by one to name the source, and the failing rail stays off until `safety.reset` or reboot |
 | `control` task stalled > 300 ms | – | – | Hard cut by the esp_timer watchdog; system reset after 2 s |
 | INA237 unreachable while the motor runs | 500 ms | – | Soft stop, fault `no_current_sense` (there would be no over-current protection) |
 
@@ -1769,7 +1772,7 @@ runs in controlled mode (`nodes`, `edges` derived from the working graph by a me
 `@caznic/sim` is the firmware core compiled to WebAssembly with `sim/port_host` as its HAL.
 
 - Interface: `sim_init(fs_root)` (boots `sim_device` with storage below `fs_root`), `sim_step(ms)` (advances virtual
-  time in 5 ms slots: plant, safety, control, io, link in the same order and ratios as the tasks), `sim_rx(n)` (the
+  time in 5 ms slots: plant, safety, control, sense, io, link in the same order and ratios as the tasks), `sim_rx(n)` (the
   first `n` bytes of the shared RX buffer), `sim_speed()` (the `sim.time` factor), `sim_stop()`; TX bytes reach
   JavaScript through `Module.onTx`. `WorkerSimTransport` runs it in a Web Worker on a 10 ms timer (virtual time
   follows the clock times the speed, with the catch-up rule of `caznic-tool run`) and is a normal `Transport`; both

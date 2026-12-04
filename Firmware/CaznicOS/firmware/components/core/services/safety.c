@@ -24,7 +24,7 @@ static const char * const kFaultNames[FAULT_COUNT] = { "overcurrent", "undervolt
                                                        "overtemp_board", "rail_3v3", "rail_5v",
                                                        "power_fault", "stall", "no_current_sense" };
 
-typedef enum { PROBE_IDLE = 0, PROBE_5V, PROBE_3V3 } probe_t;
+typedef enum { PROBE_IDLE = 0, PROBE_OUTPUTS, PROBE_5V, PROBE_3V3 } probe_t;
 
 static volatile uint32_t m_faults;
 static volatile bool     m_isrFlag;
@@ -127,19 +127,31 @@ void safetyControlAlive( void ) {
 
 // ---------------------------------------------------------------- fault line and load-switch probing
 
+// Motor and brush are already cut; the first stage only waits to see whether that released the line.
 static void startProbe( uint32_t t_now ) {
 
   raise( FAULT_POWER );  // until a rail is identified
-  m_probe     = PROBE_5V;
+  m_probe     = PROBE_OUTPUTS;
   m_probeAtMs = t_now;
-  railsBlock( RAIL_5V_EXT, true );
 }
 
-// One probing stage per kSafetyProbeMs: a rail whose switch-off releases the line was the source and stays off.
+// One probing stage per kSafetyProbeMs. Released after cutting motor and brush: the V_MOT switch was the source, the
+// power fault stays. Otherwise each rail is switched off in turn; the one whose switch-off releases the line was the
+// source and stays off.
 static void stepProbe( uint32_t t_now, bool t_low ) {
 
   if ( PROBE_IDLE == m_probe || t_now - m_probeAtMs < kSafetyProbeMs ) {
 
+    return;
+  }
+  if ( PROBE_OUTPUTS == m_probe ) {
+
+    m_probe     = t_low ? PROBE_5V : PROBE_IDLE;
+    m_probeAtMs = t_now;
+    if ( t_low ) {
+
+      railsBlock( RAIL_5V_EXT, true );
+    }
     return;
   }
   hal_rail_t rail = PROBE_5V == m_probe ? RAIL_5V_EXT : RAIL_3V3_EXT;

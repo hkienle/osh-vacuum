@@ -529,6 +529,10 @@ static void opCond( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, const
       msMember( t_b, t_op, "timeout", t_path, 2000, &t_o->us );
       t_o->everyUs = 1000;
       if ( jsonGet( t_op, "every" ) ) msMember( t_b, t_op, "every", t_path, 1000, &t_o->everyUs );
+      if ( t_o->everyUs > t_o->us ) {
+
+        drvFail( t_b, t_path, 0, "\"every\" must not be longer than \"timeout\"" );
+      }
   }
 }
 
@@ -546,6 +550,10 @@ static void opRepeat( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, con
     const char * as = jsonGet( t_op, "as" )->valuestring;
     int          k  = findName( t_b->locals, t_b->m->localCount, as, strlen( as ) );
     t_o->slot       = k >= 0 ? (uint8_t)( t_b->m->localBase + k ) : 0xFF;
+    if ( k < 0 ) {
+
+      drvFail( t_b, t_path, 0, "\"as\" must name a local counter, not the output or var \"%.16s\"", as );
+    }
   }
   child( t_b, t_op, "do", t_path, &t_o->a, true );
 }
@@ -574,7 +582,8 @@ static void opFb( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, const c
   }
   snprintf( path, sizeof path, "%s/%s/prefix", t_path, DRV_OP_FB == t_o->kind ? "fb" : "fb_pages" );
   t_o->tpl2 = compileTemplate( t_b, jsonGet( fb, "prefix" ), path );
-  t_o->n    = jsonIsInt( chunk ) ? (uint16_t)chunk->valueint : 0;
+  // checked as a double before narrowing: 65537 must not become 1
+  t_o->n = jsonIsInt( chunk ) && chunk->valuedouble >= 1 && chunk->valuedouble <= kI2cXferMax ? (uint16_t)chunk->valueint : 0;
   if ( DRV_OP_FB_PAGES == t_o->kind ) {
 
     snprintf( path, sizeof path, "%s/fb_pages/cmd", t_path );
@@ -734,6 +743,7 @@ typedef struct {
   uint32_t hz;      // bus clock the durations are computed for
   bool     report;  // add problems (only the run at the driver's own speed does)
   uint8_t  state[DRV_SEQ_NAMED + kDrvMaxNamed];  // 0 = not visited, 1 = in progress, 2 = done
+  uint8_t  level;                                // nesting of the op being analysed, calls included
   uint8_t  depth[DRV_SEQ_NAMED + kDrvMaxNamed];
   uint64_t us[DRV_SEQ_NAMED + kDrvMaxNamed];
 } analysis_t;
@@ -790,10 +800,23 @@ static uint64_t busUs( const drv_model_t * t_m, const analysis_t * t_a, const dr
   }
 }
 
+static bool opNests( const drv_op_t * t_o ) {
+
+  return DRV_OP_CALL == t_o->kind || DRV_OP_IF == t_o->kind || DRV_OP_UNTIL == t_o->kind || DRV_OP_REPEAT == t_o->kind;
+}
+
 static void analyseOp( drv_build_t * t_b, analysis_t * t_a, const drv_op_t * t_o, uint8_t * t_depth, uint64_t * t_us ) {
 
+  if ( opNests( t_o ) && t_a->level >= kDrvMaxDepth ) {
+
+    // Too deep (reported at the sequence): not entered, so a chain of calls cannot run the analysis deep into the
+    // link task's stack.
+    *t_depth = kDrvMaxDepth + 1;
+    return;
+  }
   uint8_t  da = 0, db = 0;
   uint64_t ua = 0, ub = 0;
+  t_a->level += opNests( t_o );
   switch ( t_o->kind ) {
 
     case DRV_OP_XFER:
@@ -808,6 +831,7 @@ static void analyseOp( drv_build_t * t_b, analysis_t * t_a, const drv_op_t * t_o
 
           drvFail( t_b, drvStr( t_b->m, t_o->path ), 0, "recursive call of \"%s\"", drvSeqName( t_b->m, t_o->n ) );
         }
+        t_a->level--;
         return;
       }
       analyseSeq( t_b, t_a, t_o->n );
@@ -820,9 +844,13 @@ static void analyseOp( drv_build_t * t_b, analysis_t * t_a, const drv_op_t * t_o
     case DRV_OP_REPEAT: analyseBlock( t_b, t_a, t_o->a, &da, &ua ); break;
     default: return;
   }
+  t_a->level--;
   uint8_t d = (uint8_t)( 1 + ( da > db ? da : db ) );
   *t_depth  = d > *t_depth ? d : *t_depth;
-  *t_us += DRV_OP_REPEAT == t_o->kind ? ua * t_o->n : DRV_OP_UNTIL == t_o->kind ? ua + t_o->us : ( ua > ub ? ua : ub );
+  // until: polls until its timeout has passed, then one more body and the wait in progress may still follow
+  *t_us += DRV_OP_REPEAT == t_o->kind  ? ua * t_o->n
+           : DRV_OP_UNTIL == t_o->kind ? ua + t_o->us + t_o->everyUs
+                                       : ( ua > ub ? ua : ub );
 }
 
 static void analyseBlock( drv_build_t * t_b, analysis_t * t_a, drv_block_t t_blk, uint8_t * t_depth, uint64_t * t_us ) {

@@ -13,7 +13,7 @@
 // Installs the memory hooks. Call once before any other cJSON use.
 void jsonInit( void );
 
-// Parses t_len bytes (no terminator needed). NULL on syntax error.
+// Parses t_len bytes (no terminator needed). NULL on syntax error and on numbers out of double range (1e999).
 cJSON * jsonParse( const char * t_text, size_t t_len );
 
 // Prints unformatted into a new memAlloc block (free with memFree). NULL on failure.

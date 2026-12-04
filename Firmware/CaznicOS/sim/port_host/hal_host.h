@@ -46,6 +46,9 @@ typedef struct {
   uint32_t     resetRequests;
   hal_reset_t  lastReset;
   bool         sleepRequested;
+  // Bluetooth as the core set it (halBleSet)
+  hal_ble_t    ble;
+  char         bleName[32];
 } host_board_t;
 
 typedef err_t ( *host_i2c_fn )( uint8_t t_addr, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn );

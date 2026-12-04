@@ -254,6 +254,9 @@ void protoHandleLine( hal_link_t t_link, const char * t_line, size_t t_len ) {
     protoFail( &req, ERR_BAD_JSON, "The request is not a JSON object" );
   }
   respond( &req, cJSON_GetObjectItemCaseSensitive( args, "req" ), err );
+  // A slow command (drv.test, a scan on a stuck bus) keeps the app's pings waiting in the input: the session counts
+  // as heard from until the answer is out, so the next check does not end it and drop the answer.
+  m_sessions[t_link].lastMs = halNowMs();
   cJSON_Delete( req.r );
   cJSON_Delete( req.details );
   cJSON_Delete( args );

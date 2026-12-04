@@ -27,6 +27,8 @@ export interface RequestOptions<T> {
   timeoutMs?: number;
   /** Parses and types the result `r`. Without a schema the raw value is returned. */
   schema?: z.ZodType<T>;
+  /** Safety (STOP): goes out at once, past the queue and the limit of requests in flight. */
+  urgent?: boolean;
 }
 
 interface Pending {
@@ -107,8 +109,11 @@ export class DeviceClient {
         line,
         timeoutMs: opts.timeoutMs ?? this.opts.timeoutMs,
       };
-      this.queue.push(pending);
-      this.pump();
+      if (opts.urgent) this.dispatch(pending);
+      else {
+        this.queue.push(pending);
+        this.pump();
+      }
     }).then((raw) => (opts.schema ? parseResult(cmd, opts.schema, raw) : (raw as T)));
   }
 
@@ -134,12 +139,13 @@ export class DeviceClient {
   // -------------------------------------------------------------------------------------------------------------------
 
   private pump(): void {
-    while (this.inFlight.size < this.opts.maxInFlight && this.queue.length > 0) {
-      const pending = this.queue.shift()!;
-      this.inFlight.set(pending.id, pending);
-      pending.timer = setTimeout(() => this.expire(pending.id), pending.timeoutMs);
-      this.send(pending.line);
-    }
+    while (this.inFlight.size < this.opts.maxInFlight && this.queue.length > 0) this.dispatch(this.queue.shift()!);
+  }
+
+  private dispatch(pending: Pending): void {
+    this.inFlight.set(pending.id, pending);
+    pending.timer = setTimeout(() => this.expire(pending.id), pending.timeoutMs);
+    this.send(pending.line);
   }
 
   private send(line: Uint8Array): void {
@@ -188,7 +194,16 @@ export class DeviceClient {
 
   private settle(message: Record<string, unknown>): void {
     const parsed = ResponseFrame.safeParse(message);
-    if (!parsed.success) return;
+    if (!parsed.success) {
+      // An answer this app cannot read still ends its request, instead of leaving it to time out.
+      const pending = this.inFlight.get(message.req as number);
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      this.inFlight.delete(pending.id);
+      pending.reject(new AppError('internal', `Unreadable answer to "${pending.cmd}"`));
+      this.pump();
+      return;
+    }
     const pending = this.inFlight.get(parsed.data.req);
     if (!pending) return;
     clearTimeout(pending.timer);
@@ -196,7 +211,7 @@ export class DeviceClient {
     if (parsed.data.ok) pending.resolve(parsed.data.r ?? {});
     else {
       const err = parsed.data.err ?? { code: 'internal', msg: 'Unknown device error' };
-      pending.reject(new AppError(err.code, err.msg, err.details ? { details: err.details } : {}));
+      pending.reject(new AppError(err.code, err.msg, err.details !== undefined ? { details: err.details } : {}));
     }
     this.pump();
   }

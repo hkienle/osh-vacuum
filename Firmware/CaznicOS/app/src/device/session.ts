@@ -32,6 +32,7 @@ import { validateConfig } from '../model/validate';
 import { behaviourKey } from '../model/graph';
 import { getState, patch } from '../state/store';
 import { live } from '../state/live';
+import { dropAllHolds } from './holds';
 import { z } from 'zod';
 
 /** Protocol versions this app speaks (current and previous, PLAN §6.5). */
@@ -71,14 +72,17 @@ export class DeviceSession {
     this.clientRef = new DeviceClient(transport);
   }
 
-  /** Opens the transport, runs the handshake and makes the session current. */
-  static async connect(transport: Transport, platform: Platform, onStep: (step: string) => void): Promise<DeviceSession> {
+  /**
+   * Opens the transport, runs the handshake and makes the session current. `resume` (connecting again after the link
+   * was lost) keeps the log and the editor's unsaved edits when it is the same device.
+   */
+  static async connect(transport: Transport, platform: Platform, onStep: (step: string) => void, resume = false): Promise<DeviceSession> {
     const session = new DeviceSession(transport, platform);
     onStep('Opening');
     await transport.open();
     session.client.start();
     try {
-      await session.handshake(onStep);
+      await session.handshake(onStep, resume);
     } catch (error) {
       await session.client.close();
       throw error;
@@ -110,18 +114,25 @@ export class DeviceSession {
   // -------------------------------------------------------------------------------------------------------------------
   // Handshake
 
-  /** Runs the handshake. After a link loss (`resumed`) the log and the editor's unsaved edits are kept. */
-  private async handshake(onStep: (step: string) => void, resumed = false): Promise<void> {
+  /**
+   * Runs the handshake. After a link loss (`resume`) the log and the editor's unsaved edits are kept, if it is the
+   * same device.
+   */
+  private async handshake(onStep: (step: string) => void, resume = false): Promise<void> {
     this.attach();
     onStep('Handshake');
+    const before = getState().device.hello;
     const hello = await this.sayHello();
+    const resumed = resume && before?.name === hello.name && before.board === hello.board;
     patch('device', { hello, nodeStatus: {}, notice: hello.boot_note ?? null, ...(resumed ? {} : { log: [] }) });
     onStep('Catalog');
     await this.refreshCatalog(hello.catalog_hash);
     onStep('Configurations');
     await this.refreshConfigs();
     onStep('Running graph');
-    await this.refreshGraph({ keepEdits: resumed });
+    if (await this.refreshGraph({ keepEdits: resumed })) {
+      patch('device', { notice: 'Reconnected. Your edits are kept in the editor; Send in the problems bar puts them on the device.' });
+    }
     await this.refreshSettings();
     onStep('Live data');
     await this.subscribe();
@@ -177,14 +188,14 @@ export class DeviceSession {
 
   async refreshConfigs(): Promise<void> {
     const list = await this.client.request('cfg.list', {}, { schema: ConfigList });
-    patch('configs', { items: list.items, active: list.active });
+    patch('configs', { items: list.items, truncated: list.truncated, active: list.active });
   }
 
   /**
    * Loads the running graph into the editor and works out whether it differs from the stored configuration. With
-   * `keepEdits` (after a reconnect) an editor graph that differs from the device's stays, marked as not on the device.
+   * `keepEdits` an editor graph that differs from the device's stays, marked as not on the device; true then.
    */
-  async refreshGraph(opts: { keepEdits?: boolean } = {}): Promise<void> {
+  async refreshGraph(opts: { keepEdits?: boolean } = {}): Promise<boolean> {
     const { handle, text } = await this.fetchDocument('graph.get', {}, GraphGetResult);
     const doc = parseConfigText(text);
     const stored = handle.preview ? await this.storedActive() : doc;
@@ -193,11 +204,11 @@ export class DeviceSession {
     const device = { generation: handle.g, preview: handle.preview, deviceProblems: [] };
     if (opts.keepEdits && behaviourKey(working) !== behaviourKey(doc)) {
       patch('graph', { ...device, behind: true });
-      patch('device', { notice: 'Reconnected. Your edits are kept in the editor; Send in the problems bar puts them on the device.' });
-      return;
+      return true;
     }
     const catalog = getState().catalog.index;
     patch('graph', { ...device, doc, behind: false, problems: validateConfig(doc, catalog), selection: [] });
+    return false;
   }
 
   private async storedActive(): Promise<ConfigDoc | null> {
@@ -363,8 +374,13 @@ export class DeviceSession {
   private async handleConfigChange(event: Record<string, unknown>): Promise<void> {
     await this.refreshConfigs();
     if (event.reverted) {
-      patch('device', { notice: 'The device dropped the unsaved preview and runs the stored configuration again.' });
-      await this.refreshGraph();
+      // The device gave up the preview (it lost the link for a moment); what was being edited stays in the editor.
+      const kept = await this.refreshGraph({ keepEdits: true });
+      patch('device', {
+        notice: kept
+          ? 'The device went back to the stored configuration. Your edits are kept in the editor; Send in the problems bar puts them back.'
+          : 'The device dropped the unsaved preview and runs the stored configuration again.',
+      });
     }
   }
 
@@ -379,6 +395,8 @@ export class DeviceSession {
   private async handleClose(reason: string | undefined): Promise<void> {
     if (this.closedByApp || this.reconnecting) return;
     this.reconnecting = true;
+    // The device let go of held buttons and forced values when the link dropped; do not send them again afterwards.
+    dropAllHolds();
     patch('connection', { status: 'reconnecting', error: reason ? { code: 'disconnected', message: reason } : null });
     const deadline = Date.now() + RECONNECT_WINDOW_MS;
     while (Date.now() < deadline && !this.closedByApp) {

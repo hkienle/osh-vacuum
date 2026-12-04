@@ -37,6 +37,11 @@ describe('graph edits', () => {
     expect(doc.settings![0]!.node).toBe('stage');
   });
 
+  it('keeps the board\'s own name "system" free', () => {
+    expect(() => graph.renameNode(defaultConfig(), 'speed', { id: 'system' })).toThrow(/reserved/);
+    expect(graph.uniqueNodeId(defaultConfig(), 'System')).toBe('system_2');
+  });
+
   it('removes nodes with their links and pins', () => {
     const doc = graph.removeNodes(defaultConfig(), ['speed']);
     expect(doc.links.some(([from, to]) => from.startsWith('speed.') || to.startsWith('speed.'))).toBe(false);

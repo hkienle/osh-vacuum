@@ -67,7 +67,7 @@ export interface AppState {
     /** Note shown once after the device reverted an unsaved preview. */
     notice: string | null;
     /** The last I2C scan (palette "On the bus", Device panel); `mux` is the multiplexer it looked behind. */
-    bus: { found: I2cScanResult['found']; mux: I2cScanResult['mux']; at: number } | null;
+    bus: { found: I2cScanResult['found']; mux: I2cScanResult['mux']; truncated: boolean; at: number } | null;
   };
   catalog: {
     index: CatalogIndex;
@@ -76,6 +76,8 @@ export interface AppState {
   };
   configs: {
     items: ConfigListItem[];
+    /** The device had more configurations than fit its answer; `items` misses some. */
+    truncated: boolean;
     active: string | null;
     /** The stored active configuration; the working graph has unsaved changes when it differs. */
     stored: ConfigDoc | null;
@@ -121,7 +123,7 @@ export const initialState = (): AppState => ({
   connection: { status: 'idle', kind: null, label: null, step: null, error: null },
   device: { hello: null, settings: null, sys: null, nodeStatus: {}, log: [], notice: null, bus: null },
   catalog: { index: CatalogIndex.empty(), hash: null, drivers: [] },
-  configs: { items: [], active: null, stored: null },
+  configs: { items: [], truncated: false, active: null, stored: null },
   graph: {
     doc: emptyConfig('default', 'Default'),
     problems: [],

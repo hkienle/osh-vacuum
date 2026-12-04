@@ -36,6 +36,9 @@ Chrome or Edge; desktop app: `npm run dev:desktop`).
 - USB: *Connect* → pick `Caznic-XXXX`. The header shows the device, battery and the link chip.
 - Bluetooth: disconnect USB in the app, *Bluetooth* → `Caznic-XXXX`. Same screens, values update.
 - Leave it connected for five minutes: the link chip stays green, no reconnects in the log.
+- Bluetooth modes (Settings → Device, over USB): rename the device → a phone's Bluetooth scan shows the new name.
+  *Button*: the device disappears from the scan; hold PLUS and MINUS together for 2 s → it appears for 2 minutes.
+  *Off*: an open Bluetooth connection ends and the device is not found. Set *Always* again afterwards.
 
 ## 3. On-board sensors (Dashboard)
 

@@ -32,6 +32,7 @@ async function importFile(): Promise<void> {
 
 export function ConfigurationsTab() {
   const items = useStore((st) => st.configs.items);
+  const truncated = useStore((st) => st.configs.truncated);
   const online = useOnline();
   const [naming, setNaming] = useState<Naming | null>(null);
 
@@ -55,6 +56,7 @@ export function ConfigurationsTab() {
             <ConfigRow key={item.id} item={item} onName={(kind) => setNaming({ kind, item })} />
           ))}
         </ul>
+        {truncated && <p className={s.note}>The device holds more configurations than it could list. Delete some to see the rest.</p>}
       </section>
       <ConfigNameDialog naming={naming} onClose={() => setNaming(null)} />
     </>

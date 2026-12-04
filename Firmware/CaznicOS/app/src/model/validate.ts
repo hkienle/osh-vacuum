@@ -7,7 +7,7 @@
  */
 import type { ConfigDoc, ParamDesc, ParamValue, Problem } from '../protocol/messages';
 import { CatalogIndex, parseAddr } from './catalog';
-import { CONFIG_FORMAT, NODE_ID_PATTERN, nodeOf } from './graph';
+import { CONFIG_FORMAT, NODE_ID_PATTERN, RESERVED_NODE_ID, nodeOf } from './graph';
 import { parsePortRef, typesCompatible } from './ports';
 
 export const LIMITS = { nodes: 64, links: 160, driverNodes: 8, ledPixels: 256, docBytes: 32 * 1024 };
@@ -53,6 +53,7 @@ function checkFormat(doc: ConfigDoc, push: Push): void {
   const seen = new Set<string>();
   for (const node of doc.nodes) {
     if (!NODE_ID_PATTERN.test(node.id)) push({ rule: 'format', node: node.id, msg: `Invalid id "${node.id}"` });
+    if (node.id === RESERVED_NODE_ID) push({ rule: 'format', msg: 'The id "system" is reserved for the board itself' });
     if (seen.has(node.id)) push({ rule: 'format', node: node.id, msg: `Duplicate id "${node.id}"` });
     seen.add(node.id);
   }

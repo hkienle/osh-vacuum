@@ -12,7 +12,11 @@
 #include "services/rails.h"
 #include "services/safety.h"
 
-enum { kRequestMaxWaitMs = 500 };  // a reboot waits at most this long for the response to leave
+enum {
+  kRequestMaxWaitMs = 500,     // a reboot waits at most this long for the response to leave
+  kBleHoldMs        = 2000,    // ble.mode "button": PLUS and MINUS held together this long …
+  kBleWindowMs      = 120000,  // … make the device visible over Bluetooth for this long
+};
 
 typedef enum { REQ_NONE = 0, REQ_RESET, REQ_SLEEP } request_t;
 
@@ -25,6 +29,8 @@ static hal_reset_t     m_resetMode;
 static uint32_t        m_requestAtMs;
 static uint32_t        m_activityMs;
 static bool            m_bootCleared;
+static uint32_t        m_bleHeldSinceMs;
+static uint32_t        m_bleVisibleUntilMs;
 
 void deviceInit( const core_platform_t * t_platform ) {
 
@@ -142,9 +148,28 @@ static void runRequest( uint32_t t_now, bool t_txIdle ) {
   halReset( m_resetMode );
 }
 
+// ble.mode → visibility. "button": holding PLUS and MINUS (not TRIG) for kBleHoldMs opens a kBleWindowMs window.
+static hal_ble_t bleState( uint32_t t_now ) {
+
+  bool combo = buttonDown( BTN_PLUS ) && buttonDown( BTN_MINUS ) && !buttonDown( BTN_TRIG );
+  m_bleHeldSinceMs = !combo ? 0 : m_bleHeldSinceMs ? m_bleHeldSinceMs : ( t_now ? t_now : 1 );
+  if ( m_bleHeldSinceMs && t_now - m_bleHeldSinceMs >= kBleHoldMs ) {
+
+    m_bleVisibleUntilMs = t_now + kBleWindowMs;
+  }
+  switch ( m_settings.bleMode ) {
+
+    case BLE_MODE_OFF: return HAL_BLE_OFF;
+    case BLE_MODE_BUTTON:
+      return m_bleVisibleUntilMs && (int32_t)( m_bleVisibleUntilMs - t_now ) > 0 ? HAL_BLE_VISIBLE : HAL_BLE_HIDDEN;
+    default: return HAL_BLE_VISIBLE;
+  }
+}
+
 void deviceStep( bool t_txIdle ) {
 
   uint32_t now = halNowMs();
+  halBleSet( m_settings.name, bleState( now ) );
   if ( !m_bootCleared && now >= kBootCounterClearMs ) {
 
     m_bootCleared = true;

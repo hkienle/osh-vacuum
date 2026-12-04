@@ -12,7 +12,7 @@
 #include "link/configs.h"
 #include "link/xfer.h"
 
-enum { kProblemsMax = 32, kListBudget = 1850 };
+enum { kListBudget = 1850 };
 
 static err_t offerErr( proto_req_t * t_req, err_t t_err ) {
 
@@ -81,7 +81,6 @@ static err_t cmdWrite( proto_req_t * t_req ) {
   char *     text;
   size_t     len;
   bool       activate = false;
-  problem_t  items[kProblemsMax];
   problems_t problems;
   uint32_t   gen = 0;
   if ( !protoOptBool( t_req, "activate", &activate ) ) {
@@ -93,7 +92,7 @@ static err_t cmdWrite( proto_req_t * t_req ) {
 
     return err;
   }
-  problemsInit( &problems, items, kProblemsMax );
+  cmdProblemsInit( &problems );
   err = configsWrite( text, len, activate, &problems, &gen, t_req->msg, sizeof t_req->msg );
   memFree( text );
   if ( ERR_OK == err && activate ) {
@@ -106,14 +105,13 @@ static err_t cmdWrite( proto_req_t * t_req ) {
 static err_t cmdActivate( proto_req_t * t_req ) {
 
   const char * id;
-  problem_t    items[kProblemsMax];
   problems_t   problems;
   uint32_t     gen = 0;
   if ( !argId( t_req, &id ) ) {
 
     return ERR_BAD_ARGS;
   }
-  problemsInit( &problems, items, kProblemsMax );
+  cmdProblemsInit( &problems );
   err_t err = configsActivate( id, &problems, &gen );
   if ( ERR_NOT_FOUND == err ) {
 
@@ -146,10 +144,9 @@ static err_t cmdSave( proto_req_t * t_req ) {
 
 static err_t cmdRevert( proto_req_t * t_req ) {
 
-  problem_t  items[kProblemsMax];
   problems_t problems;
   uint32_t   gen = 0;
-  problemsInit( &problems, items, kProblemsMax );
+  cmdProblemsInit( &problems );
   err_t err = configsRevert( &problems, &gen );
   if ( ERR_NOT_FOUND == err ) {
 

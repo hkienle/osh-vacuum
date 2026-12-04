@@ -19,7 +19,7 @@
 #include "services/i2cbus.h"
 #include "services/storage.h"
 
-enum { kProblemsMax = 32, kVectorsMax = 24, kListBudget = 1900, kCheckBudget = 1850, kTestBudget = 1850 };
+enum { kVectorsMax = 24, kListBudget = 1900, kCheckBudget = 1850, kTestBudget = 1850 };
 
 static err_t driverProblems( proto_req_t * t_req, const problems_t * t_problems, err_t t_err ) {
 
@@ -133,7 +133,6 @@ static err_t cmdCheck( proto_req_t * t_req ) {
 
   char *        text;
   size_t        len, used = 0;
-  problem_t     items[kProblemsMax];
   problems_t    problems;
   drv_model_t * m   = NULL;
   err_t         err = cmdTakeDocument( t_req, &text, &len );
@@ -141,7 +140,7 @@ static err_t cmdCheck( proto_req_t * t_req ) {
 
     return err;
   }
-  problemsInit( &problems, items, kProblemsMax );
+  cmdProblemsInit( &problems );
   err     = drvLoad( text, len, true, &m, &problems );
   bool ok = ERR_OK == err && 0 == problems.errors;
   memFree( text );
@@ -229,7 +228,6 @@ static err_t testModel( proto_req_t * t_req, const drv_model_t ** t_m, drv_model
   const char * id = NULL;
   char *       text;
   size_t       len;
-  problem_t    items[kProblemsMax];
   problems_t   problems;
   *t_own = NULL;
   if ( !protoOptStr( t_req, "id", &id ) ) {
@@ -246,7 +244,7 @@ static err_t testModel( proto_req_t * t_req, const drv_model_t ** t_m, drv_model
 
     return err;
   }
-  problemsInit( &problems, items, kProblemsMax );
+  cmdProblemsInit( &problems );
   err = drvLoad( text, len, false, t_own, &problems );
   memFree( text );
   *t_m = *t_own;
@@ -325,7 +323,6 @@ static err_t cmdInstall( proto_req_t * t_req ) {
   char *        text;
   size_t        len;
   bool          force = false;
-  problem_t     items[kProblemsMax];
   problems_t    problems;
   drv_install_t out;
   bool          inUse = false;
@@ -338,10 +335,11 @@ static err_t cmdInstall( proto_req_t * t_req ) {
 
     return err;
   }
-  problemsInit( &problems, items, kProblemsMax );
+  cmdProblemsInit( &problems );
   err = roomFor( t_req, text, len, &inUse );
-  err = ERR_OK == err ? drvRegistryInstall( text, len, force, &out, &problems ) : err;
-  if ( ERR_OK == err && ERR_OK != storageWrite( kStorageDrvDir, out.id, text, len ) ) {
+  err             = ERR_OK == err ? drvRegistryInstall( text, len, force, &out, &problems ) : err;
+  bool registered = ERR_OK == err;
+  if ( registered && ERR_OK != storageWrite( kStorageDrvDir, out.id, text, len ) ) {
 
     err = protoFail( t_req, ERR_STORAGE, "\"%s\" runs, but could not be stored and is gone after a reboot", out.id );
   }
@@ -355,7 +353,10 @@ static err_t cmdInstall( proto_req_t * t_req ) {
     cJSON_AddStringToObject( t_req->r, "id", out.id );
     cJSON_AddStringToObject( t_req->r, "version", out.version );
     cJSON_AddBoolToObject( t_req->r, "replaced", out.replaced );
-    announce( t_req, out.id, inUse );
+  }
+  if ( registered ) {
+
+    announce( t_req, out.id, inUse );  // also when storing failed: the catalog in RAM has changed all the same
   }
   return driverProblems( t_req, &problems, err );
 }

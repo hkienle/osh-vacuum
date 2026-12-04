@@ -34,6 +34,25 @@ describe('Bluetooth transport', () => {
     expect(await bleProvider().pick()).toBeNull();
   });
 
+  it('gives up on a device that does not answer, and aborts the pending connect', async () => {
+    vi.useFakeTimers();
+    try {
+      const device = new FakeBleDevice();
+      device.gatt.connect.mockImplementation(() => new Promise(() => undefined));
+      stubBrowser({ bluetooth: { requestDevice: vi.fn(async () => device) } });
+      const transport = (await bleProvider().pick())!;
+      const closed = vi.fn();
+      transport.onClose(closed);
+      const opening = expect(transport.open()).rejects.toThrow('did not answer');
+      await vi.advanceTimersByTimeAsync(10_000);
+      await opening;
+      expect(device.gatt.disconnect).toHaveBeenCalled();
+      expect(closed).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('passes notifications on as bytes', async () => {
     const { device, received } = await connected();
     expect(device.tx.startNotifications).toHaveBeenCalled();

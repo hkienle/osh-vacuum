@@ -6,6 +6,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "hal/hal.h"
+
 void portPowerInit( void );   // hal_power.c: enables and rails low, fault ISR armed
 void portGpioInit( void );    // hal_gpio.c: buttons as inputs, STAT LED on
 void portMotorInit( void );   // hal_motor.c: J61 signal pins idle, tacho counter running
@@ -20,3 +22,4 @@ bool   portUsbConnected( void );
 void   portBleStart( const char * t_name );                // link_ble.c
 size_t portBleWrite( const uint8_t * t_buf, size_t t_n );
 bool   portBleConnected( void );
+void   portBleSet( const char * t_name, hal_ble_t t_state );  // name and visibility, see halBleSet

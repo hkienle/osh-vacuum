@@ -12,6 +12,8 @@ import { formatPortRef, parsePortRef, typesCompatible, type PortRef } from './po
 
 export const CONFIG_FORMAT = 1;
 export const NODE_ID_PATTERN = /^[a-z][a-z0-9_]{0,15}$/;
+/** The device names the board itself "system" (owner of the power monitor's I2C address), so no module may. */
+export const RESERVED_NODE_ID = 'system';
 export const CONFIG_ID_PATTERN = /^[a-z0-9-]{1,32}$/;
 
 /** A new, empty configuration document. */
@@ -56,14 +58,15 @@ export function slugConfigId(text: string): string {
 
 /** A node id not used in the document, derived from `base` ("motor", "motor_2", …). */
 export function uniqueNodeId(doc: ConfigDoc, base: string): string {
+  const taken = (id: string) => id === RESERVED_NODE_ID || Boolean(findNode(doc, id));
   const slug = slugNodeId(base);
-  if (!findNode(doc, slug)) return slug;
+  if (!taken(slug)) return slug;
   // A copy of "brush_2" becomes "brush_3", not "brush_2_2".
   const stem = slug.replace(/_\d+$/, '') || slug;
   for (let n = 2; ; n++) {
     const suffix = `_${n}`;
     const candidate = stem.slice(0, 16 - suffix.length) + suffix;
-    if (!findNode(doc, candidate)) return candidate;
+    if (!taken(candidate)) return candidate;
   }
 }
 
@@ -166,6 +169,7 @@ export function renameNode(doc: ConfigDoc, nodeId: string, change: { id?: string
   const newId = change.id ?? nodeId;
   if (newId !== nodeId) {
     if (!NODE_ID_PATTERN.test(newId)) throw new AppError('bad_args', `"${newId}" is not a valid id`);
+    if (newId === RESERVED_NODE_ID) throw new AppError('bad_args', `"${newId}" is reserved for the board itself`);
     if (findNode(doc, newId)) throw new AppError('exists', `A module "${newId}" already exists`);
   }
   const swap = (ref: string) => (nodeOf(ref) === nodeId ? `${newId}.${portOf(ref)}` : ref);
