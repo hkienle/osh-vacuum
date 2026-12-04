@@ -90,12 +90,28 @@ export const ParamDesc = z.looseObject({
 });
 export type ParamDesc = z.infer<typeof ParamDesc>;
 
-export const NodeCategory = z.enum(['input', 'output', 'device', 'logic', 'math', 'time', 'color_text', 'constant']);
+/** `custom`: code logic, a code package without a bus (M23 contract §2.9). */
+export const NodeCategory = z.enum(['input', 'output', 'device', 'logic', 'custom', 'math', 'time', 'color_text', 'constant']);
 export type NodeCategory = z.infer<typeof NodeCategory>;
+
+/** Where a code package runs: WAMR on the device ("wasm"), or compiled into the firmware ("native"). */
+export const CodeBackend = z.enum(['wasm', 'native']);
+export type CodeBackend = z.infer<typeof CodeBackend>;
+
+/** A code package's module (M23 contract §2.9); `bytes` 0 and `sha256` "" for a native one. */
+export const DriverCode = z.looseObject({
+  abi: z.number().int(),
+  backend: CodeBackend,
+  bytes: z.number().int().default(0),
+  sha256: z.string().default(''),
+  period_ms: z.number().optional(),
+});
+export type DriverCode = z.infer<typeof DriverCode>;
 
 export const DriverInfo = z.looseObject({
   id: z.string(),
   version: z.string(),
+  /** The driver's category ("sensor", "actuator" …); "logic" for code logic. */
   kind: z.string(),
   vendor: z.string().optional(),
   links: z.looseObject({ product: z.string().optional(), datasheet: z.string().optional() }).optional(),
@@ -128,8 +144,10 @@ export const DriverInfo = z.looseObject({
   display: z.object({ width: z.number(), height: z.number() }).optional(),
   /** An actuator (proposal §2.5): what it moves; the device holds it with its safe bytes. */
   actuator: z.looseObject({ moves: z.string() }).optional(),
-  /** Sends bytes to a module on J40: it can command whatever is attached there. */
+  /** Sends bytes to its module: a J40 driver that sends, or any code package with a bus (code is opaque). */
   commands: z.boolean().optional(),
+  /** A code package: it runs its own code (custom block). */
+  code: DriverCode.optional(),
 });
 export type DriverInfo = z.infer<typeof DriverInfo>;
 
@@ -217,6 +235,14 @@ export type WireError = z.infer<typeof WireError>;
 // ---------------------------------------------------------------------------------------------------------------------
 // Responses of individual commands
 
+/** The code VM's budget per call of a drv_* function: [instructions, milliseconds inside imports]. */
+export const CodeBudgets = z.record(z.string(), z.tuple([z.number(), z.number()]));
+export type CodeBudgets = z.infer<typeof CodeBudgets>;
+
+/** What one drv_* function used: the most over the runs measured. */
+export const CodeUse = z.record(z.string(), z.looseObject({ insns: z.number(), host_ms: z.number() }));
+export type CodeUse = z.infer<typeof CodeUse>;
+
 export const HelloResult = z.looseObject({
   proto: z.number().int(),
   fw: z.string(),
@@ -232,6 +258,8 @@ export const HelloResult = z.looseObject({
   safe_mode: z.boolean().default(false),
   boot_note: z.string().nullish(),
   control: z.boolean().default(false),
+  /** With "code" in caps: the code VM's ABI and its budgets per drv_* function. */
+  code: z.looseObject({ abi: z.number().int(), budgets: CodeBudgets.default({}) }).optional(),
 });
 export type HelloResult = z.infer<typeof HelloResult>;
 
@@ -241,6 +269,17 @@ export const XferHandle = z.looseObject({
   crc: z.string(),
 });
 export type XferHandle = z.infer<typeof XferHandle>;
+
+/**
+ * `xfer.put`: the slot and its chunk size. `have`: the device already holds these bytes (same SHA-256, size and CRC),
+ * so the slot is complete and no `xfer.data` is sent.
+ */
+export const PutResult = z.looseObject({ x: z.union([z.number(), z.string()]), chunk: z.number().int().positive(), have: z.boolean().optional() });
+export type PutResult = z.infer<typeof PutResult>;
+
+/** `drv.read`: the staged manifest, or with `part: "wasm"` the module and its SHA-256. */
+export const DriverReadResult = XferHandle.extend({ sha256: z.string().optional() });
+export type DriverReadResult = z.infer<typeof DriverReadResult>;
 
 export const ConfigListItem = z.looseObject({
   id: z.string(),
@@ -284,12 +323,21 @@ export type HardwareResult = z.infer<typeof HardwareResult>;
 export const NodeState = z.enum(['ok', 'init', 'missing', 'error', 'overrun', 'disarmed']);
 export type NodeState = z.infer<typeof NodeState>;
 
+/**
+ * A node's error. Code nodes add `trap` (its code crashed), `budget` (it ran out of instructions or import time) and
+ * `stopped` (the device gave up after three of those in a row).
+ */
+export const NodeError = z.looseObject({ seq: z.string().optional(), op: z.string().optional(), code: z.string(), msg: z.string() });
+export type NodeError = z.infer<typeof NodeError>;
+
 export const NodeStatus = z.looseObject({
   id: z.string(),
   state: NodeState,
-  err: z.looseObject({ seq: z.string().optional(), op: z.string().optional(), code: z.string(), msg: z.string() }).optional(),
+  err: NodeError.optional(),
   period_ms: z.number().optional(),
   resources: z.array(z.string()).default([]),
+  /** Code nodes: the most a poll or write used over the last 10 s. */
+  code: z.looseObject({ insns: z.number(), host_ms: z.number(), backend: CodeBackend.optional() }).optional(),
 });
 export type NodeStatus = z.infer<typeof NodeStatus>;
 
@@ -343,6 +391,9 @@ export const DriverListItem = z.looseObject({
   category: z.string(),
   source: z.enum(['bundled', 'installed']),
   in_use: z.boolean().default(false),
+  /** A code package: where it runs, and its module's size (wasm). */
+  code: CodeBackend.optional(),
+  bytes: z.number().optional(),
 });
 export type DriverListItem = z.infer<typeof DriverListItem>;
 
@@ -354,11 +405,16 @@ export const DriverCheckResult = z.looseObject({
   tests: z.array(z.looseObject({ name: z.string(), pass: z.boolean(), msg: z.string().optional() })).default([]),
   /** More problems or test results than fit one line; the first ones are listed. */
   truncated: z.boolean().default(false),
+  /** A code package: its module, its exports and the most each function used over the test vectors. */
+  code: z
+    .looseObject({ bytes: z.number(), sha256: z.string(), exports: z.array(z.string()).default([]), use: CodeUse.default({}) })
+    .optional(),
 });
 export type DriverCheckResult = z.infer<typeof DriverCheckResult>;
 
 export const BusTrace = z.looseObject({
-  phase: z.enum(['detect', 'init', 'poll', 'write']).optional(),
+  /** "safe": an actuator's safe bytes (and its drv_safe) at the end of a test. */
+  phase: z.enum(['detect', 'init', 'poll', 'write', 'safe']).optional(),
   /** 0-based poll index, for phase "poll". */
   poll: z.number().int().optional(),
   /** Aux address, only when not the driver's main address. */
@@ -381,6 +437,15 @@ export const DriverTestResult = z.looseObject({
   init: z.looseObject({ ok: z.boolean(), err: z.unknown().optional() }),
   polls: z.array(z.looseObject({ outputs: z.record(z.string(), PortValue), ms: z.number().optional() })).default([]),
   trace: z.array(BusTrace).default([]),
+  /** A code package: where it ran, what each function used, and its log lines (at most 16; the rest counted). */
+  code: z
+    .looseObject({
+      backend: CodeBackend,
+      use: CodeUse.default({}),
+      log: z.array(z.string()).default([]),
+      log_dropped: z.number().default(0),
+    })
+    .optional(),
 });
 export type DriverTestResult = z.infer<typeof DriverTestResult>;
 

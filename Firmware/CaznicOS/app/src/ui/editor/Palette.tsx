@@ -1,6 +1,7 @@
 /**
  * The palette (PLAN §9.5, §9.6): search, "On the bus" (devices found by the last scan, one click adds them with their
  * address), then the module types by category. Click adds at the centre of the canvas; drag drops where released.
+ * Code logic is listed under "Custom blocks"; a code driver under its device category with a "custom" mark (M23).
  */
 import { useMemo, useState, type DragEvent } from 'react';
 import { RefreshCw } from 'lucide-react';
@@ -9,8 +10,8 @@ import { act } from '../../api';
 import { useStore } from '../../state/store';
 import { useExpert, useOnline } from '../hooks';
 import { IconButton, Tooltip } from '../components';
-import { CATEGORIES, formatAddr, parseAddr, type CatalogIndex } from '../../model/catalog';
-import type { ConfigDoc, NodeTypeDescriptor, ParamValue } from '../../protocol/messages';
+import { CATEGORIES, formatAddr, isCodeBlock, parseAddr, type CatalogIndex } from '../../model/catalog';
+import type { ConfigDoc, NodeCategory, NodeTypeDescriptor, ParamValue } from '../../protocol/messages';
 import { CategoryGlyph } from './CategoryGlyph';
 import { DRAG_TYPE, searchTypes, useAddModule } from './add';
 
@@ -43,23 +44,25 @@ function SearchResults({ query }: { query: string }) {
 function Browse() {
   const catalog = useStore((st) => st.catalog.index);
   const expert = useExpert();
+  const sections = useMemo(() => paletteSections(catalog, expert), [catalog, expert]);
   return (
     <>
       <OnTheBus />
-      {CATEGORIES.map(({ id, label }) => {
-        const types = catalog.inCategory(id, expert);
-        if (types.length === 0) return null;
-        return (
-          <section key={id} className={s.paletteSection} aria-label={label}>
-            <h3 className={`label ${s.paletteHead}`}>{label}</h3>
-            {types.map((d) => (
-              <PaletteItem key={d.type} descriptor={d} />
-            ))}
-          </section>
-        );
-      })}
+      {sections.map(({ id, label, types }) => (
+        <section key={id} className={s.paletteSection} aria-label={label}>
+          <h3 className={`label ${s.paletteHead}`}>{label}</h3>
+          {types.map((d) => (
+            <PaletteItem key={d.type} descriptor={d} />
+          ))}
+        </section>
+      ))}
     </>
   );
+}
+
+/** The palette's categories in order, each with its types; empty categories are left out. */
+export function paletteSections(catalog: CatalogIndex, expert: boolean): { id: NodeCategory; label: string; types: NodeTypeDescriptor[] }[] {
+  return CATEGORIES.map(({ id, label }) => ({ id, label, types: catalog.inCategory(id, expert) })).filter((section) => section.types.length > 0);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -194,6 +197,8 @@ function PaletteItem({ descriptor, found, params }: PaletteItemProps) {
       <button type="button" className={s.paletteItem} draggable onDragStart={onDragStart} onClick={() => void add(descriptor.type, params ? { params } : {})}>
         <CategoryGlyph category={descriptor.category} />
         <span className={s.paletteName}>{descriptor.name}</span>
+        {/* A code driver sits among the devices: the mark tells it runs its own code. */}
+        {isCodeBlock(descriptor) && <span className={s.paletteMeta}>custom</span>}
         {found && <span className={s.paletteMeta}>{found}</span>}
         {found !== undefined && <span className={s.paletteAdd}>+</span>}
       </button>

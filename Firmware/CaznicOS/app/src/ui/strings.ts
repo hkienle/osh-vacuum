@@ -28,6 +28,21 @@ export const INFO = {
   followAi: 'Switches to the tab an AI is working in, so you see each change.',
 } as const;
 
+/** Custom blocks (code packages, M23): the source note, the timing of code logic and code nodes' errors in words. */
+export const NO_SOURCE = 'The source is not on this computer. Import the package file to see it.';
+
+/** Code logic computes from the inputs of one tick and its outputs reach the graph at the next (M23 contract §2.10). */
+export function logicTiming(periodMs: number): string {
+  return `updates every ${periodMs} ms, one step behind`;
+}
+
+/** Node error codes of code blocks: a short badge and one line on what happened and what the device does. */
+export const CODE_ERRORS: Record<string, { label: string; text: string }> = {
+  trap: { label: 'crashed', text: 'Its code crashed. The device starts it again after 5 s.' },
+  budget: { label: 'too slow', text: 'Its code took longer than its limit for one step. The device starts it again after 5 s.' },
+  stopped: { label: 'stopped', text: 'Its code failed three times in a row, so the device stopped it until the configuration changes.' },
+};
+
 export const LABEL = {
   tabs: { dashboard: 'Dashboard', configuration: 'Configuration', settings: 'Settings' },
   transports: { usb: 'USB', ble: 'Bluetooth', sim: 'Simulator' },

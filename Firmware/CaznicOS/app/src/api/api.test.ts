@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { getRegistry, initApi, run } from './index';
 import { history } from './edit';
 import { getState, initialState, patch, useStore } from '../state/store';
@@ -6,7 +7,12 @@ import { setProviders } from '../device/transports';
 import { getSession } from '../device/session';
 import { FakeDevice, type Handler } from '../test/fake-device';
 import { FIXTURE_DESCRIPTORS, defaultConfig, fixtureCatalog } from '../test/catalog-fixture';
-import type { Platform } from '../platform';
+import { readBundle, sha256Hex, writeBundle } from '../device/package';
+import { CatalogIndex } from '../model/catalog';
+import { paletteSections } from '../ui/editor/Palette';
+import { useConfirm } from '../state/confirm';
+import type { DriverBuild, PackageFiles, Platform } from '../platform';
+import type { NodeTypeDescriptor } from '../protocol/messages';
 
 const prefs = new Map<string, unknown>();
 const platform: Platform = {
@@ -267,7 +273,7 @@ async function until(condition: () => boolean, timeoutMs = 1000): Promise<void> 
 /** Just enough firmware to connect: answers the handshake from the fixture catalog and the default configuration. */
 function fakeFirmware(): Handler {
   const config = JSON.stringify(defaultConfig());
-  return (cmd, _args, device) => {
+  return (cmd, args, device) => {
     switch (cmd) {
       case 'hello':
         return { proto: 1, fw: '0.1.0', board: 'main-pcb-v2', name: 'Caznic-TEST', catalog_hash: 'h1', control: true };
@@ -288,8 +294,194 @@ function fakeFirmware(): Handler {
       case 'graph.load':
       case 'cfg.write':
         return { g: 2, problems: [] };
+      // Code packages (M23): the fake device consumes the module itself (test/fake-device.ts) and answers like this.
+      case 'drv.check':
+        return { ok: true, tests: [{ name: 'counts', pass: true }], code: { bytes: 8, sha256: '', exports: ['drv_init', 'drv_poll'], use: { drv_poll: { insns: 1200, host_ms: 0 } } } };
+      case 'drv.test':
+        return { init: { ok: true }, polls: [{ outputs: { count: 1 } }, { outputs: { count: 2 } }], trace: [], code: { backend: 'wasm', use: {}, log: ['started'], log_dropped: 0 } };
+      case 'drv.install': {
+        const manifest = JSON.parse(device.uploaded(args.x)) as { id: string; version: string };
+        return { id: manifest.id, version: manifest.version };
+      }
       default:
         return {};
     }
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Custom blocks (code packages, M23)
+
+const WASM = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+const SOURCE = { 'src/demo_counter.c': 'int drv_init(void) { return 0; }\n' };
+
+/** demo_counter's manifest naming the hash of `wasm` (as a build leaves it). */
+async function counterManifest(wasm = WASM): Promise<string> {
+  const manifest = {
+    driver: 1,
+    id: 'demo_counter',
+    version: '1.0.0',
+    name: 'Demo counter',
+    bus: 'none',
+    category: 'logic',
+    period_ms: 20,
+    code: { abi: 1, wasm_sha256: await sha256Hex(wasm) },
+    tests: [{ name: 'counts', steps: [{ after_ms: 20 }] }],
+  };
+  return JSON.stringify(manifest, null, 2);
+}
+
+async function counterBundle(): Promise<string> {
+  return writeBundle({ manifest: await counterManifest(), files: SOURCE, wasm: WASM });
+}
+
+/** A desktop build hook that compiles nothing: it hands back WASM and the manifest with its hash. */
+function fakeBuild(calls: PackageFiles[] = []): (files: PackageFiles) => Promise<DriverBuild> {
+  return async (files) => {
+    calls.push(files);
+    if (files['src/demo_counter.c']?.includes('syntax error')) {
+      const diagnostics = [{ file: 'src/demo_counter.c', line: 1, col: 1, severity: 'error' as const, msg: 'expected expression' }];
+      return { ok: false, manifest: files['driver.json']!, portsHeader: '', diagnostics, log: 'src/demo_counter.c:1:1: error: expected expression', ms: 5 };
+    }
+    return { ok: true, manifest: await counterManifest(), portsHeader: '// cz_ports.h\n', wasm: WASM, sha256: await sha256Hex(WASM), diagnostics: [], log: '', ms: 12 };
+  };
+}
+
+describe('custom blocks (code packages)', () => {
+  /** Questions the app asked, answered yes. */
+  const asked: { title: string; body: string }[] = [];
+  let stop: () => void;
+  beforeEach(() => {
+    asked.length = 0;
+    stop = useConfirm.subscribe(({ pending }) => {
+      if (!pending) return;
+      asked.push({ title: pending.title, body: pending.body });
+      pending.resolve(true);
+    });
+  });
+  afterEach(() => {
+    stop();
+    delete platform.buildDriver;
+  });
+
+  it('lists custom blocks in the palette under "Custom blocks", right after Logic', () => {
+    const counter: NodeTypeDescriptor = {
+      type: 'drv:demo_counter',
+      rev: 1,
+      name: 'Demo counter',
+      category: 'custom',
+      summary: 'Counts',
+      source: 'driver',
+      driver: { id: 'demo_counter', version: '1.0.0', kind: 'logic', code: { abi: 1, backend: 'wasm', bytes: 8, sha256: 'ab'.repeat(32), period_ms: 20 } },
+      inputs: [],
+      outputs: [],
+      params: [],
+      resources: [],
+    };
+    const sections = paletteSections(new CatalogIndex([...FIXTURE_DESCRIPTORS, counter]), false);
+    const labels = sections.map((section) => section.label);
+    expect(labels.indexOf('Custom blocks')).toBe(labels.indexOf('Logic') + 1);
+    expect(sections.find((section) => section.id === 'custom')?.types.map((d) => d.type)).toEqual(['drv:demo_counter']);
+    expect(paletteSections(fixtureCatalog(), false).map((section) => section.label)).not.toContain('Custom blocks');
+  });
+
+  it('refuses to build without the desktop app', async () => {
+    await expect(run('drivers.build', { files: { 'driver.json': await counterManifest(), ...SOURCE } })).rejects.toMatchObject({
+      code: 'unsupported',
+      message: 'Building needs the desktop app or `caznic-tool driver build`',
+    });
+  });
+
+  it('builds with the desktop hook, keeps the bundle in the library and never returns the module', async () => {
+    const calls: PackageFiles[] = [];
+    platform.buildDriver = fakeBuild(calls);
+    const files = { 'driver.json': await counterManifest(new Uint8Array([9])), ...SOURCE };
+    const result = await run('drivers.build', { files });
+    expect(result).toEqual({ ok: true, id: 'demo_counter', bytes: 8, sha256: await sha256Hex(WASM), diagnostics: [], ms: 12 });
+    expect(calls).toEqual([files]);
+
+    const stored = await readBundle((prefs.get('drivers.library') as Record<string, string>).demo_counter!);
+    expect(stored.files).toEqual({ ...SOURCE, 'src/cz_ports.h': '// cz_ports.h\n' });
+    const { library } = await run('drivers.list', {});
+    expect(library).toEqual([expect.objectContaining({ id: 'demo_counter', code: true, package: { bytes: 8, sha256: await sha256Hex(WASM) } })]);
+
+    // Building again by id takes the library's files.
+    await run('drivers.build', { id: 'demo_counter' });
+    expect(calls[1]).toMatchObject({ 'driver.json': stored.manifest, 'src/demo_counter.c': SOURCE['src/demo_counter.c'] });
+  });
+
+  it('returns the diagnostics of a failed build and stores nothing', async () => {
+    platform.buildDriver = fakeBuild();
+    const result = await run('drivers.build', { files: { 'driver.json': await counterManifest(), 'src/demo_counter.c': 'syntax error' } });
+    expect(result).toMatchObject({ ok: false, id: 'demo_counter', diagnostics: [{ file: 'src/demo_counter.c', line: 1, severity: 'error' }] });
+    expect(result).not.toHaveProperty('wasm');
+    expect(prefs.get('drivers.library')).toBeUndefined();
+    await expect(run('drivers.build', { files: { 'driver.json': '{}', 'demo.wasm': '' } })).rejects.toMatchObject({ code: 'bad_args' });
+  });
+
+  it('sends a package as two handles: the manifest as x, the module as wasm, waiting 30 s', async () => {
+    const device = await connectFake();
+    const session = getSession()!;
+    const request = vi.spyOn(session.client, 'request');
+    const manifest = await counterManifest();
+    await session.sendPackage('drv.check', manifest, WASM, { polls: 2 }, z.looseObject({ ok: z.boolean() }));
+    const put = device.requests.find((r) => r.cmd === 'xfer.put' && r.args.sha256);
+    expect(put?.args).toEqual({ size: 8, crc: expect.any(String), sha256: await sha256Hex(WASM) });
+    const check = device.requests.find((r) => r.cmd === 'drv.check')!;
+    expect(Object.keys(check.args).sort()).toEqual(['polls', 'wasm', 'x']);
+    expect(device.uploaded(check.args.x)).toBe(manifest);
+    expect(Array.from(device.uploadedBytes(check.args.wasm))).toEqual(Array.from(WASM));
+    expect(request).toHaveBeenCalledWith('drv.check', expect.objectContaining({ polls: 2 }), expect.objectContaining({ timeoutMs: 30_000 }));
+  });
+
+  it('validates, tests and installs a bundle on the device, and skips the second upload', async () => {
+    const device = await connectFake();
+    const bundle = await counterBundle();
+
+    expect(await run('drivers.validate', { bundle })).toMatchObject({ ok: true, code: { exports: ['drv_init', 'drv_poll'] } });
+
+    const test = await run('drivers.test', { bundle, polls: 2, as_test_vector: true });
+    expect(test).toMatchObject({ code: { backend: 'wasm', log: ['started'] }, test_vector: { steps: [{ after_ms: 40, expect: { count: [2, 0.01] } }] } });
+    expect(device.requests.find((r) => r.cmd === 'drv.test')!.args).not.toHaveProperty('addr');  // code logic has no bus
+
+    const installed = await run('drivers.install', { bundle });
+    expect(installed).toMatchObject({ id: 'demo_counter', type: 'drv:demo_counter' });
+    expect(asked).toEqual([
+      { title: 'Install "Demo counter"?', body: 'Demo counter runs its own code. It only reads its inputs and sets its outputs, within a fixed memory and time limit per step.' },
+    ]);
+    expect((prefs.get('drivers.library') as Record<string, string>).demo_counter).toBe(bundle);
+    expect(device.packages.get('demo_counter')?.manifest).toBe(await counterManifest());
+
+    // Again by library id: the device holds the module, so only the manifest travels.
+    const before = device.requests.length;
+    await run('drivers.install', { id: 'demo_counter', force: true });
+    const again = device.requests.slice(before).map((r) => `${r.cmd}${r.args.sha256 ? ' module' : ''}`);
+    expect(again.slice(0, 2)).toEqual(['xfer.put module', 'xfer.put']);  // no xfer.data between: the module was skipped
+    expect(device.requests.filter((r) => r.cmd === 'drv.install').at(-1)!.args).toMatchObject({ force: true });
+  });
+
+  it('takes an opened package file as json, and refuses a bare package manifest', async () => {
+    await connectFake();
+    expect(await run('drivers.validate', { json: await counterBundle() })).toMatchObject({ ok: true });
+    await expect(run('drivers.validate', { json: await counterManifest() })).rejects.toMatchObject({ code: 'bad_args', message: expect.stringMatching(/code package/) });
+    await expect(run('drivers.validate', { bundle: '{"id":"x"}' })).rejects.toMatchObject({ code: 'invalid_driver' });
+    await expect(run('drivers.validate', {})).rejects.toMatchObject({ code: 'bad_args' });
+  });
+
+  it('reads a library package with its sources and exports it as <id>.czpkg', async () => {
+    const bundle = await counterBundle();
+    prefs.set('drivers.library', { demo_counter: bundle });
+    const got = await run('drivers.get', { id: 'demo_counter' });
+    expect(got).toMatchObject({ driver: { id: 'demo_counter' }, code: { sha256: await sha256Hex(WASM), bytes: 8, sources: SOURCE } });
+
+    const saved: [string, string][] = [];
+    const save = platform.files.save;
+    platform.files.save = async (name, text) => void saved.push([name, text]);
+    try {
+      expect(await run('drivers.export', { id: 'demo_counter' })).toEqual({ file: 'demo_counter.czpkg' });
+    } finally {
+      platform.files.save = save;
+    }
+    expect(saved).toEqual([['demo_counter.czpkg', bundle]]);
+  });
+});

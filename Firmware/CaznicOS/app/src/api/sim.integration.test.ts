@@ -3,6 +3,8 @@
  * firmware core compiled to WebAssembly, on a virtual board running in real time. Nothing here is mocked.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { InProcessSimTransport, readSimWasm } from '@caznic/sim/node';
 import { initApi, run } from './index';
 import { history } from './edit';
@@ -10,6 +12,9 @@ import { getState, initialState, useStore } from '../state/store';
 import { live } from '../state/live';
 import { setProviders } from '../device/transports';
 import { getSession } from '../device/session';
+import { DeviceClient } from '../device/client';
+import { writeBundle } from '../device/package';
+import { HelloResult } from '../protocol/messages';
 import { isUnsaved } from './commands/graph';
 import { useConfirm } from '../state/confirm';
 import { deviceOf, draftKey, watchDrafts } from '../device/drafts';
@@ -251,6 +256,99 @@ describe('app against the simulated device', () => {
     expect(frame.w).toBe(13);
     expect(new Set(frame.px!.match(/.{6}/g))).toEqual(new Set(['00FF00']));
   }, 15_000);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Code packages (M23). Guarded per the M23 contract §2.12: they need the example package built by the SDK and a
+// simulator with the code VM. Without them they are skipped, unless CAZNIC_REQUIRE_CODE=1 makes that a failure.
+
+const DEMO = resolve(process.cwd(), '../sdk/examples/demo_counter');
+const requireCode = process.env.CAZNIC_REQUIRE_CODE === '1';
+const codeMissing = await codePreconditions();
+
+async function codePreconditions(): Promise<string[]> {
+  const missing = ['driver.json', 'demo_counter.wasm'].filter((file) => !existsSync(join(DEMO, file))).map((file) => `sdk/examples/demo_counter/${file}`);
+  const caps = await simCaps().catch((error: unknown) => {
+    missing.push(`a simulator that answers hello (${(error as Error).message})`);
+    return null;
+  });
+  if (caps && !caps.includes('code')) missing.push(`a simulator with the code VM (its hello caps are ${caps.join(', ')})`);
+  return missing;
+}
+
+/** The capabilities a freshly booted simulator reports. */
+async function simCaps(): Promise<string[]> {
+  const transport = new InProcessSimTransport({ wasmBinary: await readSimWasm() });
+  await transport.open();
+  const client = new DeviceClient(transport);
+  client.start();
+  try {
+    return (await client.request('hello', { client: 'code-probe' }, { schema: HelloResult })).caps;
+  } finally {
+    await client.close();
+  }
+}
+
+/** demo_counter as the SDK left it on disk, as a bundle: driver.json, src/*.c and *.h, the module. */
+async function demoBundle(): Promise<string> {
+  const files = Object.fromEntries(
+    readdirSync(join(DEMO, 'src'))
+      .filter((name) => /\.(c|h)$/.test(name))
+      .map((name) => [`src/${name}`, readFileSync(join(DEMO, 'src', name), 'utf8')]),
+  );
+  const wasm = new Uint8Array(readFileSync(join(DEMO, 'demo_counter.wasm')));
+  return writeBundle({ manifest: readFileSync(join(DEMO, 'driver.json'), 'utf8'), files, wasm });
+}
+
+/** Records the commands the app sends to the simulator (heartbeats left out), with `+sha` on module uploads. */
+function recordCommands(transport: InProcessSimTransport): string[] {
+  const sent: string[] = [];
+  const write = transport.write.bind(transport);
+  transport.write = async (bytes) => {
+    for (const line of new TextDecoder().decode(bytes).split('\n')) {
+      if (!line.startsWith('{')) continue;
+      const msg = JSON.parse(line) as { cmd?: string; sha256?: unknown };
+      if (msg.cmd && msg.cmd !== 'ping') sent.push(`${msg.cmd}${msg.sha256 ? '+sha' : ''}`);
+    }
+    return write(bytes);
+  };
+  return sent;
+}
+
+describe('code packages on the simulated device', () => {
+  it.runIf(requireCode && codeMissing.length > 0)('has what the code tests need (CAZNIC_REQUIRE_CODE=1)', () => {
+    expect.fail(`Missing for the code package tests: ${codeMissing.join('; ')}`);
+  });
+
+  it.runIf(codeMissing.length === 0)('installs demo_counter, skips the second upload, counts, and stops a runaway poll', async () => {
+    const sent = recordCommands(sim);
+    const bundle = await demoBundle();
+    expect(getState().device.hello?.code?.budgets.drv_poll).toEqual([2_000_000, 150]);
+
+    const installed = await run('drivers.install', { bundle });
+    expect(installed.type).toBe('drv:demo_counter');
+    expect(asked).toEqual([expect.stringMatching(/^Install "/)]);
+    expect(sent).toContain('xfer.data');
+
+    // The device keeps the module it installed: installing again sends only the manifest. (Uploads only: a catalog
+    // refresh after the first install may still be under way, but its reads wait for the upload to finish.)
+    sent.length = 0;
+    await run('drivers.install', { id: 'demo_counter', force: true });
+    const uploads = sent.filter((cmd) => cmd.startsWith('xfer.put') || cmd === 'xfer.data');
+    expect(uploads.slice(0, 2)).toEqual(['xfer.put+sha', 'xfer.put']);  // the module answered `have`, no xfer.data for it
+    expect(getState().catalog.index.get('drv:demo_counter')?.category).toBe('custom');
+
+    const { id } = await run('graph.add_node', { type: 'drv:demo_counter' });
+    await untilRunning(`${id}.count`);
+    const first = Number(await liveValue(`${id}.count`));
+    await until(async () => Number(await liveValue(`${id}.count`)) > first + 2, 5000);
+
+    // fault 1: drv_poll loops forever, the instruction budget ends it.
+    const { id: one } = await run('graph.add_node', { type: 'const_num', params: { value: 1 } });
+    await run('graph.connect', { from: `${one}.out`, to: `${id}.fault` });
+    await until(() => getState().device.nodeStatus[id]?.err?.code === 'budget', 8000);
+    expect(getState().device.nodeStatus[id]?.state).toBe('error');
+  }, 40_000);
 });
 
 describe('settings and My vacuum on the simulated device', () => {

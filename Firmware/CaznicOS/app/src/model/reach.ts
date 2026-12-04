@@ -2,9 +2,10 @@
  * What a driver or a configuration can move or command (proposal §2.5), for the install dialog, the arm switch and its
  * dialog. Actuators say what they move ("the relays"); the device sends their safe bytes and holds them whenever the
  * outputs are held. A driver on J40 that sends bytes counts as "can command the attached device", whatever it says it
- * is: the dialogs name it and never call it sandboxed.
+ * is: the dialogs name it and never call it sandboxed. A code package with a bus always counts so, on Qwiic too: its
+ * code is opaque, so nothing can tell what it sends (M23 contract §2.9).
  */
-import type { CatalogIndex } from './catalog';
+import { driverBus, formatAddr, parseAddr, type CatalogIndex } from './catalog';
 import type { ConfigNode, NodeTypeDescriptor } from '../protocol/messages';
 
 /** Ops that send bytes (the firmware's `commands` flag counts the same ones on SPI and UART). */
@@ -14,9 +15,14 @@ const SENDING_OPS = ['w', 'tx', 'x', 'writes', 'fb', 'fb_pages'];
 export interface DriverReach {
   /** An actuator: what it moves. */
   moves?: string;
-  /** It sends bytes to a module on J40, so it can command whatever is attached there. */
+  /** It sends bytes to its module (on J40, or any code package with a bus), so it can command whatever is attached. */
   commands: boolean;
-  bus?: 'i2c' | 'spi' | 'uart';
+  /** Where its module is; "none" for code logic. */
+  bus?: 'i2c' | 'spi' | 'uart' | 'none';
+  /** A code package: it runs its own code. */
+  code?: true;
+  /** A code package on Qwiic: the I2C addresses it may talk to ("0x40"). */
+  addr?: string[];
 }
 
 function sends(value: unknown): boolean {
@@ -29,26 +35,46 @@ export function driverReach(raw: Record<string, unknown>): DriverReach {
   const bus = raw.spi ? 'spi' : raw.uart ? 'uart' : raw.i2c ? 'i2c' : undefined;
   const actuator = raw.actuator as { moves?: unknown } | undefined;
   const moves = typeof actuator?.moves === 'string' ? actuator.moves : undefined;
+  if (raw.code && typeof raw.code === 'object') {
+    const i2c = raw.i2c as { addr?: unknown } | undefined;
+    const addr = bus === 'i2c' && Array.isArray(i2c?.addr) ? i2c.addr.map((a) => formatAddr(parseAddr(a))) : [];
+    return { ...(moves ? { moves } : {}), commands: bus !== undefined, bus: bus ?? 'none', code: true, ...(addr.length ? { addr } : {}) };
+  }
   const { tests: _tests, actuator: _actuator, ...rest } = raw;
   return { ...(moves ? { moves } : {}), commands: (bus === 'spi' || bus === 'uart') && sends(rest), ...(bus ? { bus } : {}) };
 }
 
 /** "a", "a and b", "a, b and c". */
 export function joinAnd(items: readonly string[]): string {
-  if (items.length <= 1) return items[0] ?? '';
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+  return joinWith(items, 'and');
 }
 
-/** What arming lets move in a configuration, and which modules talk to J40 regardless. */
+/** "a", "a or b", "a, b or c". */
+export function joinOr(items: readonly string[]): string {
+  return joinWith(items, 'or');
+}
+
+function joinWith(items: readonly string[], word: string): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return `${items.slice(0, -1).join(', ')} ${word} ${items[items.length - 1]}`;
+}
+
+/** Where a module that sends commands is plugged in, for people. */
+export type CommandsOn = 'Qwiic' | 'J40';
+
+/** What arming lets move in a configuration, and which modules send commands regardless. */
 export interface ConfigReach {
   moves: string[];
   commands: string[];
+  /** Where those modules are, each once ("Qwiic" for code drivers on I2C, "J40" for SPI and UART). */
+  commandsOn: CommandsOn[];
 }
 
 export function configReach(nodes: readonly ConfigNode[], catalog: CatalogIndex): ConfigReach {
   const moves: string[] = [];
   const commands: string[] = [];
-  const add = (list: string[], item: string) => {
+  const commandsOn: CommandsOn[] = [];
+  const add = <T extends string>(list: T[], item: T) => {
     if (!list.includes(item)) list.push(item);
   };
   for (const node of nodes) {
@@ -57,9 +83,13 @@ export function configReach(nodes: readonly ConfigNode[], catalog: CatalogIndex)
     if (d.resources.includes('motor')) add(moves, 'the motor');
     if (d.resources.includes('brush')) add(moves, 'the brush');
     if (d.driver?.actuator?.moves) add(moves, d.driver.actuator.moves);
-    else if (d.driver?.commands && !d.driver.display) add(commands, catalog.title(node));  // a panel is not news
+    else if (d.driver?.commands && !d.driver.display) {
+      // a panel is not news
+      add(commands, catalog.title(node));
+      add(commandsOn, driverBus(d.driver) === 'i2c' ? 'Qwiic' : 'J40');
+    }
   }
-  return { moves, commands };
+  return { moves, commands, commandsOn };
 }
 
 /** "Arming lets the motor, the brush and the relays move." */
@@ -67,9 +97,10 @@ export function armSentence(reach: ConfigReach): string {
   return reach.moves.length ? `Arming lets ${joinAnd(reach.moves)} move.` : 'Nothing in this configuration moves.';
 }
 
-/** The sentence about modules on J40 the switch does not hold, or "". */
+/** The sentence about modules the switch does not hold (on J40, or code drivers on Qwiic), or "". */
 export function commandsSentence(reach: ConfigReach): string {
   if (!reach.commands.length) return '';
   const one = reach.commands.length === 1;
-  return `${joinAnd(reach.commands)} ${one ? 'sends' : 'send'} commands to ${one ? 'its module' : 'their modules'} on J40 whether armed or not.`;
+  const where = joinAnd(reach.commandsOn.length ? reach.commandsOn : ['J40']);
+  return `${joinAnd(reach.commands)} ${one ? 'sends' : 'send'} commands to ${one ? 'its module' : 'their modules'} on ${where} whether armed or not.`;
 }

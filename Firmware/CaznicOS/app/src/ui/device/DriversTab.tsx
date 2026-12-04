@@ -1,8 +1,9 @@
 /**
- * Drivers (PLAN §5, §9.5): an opened driver file to check, test and install; the drivers on the device (bundled with
- * the firmware or installed); the Qwiic devices the firmware drives natively (no file); and drivers from this app's
- * library that this device does not have yet. Simple mode names maker and origin instead of ids, and leaves driver
- * files (load, export) to Expert mode.
+ * Drivers (PLAN §5, §9.5): an opened driver file or code package to check, test and install; the drivers on the device
+ * (bundled with the firmware or installed); the Qwiic devices the firmware drives natively (no file); and drivers from
+ * this app's library that this device does not have yet. Simple mode names maker and origin instead of ids, and leaves
+ * driver files (load, export) to Expert mode. Custom blocks (code packages, M23) carry a "custom" mark; their module's
+ * size and where it runs are Expert details.
  */
 import { useState } from 'react';
 import { Download, Trash, Upload } from 'lucide-react';
@@ -13,6 +14,8 @@ import type { DriverListItem } from '../../protocol/messages';
 import { useExpert, useQuery } from '../hooks';
 import { Badge, Button, EmptyState, IconButton } from '../components';
 import { DriverDraft, type DriverFile } from './DriverDraft';
+import { CustomMark } from '../editor/CategoryGlyph';
+import { formatBytes } from '../../device/package';
 
 const ICON = { size: 14, strokeWidth: 1.5 };
 
@@ -44,7 +47,7 @@ function DeviceDrivers({ onOpenFile }: { onOpenFile(): void }) {
         <h3 className="label">On the device</h3>
         {expert && (
           <Button size="s" onClick={onOpenFile}>
-            <Upload {...ICON} /> Load driver file
+            <Upload {...ICON} /> Load driver or package
           </Button>
         )}
       </div>
@@ -68,6 +71,11 @@ function plainDetail(vendor: string | undefined, version: string | undefined, or
   return [vendor, version && `version ${version}`, origin].filter(Boolean).join(' · ');
 }
 
+/** Expert detail of a code package: where it runs and, for WebAssembly, the module's size. */
+function codeDetail(code: 'wasm' | 'native', bytes: number | undefined): string {
+  return code === 'native' ? 'native code' : `wasm${bytes ? ` ${formatBytes(bytes)}` : ''}`;
+}
+
 /** The maker a driver's descriptor names (Sensirion, NXP, …). */
 function useVendor(type: string): string | undefined {
   return useStore((st) => st.catalog.index.get(type)?.driver?.vendor);
@@ -82,6 +90,7 @@ function DeviceDriverRow({ driver }: { driver: DriverListItem }) {
       <div className={s.rowMain}>
         <div className={s.rowTitle}>
           <span className={s.rowName}>{driver.name}</span>
+          {driver.code && <CustomMark />}
           {driver.in_use && (
             <Badge tone="ok" dot>
               in use
@@ -91,6 +100,7 @@ function DeviceDriverRow({ driver }: { driver: DriverListItem }) {
         {expert ? (
           <span className={`${s.rowDetail} ${s.mono}`}>
             drv:{driver.id} · {driver.version} · {driver.source}
+            {driver.code ? ` · ${codeDetail(driver.code, driver.bytes)}` : ''}
           </span>
         ) : (
           <span className={s.rowDetail}>{plainDetail(vendor, driver.version, ORIGIN[driver.source])}</span>
@@ -162,10 +172,14 @@ function LibraryDrivers() {
           return (
             <li key={l.id} className={s.row}>
               <div className={s.rowMain}>
-                <span className={s.rowName}>{l.name}</span>
+                <div className={s.rowTitle}>
+                  <span className={s.rowName}>{l.name}</span>
+                  {l.code && <CustomMark />}
+                </div>
                 {expert ? (
                   <span className={`${s.rowDetail} ${s.mono}`}>
                     drv:{l.id} · {l.version}
+                    {l.package ? ` · wasm ${formatBytes(l.package.bytes)}` : ''}
                     {other ? ` · ${other.version} on the device` : ''}
                   </span>
                 ) : (

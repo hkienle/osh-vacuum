@@ -10,14 +10,15 @@ import { getState, useStore } from '../../state/store';
 import { useLiveValue } from '../../state/live';
 import { act } from '../../api';
 import { findNode } from '../../model/graph';
-import { nodeTitle, paramVisible, resolveParam } from '../../model/catalog';
+import { isCodeBlock, isCodeLogic, nodeTitle, paramVisible, resolveParam } from '../../model/catalog';
 import { typesCompatible, visiblePorts } from '../../model/ports';
-import type { ConfigNode, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc, PortType } from '../../protocol/messages';
+import type { ConfigNode, NodeStatus, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc, PortType } from '../../protocol/messages';
 import { Badge, Tooltip } from '../components';
 import { ParamControl } from '../params/ParamField';
 import { useExpert } from '../hooks';
 import { formatPortValue } from '../format';
-import { CategoryGlyph } from './CategoryGlyph';
+import { CODE_ERRORS, logicTiming } from '../strings';
+import { CategoryGlyph, CustomMark } from './CategoryGlyph';
 import { NODE_WIDTH, NODE_WIDTH_WIDE, connectedInputs, connectedOutputs, idFollowingLabel } from './graph-view';
 import { setEditor, useEditor } from './editor-state';
 import { dragDoc, pickUpWire, type Link } from './wire-drag';
@@ -80,6 +81,7 @@ export const NodeView = memo(function NodeView({ id, selected }: NodeProps<Modul
         })}
       </div>
       <InlineFields nodeId={id} params={inline} values={values} />
+      <LogicTiming nodeId={id} descriptor={descriptor} />
       {/* Keyed by time: every new AI change mounts it again, so the flash runs once per change. */}
       {aiAt !== null && <span key={aiAt} className={s.aiFlash} aria-hidden />}
     </div>
@@ -113,7 +115,21 @@ function NodeHeader({ node, descriptor }: { node: ConfigNode; descriptor: NodeTy
         </span>
       )}
       {expert && !editing && <span className={s.nodeId}>{node.id}</span>}
+      {isCodeBlock(descriptor) && <CustomMark />}
       <NodeBadges node={node} descriptor={descriptor} />
+    </div>
+  );
+}
+
+/** Code logic computes from the inputs of one tick and sets its outputs a tick later: the node says so (M23 §2.10). */
+function LogicTiming({ nodeId, descriptor }: { nodeId: string; descriptor: NodeTypeDescriptor }) {
+  const period = useStore((st) => st.device.nodeStatus[nodeId]?.period_ms);
+  if (!isCodeLogic(descriptor)) return null;
+  const ms = descriptor.driver?.code?.period_ms ?? period;
+  if (!ms) return null;
+  return (
+    <div className={s.inline}>
+      <span className={s.fallback}>{logicTiming(ms)}</span>
     </div>
   );
 }
@@ -150,6 +166,7 @@ function TitleEditor({ node, initial, onDone }: { node: ConfigNode; initial: str
 
 function NodeBadges({ node, descriptor }: { node: ConfigNode; descriptor: NodeTypeDescriptor }) {
   const status = useStore((st) => st.device.nodeStatus[node.id]);
+  const expert = useExpert();
   const disarmed = useStore((st) => st.graph.preview && !st.device.sys?.safety.armed);
   const drivesOutputs = descriptor.resources.some((r) => r === 'motor' || r === 'brush');
   const moves = descriptor.driver?.actuator?.moves;
@@ -170,14 +187,27 @@ function NodeBadges({ node, descriptor }: { node: ConfigNode; descriptor: NodeTy
         </Tooltip>
       )}
       {status && status.state !== 'ok' && status.state !== 'disarmed' && (
-        <Tooltip content={status.err?.msg ?? STATE_TEXT[status.state]}>
+        <Tooltip content={stateText(status, expert)}>
           <span>
-            <Badge tone={status.state === 'missing' || status.state === 'error' ? 'error' : 'warn'}>{STATE_LABEL[status.state]}</Badge>
+            <Badge tone={status.state === 'missing' || status.state === 'error' ? 'error' : 'warn'}>{stateLabel(status)}</Badge>
           </span>
         </Tooltip>
       )}
     </>
   );
+}
+
+/** The badge of a state; a code block's own errors (trap, budget, stopped) in words. */
+function stateLabel(status: NodeStatus): string | undefined {
+  const code = status.state === 'error' && status.err ? CODE_ERRORS[status.err.code] : undefined;
+  return code?.label ?? STATE_LABEL[status.state];
+}
+
+/** What the badge's tooltip says: a code error in words, its raw message only in Expert mode. */
+function stateText(status: NodeStatus, expert: boolean): string | undefined {
+  const code = status.state === 'error' && status.err ? CODE_ERRORS[status.err.code] : undefined;
+  if (!code) return status.err?.msg ?? STATE_TEXT[status.state];
+  return expert && status.err?.msg ? `${code.text} ${status.err.msg}` : code.text;
 }
 
 const STATE_LABEL: Record<string, string> = { init: 'starting', missing: 'not found', error: 'error', overrun: 'slow' };
