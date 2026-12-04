@@ -20,8 +20,9 @@ address on the Connect screen and in Settings › App under **AI access**, with 
 
 Every client gets the same entry, named `caznicos`: this app's binary with the argument `mcp-stdio`, a small
 stdio ↔ HTTP proxy built into the app. It finds the running app's server on whatever port it got and starts the app
-when it is closed. So no address, port or secret goes into any client's settings or any link. A debug build registers
-as `caznicos-dev`, so it never replaces the installed app's entry.
+when it is closed, also when the app quits or restarts while the client stays connected: the next call finds the app
+again, gets a new session and is sent once more. So no address, port or secret goes into any client's settings or any
+link. A debug build registers as `caznicos-dev`, so it never replaces the installed app's entry.
 
 **Connect** uses each client's own official way to add a server:
 
@@ -50,7 +51,9 @@ after asking. The app refuses to connect while it runs from the disk image or a 
 every client would start a binary that goes away.
 
 Earlier versions wrote `caznicos` straight into Claude Desktop's `claude_desktop_config.json`. Once Claude has the
-extension, the app removes that entry (only if it starts CaznicOS) and keeps a backup next to the file.
+extension, the app removes that entry (only if it starts CaznicOS) and keeps a backup next to the file. Only the entry
+is cut out of the text, the rest of the file stays as it was, and the file is replaced in one step (a new file renamed
+over it), at most once per app start.
 
 The routes live in `shells/desktop/src-tauri/src/mcp/`: `install.rs` (rows, links, commands, with the date they were
 last checked), `claude.rs` (the extension), `cli.rs` (finding and running the tools), `entries.rs` (what each client
@@ -89,7 +92,8 @@ Opening and exporting `.czpkg` files are buttons in the Drivers panel, not tools
 ## What the user sees
 
 - A header chip shows that an AI is connected and pulses on activity.
-- Every call is listed in the activity feed with its arguments and result.
+- Every call is listed in the activity feed: the command's title, a one-line summary and, if it failed, the error (a
+  no to a question shows as cancelled).
 - With **Follow AI** on (the default) the app switches to the tab a call affects.
 - `firmware_flash` and other destructive actions ask the user in the app before they run.
 - So do actions that let something move or talk to a module (proposal §2.5): `device_arm_outputs` when the
@@ -127,5 +131,6 @@ MCP client ──HTTP──▶ rmcp server (Rust) ──"mcp:call" event──�
 `shells/desktop/src-tauri/src/mcp/` holds the server (`server.rs`), the bridge with timeouts (`bridge.rs`, 30 s per
 call, 180 s for flashing and for `drivers_build`, `drivers_test` and `drivers_install`), client setup (`install.rs`)
 and the stdio proxy (`stdio.rs`);
-`shells/desktop/src/mcp-host.ts` is the webview half. When a call times out, the bridge sends "mcp:cancel" and the
-webview withdraws a confirmation the call is still waiting for, so the action cannot run later.
+`shells/desktop/src/mcp-host.ts` is the webview half. When a call times out, the bridge sends "mcp:cancel" with its id
+and the webview drops that call if it still waits in the command queue, or withdraws the confirmation it is waiting
+for, so the action cannot run later. Other calls and the user's own questions are not touched.

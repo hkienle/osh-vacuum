@@ -14,8 +14,10 @@ pub mod server;
 pub mod stdio;
 
 use std::fs;
+use std::io::{self, Write};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -41,6 +43,8 @@ const STATUS_REFRESH: Duration = Duration::from_secs(30);
 pub struct McpState {
     bridge: Arc<Bridge>,
     endpoint: watch::Sender<Option<Result<String, String>>>,
+    /// Set once the old Claude entry was retired (or tried): Claude's settings file is written at most once per start.
+    retired: Arc<AtomicBool>,
 }
 
 /// The webview, reached through Tauri events.
@@ -64,7 +68,7 @@ impl Webview for TauriWebview {
 pub fn start(app: &AppHandle) {
     let bridge = Arc::new(Bridge::new(Box::new(TauriWebview(app.clone()))));
     let address = watch::Sender::new(None);
-    app.manage(McpState { bridge: Arc::clone(&bridge), endpoint: address.clone() });
+    app.manage(McpState { bridge: Arc::clone(&bridge), endpoint: address.clone(), retired: Arc::default() });
     tauri::async_runtime::spawn(async move {
         let started = server::serve(Arc::clone(&bridge), DEFAULT_PORT).await.map(|addr| {
             let url = server::url(addr);
@@ -132,14 +136,15 @@ pub async fn mcp_status(state: State<'_, McpState>) -> Result<StatusReply, Strin
 }
 
 /// The rows of the AI access panel, with what each client already has. When Claude has our extension, the entry the
-/// earlier setup wrote into Claude's settings is retired here (`retire_old_claude_entry`).
+/// earlier setup wrote into Claude's settings is retired here (`retire_old_claude_entry`), once per app start.
 #[tauri::command]
-pub async fn mcp_clients() -> Result<Vec<install::ClientSetup>, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+pub async fn mcp_clients(state: State<'_, McpState>) -> Result<Vec<install::ClientSetup>, String> {
+    let retired = Arc::clone(&state.retired);
+    tauri::async_runtime::spawn_blocking(move || {
         let launch = Launch::current()?;
         let places = Places::current();
         if let Some(places) = &places {
-            retire_old_claude_entry(places, &launch);
+            retire_old_claude_entry(places, &launch, &retired);
         }
         Ok(install::clients(&launch, |client| places.as_ref().and_then(|p| entries::state(p, client, &launch))))
     })
@@ -232,18 +237,42 @@ fn connect_claude(app: &AppHandle, places: &Places, launch: &Launch) -> Result<I
 }
 
 /// Once Claude has our extension, the entry the earlier setup wrote into `claude_desktop_config.json` would start a
-/// second CaznicOS server: it is removed (only ours, by what it starts), keeping a backup next to the file.
-fn retire_old_claude_entry(places: &Places, launch: &Launch) {
-    if entries::claude_extension_versions(places, &launch.name).is_empty() {
+/// second CaznicOS server: it is removed (only ours, by what it starts) and nothing else in the file changes, keeping
+/// a backup next to the file. The panel asks on every window focus, but the file is written at most once per app
+/// start (`done`): the first time Claude has the extension and the entry is still there.
+fn retire_old_claude_entry(places: &Places, launch: &Launch, done: &AtomicBool) {
+    if done.load(Ordering::SeqCst) || entries::claude_extension_versions(places, &launch.name).is_empty() {
         return;
     }
     let Some((file, text)) = entries::old_claude_entry(places, launch) else { return };
+    done.store(true, Ordering::SeqCst);
     let Some(cleaned) = entries::without_entry(&text, &launch.name) else { return };
-    let written = fs::write(file.with_extension("json.bak"), &text).and_then(|()| fs::write(&file, cleaned));
+    let written = fs::write(file.with_extension("json.bak"), &text).and_then(|()| replace_file(&file, &cleaned));
     match written {
         Ok(()) => log::info!("removed the earlier CaznicOS entry from {}", file.display()),
         Err(error) => log::warn!("could not remove the earlier CaznicOS entry from {}: {error}", file.display()),
     }
+}
+
+/// Puts `text` in place of `file` in one step: written to a new file in the same folder as the file's target (a
+/// symlink is followed and stays), then renamed over it. Claude never reads a half-written file, and a failed write
+/// leaves the old one.
+fn replace_file(file: &Path, text: &str) -> io::Result<()> {
+    let target = fs::canonicalize(file)?;
+    let folder = target.parent().ok_or_else(|| io::Error::other("no folder"))?;
+    let name = target.file_name().unwrap_or_default().to_string_lossy();
+    let temp = folder.join(format!(".{name}.caznicos-{}", std::process::id()));
+    let written = (|| {
+        let mut out = fs::File::create(&temp)?;
+        out.write_all(text.as_bytes())?;
+        out.sync_all()?;
+        fs::set_permissions(&temp, fs::metadata(&target)?.permissions())?;
+        fs::rename(&temp, &target)
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    written
 }
 
 /// Opens an install link. On macOS through `open`, whose exit status says whether any app takes the link.
@@ -287,4 +316,49 @@ async fn endpoint(state: &McpState) -> Option<Result<String, String>> {
     let mut receiver = state.endpoint.subscribe();
     let ready = tokio::time::timeout(START_WAIT, receiver.wait_for(Option::is_some)).await;
     ready.ok().and_then(|value| value.ok().and_then(|v| v.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mcp::install::tests::launch;
+
+    const EXTENSION: &str = r#"{"extensions":{"local.mcpb.caznicos.caznicos":{"version":"0.1.1","manifest":{"name":"caznicos","server":{"mcp_config":{"command":"/Applications/CaznicOS.app/Contents/MacOS/caznicos","args":["mcp-stdio"]}}}}}}"#;
+    const SETTINGS: &str = "{\n  \"mcpServers\": {\n    \"caznicos\": {\"command\": \"/x/caznicos\", \"args\": [\"mcp-stdio\"]},\n    \"files\": {\"command\": \"npx\"}\n  },\n  \"zoom\": 1.50,\n  \"big\": 12345678901234567890\n}\n";
+    const CLEANED: &str = "{\n  \"mcpServers\": {\n    \"files\": {\"command\": \"npx\"}\n  },\n  \"zoom\": 1.50,\n  \"big\": 12345678901234567890\n}\n";
+
+    #[cfg(unix)]
+    #[test]
+    fn retires_the_old_claude_entry_in_place_once_per_start() {
+        let home = tempfile::tempdir().unwrap();
+        let places = Places::under(home.path(), &home.path().join("Library/Application Support"));
+        let claude = places.claude();
+        fs::create_dir_all(&claude).unwrap();
+        // The settings file is a symlink into a dotfiles folder; it must stay one.
+        let dotfiles = home.path().join("dotfiles");
+        fs::create_dir_all(&dotfiles).unwrap();
+        let target = dotfiles.join("claude.json");
+        fs::write(&target, SETTINGS).unwrap();
+        let link = claude.join("claude_desktop_config.json");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        let done = AtomicBool::new(false);
+        retire_old_claude_entry(&places, &launch(), &done);
+        assert_eq!(fs::read_to_string(&target).unwrap(), SETTINGS, "Claude has no extension yet");
+        assert!(!done.load(Ordering::SeqCst));
+
+        fs::write(claude.join("extensions-installations.json"), EXTENSION).unwrap();
+        retire_old_claude_entry(&places, &launch(), &done);
+        assert_eq!(fs::read_to_string(&target).unwrap(), CLEANED);
+        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(fs::read_to_string(claude.join("claude_desktop_config.json.bak")).unwrap(), SETTINGS);
+        assert_eq!(fs::read_dir(&dotfiles).unwrap().count(), 1, "no temporary file left");
+
+        // Claude wrote the entry back: not touched again until the next start.
+        fs::write(&target, SETTINGS).unwrap();
+        retire_old_claude_entry(&places, &launch(), &done);
+        assert_eq!(fs::read_to_string(&target).unwrap(), SETTINGS);
+        retire_old_claude_entry(&places, &launch(), &AtomicBool::new(false));
+        assert_eq!(fs::read_to_string(&target).unwrap(), CLEANED);
+    }
 }
