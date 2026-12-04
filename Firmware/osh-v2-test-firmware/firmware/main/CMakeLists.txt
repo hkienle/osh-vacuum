@@ -1,0 +1,35 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "proto.c"
+        "link_usb.c"
+        "link_ble.c"
+        "i2cbus.c"
+        "ina237.c"
+        "power.c"
+        "sensors.c"
+        "buttons.c"
+        "leds.c"
+        "tacho.c"
+        "motsig.c"
+        "devices.c"
+        "dev_display.c"
+        "font5x7.c"
+        "vac.c"
+        "expport.c"
+    INCLUDE_DIRS "."
+    REQUIRES
+        bt
+        nvs_flash
+        esp_driver_gpio
+        esp_driver_i2c
+        esp_driver_ledc
+        esp_driver_uart
+        esp_driver_pcnt
+        esp_driver_tsens
+        esp_driver_usb_serial_jtag
+        esp_adc
+        esp_timer
+        esp_psram
+        spi_flash
+        esp_hw_support)

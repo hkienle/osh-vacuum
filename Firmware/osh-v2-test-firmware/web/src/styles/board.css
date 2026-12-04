@@ -1,0 +1,80 @@
+/* Board: KiCad render + overlay. Units inside the SVG are mm. */
+
+.board { position: relative; min-height: 0; min-width: 0; }
+.board svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.pcb-shadow { fill: #000; opacity: 0.55; }
+:root[data-theme='light'] .pcb-shadow { opacity: 0.22; }
+@media (prefers-color-scheme: light) { :root:not([data-theme='dark']) .pcb-shadow { opacity: 0.22; } }
+
+/* state rims */
+.rim-glow { fill: none; stroke: var(--accent); stroke-width: 1.2; opacity: 0.7; }
+.rim-tint { fill: var(--accent); opacity: 0.08; }
+.rim-line { fill: none; stroke: var(--accent); stroke-width: 0.4; }
+.rim-bad .rim-glow { stroke: var(--bad); }
+.rim-bad .rim-tint { fill: var(--bad); opacity: 0.15; }
+.rim-bad .rim-line { stroke: var(--bad); }
+.rim-warn .rim-glow { stroke: var(--warn); }
+.rim-warn .rim-tint { fill: var(--warn); opacity: 0.12; }
+.rim-warn .rim-line { stroke: var(--warn); }
+
+.led-glow { fill: #fff; opacity: 0.95; }
+.led-core { fill: #fff; }
+.press-glow { fill: var(--accent); opacity: 0.85; }
+
+/* hit areas */
+.hit { fill: transparent; stroke: none; outline: none; }
+.hit.clickable { cursor: pointer; }
+.hit:hover { fill: rgba(255, 255, 255, 0.1); stroke: rgba(255, 255, 255, 0.85); stroke-width: 0.22; }
+.hit:focus-visible { stroke: var(--accent); stroke-width: 0.4; }
+
+/* selection / test marks */
+.mark-sel { fill: none; stroke: var(--accent); stroke-width: 0.55; filter: drop-shadow(0 0 1px var(--accent)); }
+.mark-test { fill: none; stroke: var(--warn); stroke-width: 0.55; stroke-dasharray: 1.4 1; animation: march 0.8s linear infinite; filter: drop-shadow(0 0 1px var(--warn)); }
+@keyframes march { to { stroke-dashoffset: -2.4; } }
+.tp-tag { fill: var(--warn); }
+.tp-tag-t { fill: #221600; font-family: var(--mono); font-weight: 600; }
+
+/* badges */
+.badge { cursor: default; }
+.badge.clickable { cursor: pointer; }
+.badge-bg { fill: var(--surface); stroke: var(--line-2); stroke-width: 0.15; }
+.badge-t { fill: var(--text-2); font-family: var(--mono); }
+.badge-lead { fill: none; stroke: var(--line-2); stroke-width: 0.15; }
+.badge.b-on .badge-bg { stroke: var(--accent-line); }
+.badge.b-on .badge-t { fill: var(--accent-text); }
+.badge.b-on .badge-lead { stroke: var(--accent-line); }
+.badge.b-bad .badge-bg, .badge.b-warn .badge-bg { stroke: var(--bad); }
+.badge.b-bad .badge-t { fill: var(--bad); }
+.badge.b-warn .badge-t { fill: var(--warn); }
+.badge.b-warn .badge-bg { stroke: var(--warn); }
+.badge.sel .badge-bg { fill: var(--accent); stroke: var(--accent); }
+.badge.sel .badge-t { fill: var(--on-accent); font-weight: 600; }
+.badge.test .badge-bg { stroke: var(--warn); stroke-width: 0.3; }
+.badge.clickable:hover .badge-bg { stroke: var(--accent); }
+.ldot { fill: none; }
+.ldot-pass { fill: var(--ok); }
+.ldot-fail { fill: var(--bad); }
+.ldot-incomplete { fill: var(--warn); }
+.badge.sel .ldot { stroke: var(--on-accent); stroke-width: 0.2; }
+
+/* tooltip */
+.btip {
+  position: absolute; z-index: 20; pointer-events: none; min-width: 170px; max-width: 260px; padding: 8px 10px; border-radius: 8px;
+  background: var(--surface); box-shadow: var(--shadow-pop), inset 0 0 0 1px var(--line-2); font-size: 12px;
+}
+.btip-h { display: flex; align-items: baseline; gap: 8px; }
+.btip-h b { font-family: var(--mono); font-size: 12px; color: var(--accent-text); }
+.btip-h span { font-weight: 600; }
+.btip-n { color: var(--text-2); font-size: 11.5px; margin-top: 2px; }
+.btip-pins { display: grid; gap: 1px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 11px; }
+.btip-pins span { display: grid; grid-template-columns: 34px 1fr; }
+.btip-pins i { font-style: normal; color: var(--text-3); }
+.btip-kv { display: flex; justify-content: space-between; gap: 12px; margin-top: 3px; font-size: 11.5px; color: var(--text-2); }
+.btip-kv b { font: 500 11.5px var(--mono); color: var(--text); }
+.btip-hint { margin-top: 6px; font-size: 11px; color: var(--text-3); }
+
+/* pin kind colours (modal, tooltip, inspector) */
+.pk-gnd { color: var(--text-3); }
+.pk-pwr { color: var(--pin-pwr); }
+.pk-sig { color: var(--accent-text); }

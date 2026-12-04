@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Starter for the osh-v2-test backend: creates backend/.venv on first use, then runs the CLI.
+#   ./osh-v2-test              backend + Weboberfläche im Browser
+#   ./osh-v2-test cmd i2c.scan
+#   ./osh-v2-test mcp          MCP-Server (stdio) für Claude
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VENV="$DIR/backend/.venv"
+if [[ ! -x "$VENV/bin/osh-v2-test" ]]; then
+  # uv's standalone Python: Homebrew's Python.app has no Bluetooth usage description,
+  # so macOS kills it on the first BLE scan.
+  if command -v uv >/dev/null; then
+    uv venv -q --python 3.12 "$VENV" >&2
+    VIRTUAL_ENV="$VENV" uv pip install -q -e "$DIR/backend" >&2
+  else
+    python3 -m venv "$VENV" >&2
+    "$VENV/bin/pip" install -q -e "$DIR/backend" >&2
+  fi
+fi
+if [[ ! -f "$DIR/web/dist/index.html" && "${1:-serve}" == "serve" ]] && command -v npm >/dev/null; then
+  (cd "$DIR/web" && npm install --silent && npm run build --silent) >&2
+fi
+exec "$VENV/bin/osh-v2-test" "$@"

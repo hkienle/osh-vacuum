@@ -1,0 +1,105 @@
+/* Design tokens. Dark is the default; light via prefers-color-scheme or data-theme. */
+
+:root {
+  --font: 'Jost', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* caznic.xyz palette: near-black, slate lines, violet "neon" accent, magenta rim */
+  --bg: #08090d;
+  --surface: #0b0d13;
+  --surface-2: #10141f;
+  --surface-3: #161d2c;
+  --line: #1e293b;
+  --line-2: #334155;
+  --text: #f8fafc;
+  --text-2: #94a3b8;
+  --text-3: #64748b;
+
+  --accent: #9172d3;
+  --accent-text: #b7a1ee;
+  --accent-weak: rgba(145, 114, 211, 0.16);
+  --accent-line: rgba(145, 114, 211, 0.55);
+  --on-accent: #0b0714;
+  --ok: #4ade80;
+  --ok-weak: rgba(74, 222, 128, 0.13);
+  --warn: #fbbf24;
+  --warn-weak: rgba(251, 191, 36, 0.13);
+  --bad: #f87171;
+  --bad-weak: rgba(248, 113, 113, 0.13);
+  --violet: #ff4fd8;
+  --pin-pwr: #fb923c;
+
+  --pcb: #1d2a24;
+  --pcb-edge: #31463b;
+  --pcb-shade: #17221d;
+  --copper: #c98a4b;
+  --silk: #cfd6d2;
+  --board-bg: radial-gradient(ellipse at 50% 45%, rgba(145, 114, 211, 0.14) 0%, rgba(145, 114, 211, 0.04) 38%, #08090d 70%);
+
+  --shadow-dock: 0 -10px 30px rgba(0, 0, 0, 0.55);
+  --shadow-pop: 0 10px 32px rgba(0, 0, 0, 0.6), 0 0 40px rgba(145, 114, 211, 0.08);
+
+  --r: 8px;
+  --row: 28px;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --bg: #f9fafc;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --surface-3: #f1f5f9;
+    --line: #e2e8f0;
+    --line-2: #cbd5e1;
+    --text: #11131d;
+    --text-2: #64748b;
+    --text-3: #94a3b8;
+    --accent: #7c5ccc;
+    --accent-text: #6845bd;
+    --accent-weak: rgba(124, 92, 204, 0.1);
+    --accent-line: rgba(124, 92, 204, 0.45);
+    --on-accent: #ffffff;
+    --ok: #16a34a;
+    --ok-weak: rgba(22, 163, 74, 0.1);
+    --warn: #d97706;
+    --warn-weak: rgba(217, 119, 6, 0.11);
+    --bad: #dc2626;
+    --bad-weak: rgba(220, 38, 38, 0.09);
+    --violet: #c026d3;
+    --pin-pwr: #ea580c;
+    --board-bg: radial-gradient(ellipse at 50% 45%, rgba(145, 114, 211, 0.12) 0%, #f9fafc 68%);
+    --shadow-dock: 0 -8px 26px rgba(17, 19, 29, 0.1);
+    --shadow-pop: 0 10px 28px rgba(17, 19, 29, 0.14);
+    color-scheme: light;
+  }
+}
+
+:root[data-theme='light'] {
+  --bg: #f9fafc;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --surface-3: #f1f5f9;
+  --line: #e2e8f0;
+  --line-2: #cbd5e1;
+  --text: #11131d;
+  --text-2: #64748b;
+  --text-3: #94a3b8;
+  --accent: #7c5ccc;
+  --accent-text: #6845bd;
+  --accent-weak: rgba(124, 92, 204, 0.1);
+  --accent-line: rgba(124, 92, 204, 0.45);
+  --on-accent: #ffffff;
+  --ok: #16a34a;
+  --ok-weak: rgba(22, 163, 74, 0.1);
+  --warn: #d97706;
+  --warn-weak: rgba(217, 119, 6, 0.11);
+  --bad: #dc2626;
+  --bad-weak: rgba(220, 38, 38, 0.09);
+  --violet: #c026d3;
+  --pin-pwr: #ea580c;
+  --board-bg: radial-gradient(ellipse at 50% 45%, rgba(145, 114, 211, 0.12) 0%, #f9fafc 68%);
+  --shadow-dock: 0 -8px 26px rgba(17, 19, 29, 0.1);
+  --shadow-pop: 0 10px 28px rgba(17, 19, 29, 0.14);
+  color-scheme: light;
+}

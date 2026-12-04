@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "osh-v2-test": {
+      "command": "Firmware/osh-v2-test-firmware/osh-v2-test",
+      "args": ["mcp"]
+    }
+  }
+}

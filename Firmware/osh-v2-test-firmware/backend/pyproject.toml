@@ -1,0 +1,16 @@
+[project]
+name = "osh-v2-test"
+version = "0.1.0"
+description = "Backend for osh-v2-test-firmware (OSH Vacuum Main PCB V2)"
+requires-python = ">=3.10"
+dependencies = ["pyserial==3.5", "bleak>=0.22", "aiohttp>=3.9"]
+
+[project.scripts]
+osh-v2-test = "osh_v2_test.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["osh_v2_test"]
