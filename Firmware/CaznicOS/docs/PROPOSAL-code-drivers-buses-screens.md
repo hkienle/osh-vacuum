@@ -270,6 +270,9 @@ It is unprotected 3.3 V logic.
 - The bootloader log is set to none.
 - The ROM still prints at every reset, and a wake from deep sleep is a reset. Suppressing that permanently would need
   a one-time eFuse, which the owner decides (D2).
+- The app's log level stays as it is, so its startup log reaches the pads at every boot and wake too, and so does
+  every log line while no node holds the J40 UART. A module only stops seeing the console once the UART is open; a
+  reconfiguration keeps the pads.
 - **A UART module on J40 never collides with a UART motor.**
 - **The confirmation this needs is about the debug console**, not the motor. The first time a configuration uses the
   J40 UART: "The J40 UART is used by this module. The debug log moves to the app (Device → Log)." Actuators get a

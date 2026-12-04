@@ -45,8 +45,11 @@ typedef struct drv_bus {
   uint8_t  spiMode;
   uint8_t  spiCs;
   bool     virtualTime;  // waits advance nowUs instead of blocking (test vectors, drv.check)
-  bool     held;         // an actuator held by safety (proposal §2.5): every op that sends fails with ERR_REFUSED;
-                         // reads (I2C and SPI write-reads, UART receive) still run
+  bool     held;         // an actuator held by safety (proposal §2.5) when the run starts: every op that sends fails
+                         // with ERR_REFUSED; reads still run (I2C reads and write-reads whose write is at most one
+                         // byte, SPI reads without write bytes, UART receive)
+  bool     actuator;     // an actuator's bus (drvBusFor): unless virtualTime, a hold that begins during the run
+                         // (safetyActuatorsHeld) ends it at the next transaction or wait with ERR_REFUSED
   uint64_t nowUs;        // virtual clock
   // Called after every transaction when set (drv.test with trace).
   void ( *trace )( struct drv_bus * t_bus, uint8_t t_addr, bool t_aux, const uint8_t * t_w, size_t t_wn,
@@ -69,7 +72,7 @@ typedef struct {
 void drvBusI2c( drv_bus_t * t_bus, int t_muxCh );
 
 // The real bus of driver t_m: i2cbus with the multiplexer channel t_muxCh, spibus with chip select t_cs (0 = IO10,
-// 1 = IO2), or uartport (which drvUartOpen opens).
+// 1 = IO2), or uartport (which drvUartOpen opens). An actuator's bus watches the hold (actuator).
 void drvBusFor( drv_bus_t * t_bus, const drv_model_t * t_m, int t_muxCh, uint8_t t_cs );
 
 // Opens the J40 UART with a UART driver's settings (ERR_OK for other drivers).
@@ -79,13 +82,14 @@ err_t drvUartOpen( const drv_model_t * t_m );
 void drvInstReset( const drv_inst_t * t_inst );
 
 // Runs sequence t_seq (drv_seq_id_t or a named sequence). A missing sequence succeeds. On failure returns the error
-// (ERR_NACK, ERR_BUS, ERR_TIMEOUT, ERR_CHECK, ERR_RANGE, ERR_BUDGET) and fills t_err with sequence, op path, code and
-// message. Locals start as NaN on every run.
+// (ERR_NACK, ERR_BUS, ERR_TIMEOUT, ERR_CHECK, ERR_RANGE, ERR_BUDGET; ERR_REFUSED when held) and fills t_err with
+// sequence, op path, code and message. Locals start as NaN on every run.
 err_t drvExecRun( const drv_inst_t * t_inst, uint16_t t_seq, drv_bus_t * t_bus, node_err_t * t_err );
 
 // Sends the safe bytes of an actuator (proposal §2.5): each "actuator.safe" template, built from the parameters, as
-// a write (I2C, SPI) or send (UART). Every template is tried even after a failure; returns the first error, with
-// t_err naming sequence "safe" and the template ("actuator/safe/0").
+// a write (I2C; SPI, with D/C low on a driver with a D/C line) or send (UART). Never held. Every template is tried
+// even after a failure; returns the first error, with t_err naming sequence "safe" and the template
+// ("actuator/safe/0").
 err_t drvExecSafe( const drv_inst_t * t_inst, drv_bus_t * t_bus, node_err_t * t_err );
 
 // Runtime op path of an op ("poll/4", "init/5/then/0", "seq/pixels/1") into t_out.

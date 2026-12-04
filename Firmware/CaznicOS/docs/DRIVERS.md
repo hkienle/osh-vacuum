@@ -373,22 +373,28 @@ the outputs are held (proposal §2.5).
 
 - `moves` (3–40 characters) names what moves, as the arm switch says it: "Arming lets the motor, the brush and the
   relays move."
-- `safe`: 1–4 byte templates the device itself sends to hold the actuator: a write on I2C and SPI, a send on the
-  UART. They may use parameters only (no inputs, outputs or vars), so they are known before anything runs.
+- `safe`: 1–4 byte templates the device itself sends to hold the actuator: a write on I2C and SPI (with D/C low, a
+  command, on a driver with a D/C line: `c …` in the test vector), a send on the UART. They may use parameters only
+  (no inputs, outputs or vars), so they are known before anything runs.
 - An actuator needs a `write` sequence, is never a display, and needs a test vector with a `safe` transcript. It is
   installed (`drv.install`) and tested on a device (`drv.test`) only when its test vectors pass.
 - **When it is held**: STOP, a protection fault, the boot, an unarmed preview, the device menu, a preview whose app
   has gone (until it comes back or the preview is dropped), and before sleep or a reset.
 - **What holding does**: within one io cycle the safe bytes go out once and the node is `disarmed`. From then on
-  every op that sends fails with code `refused`: I2C writes, SPI writes and full-duplex transfers, UART sends.
-  Reads go on (an I2C or SPI write-read is a read), so a poll that only reads keeps its outputs live. A poll that
-  would send ends there: the node goes quiet and its outputs are invalid until the hold is over. No `init`, `write`
-  or presence probe runs while held.
+  every op that sends fails with code `refused`: I2C writes and write-reads that write more than one byte, every SPI
+  transfer that writes bytes of its own (writes, write-reads, full-duplex), UART sends. Reads go on (an I2C read, an
+  I2C write-read whose write is one byte, a register pointer; an SPI read, which clocks out zeros; a UART receive),
+  so a poll that only reads keeps its outputs live. A poll that would send ends there: the node goes quiet and its
+  outputs are invalid until the hold is over. No `init`, `write` or presence probe runs while held.
+- **A hold that begins during a sequence** (STOP in the middle of `init`, `write` or a poll) ends it at its next
+  transaction or `wait`, which stops waiting: nothing more of the sequence goes out, and the safe bytes follow at
+  once. A transaction already under way finishes first, a UART receive up to its timeout.
 - **Release**: the node starts again (`init`, then `write` with the current inputs), since the module may have been
   reset or moved by hand meanwhile.
 - Removed from the graph, an actuator runs `deinit` and then sends its safe bytes; a held one sends only the safe
-  bytes. After three failed polls or writes, before it starts over, it sends them too. `drv.test` ends with them
-  (trace phase `safe`).
+  bytes. After a failed start, and after three failed polls or writes before it starts over, it sends them too.
+  `drv.test` ends with them (trace phase `safe`); a hold that begins during the test ends the run and the polls,
+  and `deinit` is skipped.
 - **What is promised**: no bytes leave after the cause, and the safe bytes go out. Nothing can promise that the
   module obeys them (a bus servo holds its last position unless told otherwise; that is the safe bytes' job). This
   is best effort at io priority, not the hard cut of the motor and brush rails, and the current limits do not see a
@@ -423,13 +429,14 @@ and IO2 (pin 13). All signals are unprotected 3.3 V logic.
 - **The J40 UART and the debug console share the pads.** While a configuration runs a UART module (or `drv.test`
   or a raw `uart.xfer` uses the port) the pads belong to UART1 and the log console is off them; the device log still
   reaches the app (Device → Log). The app asks once before a configuration first takes the UART. The bootloader is
-  silent, but the ROM prints a few lines at every reset (and a wake from sleep is a reset): a module on the UART must
-  tolerate them.
+  silent, but at every boot and every wake from sleep (a reset too) the ROM's lines and the firmware's startup log
+  reach the TX pad, and so does every log line while no node holds the UART: a module on it must tolerate them.
 - Several SPI sensors share the bus on their own chip selects (IO10 and IO2); an SPI display takes IO2 for D/C and
   is the only SPI device.
 - J40 has no reset or backlight pin: tie a display's RST to an RC reset and its backlight to 3.3 V.
 - Raw access for exploring a module before its driver exists: `spi.xfer` and `uart.xfer` (PROTOCOL.md), in the app
-  `spi_transfer` and `uart_transfer` (MCP). Both refuse a chip select, IO2 or the UART that a running module owns.
+  `spi_transfer` and `uart_transfer` (MCP). Both refuse a chip select, IO2 or the UART that a running module owns,
+  and while STOP or a protection fault is latched they only read: whatever is wired there may be an actuator.
 
 ## Native Qwiic drivers
 

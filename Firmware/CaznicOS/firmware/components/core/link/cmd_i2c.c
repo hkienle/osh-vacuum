@@ -1,5 +1,6 @@
 // cmd_i2c.c – The Qwiic bus from the app (PLAN §6.3 "I2C and drivers"): i2c.scan with driver suggestions, raw
-// i2c.xfer to addresses no running node owns, i2c.recover. Also the address and owner helpers of cmd_drv.c.
+// i2c.xfer to addresses no running node owns (no writes while STOP or a fault is latched), i2c.recover. Also the
+// address and owner helpers of cmd_drv.c.
 #include <stdio.h>
 #include <string.h>
 
@@ -266,12 +267,17 @@ static err_t cmdXfer( proto_req_t * t_req ) {
 
     return protoFail( t_req, ERR_REFUSED, "0x%02X is the on-board current sensor or the multiplexer; it cannot be written", addr );
   }
+  err_t err = cmdRawMaySend( t_req, wn > ( rn > 0 ? 1u : 0u ) );  // a register pointer before a read is a read
+  if ( ERR_OK != err ) {
+
+    return err;
+  }
   if ( cmdI2cOwner( ch, addr, owner, sizeof owner ) && 0 != strcmp( owner, "system" ) ) {
 
     return protoFail( t_req, ERR_IN_USE, "0x%02X belongs to node \"%s\" of the running graph", addr, owner );
   }
-  uint64_t t0  = i2cbusNowUs();
-  err_t    err = i2cbusXfer( ch, addr, w, wn, r, (size_t)rn );
+  uint64_t t0 = i2cbusNowUs();
+  err         = i2cbusXfer( ch, addr, w, wn, r, (size_t)rn );
   if ( ERR_OK != err ) {
 
     return cmdI2cError( t_req, err, addr );

@@ -53,6 +53,27 @@ static bool isActuator( const node_ctx_t * t_n ) { return t_n->type->io->actuato
 
 static bool isTrap( err_t t_err ) { return ERR_TRAP == t_err || ERR_BUDGET == t_err; }
 
+// A hook refused because the actuator is held: by the node's hold, or by one that began while the hook ran (a
+// declarative run looks at the hold before every op and ends at once, before holdActuator has seen it).
+static bool refusedByHold( const node_ctx_t * t_n, err_t t_err ) {
+
+  return ERR_REFUSED == t_err && ( t_n->ioHeld || ( isActuator( t_n ) && safetyActuatorsHeld() ) );
+}
+
+// The hold begins (proposal §2.5): the safe bytes once if the device may have been sent anything since it was last
+// held (t_safe), then state `disarmed`.
+static void beginHold( node_ctx_t * t_n, uint32_t t_now, bool t_safe ) {
+
+  t_n->ioHeld      = true;
+  t_n->ioHeldQuiet = false;
+  t_n->ioNextMs    = t_now;  // the next poll shows at once whether reads go on
+  if ( t_safe && t_n->type->io->safe ) {
+
+    t_n->type->io->safe( t_n );
+  }
+  setState( t_n, NODE_DISARMED, NULL );
+}
+
 // A code block trapped or ran out of budget (M23 contract §2.10): handled at once, without counting towards
 // kIoMaxFails. The instance is dead, so an actuator gets the host's safe bytes only; a new instance starts after
 // kIoRetryErrorMs. After kIoMaxTraps in a row the node stays off until the next graph swap.
@@ -104,10 +125,14 @@ static void startNode( node_ctx_t * t_n, uint32_t t_now ) {
     setState( t_n, t_n->ioHeld ? NODE_DISARMED : NODE_OK, NULL );  // a start that was pending when the hold began
     return;
   }
-  if ( ERR_REFUSED == err && t_n->ioHeld ) {
+  if ( refusedByHold( t_n, err ) ) {
 
+    clearErr( t_n );  // the hook filled in why it failed; while held that is not an error
+    if ( !t_n->ioHeld ) {
+
+      beginHold( t_n, t_now, true );  // the hold began during the start: the device may be half set up
+    }
     t_n->ioNextMs = t_now;  // its init would have sent while held: it starts again when the hold ends, no error
-    clearErr( t_n );        // the hook filled in why it failed; while held that is not an error
     return;
   }
   if ( isTrap( err ) ) {
@@ -116,6 +141,10 @@ static void startNode( node_ctx_t * t_n, uint32_t t_now ) {
     return;
   }
   hookFailed( t_n, err, "node" );
+  if ( isActuator( t_n ) && t_n->type->io->safe ) {
+
+    t_n->type->io->safe( t_n );  // the start may have stopped part-way: hold the device until a start succeeds
+  }
   bool missing  = errIsBus( err );  // no answer, or no bus (3V3_EXT off): retried every second
   t_n->ioNextMs = t_now + ( missing ? kIoRetryMissingMs : kIoRetryErrorMs );
   setState( t_n, missing ? NODE_MISSING : NODE_ERROR, &t_n->ioErr );
@@ -178,9 +207,16 @@ static void pollNode( node_ctx_t * t_n, uint32_t t_now ) {
     return;
   }
   t_n->ioBusy = IO_BUSY_NONE;
-  if ( ERR_REFUSED == err && t_n->ioHeld ) {
+  if ( refusedByHold( t_n, err ) ) {
 
-    t_n->ioHeldQuiet = true;  // a held actuator whose poll sends: nothing more until the hold ends
+    if ( t_n->ioHeld ) {
+
+      t_n->ioHeldQuiet = true;  // a held actuator whose poll sends: nothing more until the hold ends
+    }
+    else {
+
+      beginHold( t_n, t_now, true );  // the hold began during the poll
+    }
     return;
   }
   if ( isTrap( err ) ) {
@@ -230,9 +266,13 @@ static void writeNode( node_ctx_t * t_n, uint32_t t_now ) {
     return;
   }
   t_n->ioBusy = IO_BUSY_NONE;
-  if ( ERR_REFUSED == err && t_n->ioHeld ) {
+  if ( refusedByHold( t_n, err ) ) {
 
-    return;  // the hold began while it was pending: the start after the hold writes the inputs again
+    if ( !t_n->ioHeld ) {
+
+      beginHold( t_n, t_now, true );  // the hold began during the write
+    }
+    return;  // the start after the hold writes the inputs again
   }
   if ( isTrap( err ) ) {
 
@@ -280,6 +320,7 @@ static void resume( node_ctx_t * t_n, uint32_t t_now ) {
 // the first poll that would send (refused by the interpreter) ends that until the hold is over. Then the node starts
 // again (init, then a write with the current inputs), since the device may have been reset or moved meanwhile.
 // A code block whose hook is pending gets its safe bytes too, and its hook finishes (the job refuses what sends).
+// A node waiting in IO_PHASE_START gets none here: it never started, or its failed or refused start sent them.
 // True while held.
 static bool holdActuator( node_ctx_t * t_n, uint32_t t_now ) {
 
@@ -296,14 +337,7 @@ static bool holdActuator( node_ctx_t * t_n, uint32_t t_now ) {
   }
   if ( !t_n->ioHeld ) {
 
-    t_n->ioHeld      = true;
-    t_n->ioHeldQuiet = false;
-    t_n->ioNextMs    = t_now;  // the next poll shows at once whether reads go on
-    if ( ( IO_PHASE_RUN == t_n->ioPhase || IO_BUSY_NONE != t_n->ioBusy ) && io->safe ) {
-
-      io->safe( t_n );
-    }
-    setState( t_n, NODE_DISARMED, NULL );
+    beginHold( t_n, t_now, IO_PHASE_RUN == t_n->ioPhase || IO_BUSY_NONE != t_n->ioBusy );
   }
   if ( IO_BUSY_NONE != t_n->ioBusy ) {
 
@@ -365,7 +399,7 @@ static void stepNode( node_ctx_t * t_n, uint32_t t_now ) {
 
     pollNode( t_n, t_now );
   }
-  if ( IO_BUSY_NONE == t_n->ioBusy && io->probe && IO_PHASE_RUN == t_n->ioPhase && !t_n->ioCheck &&
+  if ( IO_BUSY_NONE == t_n->ioBusy && io->probe && IO_PHASE_RUN == t_n->ioPhase && !t_n->ioCheck && !t_n->ioHeld &&
        due( t_now, t_n->ioProbeMs ) ) {
 
     probeNode( t_n, t_now );

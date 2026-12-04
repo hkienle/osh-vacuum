@@ -2,6 +2,7 @@
 // The bus starts on first use. One device handle per chip select / clock / mode, kept until the bus is released.
 // A transaction longer than the DMA bounce buffers is sent in pieces with CS held low throughout. A code block may keep
 // CS low across transfers (halSpiXferEx): the bus then stays acquired until a transfer without keepCs ends it.
+// MISO has no pull resistor on the board: the port pulls it up, so an empty bus reads FF instead of noise.
 #include <string.h>
 
 #include "board.h"
@@ -38,6 +39,7 @@ static uint8_t   m_next  = 0;  // slot evicted next when all are in use
 static uint8_t * m_tx    = NULL;
 static uint8_t * m_rx    = NULL;
 static bool      m_dcOut = false;
+static bool      m_io2   = false;  // SPI routed IO2 (a chip select or the D/C output): the release floats it again
 static int       m_kept  = -1;  // slot whose chip select a halSpiXferEx left low (it holds the acquired bus)
 
 static bool busEnsure( void ) {
@@ -70,6 +72,7 @@ static bool busEnsure( void ) {
     ESP_LOGE( kTag, "SPI bus did not start (%s)", esp_err_to_name( err ) );
     return false;
   }
+  gpio_set_pull_mode( PIN_J40_MISO, GPIO_PULLUP_ONLY );  // after the bus routed it; nothing on the board pulls it
   m_busOn = true;
   return true;
 }
@@ -100,6 +103,7 @@ void portSpiForgetIo2( void ) {
     }
   }
   m_dcOut = false;
+  m_io2   = false;
 }
 
 static uint32_t clampHz( uint32_t t_hz ) { return t_hz < kMinHz ? kMinHz : t_hz > kMaxHz ? kMaxHz : t_hz; }
@@ -135,6 +139,7 @@ static spi_device_handle_t device( const hal_spi_dev_t * t_dev ) {
   if ( HAL_SPI_CS_IO2 == t_dev->cs ) {
 
     m_dcOut = false;  // adding the device routes IO2 to its chip select
+    m_io2   = true;
   }
   spi_device_interface_config_t cfg = {
     .mode           = (uint8_t)( t_dev->mode & 3 ),
@@ -186,6 +191,7 @@ err_t halSpiXferEx( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t *
       gpio_reset_pin( PIN_J40_IO2 );
       gpio_set_direction( PIN_J40_IO2, GPIO_MODE_OUTPUT );
       m_dcOut = true;
+      m_io2   = true;
     }
     gpio_set_level( PIN_J40_IO2, (uint32_t)t_dev->dc );
   }
@@ -259,12 +265,22 @@ void halSpiRelease( void ) {
     spi_bus_free( SPI_HOST_J40 );
     m_busOn = false;
   }
+  // IO2 only if SPI drove it, and never while it is the RS-485 direction line of an open J40 UART: resetting it would
+  // cut that UART's DE route, and the port is not opened again while its settings stay the same.
+  bool io2 = m_io2 && !portUartRs485();
   static const int kPins[] = { PIN_J40_CS, PIN_J40_MOSI, PIN_J40_SCK, PIN_J40_MISO, PIN_J40_IO2 };
   for ( size_t k = 0; k < sizeof kPins / sizeof kPins[0]; ++k ) {
 
+    if ( PIN_J40_IO2 == kPins[k] && !io2 ) {
+
+      continue;
+    }
     gpio_reset_pin( kPins[k] );
     gpio_set_direction( kPins[k], GPIO_MODE_INPUT );
-    gpio_set_pull_mode( kPins[k], GPIO_FLOATING );  // reset enables the pull-up: IO2 may be an RS-485 DE line
+    // Reset enables the pull-up. Float the outputs (IO2 may be an RS-485 DE line, pulled down on the adapter); MISO
+    // stays pulled up, so a read of an empty bus gives FF.
+    gpio_set_pull_mode( kPins[k], PIN_J40_MISO == kPins[k] ? GPIO_PULLUP_ONLY : GPIO_FLOATING );
   }
   m_dcOut = false;
+  m_io2   = false;
 }
