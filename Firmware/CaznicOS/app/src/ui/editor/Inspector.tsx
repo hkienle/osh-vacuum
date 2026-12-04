@@ -4,7 +4,7 @@
  * modules show what can be done to all of them.
  */
 import { useMemo, useState } from 'react';
-import { Copy, Trash } from 'lucide-react';
+import { Copy, Trash, X } from 'lucide-react';
 import s from './editor.module.css';
 import { act } from '../../api';
 import { getState, useStore } from '../../state/store';
@@ -14,13 +14,17 @@ import { paramVisible, resolveParam } from '../../model/catalog';
 import { setValueOf } from '../../model/settings';
 import { formatValue } from '../../api/names';
 import type { ConfigNode, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc, SetValues } from '../../protocol/messages';
-import { Badge, Button, Field, PortGlyph, Screen, Select, TextField, Toggle, useScreenRenderer, type ScreenType, type ScreenView } from '../components';
+import { Badge, Button, Field, IconButton, PortGlyph, Screen, Select, TextField, Toggle, useScreenRenderer, type ScreenType, type ScreenView } from '../components';
 import { ParamField } from '../params/ParamField';
 import { useExpert, useHasControl, useOnline, useProblems } from '../hooks';
 import { formatPortValue } from '../format';
 import { CategoryGlyph } from './CategoryGlyph';
 import { CATEGORY_LABEL, connectedInputs, connectedOutputs, idFollowingLabel } from './graph-view';
-import { visiblePorts } from '../../model/ports';
+import { parsePortRef, visiblePorts } from '../../model/ports';
+import { inputItems } from './NodeView';
+import { connectCandidates, portLabel } from './ContextMenu';
+import { completeWire } from './wire-drag';
+import { setNodeParams } from './set-params';
 
 const ICON = { size: 14, strokeWidth: 1.5 };
 const NODE_ID_RULE = /^[a-z][a-z0-9_]{0,15}$/;
@@ -125,7 +129,7 @@ function ModuleInspector({ id }: { id: string }) {
       <ModuleHead node={node} descriptor={descriptor} />
       <ModuleParams node={node} descriptor={descriptor} />
       {descriptor.driver?.display && <DisplayPreview node={node} size={descriptor.driver.display} />}
-      {descriptor.outputs.length > 0 && <ModuleOutputs node={node} descriptor={descriptor} />}
+      <ModuleWires node={node} descriptor={descriptor} />
       <section className={s.section}>
         <ModuleActions ids={[id]} />
       </section>
@@ -226,7 +230,7 @@ function ModuleParams({ node, descriptor }: { node: ConfigNode; descriptor: Node
         disabled={wired.has(param.id)}
         addresses={descriptor.driver?.i2c.addr}
         pin={param.type === 'expr' ? undefined : { pinned: isPinned(doc, node.id, param.id), onToggle: () => void act('graph.toggle_pin', { node: node.id, param: param.id }) }}
-        onChange={(value) => void act('graph.set_params', { node: node.id, params: { [param.id]: value } })}
+        onChange={(value) => void setNodeParams(node.id, { [param.id]: value })}
         {...setValueProps(node.id, param, values[param.id], isPinned(doc, node.id, param.id) ? setValues : undefined, canReset)}
       />
     );
@@ -397,36 +401,163 @@ function sampleView(type: ScreenType, n: number, values: Record<string, ParamVal
 // ---------------------------------------------------------------------------------------------------------------------
 // Outputs and actions
 
-function ModuleOutputs({ node, descriptor }: { node: ConfigNode; descriptor: NodeTypeDescriptor }) {
+/**
+ * The module's wires, the keyboard and screen-reader way to wire (proposal §9.1): each input has a Source (the outputs
+ * that fit), a collecting input lists its sources and adds one more, each output lists where it goes and adds a target.
+ */
+function ModuleWires({ node, descriptor }: { node: ConfigNode; descriptor: NodeTypeDescriptor }) {
   const expert = useExpert();
   const links = useStore((st) => st.graph.doc.links);
   const catalog = useStore((st) => st.catalog.index);
-  const shown = visiblePorts(descriptor.outputs, connectedOutputs(links, node.id), expert, catalog.effectiveParams(node));
-  if (shown.length === 0) return null;
+  const values = catalog.effectiveParams(node);
+  const linkedIn = connectedInputs(links, node.id);
+  const items = inputItems(visiblePorts(descriptor.inputs, linkedIn, expert, values), linkedIn);
+  const outputs = visiblePorts(descriptor.outputs, connectedOutputs(links, node.id), expert, values);
   return (
-    <section className={s.section} aria-label="Outputs">
-      <h3 className={`label ${s.groupHead}`}>Outputs</h3>
-      <ul className={s.outputs}>
-        {shown.map((port) => (
-          <OutputRow key={port.id} nodeId={node.id} port={port} />
-        ))}
-      </ul>
-    </section>
+    <>
+      {items.length > 0 && (
+        <section className={s.section} aria-label="Inputs">
+          <h3 className={`label ${s.groupHead}`}>Inputs</h3>
+          <ul className={s.wires}>
+            {items.map((item) =>
+              item.kind === 'port' ? (
+                <SourceRow key={item.port.id} nodeId={node.id} port={item.port} />
+              ) : (
+                <GroupSources key={item.name} nodeId={node.id} name={item.name} members={item.members} />
+              ),
+            )}
+          </ul>
+        </section>
+      )}
+      {outputs.length > 0 && (
+        <section className={s.section} aria-label="Outputs">
+          <h3 className={`label ${s.groupHead}`}>Outputs</h3>
+          <ul className={s.wires}>
+            {outputs.map((port) => (
+              <OutputRow key={port.id} nodeId={node.id} port={port} />
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Radix Select needs a non-empty value for "nothing". */
+const NOT_WIRED = '-';
+
+function useCandidates(nodeId: string, portId: string, side: 'source' | 'target') {
+  const doc = useStore((st) => st.graph.doc);
+  const catalog = useStore((st) => st.catalog.index);
+  const expert = useExpert();
+  return useMemo(() => connectCandidates(doc, catalog, { node: nodeId, port: portId }, side, expert), [doc, catalog, nodeId, portId, side, expert]);
+}
+
+function SourceRow({ nodeId, port }: { nodeId: string; port: PortDesc }) {
+  const doc = useStore((st) => st.graph.doc);
+  const catalog = useStore((st) => st.catalog.index);
+  const candidates = useCandidates(nodeId, port.id, 'target');
+  const ref = `${nodeId}.${port.id}`;
+  const source = doc.links.find(([, t]) => t === ref)?.[0];
+  const options = [
+    { value: NOT_WIRED, label: 'Not wired' },
+    ...(source && !candidates.some((c) => c.ref === source) ? [{ value: source, label: portLabel(doc, catalog, source, 'source') }] : []),
+    ...candidates.map((c) => ({ value: c.ref, label: c.label })),
+  ];
+  return (
+    <li className={s.wireRow}>
+      <PortGlyph type={port.type} filled={Boolean(source)} />
+      <span>{port.name}</span>
+      <Select
+        size="s"
+        keepCase
+        value={source ?? NOT_WIRED}
+        options={options}
+        aria-label={`Source of ${port.name}`}
+        onChange={(from) => void (from === NOT_WIRED ? act('graph.disconnect', { to: ref }) : act('graph.connect', { from, to: ref }))}
+      />
+    </li>
+  );
+}
+
+function GroupSources({ nodeId, name, members }: { nodeId: string; name: string; members: PortDesc[] }) {
+  const doc = useStore((st) => st.graph.doc);
+  const first = members[0]!;
+  const candidates = useCandidates(nodeId, first.id, 'target');
+  const wired = members.flatMap((m) => doc.links.filter(([, t]) => t === `${nodeId}.${m.id}`));
+  const full = wired.length >= members.length;
+  return (
+    <li className={s.wireBlock}>
+      <div className={s.wireRow}>
+        <PortGlyph type={first.type} filled={wired.length > 0} />
+        <span>{name}</span>
+        <span className={s.wireNote}>
+          {wired.length} of {members.length}
+        </span>
+      </div>
+      <WireList links={wired} side="source" />
+      <Select
+        size="s"
+        keepCase
+        value={undefined}
+        disabled={full}
+        placeholder={full ? 'All inputs are wired' : 'Add a source…'}
+        options={candidates.map((c) => ({ value: c.ref, label: c.label }))}
+        aria-label={`Add a source to ${name}`}
+        onChange={(from) => completeWire(parsePortRef(from)!, { node: nodeId, port: first.id }, null)}
+      />
+    </li>
   );
 }
 
 function OutputRow({ nodeId, port }: { nodeId: string; port: PortDesc }) {
   const value = useLiveValue(`${nodeId}.${port.id}`);
+  const doc = useStore((st) => st.graph.doc);
+  const candidates = useCandidates(nodeId, port.id, 'source');
+  const ref = `${nodeId}.${port.id}`;
+  const wired = doc.links.filter(([f]) => f === ref);
   const text = port.type === 'bool' ? (value === undefined ? '' : value ? 'true' : 'false') : formatPortValue(value, port.decimals ?? 1);
   return (
-    <li title={port.info}>
-      <PortGlyph type={port.type} filled={port.type === 'bool' && value === true} />
-      <span>{port.name}</span>
-      <span className="value">
-        {text}
-        {port.unit && value !== null && value !== undefined && <span className="unit">{port.unit}</span>}
-      </span>
+    <li className={s.wireBlock} title={port.info}>
+      <div className={s.wireRow}>
+        <PortGlyph type={port.type} filled={wired.length > 0 || (port.type === 'bool' && value === true)} />
+        <span>{port.name}</span>
+        <span className="value">
+          {text}
+          {port.unit && value !== null && value !== undefined && <span className="unit">{port.unit}</span>}
+        </span>
+      </div>
+      <WireList links={wired} side="target" />
+      <Select
+        size="s"
+        keepCase
+        value={undefined}
+        placeholder="Goes to…"
+        options={candidates.map((c) => ({ value: c.ref, label: c.replaces ? `${c.label} (replaces ${c.replaces})` : c.label }))}
+        aria-label={`Connect ${port.name} to`}
+        onChange={(to) => completeWire({ node: nodeId, port: port.id }, parsePortRef(to)!, null)}
+      />
     </li>
+  );
+}
+
+/** Wires of a port, each with a remove button: `side` names which end is listed (the other module's port). */
+function WireList({ links, side }: { links: [string, string][]; side: 'source' | 'target' }) {
+  const doc = useStore((st) => st.graph.doc);
+  const catalog = useStore((st) => st.catalog.index);
+  if (links.length === 0) return null;
+  return (
+    <ul className={s.wireList}>
+      {links.map(([from, to]) => {
+        const label = portLabel(doc, catalog, side === 'source' ? from : to, side);
+        return (
+          <li key={`${from}>${to}`}>
+            <span>{side === 'source' ? `from ${label}` : `to ${label}`}</span>
+            <IconButton size="s" label={`Remove the wire ${side === 'source' ? 'from' : 'to'} ${label}`} icon={<X {...ICON} />} onClick={() => void act('graph.disconnect', { to, from })} />
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

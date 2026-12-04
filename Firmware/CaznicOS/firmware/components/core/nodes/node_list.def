@@ -44,6 +44,7 @@ NODE( previous )
 // Math
 NODE( map_range )
 NODE( math )
+NODE( aggregate )
 NODE( clamp )
 NODE( smooth )
 NODE( ramp )

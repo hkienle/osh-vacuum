@@ -1,9 +1,12 @@
 /**
- * A wire between two ports (PLAN §9.6): coloured by port type; a bool wire is solid while true and hollow while
- * false. Hovering shows value, type, unit and a 10 s line; a `↔` badge marks ranges that do not match and inserts a
- * pre-filled Map Range on click.
+ * A wire between two ports (PLAN §9.6, proposal §9.1): coloured by port type; a bool wire is solid while true and
+ * hollow while false. Hovering shows value, type, unit and a 10 s line; a `↔` badge marks ranges that do not match and
+ * inserts a pre-filled Map Range on click. Selected (click or tap), it carries a bar with Insert module and Remove. It
+ * lights up while its port is hovered or its module selected, fades while picked up, turns dashed while a dragged wire
+ * would replace it, and highlights while a dragged module would go into it.
  */
 import { memo, useState } from 'react';
+import { Plus, Trash } from 'lucide-react';
 import { EdgeLabelRenderer, getBezierPath, type ConnectionLineComponentProps, type EdgeProps } from '@xyflow/react';
 import s from './editor.module.css';
 import { act } from '../../api';
@@ -14,21 +17,29 @@ import { Tooltip } from '../components';
 import { sparkPoints } from '../dashboard/widgets/spark';
 import { formatRange, mapRangeParams, type Wire } from './graph-view';
 import type { PortType } from '../../protocol/messages';
+import { useEditor } from './editor-state';
+import { openInsertMenu } from './ContextMenu';
+
+const ICON = { size: 14, strokeWidth: 1.5 };
 
 export const WireEdge = memo(function WireEdge(props: EdgeProps<Wire>) {
-  const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected, data } = props;
+  const { id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected, data } = props;
   const [hover, setHover] = useState(false);
   const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  const to = `${target}.${props.targetHandleId ?? ''}`;
+  const from = data?.fromKey ?? `${source}.${props.sourceHandleId ?? ''}`;
+  const state = useWireState(id, from, to, source, target);
   if (!data) return null;
+  const showInfo = hover && !selected && !state.lifted;
   return (
     <>
-      <WirePath id={id} path={path} type={data.type} fromKey={data.fromKey} selected={Boolean(selected)} />
-      <path className={s.wireHit} d={path} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)} />
-      {(hover || data.mismatch) && (
+      <WirePath id={id} path={path} type={data.type} fromKey={data.fromKey} selected={Boolean(selected)} state={state} />
+      <path className={s.wireHit} d={path} data-wire={id} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)} />
+      {(showInfo || selected || data.mismatch) && !state.lifted && (
         <EdgeLabelRenderer>
-          <div className={s.wireLabel} style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}>
-            {data.mismatch && !hover && <MismatchBadge wire={props} />}
-            {hover && <WireInfo data={data} />}
+          <div className={s.wireLabel} style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }} data-wire={id}>
+            {selected ? <WireBar from={from} to={to} /> : data.mismatch && !showInfo && <MismatchBadge wire={props} />}
+            {showInfo && <WireInfo data={data} />}
           </div>
         </EdgeLabelRenderer>
       )}
@@ -36,12 +47,42 @@ export const WireEdge = memo(function WireEdge(props: EdgeProps<Wire>) {
   );
 });
 
+interface WireState {
+  /** Its port is hovered or one of its modules is selected. */
+  lit: boolean;
+  /** Picked up and being dragged elsewhere. */
+  lifted: boolean;
+  /** A dragged wire would replace it. */
+  replaced: boolean;
+  /** A dragged module would go into it. */
+  inserting: boolean;
+}
+
+function useWireState(id: string, from: string, to: string, source: string, target: string): WireState {
+  const hovered = useEditor((st) => (st.hoverPort ? (st.hoverPort.side === 'source' ? st.hoverPort.ref === from : st.hoverPort.ref === to) : false));
+  const lifted = useEditor((st) => st.lifted === id);
+  const replaced = useEditor((st) => st.replacing === id);
+  const inserting = useEditor((st) => st.insertInto === id);
+  const chosen = useStore((st) => st.graph.selection.includes(source) || st.graph.selection.includes(target));
+  return { lit: hovered || chosen, lifted, replaced, inserting };
+}
+
 /** The visible stroke. Only bool wires subscribe to live values (they change their look). */
-function WirePath({ id, path, type, fromKey, selected }: { id: string; path: string; type: PortType; fromKey: string; selected: boolean }) {
+function WirePath({ id, path, type, fromKey, selected, state }: { id: string; path: string; type: PortType; fromKey: string; selected: boolean; state: WireState }) {
   const value = useLiveValue(type === 'bool' ? fromKey : null);
   const hollow = type === 'bool' && value !== true;
   return (
-    <g className={s.wire} data-type={type} data-selected={selected} data-hollow={hollow} data-invalid={value === null ? true : undefined}>
+    <g
+      className={s.wire}
+      data-type={type}
+      data-selected={selected}
+      data-hollow={hollow}
+      data-invalid={value === null ? true : undefined}
+      data-lit={state.lit || undefined}
+      data-lifted={state.lifted || undefined}
+      data-replaced={state.replaced || undefined}
+      data-inserting={state.inserting || undefined}
+    >
       <path id={id} className={s.wireStroke} d={path} />
       {hollow && <path className={s.wireCore} d={path} />}
     </g>
@@ -93,6 +134,27 @@ function MismatchBadge({ wire }: { wire: EdgeProps<Wire> }) {
         ↔
       </button>
     </Tooltip>
+  );
+}
+
+/** The bar on a selected wire: Insert module (the add menu, filtered to modules that fit into it) and Remove. */
+function WireBar({ from, to }: { from: string; to: string }) {
+  return (
+    <div className={`nodrag nopan ${s.wireBar}`} role="toolbar" aria-label="Wire">
+      <button
+        type="button"
+        className={s.wireBarButton}
+        onClick={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          openInsertMenu(from, to, { x: rect.left, y: rect.bottom + 4 });
+        }}
+      >
+        <Plus {...ICON} /> Insert module
+      </button>
+      <button type="button" className={s.wireBarButton} data-danger onClick={() => void act('graph.disconnect', { to, from })}>
+        <Trash {...ICON} /> Remove
+      </button>
+    </div>
   );
 }
 

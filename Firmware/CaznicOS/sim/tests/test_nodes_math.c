@@ -202,6 +202,27 @@ static void test_peak( void ) {
   GRAPH_RUN( low );
 }
 
+static void test_aggregate( void ) {
+
+  graphEnvSingle( "aggregate", NULL );
+  static const node_step_t sum[] = {
+    { "", 1, "out=null" },  // nothing connected
+    { "v1=2 v3=5", 1, "out=7" },
+    { "v8=-1", 1, "out=6" },
+    { "v3=null", 1, "out=1" },  // an invalid value is left out
+  };
+  GRAPH_RUN( sum );
+  graphEnvSingle( "aggregate", "{'op':'min'}" );
+  static const node_step_t min[] = { { "v2=4 v5=-3", 1, "out=-3" } };
+  GRAPH_RUN( min );
+  graphEnvSingle( "aggregate", "{'op':'max'}" );
+  static const node_step_t max[] = { { "v2=4 v5=-3", 1, "out=4" } };
+  GRAPH_RUN( max );
+  graphEnvSingle( "aggregate", "{'op':'average'}" );
+  static const node_step_t avg[] = { { "v1=1 v2=2 v4=6", 1, "out=3" }, { "v4=null", 1, "out=1.5" } };
+  GRAPH_RUN( avg );
+}
+
 int main( void ) {
 
   UNITY_BEGIN();
@@ -216,5 +237,6 @@ int main( void ) {
   RUN_TEST( test_pid );
   RUN_TEST( test_rate );
   RUN_TEST( test_peak );
+  RUN_TEST( test_aggregate );
   return UNITY_END();
 }

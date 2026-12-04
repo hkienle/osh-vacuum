@@ -651,8 +651,9 @@ Invalid stays invalid through a conversion; as text it renders `--`.
   in topological order, (3) hand targets to services. A node reads its inputs from value slots written earlier in the
   same tick, so a signal crosses any number of nodes within one tick.
 - **Order.** Computed at compile time (Kahn's algorithm, ties broken by node id for determinism).
-- **Cycles** are rejected unless every cycle passes through a `previous` node (unit delay). `previous` outputs last
-  tick's input and is ordered as a source, which breaks the cycle. This is the only way to build feedback.
+- **Cycles** are rejected unless every cycle passes through a unit delay: `previous` or `remember`, the node types whose
+  descriptor says `"breaks_loops": true` (the firmware's `post` hook). A delay outputs last tick's input and is ordered
+  as a source, which breaks the cycle. This is the only way to build feedback.
 - **Unconnected inputs** use the port's default, which for most ports is editable as a parameter of the same name
   (shown inline on the node, like Blender's socket fields).
 - **One link per input, any number per output.**
@@ -741,7 +742,7 @@ Resource `i2c:<mux_ch>:<addr>`.
 | Type · Name | Inputs (default) | Outputs | Parameters | Behaviour |
 |---|---|---|---|---|
 | `compare` · Compare | `a` num · `b` num (param) | `out` bool | `op` < \| ≤ \| > \| ≥ \| = \| ≠ (D >) · `b` 0 **S** · `hysteresis` 0 | With hysteresis `h`, the output changes only when `a` crosses `b ± h/2`. `=` uses a tolerance of `max(h, 1e-6)`. |
-| `logic` · Logic | `a` `b` `c` `d` bool | `out` bool | `op` and \| or \| xor \| nand \| nor (D and) | Only connected inputs take part. An invalid input counts as false. |
+| `logic` · Logic | `a` … `h` bool, one collecting input *Inputs* | `out` bool | `op` and \| or \| xor \| nand \| nor (D and) | Only connected inputs take part. An invalid input counts as false. |
 | `not` · Not | `in` bool | `out` bool | – | |
 | `gate` · Gate | `in` num · `open` bool (true) | `out` num | `closed_value` 0 | Passes `in` while `open`, else outputs `closed_value`. Invalid `open` counts as closed. |
 | `select` · Switch | `cond` bool · `a` num (param) · `b` num (param) | `out` num | `a` 100 · `b` 0 | `cond ? a : b`. Only the selected input must be valid. |
@@ -764,6 +765,7 @@ Resource `i2c:<mux_ch>:<addr>`.
 |---|---|---|---|---|
 | `map_range` · Map range | `in` num | `out` num | `in_min` 0 · `in_max` 100 · `out_min` 0 · `out_max` 100 · `clamp` true · `curve` linear \| ease \| exponential | Linear rescale; `in_min` may be greater than `in_max` (inverts). |
 | `math` · Math | `a` num · `b` num (param) | `out` num | `op` add \| subtract \| multiply \| divide \| min \| max \| average \| power \| modulo \| abs (D add) · `b` 0 | Division by zero gives invalid. |
+| `aggregate` · Sum / Min / Max | `v1` … `v8` num, one collecting input *Values* | `out` num | `op` sum \| min \| max \| average (D sum) | Only connected inputs with a valid value count; with none the result is invalid. |
 | `clamp` · Clamp | `in` num | `out` num | `min` 0 · `max` 100 **S** | |
 | `smooth` · Smooth | `in` num | `out` num | `time_ms` 200 | First-order low-pass. Holds its last value for up to 500 ms of invalid input, then becomes invalid. |
 | `ramp` · Ramp | `in` num | `out` num | `up_per_s` 100 · `down_per_s` 100 | Slew-rate limit. |
@@ -810,7 +812,9 @@ Resource `i2c:<mux_ch>:<addr>`.
 (`options: [{v, label}]`), `color`, `text` (≤ 32 chars), `num_list` (1–8 numbers), `addr` (I2C address from the driver's
 list), `expr`. Each may carry `info` (the text of its "i" bubble), `setting` (pinned by default), `expert`,
 `rebuild` (structural), `show_if` (`{"param": "protocol", "is": "pwm"}`; hides irrelevant fields). Ports may carry
-`expert` too (§9.8).
+`expert` too (§9.8), and inputs `group`: 2–8 consecutive inputs of one type with the same group name form a
+*collecting input*, drawn as one pill that takes a wire per input (Logic's *Inputs*, Sum / Min / Max's *Values*).
+A node type that may close a feedback loop says `"breaks_loops": true`.
 
 ### 4.6 Resource and validation rules
 
@@ -2351,9 +2355,16 @@ Blender is the reference; deviations favour discoverability.
 |---|---|
 | Add | Drag from the palette onto the canvas · click `+` (or press `A` / `Shift+A`, or double-click empty canvas) for a searchable menu at the pointer · drag a wire into empty space and release: the menu opens filtered to node types with a compatible port and connects on choice |
 | "On the bus" | The palette's top section lists devices found by the last scan with a matching driver (`SHT40 0x44 +`). One click adds the node with address filled in. This is the fastest path from plugging in a sensor to using it |
-| Connect | Drag from port to port. While dragging, compatible ports stay full, incompatible ones dim; the target highlights. Dropping on a connected input replaces its link |
+| Connect | Drag from port to port, or from a port onto a module's body (its first free input that fits, or its first output that fits). Snap radius 24 px, 40 px with a finger. While dragging, fitting ports stay, the others dim, the one under the pointer grows, and a line next to the pointer says what a drop does: "replaces Speed › Value" (that wire turns dashed), "connects to Mix › A", or why a port refuses the wire ("Text does not go into number: a text output only goes into text inputs.") |
+| Fan-out and collecting inputs | An output takes any number of wires and shows their count from 2 on; it is filled when wired, and a bool output glows while true. An input takes one wire, except a collecting input: a pill with a slot per wire and one free slot, up to 8 |
+| Loops | A wire that would close a loop without a unit delay is refused while dragging ("Would make a loop – release to insert a Previous value"); letting go inserts a Previous value into it in one step. Where a Previous value cannot carry the type (color, text) the drop is refused. A module into itself is a loop too |
 | Range mismatch | A small `↔` badge on the wire; clicking it inserts a pre-filled Map Range |
-| Disconnect | Drag the wire end off the input, or select the wire and press `Delete` |
+| Move, remove, insert | A drag from a wired input picks its wire up: dropped on another input it moves, on empty canvas it goes. Either end of a wire can be grabbed with the mouse. A selected wire (click or tap, 16 px hit area) carries a bar with *Insert module* (the add menu, filtered to modules that fit into it) and *Remove*; `Delete` removes it too. A module dragged onto a wire it fits into goes into it; the wire lights up first. `Escape` cancels a wire being dragged |
+| Context menus | Right-click, long-press (touch), the menu key or `Shift+F10`. Wire: Insert module, Remove. Port: Disconnect, Connect to…. Module: Duplicate, Rename, Disconnect all, Delete. Canvas: Add module, Paste, Tidy up |
+| Highlighting | Hovering a port lights its wires; a selected module lights all of its wires |
+| Wiring without a mouse | The inspector lists each input's *Source* (a list of the outputs that fit), each collecting input's sources with *Add a source…*, and each output's wires with *Goes to…*; every wire there has a remove button |
+| Touch | A port drags at once; a long-press opens the context menu; a tap selects a wire and shows its bar; two fingers pan and zoom |
+| Hidden ports | A parameter change that would hide wired ports (`show_if`) asks first and names the wires; confirmed, the change and the removed wires are one undo step |
 | Delete | Select + `Delete` / `Backspace`; links go with the node; undo restores both |
 | Inspect | Selecting a node fills the inspector (right). Frequent parameters also appear inline on the node as compact fields, as do unconnected inputs with defaults (Blender-style socket fields) |
 | Live values | Every output port shows its current value next to it (mono, fixed width). Bool ports fill when true; pulse ports flash for 150 ms; invalid shows `--` in the warn colour. Wires of a true bool are solid, false are hollow. Hovering a wire shows value, type, unit and a 10 s sparkline |
@@ -2451,7 +2462,9 @@ device validator must agree on every file).
 - End-to-end (Playwright, Chromium, web shell + simulator): connect to simulator; build the default graph from an
   empty canvas; drag a slider module to the LED strip and see the strip mirror follow; press the virtual trigger and
   see rpm rise; Apply, reload, state persists; import/export; settings edit; fault injection shows the fault state.
-  Screenshot comparisons for the four main screens in both themes guard the design.
+  Screenshot comparisons for the four main screens in both themes guard the design. The node editor's wiring rules
+  (§9.6) each have a test that runs twice, with the mouse and in a second project with touch emulation (real touch
+  events for drags and long-presses); each sets up its modules by pasting a configuration fragment.
 - Accessibility: axe checks in Playwright; keyboard path through connect → add node → connect ports.
 
 ### 10.4 Desktop and MCP tests

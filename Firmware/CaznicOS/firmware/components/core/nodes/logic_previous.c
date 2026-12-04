@@ -12,6 +12,7 @@ typedef struct {
 static const char kDescriptor[] = CZ_JSON( {
   "name": "Previous value",
   "category": "logic",
+  "breaks_loops": true,
   "summary": "The input's value from one tick (10 ms) ago. Needed in every feedback loop.",
   "search": [ "previous", "vorher", "last", "letzte", "feedback", "loop", "schleife", "unit delay" ],
   "expert": true,

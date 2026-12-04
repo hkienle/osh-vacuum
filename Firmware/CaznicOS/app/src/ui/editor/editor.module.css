@@ -408,6 +408,9 @@
   height: 16px;
   border: none;
   background: transparent;
+  /* React Flow lets clicks through a port that cannot start a wire; a wired input cannot, but a drag from it picks
+     its wire up, and hovering it lights the wire. */
+  pointer-events: all;
 }
 
 .handle::before {
@@ -455,6 +458,56 @@
   border-color: var(--accent);
 }
 
+/* A wired output with more than one wire: how many, beside its port. */
+.wireCount {
+  position: absolute;
+  top: -7px;
+  left: 12px;
+  min-width: 12px;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* A bool output glows while it is true. */
+.handle[data-on='true']::before {
+  background: var(--port);
+  box-shadow: 0 0 6px 2px color-mix(in srgb, var(--port) 55%, transparent);
+}
+
+/* A collecting input: one pill, a slot per wire and one free slot. */
+.inCell[data-group] {
+  align-self: stretch;
+  align-items: flex-start;
+}
+
+.inCell[data-group] .portName,
+.inCell[data-group] .fallback {
+  line-height: 24px;
+}
+
+.pill {
+  --port: var(--port-num);
+  position: absolute;
+  top: 4px;
+  left: -6px;
+  width: 12px;
+  border: 1.5px solid var(--port);
+  border-radius: 6px;
+  background: var(--raised);
+  pointer-events: none;
+}
+
+.pill[data-type='bool'] {
+  --port: var(--port-bool);
+}
+
 /* While a wire is dragged: fitting ports stay, the others dim, the one under the pointer grows. */
 .handle[data-fits='false'] {
   opacity: 0.2;
@@ -463,6 +516,11 @@
 .handle:global(.valid)::before,
 .handle[data-fits='true']:hover::before {
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* Would close a loop: still a target (releasing there inserts a Previous value), drawn dashed. */
+.handle[data-fits='loop']::before {
+  border-style: dashed;
 }
 
 .inline {
@@ -546,6 +604,29 @@
   stroke-dasharray: 4 3;
 }
 
+/* Its port is hovered or its module selected. */
+.wire[data-lit='true'] .wireStroke {
+  stroke-width: 2.5;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--wire) 60%, transparent));
+}
+
+/* Picked up and being moved: the old place fades. */
+.wire[data-lifted='true'] {
+  opacity: 0.25;
+}
+
+/* A dragged wire would replace it. */
+.wire[data-replaced='true'] .wireStroke {
+  stroke-dasharray: 5 4;
+  opacity: 0.6;
+}
+
+/* A dragged module would go into it. */
+.wire[data-inserting='true'] .wireStroke {
+  stroke: var(--accent);
+  stroke-width: 4;
+}
+
 .wireHit {
   fill: none;
   stroke: transparent;
@@ -555,8 +636,11 @@
 
 .wireLabel {
   position: absolute;
-  z-index: 10;
-  pointer-events: all;
+  /* Above everything on the canvas: React Flow lifts a selected wire and a selected module by 1000 each, and the
+     bar of a selected wire must not sit under that wire's own hit area. */
+  z-index: 3000;
+  /* The hover info lets the pointer through: on top of the wire it would end the hover that shows it. */
+  pointer-events: none;
 }
 
 .wireInfo {
@@ -587,6 +671,7 @@
 }
 
 .mismatch {
+  pointer-events: all;
   display: grid;
   place-items: center;
   width: 22px;
@@ -603,6 +688,70 @@
 
 .mismatch:hover {
   background: var(--warn-soft);
+}
+
+/* The bar on a selected wire. */
+.wireBar {
+  pointer-events: all;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+  box-shadow: var(--shadow-float);
+}
+
+.wireBarButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 var(--s2);
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wireBarButton:hover,
+.wireBarButton:focus-visible {
+  background: var(--accent-soft);
+}
+
+.wireBarButton[data-danger]:hover,
+.wireBarButton[data-danger]:focus-visible {
+  background: var(--error-soft);
+  color: var(--error-text);
+}
+
+/* The line beside the pointer while a wire is dragged. */
+.dragHint {
+  position: absolute;
+  z-index: 20;
+  max-width: 280px;
+  padding: 4px var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.dragHint[data-tone='warn'] {
+  border-color: var(--warn);
+  color: var(--warn-text);
+}
+
+.dragHint[data-tone='error'] {
+  border-color: var(--error);
+  color: var(--error-text);
 }
 
 .connectionLine path {
@@ -686,6 +835,42 @@
 .addEmpty {
   padding: var(--s2) var(--s3);
   color: var(--text-muted);
+}
+
+/* Context menu ------------------------------------------------------------------------------------------------------- */
+
+.menuList {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s1) 0;
+}
+
+.menuItem {
+  height: 30px;
+  padding: 0 var(--s3);
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuItem:hover:not(:disabled),
+.menuItem:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.menuItem:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.menuItem[data-danger]:hover:not(:disabled),
+.menuItem[data-danger]:focus-visible {
+  background: var(--error-soft);
+  color: var(--error-text);
 }
 
 /* Inspector ---------------------------------------------------------------------------------------------------------- */
@@ -794,6 +979,69 @@
 
 .outputs li > :nth-child(2) {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Inputs and outputs with their wires (Source, Goes to). */
+.wires {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wireBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.wireRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: var(--s2);
+  min-height: 24px;
+}
+
+.wireBlock > .wireRow {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.wireRow > span:nth-child(2) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.wireNote {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.wireList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 0 0 20px;
+  list-style: none;
+  font-size: 12px;
+}
+
+.wireList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-height: 24px;
+}
+
+.wireList li > span {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;

@@ -7,6 +7,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 5181;
 const serve = `npx vite preview --port ${PORT} --strictPort`;
+const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, ...(process.env.CI ? {} : { channel: 'chrome' }) };
 
 export default defineConfig({
   testDir: 'e2e',
@@ -21,7 +22,11 @@ export default defineConfig({
     trace: 'retain-on-failure',
     viewport: { width: 1440, height: 900 },
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, ...(process.env.CI ? {} : { channel: 'chrome' }) } }],
+  projects: [
+    { name: 'chromium', use: desktop },
+    // The node editor once more with a touch screen: drags and long-presses as touch events (proposal §9.2).
+    { name: 'touch', testMatch: /editor\.spec\.ts/, use: { ...desktop, hasTouch: true } },
+  ],
   webServer: {
     command: process.env.PW_PREBUILT ? serve : `npm run build && ${serve}`,
     url: `http://localhost:${PORT}`,

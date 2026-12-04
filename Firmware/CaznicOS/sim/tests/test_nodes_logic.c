@@ -62,7 +62,11 @@ static void test_logic_ops( void ) {
   static const node_step_t nandSteps[] = { { "a=true b=true", 1, "out=false" }, { "b=false", 1, "out=true" } };
   GRAPH_RUN( nandSteps );
   graphEnvSingle( "logic", "{'op':'or'}" );
-  static const node_step_t orSteps[] = { { "a=false c=false", 1, "out=false" }, { "c=true", 1, "out=true" } };
+  static const node_step_t orSteps[] = {
+    { "a=false c=false", 1, "out=false" },
+    { "c=true", 1, "out=true" },
+    { "c=false h=true", 1, "out=true" },  // eight inputs, one collecting input
+  };
   GRAPH_RUN( orSteps );
 }
 

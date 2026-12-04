@@ -1,10 +1,14 @@
 /**
- * The searchable add menu (PLAN §9.6): opens at the pointer from `+`, `A`, a double-click on empty canvas, or a wire
- * dropped on empty canvas (then filtered to modules that fit, and connected on choice). Arrow keys and Enter pick.
+ * The searchable add menu (PLAN §9.6): opens at the pointer from `+`, `A`, a double-click on empty canvas, a wire
+ * dropped on empty canvas (then filtered to modules that fit, and connected on choice), or "Insert module" on a wire
+ * (filtered to modules that can sit in it, and put into it). Arrow keys and Enter pick.
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import s from './editor.module.css';
+import { act } from '../../api';
 import { useStore } from '../../state/store';
+import { typesCompatible } from '../../model/ports';
+import type { PortType } from '../../protocol/messages';
 import { useExpert } from '../hooks';
 import { CategoryGlyph } from './CategoryGlyph';
 import { CATEGORY_LABEL } from './graph-view';
@@ -17,6 +21,8 @@ export interface AddMenuRequest {
   client: { x: number; y: number };
   /** Set when a wire was dropped: the new module connects to this port. */
   pending?: { port: string; filter: PortFilter } | undefined;
+  /** Set for "Insert module" on a wire: the new module goes into this link. */
+  insert?: { from: string; to: string; outType: PortType; inType: PortType } | undefined;
 }
 
 export function AddMenu({ request, onClose }: { request: AddMenuRequest; onClose(): void }) {
@@ -26,7 +32,14 @@ export function AddMenu({ request, onClose }: { request: AddMenuRequest; onClose
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const filter = request.pending?.filter ?? null;
-  const results = useMemo(() => searchTypes(catalog, query, expert, filter).slice(0, MAX_RESULTS), [catalog, query, expert, filter]);
+  const insert = request.insert;
+  const results = useMemo(
+    () =>
+      searchTypes(catalog, query, expert, filter)
+        .filter((d) => !insert || (d.inputs.some((p) => typesCompatible(insert.outType, p.type)) && d.outputs.some((p) => typesCompatible(p.type, insert.inType))))
+        .slice(0, MAX_RESULTS),
+    [catalog, query, expert, filter, insert],
+  );
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => setActive(0), [query]);
@@ -38,6 +51,10 @@ export function AddMenu({ request, onClose }: { request: AddMenuRequest; onClose
 
   const pick = (type: string) => {
     onClose();
+    if (insert) {
+      void act('graph.insert_between', { type, from: insert.from, to: insert.to });
+      return;
+    }
     const link = request.pending;
     void add(type, {
       client: request.client,
@@ -59,7 +76,7 @@ export function AddMenu({ request, onClose }: { request: AddMenuRequest; onClose
       <input
         className={s.addSearch}
         autoFocus
-        placeholder={filter ? 'Modules that fit this port' : 'Search modules'}
+        placeholder={insert ? 'Modules that fit into this wire' : filter ? 'Modules that fit this port' : 'Search modules'}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         aria-label="Search modules"

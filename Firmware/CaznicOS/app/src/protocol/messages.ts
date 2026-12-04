@@ -50,6 +50,8 @@ export const PortDesc = z.looseObject({
   show_if: ShowIf.optional(),
   /** Named by a parameter's value (a display slot is "Value" on one screen type and "Label" on another). */
   names: PortNames.optional(),
+  /** Collecting input: consecutive inputs with the same group name are drawn as one input that takes several wires. */
+  group: z.string().optional(),
 });
 export type PortDesc = z.infer<typeof PortDesc>;
 
@@ -116,6 +118,8 @@ export const NodeTypeDescriptor = z.looseObject({
   /** More words the block search finds it by (English and German). */
   search: z.array(z.string()).optional(),
   expert: z.boolean().optional(),
+  /** A unit delay (Previous value, Remember): a feedback loop through it is allowed. */
+  breaks_loops: z.boolean().optional(),
   source: z.enum(['native', 'driver']),
   driver: DriverInfo.optional(),
   inputs: z.array(PortDesc),

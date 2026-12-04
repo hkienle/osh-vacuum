@@ -18,6 +18,7 @@ typedef struct {
 static const char kDescriptor[] = CZ_JSON( {
   "name": "Remember",
   "category": "logic",
+  "breaks_loops": true,
   "summary": "Keeps a number or on/off through switching off, e.g. the last speed stage.",
   "info": "The output is the kept value, one tick after the input changed. After switching on it is the value from before, until the input changes it.",
   "search": [ "remember", "merken", "memory", "speicher", "keep", "store", "save", "persist", "variable", "last", "letzte" ],

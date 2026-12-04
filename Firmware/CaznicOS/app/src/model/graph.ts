@@ -9,6 +9,7 @@ import type { ConfigDoc, ConfigNode, ParamValue, PortType, SettingPin } from '..
 import { AppError } from '../protocol/errors';
 import type { CatalogIndex } from './catalog';
 import { firstFitting, formatPortRef, parsePortRef, portShown, typesCompatible, type PortRef } from './ports';
+import { previousFits } from './wiring';
 
 export const CONFIG_FORMAT = 1;
 export const NODE_ID_PATTERN = /^[a-z][a-z0-9_]{0,15}$/;
@@ -258,6 +259,51 @@ export function insertBetween(
   const added = addNode(doc, catalog, { type: input.type, params: input.params ?? {}, x: input.x, y: input.y });
   const wiredIn = connect(added.doc, input.from, { node: added.id, port: ports.input });
   return { doc: connect(wiredIn, { node: added.id, port: ports.output }, input.to), id: added.id };
+}
+
+/**
+ * Links `from` → `to` through a new Previous value module (one tick of delay), which makes a feedback loop allowed.
+ * Used when a wire that would close a loop is dropped anyway. Returns the document and the new module's id.
+ */
+export function connectThroughPrevious(
+  doc: ConfigDoc,
+  catalog: CatalogIndex,
+  input: { from: PortRef; to: PortRef; x: number; y: number },
+): { doc: ConfigDoc; id: string } {
+  const outType = catalog.output(requireNode(doc, input.from.node).type, input.from.port)?.type;
+  const inType = catalog.input(requireNode(doc, input.to.node).type, input.to.port)?.type;
+  if (!outType || !inType) throw new AppError('not_found', 'Unknown port');
+  if (!catalog.get('previous')) throw new AppError('not_found', 'This firmware has no Previous value module');
+  if (!previousFits(outType, inType)) throw new AppError('bad_args', `A Previous value cannot carry ${outType} into ${inType}`);
+  const added = addNode(doc, catalog, { type: 'previous', x: input.x, y: input.y });
+  const wiredIn = connect(added.doc, input.from, { node: added.id, port: 'in' });
+  return { doc: connect(wiredIn, { node: added.id, port: 'out' }, input.to), id: added.id };
+}
+
+/**
+ * Puts an existing module into a link (a module dragged onto a wire): `from` → its first free fitting input, its first
+ * fitting output → `to`, at `at`. Only ports the module shows count; throws when none fits.
+ */
+export function insertNodeInto(
+  doc: ConfigDoc,
+  catalog: CatalogIndex,
+  input: { node: string; from: PortRef; to: PortRef; at?: { x: number; y: number } | undefined },
+): ConfigDoc {
+  const node = requireNode(doc, input.node);
+  const descriptor = catalog.get(node.type);
+  const outType = catalog.output(requireNode(doc, input.from.node).type, input.from.port)?.type;
+  const inType = catalog.input(requireNode(doc, input.to.node).type, input.to.port)?.type;
+  if (!descriptor || !outType || !inType) throw new AppError('not_found', 'Unknown module or port');
+  if (input.node === input.from.node || input.node === input.to.node) throw new AppError('bad_args', 'The module is already at an end of this link');
+  const values = catalog.effectiveParams(node);
+  const taken = new Set(doc.links.filter(([, t]) => nodeOf(t) === input.node).map(([, t]) => portOf(t)));
+  const into = firstFitting(descriptor.inputs, (p) => !taken.has(p.id) && portShown(p, values) && typesCompatible(outType, p.type));
+  const out = firstFitting(descriptor.outputs, (p) => portShown(p, values) && typesCompatible(p.type, inType));
+  if (!into || !out) throw new AppError('bad_args', `"${catalog.title(node)}" has no free input and output that fit this link`);
+  let next = disconnect(doc, input.to, input.from);
+  next = connect(next, input.from, { node: input.node, port: into.id });
+  next = connect(next, { node: input.node, port: out.id }, input.to);
+  return input.at ? moveNodes(next, { [input.node]: input.at }) : next;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

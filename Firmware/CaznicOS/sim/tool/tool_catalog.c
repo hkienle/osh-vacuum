@@ -80,6 +80,12 @@ static void portNotes( const cJSON * t_port ) {
     sep( &first );
     fputs( "pulse", stdout );
   }
+  if ( get( t_port, "group" ) ) {
+
+    sep( &first );
+    fputs( "collecting input ", stdout );
+    cell( jsonStr( t_port, "group", "" ) );
+  }
   if ( get( t_port, "info" ) ) {
 
     sep( &first );

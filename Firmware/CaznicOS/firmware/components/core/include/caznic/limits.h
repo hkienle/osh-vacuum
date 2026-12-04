@@ -19,6 +19,8 @@ enum {
   kExprTextMax     = 160,   // characters of an expression parameter
   kNumListMax      = 8,     // numbers in a num_list parameter
   kMaxPortsPerNode = 24,    // inputs + outputs of one node type
+  kPortGroupMax    = 8,     // inputs of one collecting input ("group")
+  kPortGroupNameMax = 24,   // characters of a group name
   kMaxParamsPerNode = 20,   // parameters of one node type (16 driver params + addr, mux_ch, text_size)
   kMaxSettings     = 32,    // pinned settings per configuration
   kMaxOverrides    = 16,    // simultaneously forced ports

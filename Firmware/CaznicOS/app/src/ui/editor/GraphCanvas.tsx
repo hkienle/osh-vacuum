@@ -1,8 +1,9 @@
 /**
- * The node canvas (PLAN §9.6): React Flow showing the working graph, the toolbar, the add menu and the empty state.
- * Behaviour lives in canvas-hooks.ts; this file assembles it.
+ * The node canvas (PLAN §9.6): React Flow showing the working graph, the toolbar, the add menu, the context menu, the
+ * hint beside a dragged wire and the empty state. Behaviour lives in canvas-hooks.ts and wire-drag.ts; this file
+ * assembles it.
  */
-import { useCallback, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useRef, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { Background, BackgroundVariant, MiniMap, Panel, ReactFlow, useReactFlow, useViewport } from '@xyflow/react';
 import { LayoutGrid, Maximize, Minus, Plus, Redo2, Undo2 } from 'lucide-react';
 import s from './editor.module.css';
@@ -16,7 +17,10 @@ import { NodeView } from './NodeView';
 import { ConnectionLine, WireEdge } from './WireEdge';
 import { AddMenu, type AddMenuRequest } from './AddMenu';
 import { DRAG_TYPE, useAddModule } from './add';
-import { FIT_OPTIONS, useCanvasKeys, useDeletion, useFlowEdges, useFlowNodes, useFocusNode, useNodeEvents, useWiring } from './canvas-hooks';
+import { FIT_OPTIONS, useCanvasKeys, useCanvasPointer, useDeletion, useFlowEdges, useFlowNodes, useFocusNode, useNodeEvents, useWiring } from './canvas-hooks';
+import { ContextMenu } from './ContextMenu';
+import { DragHint } from './DragHint';
+import { setEditor, useEditor } from './editor-state';
 
 const NODE_TYPES = { module: NodeView };
 const EDGE_TYPES = { wire: WireEdge };
@@ -27,7 +31,7 @@ const ICON = { size: 16, strokeWidth: 1.5 };
 export function GraphCanvas() {
   const configId = useStore((st) => st.graph.doc.id);
   const expert = useExpert();
-  const [menu, setMenu] = useState<AddMenuRequest | null>(null);
+  const menu = useEditor((st) => st.addMenu);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const wrapper = useRef<HTMLDivElement>(null);
 
@@ -35,8 +39,9 @@ export function GraphCanvas() {
     const rect = wrapper.current?.getBoundingClientRect();
     return rect ? { x: rect.left + rect.width / 2 - 140, y: rect.top + rect.height / 3 } : { x: 400, y: 300 };
   }, []);
-  const openMenuAt = useCallback((client: { x: number; y: number }) => setMenu({ client }), []);
-  const closeMenu = useCallback(() => setMenu(null), []);
+  const setMenu = useCallback((request: AddMenuRequest | null) => setEditor({ addMenu: request, menu: null }), []);
+  const openMenuAt = useCallback((client: { x: number; y: number }) => setMenu({ client }), [setMenu]);
+  const closeMenu = useCallback(() => setMenu(null), [setMenu]);
 
   const { nodes, onNodesChange } = useFlowNodes();
   const { edges, onEdgesChange } = useFlowEdges();
@@ -44,6 +49,7 @@ export function GraphCanvas() {
   const wiring = useWiring(setMenu);
   const onBeforeDelete = useDeletion();
   const drop = usePaletteDrop();
+  const pointerEvents = useCanvasPointer();
   useCanvasKeys(openMenuAt, pointer, centre);
   useFocusNode();
 
@@ -62,6 +68,7 @@ export function GraphCanvas() {
       onDoubleClick={onDoubleClick}
       onDragOver={drop.onDragOver}
       onDrop={drop.onDrop}
+      {...pointerEvents}
     >
       <ReactFlow
         nodes={nodes}
@@ -74,7 +81,6 @@ export function GraphCanvas() {
         {...wiring}
         onBeforeDelete={onBeforeDelete}
         onMoveEnd={(_e, viewport) => rememberView(configId, viewport)}
-        onPaneContextMenu={(e) => e.preventDefault()}
         connectionLineComponent={ConnectionLine}
         defaultViewport={saved}
         fitView={!saved}
@@ -96,9 +102,11 @@ export function GraphCanvas() {
         <CanvasToolbar onAdd={(e) => openMenuAt(belowButton(e))} />
         <ZoomControls />
         {expert && <MiniMap position="bottom-right" pannable zoomable ariaLabel="Overview" />}
+        <DragHint />
       </ReactFlow>
       {nodes.length === 0 && <EmptyCanvas onAdd={() => openMenuAt(centre())} />}
       {menu && <AddMenu request={menu} onClose={closeMenu} />}
+      <ContextMenu />
     </div>
   );
 }

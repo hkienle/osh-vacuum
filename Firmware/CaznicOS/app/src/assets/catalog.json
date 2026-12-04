@@ -1731,7 +1731,7 @@
     "rev": 1,
     "name": "Logic",
     "category": "logic",
-    "summary": "Combines up to four on/off signals: and, or, xor, nand, nor.",
+    "summary": "On when all, any or none of up to eight on/off signals are on (and, or, xor, nand, nor).",
     "search": [
       "and",
       "or",
@@ -1741,29 +1741,63 @@
       "both",
       "beide",
       "either",
-      "boolean"
+      "boolean",
+      "all of",
+      "any of",
+      "alle",
+      "irgendein",
+      "none",
+      "keiner"
     ],
-    "info": "Only connected inputs count. An input without a valid value counts as off.",
+    "info": "Wire up to eight signals into Inputs. Only connected inputs count. An input without a valid value counts as off.",
     "inputs": [
       {
         "id": "a",
         "name": "A",
-        "type": "bool"
+        "type": "bool",
+        "group": "Inputs"
       },
       {
         "id": "b",
         "name": "B",
-        "type": "bool"
+        "type": "bool",
+        "group": "Inputs"
       },
       {
         "id": "c",
         "name": "C",
-        "type": "bool"
+        "type": "bool",
+        "group": "Inputs"
       },
       {
         "id": "d",
         "name": "D",
-        "type": "bool"
+        "type": "bool",
+        "group": "Inputs"
+      },
+      {
+        "id": "e",
+        "name": "E",
+        "type": "bool",
+        "group": "Inputs"
+      },
+      {
+        "id": "f",
+        "name": "F",
+        "type": "bool",
+        "group": "Inputs"
+      },
+      {
+        "id": "g",
+        "name": "G",
+        "type": "bool",
+        "group": "Inputs"
+      },
+      {
+        "id": "h",
+        "name": "H",
+        "type": "bool",
+        "group": "Inputs"
       }
     ],
     "outputs": [
@@ -1776,29 +1810,29 @@
     "params": [
       {
         "id": "op",
-        "name": "Operation",
+        "name": "On when",
         "type": "enum",
         "default": "and",
         "options": [
           {
             "v": "and",
-            "label": "AND"
+            "label": "All of them are on (AND)"
           },
           {
             "v": "or",
-            "label": "OR"
+            "label": "Any of them is on (OR)"
           },
           {
             "v": "xor",
-            "label": "XOR"
+            "label": "An odd number is on (XOR)"
           },
           {
             "v": "nand",
-            "label": "NAND"
+            "label": "Not all are on (NAND)"
           },
           {
             "v": "nor",
-            "label": "NOR"
+            "label": "None is on (NOR)"
           }
         ]
       }
@@ -2549,6 +2583,7 @@
     "rev": 1,
     "name": "Remember",
     "category": "logic",
+    "breaks_loops": true,
     "summary": "Keeps a number or on/off through switching off, e.g. the last speed stage.",
     "info": "The output is the kept value, one tick after the input changed. After switching on it is the value from before, until the input changes it.",
     "search": [
@@ -2640,6 +2675,7 @@
     "rev": 1,
     "name": "Previous value",
     "category": "logic",
+    "breaks_loops": true,
     "summary": "The input's value from one tick (10 ms) ago. Needed in every feedback loop.",
     "search": [
       "previous",
@@ -2857,6 +2893,117 @@
         "name": "B",
         "type": "num",
         "default": 0
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "aggregate",
+    "rev": 1,
+    "name": "Sum / Min / Max",
+    "category": "math",
+    "summary": "The sum, smallest, largest or average of up to eight numbers.",
+    "search": [
+      "sum",
+      "summe",
+      "add",
+      "addieren",
+      "total",
+      "min",
+      "max",
+      "minimum",
+      "maximum",
+      "smallest",
+      "kleinste",
+      "largest",
+      "größte",
+      "average",
+      "mittelwert",
+      "durchschnitt"
+    ],
+    "info": "Wire up to eight numbers into Values. Only connected inputs with a valid value count; without any the result is invalid.",
+    "inputs": [
+      {
+        "id": "v1",
+        "name": "1",
+        "type": "num",
+        "group": "Values"
+      },
+      {
+        "id": "v2",
+        "name": "2",
+        "type": "num",
+        "group": "Values"
+      },
+      {
+        "id": "v3",
+        "name": "3",
+        "type": "num",
+        "group": "Values"
+      },
+      {
+        "id": "v4",
+        "name": "4",
+        "type": "num",
+        "group": "Values"
+      },
+      {
+        "id": "v5",
+        "name": "5",
+        "type": "num",
+        "group": "Values"
+      },
+      {
+        "id": "v6",
+        "name": "6",
+        "type": "num",
+        "group": "Values"
+      },
+      {
+        "id": "v7",
+        "name": "7",
+        "type": "num",
+        "group": "Values"
+      },
+      {
+        "id": "v8",
+        "name": "8",
+        "type": "num",
+        "group": "Values"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Result",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "op",
+        "name": "Result",
+        "type": "enum",
+        "default": "sum",
+        "options": [
+          {
+            "v": "sum",
+            "label": "Sum"
+          },
+          {
+            "v": "min",
+            "label": "Smallest"
+          },
+          {
+            "v": "max",
+            "label": "Largest"
+          },
+          {
+            "v": "average",
+            "label": "Average"
+          }
+        ]
       }
     ],
     "resources": [],

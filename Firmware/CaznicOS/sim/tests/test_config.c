@@ -142,6 +142,45 @@ static void test_descriptor_errors( void ) {
                            "/params/0/options/1" );
   node_type_t broken = { .type = "bad", .rev = 1, .descriptor = "{ not json" };
   TEST_ASSERT_EQUAL_STRING( "invalid_driver", errName( catalogAddNative( &broken, NULL ) ) );
+  expectDescriptorProblem( "{'name':'B','category':'math','summary':'s','breaks_loops':1}", "/breaks_loops" );
+}
+
+#define GROUP( t_ports ) "{'name':'B','category':'math','summary':'s','inputs':[" t_ports "]}"
+#define G_IN( t_id, t_type, t_group ) "{'id':'" t_id "','name':'X','type':'" t_type "','group':'" t_group "'}"
+
+// Collecting inputs (PLAN §9.6): 2 to 8 consecutive inputs of one type share a group name; outputs are never grouped.
+static void test_descriptor_groups( void ) {
+
+  expectDescriptorProblem( GROUP( G_IN( "a", "num", "V" ) ), "/inputs/1/group" );  // one input is no group
+  expectDescriptorProblem( GROUP( G_IN( "a", "num", "V" ) "," G_IN( "b", "bool", "V" ) ), "/inputs/1/group" );
+  expectDescriptorProblem( GROUP( G_IN( "a", "num", "V" ) "," G_IN( "b", "num", "V" ) ",{'id':'c','name':'C','type':'num'},"
+                                  G_IN( "d", "num", "V" ) "," G_IN( "e", "num", "V" ) ),
+                           "/inputs/3/group" );  // not consecutive
+  expectDescriptorProblem( GROUP( G_IN( "a", "num", "" ) "," G_IN( "b", "num", "" ) ), "/inputs/0/group" );
+  expectDescriptorProblem( GROUP( G_IN( "a", "num", "V" ) "," G_IN( "b", "num", "V" ) "," G_IN( "c", "num", "V" ) ","
+                                  G_IN( "d", "num", "V" ) "," G_IN( "e", "num", "V" ) "," G_IN( "f", "num", "V" ) ","
+                                  G_IN( "g", "num", "V" ) "," G_IN( "h", "num", "V" ) "," G_IN( "i", "num", "V" ) ),
+                           "/inputs/9/group" );  // nine
+  expectDescriptorProblem( "{'name':'B','category':'math','summary':'s','outputs':[{'id':'o','name':'O','type':'num','group':'V'}]}",
+                           "/outputs/0/group" );
+  TEST_ASSERT_EQUAL_STRING( "ok", errName( catalogAddNative( &(node_type_t){ .type = "grouped", .rev = 1,
+    .descriptor = "{\"name\":\"G\",\"category\":\"math\",\"summary\":\"s\",\"inputs\":["
+                  "{\"id\":\"a\",\"name\":\"A\",\"type\":\"num\",\"group\":\"V\"},"
+                  "{\"id\":\"b\",\"name\":\"B\",\"type\":\"num\",\"group\":\"V\"},"
+                  "{\"id\":\"c\",\"name\":\"C\",\"type\":\"bool\",\"group\":\"W\"},"
+                  "{\"id\":\"d\",\"name\":\"D\",\"type\":\"bool\",\"group\":\"W\"}]}" }, NULL ) ) );
+  TEST_ASSERT_TRUE( catalogRemove( "grouped" ) );
+}
+
+// A node type declares breaks_loops exactly when it runs a post step (a unit delay): the app's loop check reads the flag,
+// the device's validation the post step (PLAN §4.6).
+static void test_breaks_loops_matches_post( void ) {
+
+  for ( uint16_t k = 0; k < catalogCount(); ++k ) {
+
+    const catalog_entry_t * e = catalogAt( k );
+    TEST_ASSERT_EQUAL_MESSAGE( NULL != e->vt->post, jsonBool( e->json, "breaks_loops", false ), e->type );
+  }
 }
 
 // ---------------------------------------------------------------- parameter values
@@ -384,6 +423,8 @@ int main( void ) {
   RUN_TEST( test_native_catalog_shape );
   RUN_TEST( test_catalog_hash_and_lifecycle );
   RUN_TEST( test_descriptor_errors );
+  RUN_TEST( test_descriptor_groups );
+  RUN_TEST( test_breaks_loops_matches_post );
   RUN_TEST( test_param_types );
   RUN_TEST( test_param_expressions_and_ports );
   RUN_TEST( test_config_format_rules );

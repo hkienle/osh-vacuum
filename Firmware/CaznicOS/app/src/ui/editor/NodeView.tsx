@@ -3,8 +3,8 @@
  * left and outputs right in rows, each output with its live value; a few inline fields below. Fixed width.
  * Everything is read from the store by node id, so the canvas only passes the id.
  */
-import { memo, useEffect, useState, type KeyboardEvent } from 'react';
-import { Handle, Position, useConnection, type Node, type NodeProps } from '@xyflow/react';
+import { memo, useEffect, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type TouchEvent as ReactTouchEvent } from 'react';
+import { Handle, Position, useConnection, useReactFlowStoreApi, type Node, type NodeProps } from '@xyflow/react';
 import s from './editor.module.css';
 import { getState, useStore } from '../../state/store';
 import { useLiveValue } from '../../state/live';
@@ -19,6 +19,10 @@ import { useExpert } from '../hooks';
 import { formatPortValue } from '../format';
 import { CategoryGlyph } from './CategoryGlyph';
 import { NODE_WIDTH, NODE_WIDTH_WIDE, connectedInputs, connectedOutputs, idFollowingLabel } from './graph-view';
+import { setEditor, useEditor } from './editor-state';
+import { dragDoc, pickUpWire, type Link } from './wire-drag';
+import { setNodeParams } from './set-params';
+import { wouldLoop } from '../../model/wiring';
 
 export type ModuleNode = Node<{ id: string }, 'module'>;
 
@@ -47,18 +51,33 @@ export const NodeView = memo(function NodeView({ id, selected }: NodeProps<Modul
   const inline = inlineParams(descriptor, inputs, values);
   // An input whose value is edited inline below needs no fallback text on its row.
   const inlined = new Set(inline.map((p) => p.id));
-  const rows = Math.max(shownInputs.length, shownOutputs.length);
+  const items = inputItems(shownInputs, inputs);
+  const rows = Math.max(items.length, shownOutputs.length);
+  const linkInto = (port: string): Link | null => {
+    const to = `${id}.${port}`;
+    const link = links.find(([, t]) => t === to);
+    return link ? { from: link[0], to } : null;
+  };
+  const wiresFrom = (port: string): number => links.filter(([f]) => f === `${id}.${port}`).length;
 
   return (
     <div className={s.node} data-selected={selected} data-state={status ?? 'ok'} style={{ width: descriptor.wide ? NODE_WIDTH_WIDE : NODE_WIDTH }}>
       <NodeHeader node={node} descriptor={descriptor} />
       <div className={s.rows}>
-        {Array.from({ length: rows }, (_, i) => (
-          <div className={s.row} key={i}>
-            <InputCell nodeId={id} port={shownInputs[i]} values={values} inlined={inlined} connected={inputs} dragFrom={dragFrom} />
-            <OutputCell nodeId={id} port={shownOutputs[i]} connected={outputs} dragFrom={dragFrom} />
-          </div>
-        ))}
+        {Array.from({ length: rows }, (_, i) => {
+          const item = items[i];
+          const slots = item?.kind === 'group' ? item.slots.length : 1;
+          return (
+            <div className={s.row} key={i} style={slots > 1 ? { height: slots * ROW_HEIGHT } : undefined}>
+              {item?.kind === 'group' ? (
+                <GroupCell nodeId={id} item={item} linkInto={linkInto} dragFrom={dragFrom} />
+              ) : (
+                <InputCell nodeId={id} port={item?.port} values={values} inlined={inlined} link={item ? linkInto(item.port.id) : null} dragFrom={dragFrom} />
+              )}
+              <OutputCell nodeId={id} port={shownOutputs[i]} wires={shownOutputs[i] ? wiresFrom(shownOutputs[i]!.id) : 0} dragFrom={dragFrom} />
+            </div>
+          );
+        })}
       </div>
       <InlineFields nodeId={id} params={inline} values={values} />
       {/* Keyed by time: every new AI change mounts it again, so the flash runs once per change. */}
@@ -72,15 +91,22 @@ export const NodeView = memo(function NodeView({ id, selected }: NodeProps<Modul
 
 function NodeHeader({ node, descriptor }: { node: ConfigNode; descriptor: NodeTypeDescriptor }) {
   const expert = useExpert();
-  const [editing, setEditing] = useState(false);
+  const [editingHere, setEditing] = useState(false);
+  // "Rename" in the context menu asks for the same editor.
+  const renaming = useEditor((st) => st.renaming === node.id);
+  const editing = editingHere || renaming;
   const title = nodeTitle(node, descriptor);
+  const done = () => {
+    setEditing(false);
+    if (useEditor.getState().renaming === node.id) setEditor({ renaming: null });
+  };
   return (
     <div className={s.header} onDoubleClick={() => setEditing(true)}>
       <span className={s.glyph}>
         <CategoryGlyph category={descriptor.category} />
       </span>
       {editing ? (
-        <TitleEditor node={node} initial={title} onDone={() => setEditing(false)} />
+        <TitleEditor node={node} initial={title} onDone={done} />
       ) : (
         <span className={s.title} title="Double-click to rename">
           {title}
@@ -157,7 +183,9 @@ const STATE_TEXT: Record<string, string> = {
 // ---------------------------------------------------------------------------------------------------------------------
 // Ports
 
-type DragOrigin = { nodeId: string; portType: PortType; side: 'source' | 'target' } | null;
+type DragOrigin = { nodeId: string; portId: string; portType: PortType; side: 'source' | 'target' } | null;
+
+const ROW_HEIGHT = 24;
 
 /** The port a connection is being dragged from, so every handle can show whether it fits. */
 function useDragOrigin(): DragOrigin {
@@ -168,20 +196,72 @@ function useDragOrigin(): DragOrigin {
   const [nodeId, portId, side] = key.split('|') as [string, string, 'source' | 'target'];
   const node = findNode(doc, nodeId);
   const port = node && (side === 'source' ? catalog.output(node.type, portId) : catalog.input(node.type, portId));
-  return port ? { nodeId, portType: port.type, side } : null;
+  return port ? { nodeId, portId, portType: port.type, side } : null;
 }
 
-/** Whether a handle can take the connection being dragged; null when nothing is dragged. */
-function fits(origin: DragOrigin, nodeId: string, side: 'source' | 'target', type: PortType): boolean | null {
+/**
+ * Whether a handle can take the wire being dragged: true, false (dimmed), or 'loop' (it would close a loop; releasing
+ * there puts a Previous value in). Null when nothing is dragged.
+ */
+function fits(origin: DragOrigin, nodeId: string, portId: string, side: 'source' | 'target', type: PortType): boolean | 'loop' | null {
   if (!origin) return null;
-  if (origin.side === side || origin.nodeId === nodeId) return false;
-  return side === 'target' ? typesCompatible(origin.portType, type) : typesCompatible(type, origin.portType);
+  if (origin.side === side) return false;
+  const typeFits = side === 'target' ? typesCompatible(origin.portType, type) : typesCompatible(type, origin.portType);
+  if (!typeFits) return false;
+  const here = { node: nodeId, port: portId };
+  const there = { node: origin.nodeId, port: origin.portId };
+  const loop = side === 'target' ? wouldLoop(dragDoc(), getState().catalog.index, there, here) : wouldLoop(dragDoc(), getState().catalog.index, here, there);
+  return loop ? 'loop' : true;
 }
 
 function portTitle(port: PortDesc): string {
   const range = port.range ? ` · ${port.range[0]}–${port.range[1]}` : '';
   const unit = port.unit ? ` ${port.unit}` : '';
   return `${port.name} · ${port.type}${range}${unit}${port.info ? `\n${port.info}` : ''}`;
+}
+
+/** Hovering a port lights up its wires. */
+function hoverProps(ref: string, side: 'source' | 'target') {
+  return {
+    onPointerEnter: () => setEditor({ hoverPort: { ref, side } }),
+    onPointerLeave: () => {
+      if (useEditor.getState().hoverPort?.ref === ref) setEditor({ hoverPort: null });
+    },
+  };
+}
+
+interface InputHandleProps {
+  nodeId: string;
+  port: PortDesc;
+  /** The wire into this input, if any: dragging the input picks it up. */
+  link: Link | null;
+  dragFrom: DragOrigin;
+  style?: CSSProperties;
+}
+
+/** An input's port: a ring when free, filled when wired. A drag from a wired input picks up its wire. */
+function InputHandle({ nodeId, port, link, dragFrom, style }: InputHandleProps) {
+  const api = useReactFlowStoreApi();
+  const pickUp = (e: ReactMouseEvent | ReactTouchEvent) => {
+    if (!link || ('button' in e && e.button !== 0)) return;
+    pickUpWire(e.nativeEvent, api, link);
+  };
+  return (
+    <Handle
+      type="target"
+      position={Position.Left}
+      id={port.id}
+      className={s.handle}
+      style={style}
+      data-type={port.type}
+      data-filled={Boolean(link)}
+      data-fits={fits(dragFrom, nodeId, port.id, 'target', port.type) ?? undefined}
+      isConnectableStart={!link}
+      onMouseDown={pickUp}
+      onTouchStart={pickUp}
+      {...hoverProps(`${nodeId}.${port.id}`, 'target')}
+    />
+  );
 }
 
 interface InputCellProps {
@@ -191,27 +271,60 @@ interface InputCellProps {
   values: Record<string, ParamValue>;
   /** Parameters shown as inline fields. */
   inlined: Set<string>;
-  connected: Set<string>;
+  link: Link | null;
   dragFrom: DragOrigin;
 }
 
-function InputCell({ nodeId, port, values, inlined, connected, dragFrom }: InputCellProps) {
+function InputCell({ nodeId, port, values, inlined, link, dragFrom }: InputCellProps) {
   if (!port) return <span />;
-  const linked = connected.has(port.id);
-  const fallback = linked || (port.param && inlined.has(port.param)) ? null : defaultText(port, values);
+  const fallback = link || (port.param && inlined.has(port.param)) ? null : defaultText(port, values);
   return (
     <span className={s.inCell} title={portTitle(port)}>
-      <Handle
-        type="target"
-        position={Position.Left}
-        id={port.id}
-        className={s.handle}
-        data-type={port.type}
-        data-filled={linked}
-        data-fits={fits(dragFrom, nodeId, 'target', port.type) ?? undefined}
-      />
+      <InputHandle nodeId={nodeId} port={port} link={link} dragFrom={dragFrom} />
       <span className={s.portName}>{port.name}</span>
       {fallback !== null && <span className={s.fallback}>{fallback}</span>}
+    </span>
+  );
+}
+
+/** A row of the input column: a single input, or a collecting input (a group) drawn as one pill. */
+type InputItem = { kind: 'port'; port: PortDesc } | { kind: 'group'; name: string; members: PortDesc[]; slots: PortDesc[] };
+
+/**
+ * Groups the shown inputs. A collecting input shows a slot per wire and one free slot while it has room, so several
+ * wires end at one pill and the next one has a place to land.
+ */
+export function inputItems(shown: readonly PortDesc[], linked: ReadonlySet<string>): InputItem[] {
+  const items: InputItem[] = [];
+  for (let i = 0; i < shown.length; ) {
+    const port = shown[i]!;
+    if (!port.group) {
+      items.push({ kind: 'port', port });
+      i++;
+      continue;
+    }
+    const members: PortDesc[] = [];
+    while (i < shown.length && shown[i]!.group === port.group) members.push(shown[i++]!);
+    const used = members.filter((m) => linked.has(m.id));
+    const free = members.find((m) => !linked.has(m.id));
+    items.push({ kind: 'group', name: port.group, members, slots: free ? [...used, free] : used });
+  }
+  return items;
+}
+
+function GroupCell({ nodeId, item, linkInto, dragFrom }: { nodeId: string; item: Extract<InputItem, { kind: 'group' }>; linkInto(port: string): Link | null; dragFrom: DragOrigin }) {
+  const used = item.members.filter((m) => linkInto(m.id)).length;
+  const type = item.members[0]!.type;
+  return (
+    <span className={s.inCell} data-group title={`${item.name} · ${type} · up to ${item.members.length} wires`}>
+      <span className={s.pill} data-type={type} style={{ height: item.slots.length * ROW_HEIGHT - 8 }} aria-hidden />
+      {item.slots.map((port, k) => (
+        <InputHandle key={port.id} nodeId={nodeId} port={port} link={linkInto(port.id)} dragFrom={dragFrom} style={{ top: k * ROW_HEIGHT + ROW_HEIGHT / 2 }} />
+      ))}
+      <span className={s.portName}>{item.name}</span>
+      <span className={s.fallback}>
+        {used} of {item.members.length}
+      </span>
     </span>
   );
 }
@@ -227,11 +340,13 @@ function defaultText(port: PortDesc, params: Record<string, unknown>): string | 
 interface OutputCellProps {
   nodeId: string;
   port: PortDesc | undefined;
-  connected: Set<string>;
+  /** How many wires leave this output. */
+  wires: number;
   dragFrom: DragOrigin;
 }
 
-function OutputCell({ nodeId, port, connected, dragFrom }: OutputCellProps) {
+/** An output's port: filled when wired, with the number of wires when more than one; a bool output glows while true. */
+function OutputCell({ nodeId, port, wires, dragFrom }: OutputCellProps) {
   const value = useLiveValue(port ? `${nodeId}.${port.id}` : null);
   const flashing = usePulseFlash(port?.pulse ? value === true : false);
   if (!port) return <span />;
@@ -246,10 +361,18 @@ function OutputCell({ nodeId, port, connected, dragFrom }: OutputCellProps) {
         id={port.id}
         className={s.handle}
         data-type={port.type}
-        data-filled={on || flashing || (port.type !== 'bool' && connected.has(port.id))}
+        data-filled={wires > 0 || flashing}
+        data-on={on || undefined}
         data-flash={flashing || undefined}
-        data-fits={fits(dragFrom, nodeId, 'source', port.type) ?? undefined}
-      />
+        data-fits={fits(dragFrom, nodeId, port.id, 'source', port.type) ?? undefined}
+        {...hoverProps(`${nodeId}.${port.id}`, 'source')}
+      >
+        {wires > 1 && (
+          <span className={s.wireCount} title={`${wires} wires`}>
+            {wires}
+          </span>
+        )}
+      </Handle>
     </span>
   );
 }
@@ -302,7 +425,7 @@ function InlineFields({ nodeId, params, values }: { nodeId: string; params: Para
             param={resolveParam(param, values)}
             value={values[param.id]}
             size="s"
-            onChange={(value) => void act('graph.set_params', { node: nodeId, params: { [param.id]: value } })}
+            onChange={(value) => void setNodeParams(nodeId, { [param.id]: value })}
           />
         </label>
       ))}

@@ -11,6 +11,7 @@ import { tidyLayout } from '../../model/layout';
 import { migrateConfig } from '../../model/migrate';
 import { hasErrors, validateConfig } from '../../model/validate';
 import { typesCompatible } from '../../model/ports';
+import { linksHiddenBy } from '../../model/wiring';
 import { getSession } from '../../device/session';
 import { preview } from '../../device/preview';
 
@@ -21,6 +22,13 @@ const EditResult = (problems: ReturnType<typeof validateConfig>) => ({
   ok: !hasErrors(problems),
   problems,
 });
+
+/** Halfway between two modules and a little below, for a module put into the link between them. */
+function between(a: string, b: string): { x: number; y: number } {
+  const p = graph.findNode(doc(), a)?.ui;
+  const q = graph.findNode(doc(), b)?.ui;
+  return p && q ? { x: Math.round((p.x + q.x) / 2), y: Math.round((p.y + q.y) / 2) + 96 } : placement(a);
+}
 
 /** A free spot right of the rightmost node, or next to `near`. */
 function placement(near?: string): { x: number; y: number } {
@@ -142,15 +150,24 @@ export const graphCommands = {
   setParams: defineCommand({
     name: 'graph.set_params',
     title: 'Set module parameters',
-    description: 'Sets parameters of one module (see catalog_get for names, types and ranges). Single values take effect live.',
-    input: z.object({ node: NodeIdText, params: z.record(z.string(), ParamValueInput) }),
+    description:
+      'Sets parameters of one module (see catalog_get for names, types and ranges). Single values take effect live. ' +
+      'unlink_hidden also removes the links of ports the new values hide (show_if), in the same step.',
+    input: z.object({
+      node: NodeIdText,
+      params: z.record(z.string(), ParamValueInput),
+      unlink_hidden: z.boolean().optional().describe('Remove the links of ports the new values hide'),
+    }),
     needs: 'none',
     run: async (ctx, input) => {
       follow(ctx, 'configuration', input.node);
-      const next = graph.setParams(doc(), catalog(), input.node, input.params);
+      const hidden = input.unlink_hidden ? linksHiddenBy(doc(), catalog(), input.node, input.params) : [];
+      let next = graph.setParams(doc(), catalog(), input.node, input.params);
+      for (const [from, to] of hidden) next = graph.disconnect(next, ref(to), ref(from));
       const entries = Object.entries(input.params);
       const node = graph.findNode(next, input.node)!;
-      const structural = entries.length !== 1 || entries.some(([key]) => catalog().param(node.type, key)?.rebuild);
+      const structural =
+        hidden.length > 0 || entries.length !== 1 || entries.some(([key]) => catalog().param(node.type, key)?.rebuild);
       const edit = structural
         ? ({ kind: 'structure' } as const)
         : ({ kind: 'param', node: input.node, param: entries[0]![0], value: entries[0]![1] } as const);
@@ -166,18 +183,27 @@ export const graphCommands = {
   connect: defineCommand({
     name: 'graph.connect',
     title: 'Connect two ports',
-    description: 'Links an output port to an input port. An existing link into that input is replaced.',
-    input: z.object({ from: PortRefText.describe('Output port'), to: PortRefText.describe('Input port') }),
+    description:
+      'Links an output port to an input port. An existing link into that input is replaced. A link that closes a feedback ' +
+      'loop needs a unit delay in it: pass insert_previous to put a Previous value module into the link.',
+    input: z.object({
+      from: PortRefText.describe('Output port'),
+      to: PortRefText.describe('Input port'),
+      insert_previous: z.boolean().optional().describe('Link through a new Previous value module (for a feedback loop)'),
+    }),
     needs: 'none',
     run: async (ctx, input) => {
       const from = ref(input.from);
       const to = ref(input.to);
       assertCompatible(from.node, from.port, to.node, to.port);
       follow(ctx, 'configuration');
-      return EditResult(commitEdit(graph.connect(doc(), from, to), { kind: 'structure' }));
+      if (!input.insert_previous) return { ...EditResult(commitEdit(graph.connect(doc(), from, to), { kind: 'structure' })), id: null };
+      const { doc: next, id } = graph.connectThroughPrevious(doc(), catalog(), { from, to, ...between(from.node, to.node) });
+      return { ...EditResult(commitEdit(next, { kind: 'structure' })), id };
     },
-    summarize: (input) => `${input.from} → ${input.to}`,
-    describe: (input, _result, names) => `${names.ref(input.from)} → ${names.ref(input.to)}`,
+    summarize: (input) => `${input.from} → ${input.insert_previous ? 'previous value → ' : ''}${input.to}`,
+    describe: (input, result, names) =>
+      `${names.ref(input.from)} → ${result.id ? `${names.module(result.id)} → ` : ''}${names.ref(input.to)}`,
   }),
 
   disconnect: defineCommand({
@@ -199,18 +225,51 @@ export const graphCommands = {
     name: 'graph.reconnect',
     title: 'Move a link',
     description: 'Moves one end of a link (dragging a wire end) in one step.',
-    input: z.object({ old_from: PortRefText, old_to: PortRefText, from: PortRefText, to: PortRefText }),
+    input: z.object({
+      old_from: PortRefText,
+      old_to: PortRefText,
+      from: PortRefText,
+      to: PortRefText,
+      insert_previous: z.boolean().optional(),
+    }),
     needs: 'none',
     mcp: false,
     run: async (_ctx, input) => {
       const from = ref(input.from);
       const to = ref(input.to);
       assertCompatible(from.node, from.port, to.node, to.port);
-      const next = graph.connect(graph.disconnect(doc(), ref(input.old_to), ref(input.old_from)), from, to);
+      const without = graph.disconnect(doc(), ref(input.old_to), ref(input.old_from));
+      const next = input.insert_previous
+        ? graph.connectThroughPrevious(without, catalog(), { from, to, ...between(from.node, to.node) }).doc
+        : graph.connect(without, from, to);
       return EditResult(commitEdit(next, { kind: 'structure' }));
     },
     summarize: (input) => `${input.from} → ${input.to}`,
     describe: (input, _result, names) => `${names.ref(input.from)} → ${names.ref(input.to)}`,
+  }),
+
+  insertNode: defineCommand({
+    name: 'graph.insert_node',
+    title: 'Put a module into a link',
+    description:
+      'Puts an existing module into a link: from → its first free fitting input, its first fitting output → to (a module ' +
+      'dragged onto a wire). Optionally moves it to x, y.',
+    input: z.object({
+      node: NodeIdText,
+      from: PortRefText.describe('Output port of the existing link'),
+      to: PortRefText.describe('Input port of the existing link'),
+      x: z.number().optional(),
+      y: z.number().optional(),
+    }),
+    needs: 'none',
+    run: async (ctx, input) => {
+      const at = input.x !== undefined && input.y !== undefined ? { x: input.x, y: input.y } : undefined;
+      const next = graph.insertNodeInto(doc(), catalog(), { node: input.node, from: ref(input.from), to: ref(input.to), at });
+      follow(ctx, 'configuration', input.node);
+      return EditResult(commitEdit(next, { kind: 'structure' }));
+    },
+    summarize: (input) => `${input.node} into ${input.from} → ${input.to}`,
+    describe: (input, _result, names) => `${names.module(input.node)} into ${names.ref(input.from)} → ${names.ref(input.to)}`,
   }),
 
   insertBetween: defineCommand({
@@ -229,10 +288,7 @@ export const graphCommands = {
     run: async (ctx, input) => {
       const from = ref(input.from);
       const to = ref(input.to);
-      const a = graph.findNode(doc(), from.node)?.ui;
-      const b = graph.findNode(doc(), to.node)?.ui;
-      const at = a && b ? { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) + 96 } : placement(from.node);
-      const { doc: next, id } = graph.insertBetween(doc(), catalog(), { ...input, from, to, ...at });
+      const { doc: next, id } = graph.insertBetween(doc(), catalog(), { ...input, from, to, ...between(from.node, to.node) });
       follow(ctx, 'configuration', id);
       const problems = commitEdit(next, { kind: 'structure' });
       patch('graph', { selection: [id] });

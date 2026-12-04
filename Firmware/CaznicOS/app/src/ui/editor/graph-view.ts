@@ -8,6 +8,9 @@ import type { CatalogIndex } from '../../model/catalog';
 import { findNode, nodeOf, portOf, slugNodeId, uniqueNodeId } from '../../model/graph';
 
 export const NODE_WIDTH = 208;
+
+/** Framing: pixels around the modules (React Flow 13 reads a number as px); the top leaves room for the toolbars. */
+export const FIT_OPTIONS = { padding: { top: 72, right: 48, bottom: 48, left: 48 }, maxZoom: 1, duration: 200 } as const;
 export const NODE_WIDTH_WIDE = 272;
 
 /** Two numeric ranges that do not match, e.g. a 0–400 mm distance feeding a 0–100 % speed. */

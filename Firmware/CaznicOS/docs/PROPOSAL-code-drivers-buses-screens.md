@@ -1,7 +1,7 @@
 # Proposal: custom blocks, SPI and UART, display screens, logic blocks, settings, editor handling
 
 **Status:** v2 approved 2026-12-04; built milestone by milestone (§6). Done: M17 set values and settings, M18 screens
-and the device menu, M19 logic blocks and search words.
+and the device menu, M19 logic blocks and search words, M20 the node editor (§9).
 
 **What v2 changes:**
 - It folds in Fable's review of v1: blockers B1–B3, important I1–I7, and the proposed cuts.
@@ -576,34 +576,35 @@ Actuators are split out. Each milestone is one commit, reviewed.
 
 ### 9.1 Rules
 
-"Today" was checked in the code and by hand in the simulator (December 2026).
+The table was checked against the code and by hand in the simulator in December 2026; M20 built the missing rows.
+Each row has an e2e test, with the mouse and with touch emulation (`shells/web/e2e/editor.spec.ts`).
 
-| Situation | Behaviour (target) | Today |
+| Situation | Behaviour (target) | Since M20 |
 |---|---|---|
-| **Output port** | Any number of wires (fan-out). A small number shows how many when there are more than 1. Filled when wired; a bool output also glows while true | fan-out yes; no count; a bool output is filled while true, not when wired |
-| **Input port** | Exactly one wire. A filled glyph when wired, a ring when free | yes, both |
+| **Output port** | Any number of wires (fan-out). A small number shows how many when there are more than 1. Filled when wired; a bool output also glows while true | yes |
+| **Input port** | Exactly one wire. A filled glyph when wired, a ring when free | yes |
 | **Which types fit** | num and bool convert into each other and into text; color and text only into their own type. Unchanged | yes |
-| **Collecting inputs** (new) | Logic "Any of / All of" and Math "Sum / Min / Max" get one wide input that takes up to 8 wires, drawn as a pill. The only place where several wires end at one point | — |
-| **Dragging a new wire** | From an output or from any input. Fitting ports stay, the others dim, the one under the pointer grows. Snap radius 24 px (40 px on touch). The canvas pans when the pointer reaches its edge. Releasing over a module's body connects to its first free fitting port | dimming and growing yes; snap 20 px (library default) everywhere; edge panning yes; no body drop |
-| **Drop on an occupied input** | Replaces the old wire. While hovering, the old wire turns dashed and "replaces Speed › Value" appears; one undo step | replaces without a hint; one undo step brings the old wire back |
+| **Collecting inputs** (new) | Logic "Any of / All of" and Math "Sum / Min / Max" get one wide input that takes up to 8 wires, drawn as a pill. The only place where several wires end at one point | yes: Logic has inputs A–H as *Inputs*, the new Sum / Min / Max has *Values*; port key `group` |
+| **Dragging a new wire** | From an output or from any input. Fitting ports stay, the others dim, the one under the pointer grows. Snap radius 24 px (40 px on touch). The canvas pans when the pointer reaches its edge. Releasing over a module's body connects to its first free fitting port | yes; a drop on a module's body says where it goes ("connects to Mix › A") or "No free input here fits" |
+| **Drop on an occupied input** | Replaces the old wire. While hovering, the old wire turns dashed and "replaces Speed › Value" appears; one undo step | yes |
 | **Drop on empty canvas** | Opens the add menu, "Modules that fit this port"; the new module is connected | yes |
-| **Drag starting at a connected input** | Picks up its wire: it can be dropped on another input, or removed by dropping it on empty canvas | starts a second wire from that input (the old one stays until the new one lands; on empty canvas the add menu opens). A wire is moved only by grabbing its very end |
-| **Move a wire end** | Grab either end and drop it on another fitting port; one undo step | yes, both ends |
-| **Remove a wire** | Click or tap it to select it (16 px hit area): a small bar on it with **Remove** and **Insert module**. Also Delete/Backspace, right-click → Remove, or drag its end into empty space | click selects (accent colour), Delete/Backspace removes, dragging an end into empty space removes; no bar, no right-click. On touch only the drag-off |
-| **Context menus** | Wire: Remove, Insert module. Port: Disconnect, Connect to… Module: Duplicate, Rename, Disconnect all, Delete. Canvas: Add module, Paste, Tidy up | none (right-click is suppressed) |
-| **Loops** | A wire that would close a loop without "Previous value" is refused while dragging, with "Would make a loop – insert Previous value?"; dropping it anyway inserts one | allowed, then "Feedback loop without a Previous value module" in the problems bar |
-| **Type mismatch** | Refused while dragging, with a line saying which types fit | refused; unfitting ports dim; no explanation |
+| **Drag starting at a connected input** | Picks up its wire: it can be dropped on another input, or removed by dropping it on empty canvas | yes, also with a finger |
+| **Move a wire end** | Grab either end and drop it on another fitting port; one undo step | yes with the mouse; with a finger: pick the wire up at its input, or choose another source in the port menu or the inspector |
+| **Remove a wire** | Click or tap it to select it (16 px hit area): a small bar on it with **Remove** and **Insert module**. Also Delete/Backspace, right-click → Remove, or drag its end into empty space | yes, also with a finger (tap, then the bar) |
+| **Context menus** | Wire: Remove, Insert module. Port: Disconnect, Connect to… Module: Duplicate, Rename, Disconnect all, Delete. Canvas: Add module, Paste, Tidy up | yes: right-click, long-press, the menu key or Shift+F10 |
+| **Loops** | A wire that would close a loop without "Previous value" is refused while dragging, with "Would make a loop – insert Previous value?"; dropping it anyway inserts one | yes: "Would make a loop – release to insert a Previous value"; where a Previous value cannot carry the type the line says so and the drop is refused. Remember breaks loops too (`breaks_loops`) |
+| **Type mismatch** | Refused while dragging, with a line saying which types fit | yes, e.g. "Text does not go into number: a text output only goes into text inputs." |
 | **Range mismatch** | The wire carries an "Insert Map range" badge | yes |
-| **Self-connection** | Refused (also between two ports of one module: that is a loop) | yes |
-| **Insert into a wire** | Dragging a module onto a wire inserts it when its ports fit; the wire highlights first. Also from the wire's bar | only Map range, from its badge |
+| **Self-connection** | Refused (also between two ports of one module: that is a loop) | yes, shown as a loop |
+| **Insert into a wire** | Dragging a module onto a wire inserts it when its ports fit; the wire highlights first. Also from the wire's bar | yes, any module that fits; also from the wire's menu |
 | **Delete a module** | Its wires go too; one undo step. Several modules: their count in the undo label | yes |
 | **Copy, duplicate, paste** | The wires between the copied modules come along, wires from outside do not | yes |
-| **Hover** | A wire shows its live value, type, range and the last 10 s. Hovering a port highlights its wires; a selected module highlights all of its wires | wire hover yes; no port or module highlighting |
-| **Keyboard** | Tab through the modules; Enter opens the inspector; arrow keys move. In the inspector each input has **Source** (a list of fitting outputs) and each output **Goes to**: the keyboard and screen-reader way to wire | Tab, arrow keys, Delete, A, F, Home, ⌘A, ⌘D, ⌘C/⌘V yes; wiring by keyboard not possible |
-| **Touch** | Long-press a port to drag a wire; tap a wire for its bar; two fingers pan and zoom | port drags and pinch zoom work; no long-press, no bar |
-| **Escape** | Cancels a wire being dragged, closes menus, then clears the selection | closes the add menu and inline editing, unselects a focused module or wire; does not cancel a dragged wire |
+| **Hover** | A wire shows its live value, type, range and the last 10 s. Hovering a port highlights its wires; a selected module highlights all of its wires | yes |
+| **Keyboard** | Tab through the modules; Enter opens the inspector; arrow keys move. In the inspector each input has **Source** (a list of fitting outputs) and each output **Goes to**: the keyboard and screen-reader way to wire | yes; in the inspector a collecting input lists its sources and adds one with *Add a source…* |
+| **Touch** | Long-press a port to drag a wire; tap a wire for its bar; two fingers pan and zoom | yes, with one change: a port drags at once, without a long-press, because waiting before every wire is slow; a long-press anywhere opens the context menu, as a right-click does |
+| **Escape** | Cancels a wire being dragged, closes menus, then clears the selection | yes |
 | **Simple mode** | Expert-only ports stay visible while a wire uses them | yes |
-| **Hidden ports** (`show_if`, new with the screens) | A wired port that a parameter change would hide makes that change ask first and name the wires that go | — (no port has `show_if` yet) |
+| **Hidden ports** (`show_if`, new with the screens) | A wired port that a parameter change would hide makes that change ask first and name the wires that go | yes: "Remove a wire?" names the wires; the change and the removal are one undo step |
 
 ### 9.2 Done means
 

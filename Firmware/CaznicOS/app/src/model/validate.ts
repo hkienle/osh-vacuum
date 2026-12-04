@@ -9,6 +9,7 @@ import type { ConfigDoc, ParamDesc, ParamValue, Problem } from '../protocol/mess
 import { CatalogIndex, parseAddr } from './catalog';
 import { CONFIG_FORMAT, NODE_ID_PATTERN, RESERVED_NODE_ID, nodeOf, sameValue } from './graph';
 import { parsePortRef, typesCompatible } from './ports';
+import { breaksLoops } from './wiring';
 
 export const LIMITS = { nodes: 64, links: 160, driverNodes: 8, ledPixels: 256, docBytes: 32 * 1024 };
 const INA237_ADDR = 0x45;
@@ -33,7 +34,7 @@ export function validateConfig(doc: ConfigDoc, catalog: CatalogIndex): Problem[]
   checkLimits(doc, catalog, push);
   checkNodes(doc, catalog, push);
   checkLinks(doc, catalog, push);
-  checkCycles(doc, push);
+  checkCycles(doc, catalog, push);
   checkResources(doc, catalog, push);
   checkSettings(doc, catalog, push);
   addWarnings(doc, catalog, push);
@@ -135,9 +136,9 @@ function checkLinks(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
   }
 }
 
-/** A cycle is allowed only through a `previous` node (unit delay). */
-function checkCycles(doc: ConfigDoc, push: Push): void {
-  const delay = new Set(doc.nodes.filter((n) => n.type === 'previous').map((n) => n.id));
+/** A cycle is allowed only through a unit delay (Previous value, Remember: `breaks_loops`). */
+function checkCycles(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
+  const delay = new Set(doc.nodes.filter((n) => breaksLoops(catalog, n.type)).map((n) => n.id));
   const edges = new Map<string, string[]>();
   for (const [from, to] of doc.links) {
     const a = nodeOf(from);

@@ -117,6 +117,7 @@ static void checkHeader( check_t * t_c, const cJSON * t_j, node_desc_t * t_d ) {
   optional( t_c, t_j, "expert", "", cJSON_IsBool, "true or false" );
   optional( t_c, t_j, "wide", "", cJSON_IsBool, "true or false" );
   optional( t_c, t_j, "search", "", isWordList, "a list of words (1 to 32 characters)" );
+  optional( t_c, t_j, "breaks_loops", "", cJSON_IsBool, "true or false" );
   const cJSON * dash = jsonGet( t_j, "dashboard" );
   if ( dash && !cJSON_IsString( jsonGet( dash, "widget" ) ) ) {
 
@@ -284,6 +285,53 @@ static void linkPortParams( check_t * t_c, node_desc_t * t_d, const cJSON * t_in
       char path[64];
       snprintf( path, sizeof path, "/outputs/%u/param", k );
       fail( t_c, path, "only inputs take their default from a parameter" );
+    }
+  }
+}
+
+// A collecting input (PLAN §9.6): consecutive inputs of one type that share a "group" name are drawn as one input that
+// takes up to kPortGroupMax wires. Outputs are never grouped.
+static void checkGroups( check_t * t_c, const node_desc_t * t_d, const cJSON * t_inputs, const cJSON * t_outputs ) {
+
+  char         path[64];
+  const char * open    = NULL;  // the group being read
+  uint8_t      members = 0;
+  for ( uint8_t k = 0; k <= t_d->inCount; ++k ) {
+
+    const cJSON * g    = k < t_d->inCount ? jsonGet( cJSON_GetArrayItem( t_inputs, k ), "group" ) : NULL;
+    const char *  name = cJSON_IsString( g ) ? g->valuestring : NULL;
+    snprintf( path, sizeof path, "/inputs/%u/group", k );
+    if ( g && ( !name || !name[0] || strlen( name ) > kPortGroupNameMax ) ) {
+
+      fail( t_c, path, "group must be a name of 1 to %d characters", kPortGroupNameMax );
+    }
+    bool same = name && open && 0 == strcmp( name, open );
+    if ( same && t_d->inputs[k].type != t_d->inputs[k - 1].type ) {
+
+      fail( t_c, path, "the inputs of a group must have one type" );
+    }
+    if ( !same && open && ( members < 2 || members > kPortGroupMax ) ) {
+
+      fail( t_c, path, "a group has 2 to %d inputs", kPortGroupMax );
+    }
+    for ( uint8_t j = 0; name && !same && j + 1 < k; ++j ) {
+
+      const cJSON * earlier = jsonGet( cJSON_GetArrayItem( t_inputs, j ), "group" );
+      if ( cJSON_IsString( earlier ) && 0 == strcmp( earlier->valuestring, name ) ) {
+
+        fail( t_c, path, "the inputs of group \"%s\" must follow each other", name );
+        break;
+      }
+    }
+    members = same ? members + 1 : 1;
+    open    = name;
+  }
+  for ( uint8_t k = 0; k < t_d->outCount; ++k ) {
+
+    if ( jsonGet( cJSON_GetArrayItem( t_outputs, k ), "group" ) ) {
+
+      snprintf( path, sizeof path, "/outputs/%u/group", k );
+      fail( t_c, path, "only inputs can be grouped" );
     }
   }
 }
@@ -611,6 +659,7 @@ bool descriptorParse( const cJSON * t_json, node_desc_t * t_out, problems_t * t_
   parsePorts( &c, outs, "outputs", t_out->outputs );
   linkPortParams( &c, t_out, ins, outs );
   checkUniquePorts( &c, t_out );
+  checkGroups( &c, t_out, ins, outs );
   checkResources( &c, t_json, t_out );
   if ( !c.ok ) {
 
