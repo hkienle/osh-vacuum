@@ -1,0 +1,41 @@
+{
+  "$schema": "../../../schema/package-1.schema.json",
+  "driver": 1, "id": "demo_servo", "version": "1.0.0",
+  "name": "Demo servo", "summary": "One hobby servo on a PCA9685 (code example)", "category": "actuator",
+  "vendor": "NXP", "search": ["demo", "example", "servo", "pwm", "Beispiel"],
+  "links": { "product": "https://www.adafruit.com/product/815", "datasheet": "https://www.nxp.com/docs/en/data-sheet/PCA9685.pdf" },
+  "bus": "i2c",
+  "i2c": { "addr": ["0x40", "0x41", "0x42", "0x43", "0x44", "0x46", "0x47"], "current_ma": 10 },
+  "period_ms": 100,
+  "write": { "min_ms": 20 },
+  "params": [
+    { "id": "min_ms", "name": "Pulse at 0°", "type": "num", "unit": "ms", "default": 1, "min": 0.5, "max": 1.5, "step": 0.01, "live": true, "expert": true,
+      "info": "Most servos take 1–2 ms. Widen the range if a servo turns less than it could." },
+    { "id": "max_ms", "name": "Pulse at 180°", "type": "num", "unit": "ms", "default": 2, "min": 1.5, "max": 2.5, "step": 0.01, "live": true, "expert": true }
+  ],
+  "inputs": [
+    { "id": "angle", "name": "Angle", "type": "num", "unit": "°", "range": [0, 180], "default": 90 },
+    { "id": "fault", "name": "Fault", "type": "num", "default": 0, "expert": true,
+      "info": "Test failures: 1 endless loop, 2 bad memory read." }
+  ],
+  "outputs": [
+    { "id": "mode1", "name": "MODE1 register", "type": "num", "decimals": 0, "expert": true }
+  ],
+  "actuator": { "moves": "the demo servo", "safe": ["FD 10"] },
+  "code": { "abi": 1, "wasm_sha256": "a9d9f3f80fe0234a029de7a31f561102cbebb411eb38a54ee1f525fc0a3e3182" },
+  "tests": [
+    { "name": "center",
+      "detect": ["w 02", "r E2", "w 05", "r E0"],
+      "init": ["w 00 10", "w FE 79", "w 00 20", "w 01 04"],
+      "inputs": { "angle": 90 },
+      "write": ["w 06 00 00 33 01"],
+      "poll": ["w 00", "r 20"],
+      "expect": { "mode1": 32 },
+      "safe": ["w FD 10", "w 00 10"] },
+    { "name": "clamped",
+      "init": ["w 00 10", "w FE 79", "w 00 20", "w 01 04"],
+      "inputs": { "angle": 200 },
+      "write": ["w 06 00 00 9A 01"],
+      "safe": ["w FD 10", "w 00 10"] }
+  ]
+}

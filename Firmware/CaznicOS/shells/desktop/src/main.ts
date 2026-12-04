@@ -7,6 +7,7 @@ import { call } from './ipc';
 import { nativeProvider } from './native-transport';
 import { nativeFlasher } from './flasher';
 import { mcpHost, serveMcp } from './mcp-host';
+import { buildDriver } from './driver-build';
 import { simProvider } from '@caznic/sim';
 
 const platform: Platform = {
@@ -25,6 +26,8 @@ const platform: Platform = {
     set: (key, value) => call('prefs_set', { key, value }),
   },
   openExternal: (url) => void call('open_external', { url }).catch(() => undefined),
+  // Code blocks (M23): clang and wasm-ld as WebAssembly, loaded on the first build.
+  buildDriver,
 };
 
 // "Try without a device": the real firmware core as WebAssembly, its storage kept in the webview's IndexedDB.
