@@ -33,5 +33,9 @@ typedef struct {
 } drv_code_stats_t;
 bool drvCodeStats( const node_ctx_t * t_n, drv_code_stats_t * t_out );
 
+// True while a retired actuator's STOP job has not run yet: the scheduler no longer sees it, so sleep and resets wait
+// for this as they wait for the held ones (its drv_stop may not send then; the safe bytes follow it).
+bool drvCodeActuatorStopping( void );
+
 // Pool entries in use (tests).
 int drvCodeSlotsUsed( void );

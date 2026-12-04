@@ -275,6 +275,22 @@ static void test_wasm_argument_errors( void ) {
   }
 }
 
+// A module upload the command never took (its manifest failed first) is dropped: three refused commands in a row
+// would otherwise fill both upload slots, and a used handle is gone ("expired").
+static void test_unused_module_upload_is_dropped( void ) {
+
+  static const char         kBroken[] = "{\"id\":\"t_sum\",";
+  static const char * const kCmds[]   = { "drv.check", "drv.test", "drv.install" };
+  for ( int k = 0; k < 3; ++k ) {
+
+    char     json[160];
+    unsigned w = upWasm();
+    snprintf( json, sizeof json, "{'cmd':'%s','x':%u,'wasm':%u}", kCmds[k], up( kBroken, sizeof kBroken - 1 ), w );
+    cJSON_Delete( linkEnvRequest( USB, json ) );
+    expectErr( req( "{'cmd':'xfer.drop','x':%u}", w, 0 ), "expired", "" );
+  }
+}
+
 static void test_hash_mismatch_is_invalid_driver( void ) {
 
   static const uint8_t kOther[] = { 0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00, 0x42 };
@@ -445,6 +461,7 @@ int main( void ) {
   RUN_TEST( test_check );
   RUN_TEST( test_test_logic );
   RUN_TEST( test_wasm_argument_errors );
+  RUN_TEST( test_unused_module_upload_is_dropped );
   RUN_TEST( test_hash_mismatch_is_invalid_driver );
   RUN_TEST( test_refused_module_or_unsupported );
   RUN_TEST( test_manifest_cap_too_large );

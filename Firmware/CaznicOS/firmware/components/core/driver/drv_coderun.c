@@ -12,6 +12,7 @@
 #include "base/mem.h"
 #include "caznic_driver.h"
 #include "services/i2cbus.h"
+#include "services/safety.h"
 #include "services/spibus.h"
 #include "services/storage.h"
 #include "services/uartport.h"
@@ -174,6 +175,7 @@ void codeRunSetup( code_run_t * t_r, const drv_model_t * t_m, uint8_t t_addr, in
   strCopy( t_r->id, sizeof t_r->id, t_m->id );
   strCopy( t_r->sha256, sizeof t_r->sha256, t_m->sha256 );
   t_r->backend  = t_m->backend;
+  t_r->actuator = t_m->actuator;
   t_r->bus      = t_m->bus;
   t_r->addr     = t_addr;
   t_r->muxCh    = t_muxCh;
@@ -355,11 +357,46 @@ static int32_t doUart( code_run_t * t_r, drv_bus_t * t_b, vm_io_t * t_io ) {
   return ERR_OK == err || ERR_TIMEOUT == err ? (int32_t)io.got : czErr( err );  // a timeout returns what came
 }
 
+// Held now: by its node (the io task sets held at any time), or, where no node holds it (drv.test, the STOP job of a
+// retired node), by safety itself. A vector run moves nothing and is never held by safety.
+static bool heldNow( const code_run_t * t_r ) {
+
+  const drv_bus_t * b = t_r->via ? t_r->via : &t_r->real;
+  return t_r->held || ( t_r->actuator && !b->virtualTime && safetyActuatorsHeld() );
+}
+
+static void lockBus( uint8_t t_bus, bool t_lock ) {
+
+  switch ( t_bus ) {
+
+    case DRV_BUS_I2C: t_lock ? i2cbusLock() : i2cbusUnlock(); break;
+    case DRV_BUS_SPI: t_lock ? spibusLock() : spibusUnlock(); break;
+    case DRV_BUS_UART: t_lock ? uartportLock() : uartportUnlock(); break;
+    default: break;
+  }
+}
+
+static int32_t transfer( code_run_t * t_r, drv_bus_t * t_b, vm_io_t * t_io ) {
+
+  if ( heldNow( t_r ) && VM_FN_SAFE != t_r->curFn && !allowedWhileHeld( t_io ) ) {
+
+    return CZ_ERR_REFUSED;  // drv_safe may send: it is how the package holds the device
+  }
+  switch ( t_io->kind ) {
+
+    case VM_IO_SPI: return doSpi( t_r, t_b, t_io );
+    case VM_IO_UART_WRITE:
+    case VM_IO_UART_READ:
+    case VM_IO_UART_AVAILABLE: return doUart( t_r, t_b, t_io );
+    default: return doI2c( t_r, t_b, t_io );
+  }
+}
+
 static int32_t hostIo( void * t_ctx, vm_io_t * t_io ) {
 
   code_run_t * r = t_ctx;
   drv_bus_t *  b = r->via ? r->via : &r->real;
-  t_io->waitUs   = 0;  // bus-lock waits are charged as import time (see the open risks of M23-C)
+  t_io->waitUs   = 0;
   if ( !busOf( t_io->kind, r->bus ) ) {
 
     return CZ_ERR_UNSUPPORTED;  // code logic (bus none) gets it for every bus import
@@ -372,18 +409,21 @@ static int32_t hostIo( void * t_ctx, vm_io_t * t_io ) {
 
     return CZ_ERR_REFUSED;
   }
-  if ( r->held && VM_FN_SAFE != r->curFn && !allowedWhileHeld( t_io ) ) {
+  // The bus lock stays taken across the hold check and the transfer (§2.5): a hold sets held before it takes the same
+  // lock for its safe bytes, so a send either sees it or goes out before them. Not charged: the wait for that lock.
+  // UART receive (it waits for bytes) and available only read and run unlocked.
+  bool lock = !b->virtualTime && VM_IO_UART_READ != t_io->kind && VM_IO_UART_AVAILABLE != t_io->kind;
+  if ( !lock ) {
 
-    return CZ_ERR_REFUSED;  // drv_safe may send: it is how the package holds the device
+    return transfer( r, b, t_io );
   }
-  switch ( t_io->kind ) {
-
-    case VM_IO_SPI: return doSpi( r, b, t_io );
-    case VM_IO_UART_WRITE:
-    case VM_IO_UART_READ:
-    case VM_IO_UART_AVAILABLE: return doUart( r, b, t_io );
-    default: return doI2c( r, b, t_io );
-  }
+  uint64_t t0 = i2cbusNowUs();
+  lockBus( r->bus, true );
+  uint64_t waited = i2cbusNowUs() - t0;
+  t_io->waitUs    = waited > UINT32_MAX ? UINT32_MAX : (uint32_t)waited;
+  int32_t res     = transfer( r, b, t_io );
+  lockBus( r->bus, false );
+  return res;
 }
 
 // ---------------------------------------------------------------- ports, parameters, log, store, time
@@ -473,7 +513,7 @@ static int32_t hostParam( void * t_ctx, uint32_t t_index, float * t_num, char * 
   return (int32_t)n;
 }
 
-static bool hostArmed( void * t_ctx ) { return !( (code_run_t *)t_ctx )->held; }
+static bool hostArmed( void * t_ctx ) { return !heldNow( t_ctx ); }
 
 // At most kCodeLogBurst lines at once and one per kCodeLogEvery after that; dropped lines are counted.
 static bool logToken( code_run_t * t_r ) {

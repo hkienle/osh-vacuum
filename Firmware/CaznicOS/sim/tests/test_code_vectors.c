@@ -18,6 +18,7 @@
 #include "services/kvstore.h"
 #include "test_env.h"
 #include "unity.h"
+#include "vm/drvvm.h"
 
 static int32_t     s_live;
 static fake_regs_t s_dev;
@@ -40,9 +41,11 @@ void tearDown( void ) {
 
   halHostSetI2c( NULL );
   codeModReset();
+  vmShutdown();  // the first module load starts the VM; its runtime stays until vmShutdown, as on the device
   kvstoreInit();
   codeEnvTearDown();
   TEST_ASSERT_EQUAL_INT32_MESSAGE( s_live, memLiveBlocks(), "memory blocks leaked" );
+  TEST_ASSERT_EQUAL_UINT32_MESSAGE( 0, vmHeapUsed(), "VM memory left after vmShutdown" );
 }
 
 // Runs every vector of t_m; returns the number that failed and leaves the results in s_res.
@@ -122,6 +125,12 @@ static void test_t_sum_wasm( void ) {
   TEST_ASSERT_EQUAL_INT_MESSAGE( 0, failed, s_res[0].msg );
   TEST_ASSERT_TRUE( s_o.use[VM_FN_POLL].insns > 0 );  // the VM counts instructions
   TEST_ASSERT_EQUAL_HEX8( ( 1u << VM_FN_INIT ) | ( 1u << VM_FN_POLL ), s_o.exports );
+  // the VM's runtime stays up after the first run; a second run must leave nothing behind
+  int32_t live = memLiveBlocks();
+  size_t  heap = vmHeapUsed();
+  TEST_ASSERT_EQUAL_INT( 0, run( m, DRV_CODE_WASM, (const uint8_t *)wasm, len ) );
+  TEST_ASSERT_EQUAL_INT32_MESSAGE( live, memLiveBlocks(), "a second run leaked" );
+  TEST_ASSERT_EQUAL_UINT32( heap, vmHeapUsed() );
   drvModelFree( m );
   memFree( wasm );
 }
@@ -172,6 +181,7 @@ static void test_failure_messages( void ) {
   FAILS( "t_trap", "{'after_ms':40", "{'inputs':{'mode':2},'after_ms':40", "step 1: drv_poll" );  // its budget
   FAILS( "t_trap", "{'after_ms':40", "{'inputs':{'mode':3},'after_ms':40", "step 1: drv_poll" );  // a negative return
   FAILS( "t_trap", "{'after_ms':40", "{'after_ms':30", "after_ms" );                              // not a multiple
+  FAILS( "t_trap", "{'after_ms':40", "{'after_ms':1000000000", "at most 1000 times" );             // a check stays short
   FAILS( "t_spix", "'poll':['x 01 00','r 00 2A']", "'poll':['w 01 00']", "poll" );
   FAILS( "t_uartx", "'poll':['tx 3F','rx 4F 4B']", "'poll':['tx 3F','rx 4F 4B 4F 4B 4F 4B 4F 4B 4F']", "poll" );
   FAILS( "t_uartx", "'init':['tx 41 54 0D']", "'init':['tx 41 54']", "init" );

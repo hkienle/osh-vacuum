@@ -1,9 +1,20 @@
-<!-- Working contract for the M23 work packages; removed when M23 is committed. -->
+# M23 contract: the custom-block runtime
 
-**Repository state now.**
-- `git log -1` is `ae4479f CaznicOS: Actuators (M22)`.
-- `Firmware/CaznicOS` is clean, so M22 is already committed.
-- The git root is `/Users/thomasweiss/Dev/osh-vacuum`; the branch is `caznic-os`.
+The design contract the M23 work packages were built against (2026-12-04), kept because the code cites its sections
+("M23 contract §2.5"). It is a record, not the documentation: DRIVERS.md "Code", PROTOCOL.md, MCP.md and PLAN.md
+§5.10 describe what was built. Where this text and the build differ, the build and those documents are right:
+
+- Time spent waiting for a bus lock is not charged to a call (§2.5, as planned); the lock stays taken across the
+  hold check and the transfer, so a send is either refused or goes out before the safe bytes.
+- `cz_delay_us` sleeps its whole milliseconds and busy-waits the rest; it never ends early.
+- `cz_param_text` reads text parameters only; on an enum it traps (`cz_param` gives the index).
+- `drv.check` gives a SHA-256 mismatch or a module the VM refuses as an `invalid_driver` error, not as `ok: false`.
+- A `drv.test` of a code package spaces its polls by `period_ms`, at most 500 ms. Each consuming command has its own
+  upload cap, and `drv.check`, `drv.test` and `drv.install` free a module upload in every case.
+- Stores also cap at 32 keys. `kVmHeapMax` is 4 MiB. The loader also refuses an export `__post_instantiate` and an
+  unknown or out-of-order section.
+- The logic steps of all test vectors together run `drv_poll` at most 1000 times.
+- `drivers_build` and the guide's `code` section landed in M23, not M24.
 
 ## 0. Facts checked, and how
 

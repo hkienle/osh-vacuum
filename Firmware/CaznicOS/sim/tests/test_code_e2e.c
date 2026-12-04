@@ -34,29 +34,42 @@ void setUp( void ) {
 // Assertions come last: after a test was ignored (testCodeReady) the first one ends tearDown.
 void tearDown( void ) { harnessTearDown(); }
 
-static void addDevice( void ) { TEST_ASSERT_TRUE( fakeI2cAdd( -1, 0x40, fakeRegsXfer, &s_dev ) ); }
+// Writes the device at 0x40 received since clearWrites, as "w 00 20; w FD 10" (reads and write-reads left out). The
+// device records them itself: the bus log keeps only the last kFakeI2cLog transfers, and the board's own INA reads
+// at 0x45 push older ones out within seconds, before a 5 s retry could be seen.
+static char s_writes[2048];
+static bool s_writesFull;
 
-// Writes to 0x40 since the last fakeI2cLogClear, as "w 00 20; w FD 10" (reads and write-reads left out).
-static const char * logText( void ) {
+static err_t servoXfer( void * t_ctx, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn ) {
 
-  static char out[1024];
-  out[0] = 0;
-  for ( size_t k = 0; k < fakeI2cLogCount(); ++k ) {
+  size_t n = strlen( s_writes );
+  if ( t_wn && !t_rn ) {
 
-    const fake_xfer_t * x = fakeI2cLogAt( k );
-    if ( 0x40 != x->addr || !x->wn || x->rn ) {
+    s_writesFull = s_writesFull || n + 4 + 3 * t_wn >= sizeof s_writes;
+    for ( size_t b = 0; b < t_wn && !s_writesFull; ++b ) {
 
-      continue;
-    }
-    size_t n = strlen( out );
-    snprintf( out + n, sizeof out - n, "%sw", n ? "; " : "" );
-    for ( uint8_t b = 0; b < x->wn && b < sizeof x->w; ++b ) {
-
-      n = strlen( out );
-      snprintf( out + n, sizeof out - n, " %02X", x->w[b] );
+      n += (size_t)snprintf( s_writes + n, sizeof s_writes - n, "%s %02X", b ? "" : n ? "; w" : "w", t_w[b] );
     }
   }
-  return out;
+  return fakeRegsXfer( t_ctx, t_w, t_wn, t_r, t_rn );
+}
+
+static void clearWrites( void ) {
+
+  s_writes[0]  = 0;
+  s_writesFull = false;
+}
+
+static const char * logText( void ) {
+
+  TEST_ASSERT_FALSE_MESSAGE( s_writesFull, "more writes than the test keeps" );
+  return s_writes;
+}
+
+static void addDevice( void ) {
+
+  clearWrites();
+  TEST_ASSERT_TRUE( fakeI2cAdd( -1, 0x40, servoXfer, &s_dev ) );
 }
 
 static const node_ctx_t * node( const char * t_id ) {
@@ -109,6 +122,19 @@ static void setConst( const char * t_node, int t_value ) {
   cJSON_Delete( linkEnvOk( USB, r ) );
 }
 
+// Runs with the app's heartbeat (a ping every second). Silent for kSessionTimeoutMs, the link counts as lost, and an
+// armed preview then holds its actuators: no retry would start.
+static void runLinked( uint32_t t_ms ) {
+
+  for ( uint32_t left = t_ms; left; ) {
+
+    uint32_t step = left < 1000 ? left : 1000;
+    harnessRun( step );
+    left -= step;
+    cJSON_Delete( linkEnvOk( USB, "{'cmd':'ping'}" ) );
+  }
+}
+
 static void test_servo_chain( void ) {
 
   if ( !testCodeReady( SERVO "/driver.json " SERVO "/demo_servo.wasm" ) ) {
@@ -155,7 +181,7 @@ static void test_servo_chain( void ) {
   TEST_ASSERT_EQUAL_HEX8_ARRAY( ( (const uint8_t[]){ 0x00, 0x00, 0x33, 0x01 } ), &s_dev.regs[0x06], 4 );
   GRAPH_EXPECT( "v.mode1", "32" );
   // 4. STOP: the host's bytes, then drv_safe; mode1 stays live; nothing is written; the release starts again
-  fakeI2cLogClear();
+  clearWrites();
   cJSON_Delete( linkEnvOk( USB, "{'cmd':'safety.stop'}" ) );
   harnessRun( 300 );
   TEST_ASSERT_EQUAL_STRING( "w FD 10; w 00 10", logText() );
@@ -164,25 +190,25 @@ static void test_servo_chain( void ) {
   harnessRun( 300 );
   TEST_ASSERT_EQUAL_STRING( "w FD 10; w 00 10", logText() );
   TEST_ASSERT_EQUAL_HEX8( 0x33, s_dev.regs[0x08] );
-  fakeI2cLogClear();
+  clearWrites();
   cJSON_Delete( linkEnvOk( USB, "{'cmd':'safety.reset'}" ) );
   cJSON_Delete( linkEnvOk( USB, "{'cmd':'safety.arm','armed':true}" ) );
   harnessRun( 500 );
   TEST_ASSERT_EQUAL_INT( NODE_OK, harnessNodeState( "v" ) );
   TEST_ASSERT_EQUAL_STRING( "w 00 10; w FE 79; w 00 20; w 01 04; w 06 00 00 00 01", logText() );
   // 5. fault 1: the write runs out of budget; FD 10 at once; error; a retry after 5 s; stopped the third time
-  fakeI2cLogClear();
+  clearWrites();
   setConst( "k", 1 );
   harnessRun( 200 );
   TEST_ASSERT_EQUAL_INT( NODE_ERROR, harnessNodeState( "v" ) );
   TEST_ASSERT_EQUAL_STRING( "budget", errCode( "v" ) );
   TEST_ASSERT_EQUAL_STRING( "write", node( "v" )->err.seq );
   TEST_ASSERT_EQUAL_STRING( "w FD 10", logText() );
-  harnessRun( 4000 );
+  runLinked( 4000 );
   TEST_ASSERT_EQUAL_STRING( "w FD 10", logText() );  // not before 5 s
-  harnessRun( 1500 );
-  TEST_ASSERT_NOT_NULL( strstr( logText(), "w FD 10; w 00 10; w FE 79" ) );  // a new instance
-  harnessRun( 5500 );
+  runLinked( 1500 );
+  TEST_ASSERT_NOT_NULL_MESSAGE( strstr( logText(), "w FD 10; w 00 10; w FE 79" ), logText() );  // a new instance
+  runLinked( 5500 );
   TEST_ASSERT_EQUAL_STRING( "stopped", errCode( "v" ) );
 }
 

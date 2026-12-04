@@ -94,6 +94,10 @@ void uartportClose( void ) {
 
 bool uartportIsOpen( void ) { return m_open; }
 
+void uartportLock( void ) { halMutexLock( m_lock ); }
+
+void uartportUnlock( void ) { halMutexUnlock( m_lock ); }
+
 err_t uartportWrite( const uint8_t * t_buf, size_t t_n ) {
 
   halMutexLock( m_lock );

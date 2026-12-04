@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "base/log.h"
+#include "driver/drv_code.h"
 #include "graph/iosched.h"
 #include "link/setvals.h"
 #include "services/battery.h"
@@ -147,7 +148,8 @@ static void runRequest( uint32_t t_now, bool t_txIdle ) {
   }
   safetySetShutdown( true );
   bool waited = t_now - m_requestAtMs >= kHoldMaxWaitMs;
-  if ( ( !ioschedActuatorsHeld() && !waited ) || ( !t_txIdle && t_now - m_requestAtMs < kRequestMaxWaitMs ) ) {
+  bool held   = ioschedActuatorsHeld() && !drvCodeActuatorStopping();
+  if ( ( !held && !waited ) || ( !t_txIdle && t_now - m_requestAtMs < kRequestMaxWaitMs ) ) {
 
     return;
   }

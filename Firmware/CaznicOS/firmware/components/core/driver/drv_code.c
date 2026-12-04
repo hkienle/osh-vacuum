@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "base/log.h"
 #include "base/mem.h"
 #include "driver/drv_coderun.h"
 #include "driver/drv_exec.h"
@@ -47,6 +48,8 @@ typedef struct {
   bool          inited;       // drv_init succeeded on the current instance
   bool          stopCall;     // the STOP job calls drv_stop
   bool          stopSafe;     // … and sends the safe bytes after it
+  volatile bool retired;      // its node is gone and the STOP job has not run yet
+  bool          safePosted;   // safeJob was posted (it runs drv_safe until safeJob.done)
   bool          dirtyInputs;  // what the posted write carries (handed back when it fails)
   bool          dirtyParams;
   uint8_t       exports;      // bit (1 << vm_fn_t) per function of the instance
@@ -114,6 +117,18 @@ int drvCodeSlotsUsed( void ) {
     n += m_pool[k].used ? 1 : 0;
   }
   return n;
+}
+
+bool drvCodeActuatorStopping( void ) {
+
+  for ( int k = 0; m_pool && k < kDrvCodeSlots; ++k ) {
+
+    if ( m_pool[k].used && m_pool[k].retired && m_pool[k].actuator ) {
+
+      return true;
+    }
+  }
+  return false;
 }
 
 static code_slot_t * slotOf( const node_ctx_t * t_n ) {
@@ -208,7 +223,10 @@ static void jobSafe( drv_job_t * t_job ) {
   vm_result_t   res;
   if ( e->run.alive && codeRunHas( &e->run, VM_FN_SAFE ) ) {
 
-    codeRunCall( &e->run, VM_FN_SAFE, &res );  // errors are ignored, as for the host's safe bytes
+    if ( VM_OK != codeRunCall( &e->run, VM_FN_SAFE, &res ) ) {  // the host's safe bytes went out already
+
+      logWrite( HAL_LOG_WARN, "%s: drv_safe failed (%s)", e->run.node, res.msg );
+    }
     if ( !e->run.alive ) {
 
       codeRunClose( &e->run );
@@ -223,7 +241,10 @@ static void jobStop( drv_job_t * t_job ) {
   vm_result_t   res;
   if ( e->stopCall && e->run.alive && e->inited && codeRunHas( &e->run, VM_FN_STOP ) ) {
 
-    codeRunCall( &e->run, VM_FN_STOP, &res );
+    if ( VM_OK != codeRunCall( &e->run, VM_FN_STOP, &res ) ) {
+
+      logWrite( HAL_LOG_WARN, "%s: drv_stop failed (%s)", e->run.node, res.msg );
+    }
   }
   if ( e->stopSafe ) {
 
@@ -234,7 +255,8 @@ static void jobStop( drv_job_t * t_job ) {
   e->run.store = NULL;
   e->pending   = false;
   e->gen++;
-  e->used = false;  // last: the io task may claim the entry from now on
+  e->retired = false;
+  e->used    = false;  // last: the io task may claim the entry from now on
 }
 
 // ---------------------------------------------------------------- io task helpers
@@ -387,10 +409,14 @@ static err_t finishRun( node_ctx_t * t_n, code_slot_t * t_e ) {
   return t_e->err;
 }
 
+// drv_safe is queued or running: the io task leaves the instance's inputs, parameters and outputs alone until it is
+// done, so the package never sees them change in the middle of a call.
+static bool safeBusy( const code_slot_t * t_e ) { return t_e->safePosted && !t_e->safeJob.done; }
+
 // The hook's job is done: outputs and result go to the node.
 static err_t collect( node_ctx_t * t_n, code_slot_t * t_e ) {
 
-  if ( !t_e->job.done ) {
+  if ( !t_e->job.done || safeBusy( t_e ) ) {
 
     return ERR_PENDING;
   }
@@ -449,6 +475,10 @@ static err_t ioStart( node_ctx_t * t_n ) {
 
     return collect( t_n, e );
   }
+  if ( e && safeBusy( e ) ) {
+
+    return ERR_PENDING;
+  }
   if ( !e && !( e = claim( t_n ) ) ) {
 
     if ( drvWorkPending() ) {
@@ -483,9 +513,9 @@ static err_t ioPoll( node_ctx_t * t_n ) {
 
     return gone( t_n, "drv_poll" );
   }
-  if ( e->pending ) {
+  if ( e->pending || safeBusy( e ) ) {
 
-    return collect( t_n, e );
+    return e->pending ? collect( t_n, e ) : ERR_PENDING;
   }
   snapshot( t_n, e, false );
   return post( t_n, e, JOB_POLL, jobPoll );
@@ -498,9 +528,9 @@ static err_t ioWrite( node_ctx_t * t_n ) {
 
     return gone( t_n, "drv_write" );
   }
-  if ( e->pending ) {
+  if ( e->pending || safeBusy( e ) ) {
 
-    return collect( t_n, e );
+    return e->pending ? collect( t_n, e ) : ERR_PENDING;
   }
   snapshot( t_n, e, true );
   if ( !( e->exports & ( 1u << VM_FN_WRITE ) ) || !( e->dirtyInputs || e->dirtyParams ) ) {
@@ -522,10 +552,10 @@ static void ioSafe( node_ctx_t * t_n ) {
   e->run.held = true;
   sendSafe( e );
   bool wanted = e->pending || ( e->run.alive && ( e->exports & ( 1u << VM_FN_SAFE ) ) );
-  if ( wanted && !e->safeJob.queued ) {
+  if ( wanted && !safeBusy( e ) ) {  // a drv_safe queued or running holds the device already
 
-    e->safeJob = ( drv_job_t ){ .fn = jobSafe, .ctx = e };
-    drvWorkPost( &e->safeJob );
+    e->safeJob    = ( drv_job_t ){ .fn = jobSafe, .ctx = e };
+    e->safePosted = drvWorkPost( &e->safeJob );
   }
 }
 
@@ -550,6 +580,7 @@ static void ioStop( node_ctx_t * t_n ) {
   }
   e->stopCall = !e->run.held;
   e->stopSafe = e->actuator && !e->run.held;
+  e->retired  = true;
   e->stopJob  = ( drv_job_t ){ .fn = jobStop, .ctx = e };
   if ( !drvWorkPost( &e->stopJob ) ) {
 

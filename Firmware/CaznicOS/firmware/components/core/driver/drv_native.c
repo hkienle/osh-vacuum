@@ -71,6 +71,17 @@ bool drvNativeAdd( const drv_native_pkg_t * t_pkg ) {
 
 void drvNativeClearAdded( void ) { memset( m_added, 0, sizeof m_added ); }
 
+// strlen that reads at most t_max bytes; t_max when no terminator came first (strnlen is POSIX, not C11).
+static size_t textLen( const char * t_s, size_t t_max ) {
+
+  size_t n = 0;
+  while ( n < t_max && t_s[n] ) {
+
+    ++n;
+  }
+  return n;
+}
+
 static void setResult( vm_result_t * t_res, vm_status_t t_status, const char * t_msg ) {
 
   if ( t_res ) {
@@ -309,7 +320,7 @@ void cz_out_text( int p, const char * s ) {
 
     leave( VM_TRAP, "cz_out_text: pointer out of range" );
   }
-  if ( m_call && strnlen( s, kVmStrMax ) >= kVmStrMax ) {
+  if ( m_call && textLen( s, kVmStrMax ) >= kVmStrMax ) {
 
     leave( VM_TRAP, "cz_out_text: unterminated text" );
   }
@@ -378,7 +389,7 @@ void cz_log( const char * msg ) {
 
     leave( VM_TRAP, "cz_log: pointer out of range" );
   }
-  size_t n = strnlen( msg, kVmStrMax );  // as the VM: at most kVmStrMax bytes are read, the rest is cut
+  size_t n = textLen( msg, kVmStrMax );  // as the VM: at most kVmStrMax bytes are read, the rest is cut
   memcpy( line, msg, n );
   line[n]     = 0;
   uint64_t t0 = host()->nowUs( ctx() );
@@ -393,7 +404,7 @@ static bool keyReadable( const char * t_name, const char * t_key ) {
 
     leave( VM_TRAP, "cz_%s: pointer out of range", t_name );
   }
-  return strnlen( t_key, kVmStrMax ) < kVmStrMax;
+  return textLen( t_key, kVmStrMax ) < kVmStrMax;
 }
 
 int cz_store_get( const char * key, void * buf, size_t n ) {

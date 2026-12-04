@@ -186,3 +186,44 @@ board on J40 is optional. Nothing here may move unexpectedly: if it does, press 
    *Relay 1…4* only while armed; STOP switches them all off; *Relay 1 on…4 on* go invalid while held (reading the
    coils is a request, so it would send).
 8. Sleep (Settings → Power) and reset: the servo is limp and the relays are off before the board goes down.
+
+## 17. Code blocks
+
+Custom blocks in C (DRIVERS.md "Code") with the two SDK examples. Needs the servo board and servo of §16; delete the
+*PCA9685 servos* node first (both blocks claim 0x40). Make the two bundles in the repository:
+
+```bash
+cd Firmware/CaznicOS
+node sdk/bin/caznic-driver.mjs bundle sdk/examples/demo_servo -o demo_servo.czpkg
+node sdk/bin/caznic-driver.mjs bundle sdk/examples/demo_counter -o demo_counter.czpkg
+```
+
+1. Device panel → *Drivers* → *Load driver or package* → `demo_servo.czpkg` → *Install*. The dialog says what it
+   moves and how the device holds it, then "Demo servo runs its own code and can command the module at I2C address
+   0x40, 0x41, 0x42, 0x43, 0x44, 0x46 or 0x47 on Qwiic: it decides itself what it sends there." and "If its code
+   fails or runs too long, the device stops its traffic and sends the safe bytes." Confirm.
+2. Add *Demo servo* at 0x40 and connect a constant (90) to *Angle*. Do not arm: the node shows *held* and the servo
+   is limp.
+3. Arm: the servo goes to 90° and follows the constant. *Expert*: *MODE1 register* shows the chip awake (32 after
+   power-up; 160 when the chip also flags a restart) and stays live.
+4. STOP: within a tick the servo goes limp and the node shows *held*. The device sent the safe bytes `FD 10`, then
+   the block's `drv_safe` put the chip to sleep: *MODE1 register* stays live (the poll only reads) and now has the
+   sleep bit set (16, or 144 with the restart flag). Reset STOP and arm again: the servo returns to the constant's
+   angle.
+5. Armed, *Expert*: connect a constant 1 to the *Fault* input (an endless loop in `drv_write`). At once the node
+   shows *too slow* (code `budget`, `drv_write: 2000000 instructions`) and the servo goes limp. The device starts the
+   block again after 5 s; it fails the same way, and the third time the node shows *stopped*
+   ("drv_write: 2000000 instructions, 3 times in a row") and stays off, the servo limp. Delete that wire: the new
+   graph clears the stop, *Fault* is 0 again and the servo follows the angle. A constant 2 (a read outside memory)
+   does the same with *crashed* (code `trap`).
+6. Delete the node while armed: the servo goes limp (`drv_stop`, then the safe bytes).
+7. Install `demo_counter.czpkg`: the dialog says "Demo counter runs its own code. It only reads its inputs and sets
+   its outputs, within a fixed memory and time limit per step." Add *Demo counter* from *Custom blocks*: the
+   inspector says "updates every 20 ms, one step behind", *Count* rises by 50 per second, *Label* shows `n=…`, and
+   *Last count* has no value. Apply.
+8. Delete the block (its `drv_stop` stores the count), then Undo: *Last count* shows the count it had, *Count* starts
+   from 0 again. Apply, wait 10 s, then switch the power off and on: after the boot *Last count* shows the same value.
+9. A board with 4 MB of flash: an ESP32-S3 with 4 MB flash and 8 MB octal PSRAM (an N4R8 module). Flash it from the
+   app (*Flash* on the connect screen picks the 4 MB layout): the image with the VM (about 1.06 MB) fits the 1.5 MB app
+   slot. It boots without errors in the log, connects, and steps 7 and 8 work on it (the packages go into its 896 kB
+   of storage).

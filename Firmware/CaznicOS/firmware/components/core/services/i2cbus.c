@@ -41,6 +41,10 @@ void i2cbusConfigure( uint32_t t_speedHz, int t_mux ) {
 
 int i2cbusMux( void ) { return m_mux; }
 
+void i2cbusLock( void ) { halMutexLock( m_lock ); }
+
+void i2cbusUnlock( void ) { halMutexUnlock( m_lock ); }
+
 // The multiplexer transactions on a channel go through: the configured one, else one the scan found.
 static int segmentMux( void ) { return m_mux >= 0 ? m_mux : m_found; }
 

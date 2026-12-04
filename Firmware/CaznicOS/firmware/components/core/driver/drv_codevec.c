@@ -12,12 +12,15 @@
 #include "driver/drv_bench.h"
 #include "driver/drv_work.h"
 
+enum { kVecPollsMax = 1000 };  // drv_poll calls of all logic steps of all vectors together: a check stays short
+
 typedef struct {
   const drv_model_t * m;
   drv_codevec_t *     o;
   code_run_t *        r;
   drv_bench_t         b;
   uint64_t            clock;  // the vector's virtual clock (µs)
+  uint32_t            polls;  // logic polls of this run so far (kVecPollsMax)
   char *              msg;
   size_t              size;
 } vec_t;
@@ -304,12 +307,20 @@ static bool logicStep( vec_t * t_v, drv_bus_t * t_bus, const cJSON * t_step, int
   const cJSON * after   = cJSON_GetObjectItemCaseSensitive( t_step, "after_ms" );
   uint32_t      period  = t_v->m->periodMs;
   snprintf( prefix, sizeof prefix, "step %d: ", t_k );
-  if ( !cJSON_IsObject( t_step ) || !cJSON_IsNumber( after ) || after->valuedouble < 0 ||
-       after->valuedouble != floor( after->valuedouble ) || ( after->valueint && ( !period || after->valueint % (int)period ) ) ) {
+  double ms = cJSON_IsNumber( after ) ? after->valuedouble : -1.0;
+  if ( !cJSON_IsObject( t_step ) || ms < 0 || ms != floor( ms ) || ( ms > 0 && ( !period || 0 != fmod( ms, period ) ) ) ) {
 
     snprintf( t_v->msg, t_v->size, "%safter_ms must be a whole multiple of period_ms (%u)", prefix, (unsigned)period );
     return false;
   }
+  uint32_t polls = ms > 0 && ms <= (double)kVecPollsMax * period ? (uint32_t)( ms / period ) : 0;  // exact: a multiple
+  if ( ms > (double)kVecPollsMax * period || t_v->polls + polls > kVecPollsMax ) {
+
+    snprintf( t_v->msg, t_v->size, "%sthe steps of all vectors together may run drv_poll at most %d times", prefix,
+              kVecPollsMax );
+    return false;
+  }
+  t_v->polls += polls;
   if ( !stepInputs( t_v, cJSON_GetObjectItemCaseSensitive( t_step, "inputs" ), t_last, t_k, &changed ) ) {
 
     return false;
@@ -318,7 +329,7 @@ static bool logicStep( vec_t * t_v, drv_bus_t * t_bus, const cJSON * t_step, int
 
     return false;
   }
-  for ( int n = period ? after->valueint / (int)period : 0; n > 0; --n ) {
+  for ( uint32_t n = polls; n > 0; --n ) {
 
     t_bus->nowUs += (uint64_t)period * 1000u;
     if ( !logicCall( t_v, t_bus, VM_FN_POLL, prefix ) ) {

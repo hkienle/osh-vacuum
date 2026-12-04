@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@caznic/app": "*",
+    "@caznic/sdk": "*",
     "@caznic/sim": "*",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",

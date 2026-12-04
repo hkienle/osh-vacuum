@@ -437,6 +437,7 @@ static void retire_while_busy( void ) {
     TEST_ASSERT_EQUAL_STRING( "w FD 10", logText() );
     TEST_ASSERT_EQUAL_size_t( 2, drvWorkPending() );  // the poll, then STOP
     TEST_ASSERT_EQUAL_INT( slots, drvCodeSlotsUsed() );  // the entry outlives the graph
+    TEST_ASSERT_TRUE( drvCodeActuatorStopping() );         // sleep and resets wait for its STOP job
     drvWorkStep();
     TEST_ASSERT_EQUAL_STRING( "w FD 10", logText() );
     TEST_ASSERT_EQUAL_INT( 0, g_codeEnv.calls[VM_FN_STOP] );
@@ -447,6 +448,7 @@ static void retire_while_busy( void ) {
     TEST_ASSERT_EQUAL_INT( 1, g_codeEnv.calls[VM_FN_STOP] );
   }
   TEST_ASSERT_EQUAL_INT( slots - 1, drvCodeSlotsUsed() );
+  TEST_ASSERT_FALSE( drvCodeActuatorStopping() );
   start( FLAP );  // a new node gets an entry and starts again
   TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "f" )->status );
 }

@@ -8,11 +8,15 @@ installed at runtime from the app (Device panel → Drivers) and the bundled one
 The same loader and interpreter run on the ESP32, in `caznic-tool` (CI) and inside the app (WebAssembly), so a file
 that passes `caznic-tool check-driver` behaves identically everywhere.
 
+Where the format cannot drive a device, or a block needs real computation, a custom block written in C can: see
+[Code](#code).
+
 Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-templates) ·
 [Expressions](#expressions) · [Runtime behaviour](#runtime-behaviour) · [Displays](#displays) ·
 [Test vectors](#test-vectors) · [The node type a driver becomes](#the-node-type-a-driver-becomes) ·
 [Limits](#limits) · [Checking](#checking) · [Contributing a driver](#contributing-a-driver) ·
-[Bundled drivers](#bundled-drivers) · [SPI and UART on J40](#spi-and-uart-on-j40)
+[Bundled drivers](#bundled-drivers) · [Actuators](#actuators) · [SPI and UART on J40](#spi-and-uart-on-j40) ·
+[Native Qwiic drivers](#native-qwiic-drivers) · [Code](#code)
 
 ## File layout
 
@@ -98,9 +102,8 @@ Which ops a driver may use depends on its bus: I2C `w`, `r`, `writes`, `at`; SPI
 `tx`, `rx`, `rx_until`, `rx_flush`. A NACK, a bus error or a bus timeout in any bus op stops the sequence. Nesting of `if`, `until`, `repeat` and `call`
 is limited to four levels (a call counts as one level plus the depth of the called sequence).
 
-On the ESP32 the whole milliseconds of a `wait` currently run on the 1 ms FreeRTOS tick and can end up to 1 ms early
-(`wait: 1` may be almost 0); the fraction below 1 ms is busy-waited exactly. Where a minimum matters, use a fraction
-(`0.5`) for short delays or add 1 ms to longer ones.
+On the ESP32 the whole milliseconds of a `wait` sleep on the 1 ms FreeRTOS tick and the rest is busy-waited, so a
+`wait` never ends early; it may run a little longer when other tasks are busy.
 
 ## Byte templates
 
@@ -441,3 +444,476 @@ the `rail_budget` warning treat both kinds alike. Its node type is the plain id 
 | Type | Device | Inputs | Notes |
 |---|---|---|---|
 | `is31fl3741` | Adafruit 5201 RGB matrix 13×9 (Lumissil IS31FL3741), 0x30–0x33 by jumper | level % · color · text · on | Shows a bar (level, with a dimmed partial column), a colour (level dims it) or text: text that fits stands still (numbers like "23.5", "40 %", "21°" in a compact 3×5 font), longer text scrolls at 4/8/16 pixels per second. Adafruit's pixel map and BGR order with the rotated odd columns; `flip` turns the picture around. Brightness is a live setting. Started with reset, full scaling, the picture, global current 24 (16 mA per LED with the board's 2.2 kΩ R_ISET) and only then normal operation. Every frame is checked against 100 mA average and 250 mA for the busiest scan row and dimmed evenly if needed (full white: about 18 %). Only changed register rows are sent, at most 25 frames per second. Identified by its ID register (0xFC reads the address × 2), so a scan tells it from a NeoSlider at 0x30. Removed: software shutdown. |
+
+## Code
+
+A custom block is a driver or a logic block written in C (proposal §1). It is built to a small WebAssembly module,
+and the device runs that module in a VM with fixed memory and a budget per call. Bundled, reviewed packages can be
+compiled into the firmware instead. This section is the guide to read before writing one (`drivers_guide` with
+section `code`); `sdk/examples/demo_counter` (a logic block) and `sdk/examples/demo_servo` (an I2C actuator) are the
+worked examples.
+
+### When to write code
+
+Use the declarative format whenever it can drive the device. Its files are checked when they load (every sequence has
+a proven worst-case duration), anyone can read what they send, and they need no compiler.
+
+Write code when:
+
+- the device needs computation the expressions cannot do: long or variable-length frames, packed or compressed data,
+  a vendor's compensation formula with many terms, a state machine across many polls;
+- a block computes something the graph's own blocks cannot: a filter, a counter with a text label, a decoder
+  (`"bus": "none"`, category `logic`);
+- a transfer needs more than 64 bytes (code takes 256 per direction).
+
+What it costs:
+
+- Nothing proves in advance what the code sends or how long it runs. The device enforces memory and time limits while
+  it runs.
+- A block with a bus can command the module it talks to: it decides itself what it sends there. The install dialog
+  says so, and the person confirms every install of a code package.
+- It needs a build (the desktop app or the command line), and a device or the simulator to check it.
+
+### A package
+
+```text
+demo_counter/
+  driver.json          the manifest (schema/package-1.schema.json)
+  src/demo_counter.c   the code; more src/*.c and src/*.h are fine, no folders below src
+  src/cz_ports.h       generated from driver.json; do not edit
+  demo_counter.wasm    the module, generated and reproducible
+  LICENSE*, README*    optional
+```
+
+- `src/cz_ports.h` defines `CZ_PACKAGE_ID`, `CZ_PACKAGE_VERSION`, `CZ_PERIOD_MS`, `CZ_NUM_IN`, `CZ_NUM_OUT`,
+  `CZ_NUM_PARAM`, and one index per port and parameter in manifest order: `CZ_IN_<ID>`, `CZ_OUT_<ID>`,
+  `CZ_PARAM_<ID>` (`<ID>` in upper case). The instance parameters `addr`, `mux_ch` and `cs` are not in it.
+- Both generated files are checked in. The same manifest and sources always give the same module bytes, so CI builds
+  again and compares (`caznic-driver build --check`).
+- The bundle `<id>.czpkg` carries a package as one JSON file. The app keeps code packages in its library in this form,
+  opens and exports them (Device panel → Drivers → "Load driver or package"), and sends them to the device:
+
+```json
+{ "czpkg": 1, "id": "demo_counter", "manifest": "<driver.json text, verbatim>",
+  "files": { "src/cz_ports.h": "…", "src/demo_counter.c": "…" },
+  "wasm": "<Base64 of the module>", "sha256": "<SHA-256 of the module, lower-case hex>" }
+```
+
+Bundle rules: file names are `src/<name>.c`, `src/<name>.h`, `LICENSE*` or `README*`; at most 64 files and 512 kB of
+text; the module is at most 196 608 bytes; `sha256` equals the module's hash and the manifest's `code.wasm_sha256`;
+the manifest's `id` equals `id`; writers sort `files`.
+
+A device keeps `/drv/<id>.json` and `/drv/<id>.wasm`, not the sources. `drivers_get` returns the sources only when
+this computer's library holds exactly the build the device runs.
+
+### The manifest
+
+`driver.json` points `$schema` at `schema/package-1.schema.json` and is at most 16 KB. `driver` (1), `id`, `version`,
+`name`, `summary`, `search`, `vendor`, `links`, `dashboard` and `safe` work as in [File layout](#file-layout). These
+keys differ:
+
+| Key | Required | Content |
+|---|---|---|
+| `bus` | yes | `i2c`, `spi`, `uart` or `none` (a logic block). |
+| `i2c` · `spi` · `uart` | with a bus | Exactly the object that matches `bus`, as in a driver file. SPI has no `dc`. None with `"none"`. |
+| `category` | yes | `logic` exactly when `bus` is `none`; else `sensor`, `input`, `light`, `io` or `actuator` (never `display`). |
+| `period_ms` | yes | Integer 10–60 000: how often `drv_poll` runs. |
+| `write` | | `{ "min_ms": 0–60000 }`: `drv_write` runs at most this often (no ops). Without it, at every change. |
+| `params` | | At most 16: the driver parameter types, plus text: `{ "type": "text", "default": "n=", "max_len": 8 }` (`max_len` 1–31). `"live": true` runs `drv_write` instead of restarting the block. |
+| `inputs` · `outputs` | | Inputs `num`, `bool` or `color`; outputs also `text`. At most 24 together. |
+| `actuator` | | `{ "moves", "safe" }` as in [Actuators](#actuators). Only with category `actuator` and a bus; then a test vector with a `safe` transcript is required. |
+| `code` | yes | `{ "abi": 1, "wasm_sha256": "<64 lower-case hex digits>" }`. The build sets the hash; start with `""`. `"native": true` lets a bundled copy compile into the firmware; installed copies always run in the VM. |
+| `tests` | yes | At least one test vector, see [Test vectors of code](#test-vectors-of-code). |
+
+`requires`, `vars`, `detect`, `init`, `poll`, `deinit`, `seq` and `display` are refused ("… is not part of a code
+package: its code does that"). The package id follows `[a-z][a-z0-9_]{1,23}`; port and parameter ids follow the
+driver rules, and `addr`, `mux_ch`, `cs` and `text_size` stay reserved.
+
+### The C API
+
+```c
+#include "caznic_driver.h"  // sdk/include, ABI 1
+#include "cz_ports.h"       // generated
+```
+
+A package defines these functions; the build exports them by name. They return `CZ_OK` (any value ≥ 0) or a negative
+`CZ_ERR_*`.
+
+| Function | Required | Runs |
+|---|---|---|
+| `int drv_detect(void)` | | At every start, before `drv_init`: `CZ_OK` when the device is the expected one, else `CZ_ERR_CHECK`. Reads only. The bus scan never runs code. |
+| `int drv_init(void)` | yes | At every start: when the node is created, after a parameter that is not `live` changed, after the node failed, and when a hold ends. |
+| `int drv_poll(void)` | yes | Every `period_ms`. |
+| `int drv_write(void)` | | When an input or a live parameter changed, at most every `write.min_ms`, and once after every start with the current inputs. |
+| `void drv_stop(void)` | | The node leaves the graph: it is deleted, or a graph without it is loaded. A node that the new graph keeps goes on running. |
+| `int drv_safe(void)` | | Actuators: right after the device sent the safe bytes. It may send. |
+
+Every start makes a fresh instance in the VM, so static data starts from its initial values. A native build keeps its
+globals across starts: set every static in `drv_init`, as `demo_counter` does.
+
+The imports (module `cz`):
+
+| Group | Imports |
+|---|---|
+| I2C | `cz_i2c_write(d, n)`, `cz_i2c_read(d, n)`, `cz_i2c_write_read(w, wn, r, rn)` (one transaction with a repeated start), `cz_i2c_aux(addr, w, wn, r, rn)` (an address from `i2c.aux`). |
+| SPI | `cz_spi_transfer(tx, rx, n, flags)`: full duplex. `tx` NULL clocks out zeros, `rx` NULL drops what comes back. `CZ_SPI_KEEP_CS` leaves the chip select low until the next transfer without it, at the latest until the function returns. |
+| UART | `cz_uart_write(d, n)`; `cz_uart_read(d, max, timeout_ms)` waits until `max` bytes arrived or `min(timeout_ms, 100)` ms passed and returns the bytes received (0 after a timeout); `cz_uart_available()`. |
+| Inputs | `cz_in(p)`, `cz_in_bool(p)`, `cz_in_color(p)`, `cz_in_valid(p)`. |
+| Outputs | `cz_out(p, v)` (NaN or infinity makes the output invalid), `cz_out_bool`, `cz_out_color`, `cz_out_text(p, s)` (cut to 31 bytes at a UTF-8 boundary), `cz_out_invalid(p)`. |
+| Parameters | `cz_param(i)`: num, bool (0/1), color, enum (its value). `cz_param_text(i, buf, n)`: text parameters only; copies at most `n − 1` bytes and a terminator and returns the full length. |
+| Time | `cz_micros()`, `cz_millis()`, `cz_delay_us(us)` (at most 20 000 µs per call). |
+| Other | `cz_armed()` (false while the actuator is held), `cz_log(msg)`, `cz_store_get(key, buf, n)`, `cz_store_set(key, buf, n)`. |
+
+Linked into every module from the SDK runtime (not imports): `cz_fmt`, `cz_vfmt` and `cz_logf` (printf-style:
+`d i u x X c s f e g`, flags, width and precision; floats are printed exactly), `cz_alloc(n)` (8-byte aligned blocks
+from the free part of memory, never freed, NULL when used up), `<string.h>` (`memcpy`, `memset`, `memmove`, `memcmp`,
+`strlen`, `strcmp`, `strncpy`), `<math.h>` (float functions from musl, such as `sinf`, `sqrtf`, `powf`, `roundf`) and
+`<stdlib.h>` (`abs`, `labs`, `llabs`, and `abort`, which traps). There is no malloc, no stdio and no other libc. Ports
+and parameters are float32: compute in `float`.
+
+**Return codes.**
+
+| Code | Value | An import returns it when | A `drv_*` function returning it gives the node error |
+|---|---|---|---|
+| `CZ_OK` | 0 | it worked | none |
+| `CZ_ERR_NACK` | −1 | the device did not acknowledge | `nack` |
+| `CZ_ERR_BUS` | −2 | a bus error | `bus` |
+| `CZ_ERR_TIMEOUT` | −3 | no answer in time | `timeout` |
+| `CZ_ERR_REFUSED` | −4 | it would send while the actuator is held; an aux address not in `i2c.aux` | `refused` |
+| `CZ_ERR_ARGS` | −5 | a length out of range; a bad store key | `check` |
+| `CZ_ERR_CHECK` | −6 | | `check` |
+| `CZ_ERR_RANGE` | −7 | | `range` |
+| `CZ_ERR_UNSUPPORTED` | −8 | an import of another bus than the block's (every bus import of a logic block) | `check` |
+| `CZ_ERR_NOSPACE` | −9 | the store is full | `check` |
+| `CZ_ERR_NOT_FOUND` | −10 | no such store key | `check` |
+
+`check` for any other negative value carries the number: `drv_poll returned -42`. A bus import checks, in this order:
+the bus kind (`CZ_ERR_UNSUPPORTED`); the lengths (`CZ_ERR_ARGS`: 1–256 bytes per direction; a write-read writes
+1–256 and reads 0–256; an aux transfer may leave one side empty, not both); the aux address (`CZ_ERR_REFUSED`); the
+hold (`CZ_ERR_REFUSED`, see below).
+
+**Traps.** These end the call at once (node error `trap`):
+
+- a port or parameter index out of range, or of the wrong kind: `cz_in: no input 3`, `cz_out: no output 2 of this
+  type`, `cz_param_text: no parameter 1 of this type` (`cz_param_text` on an enum, `cz_param` on a text parameter);
+- a pointer, or a pointer plus length, outside the module's memory: `cz_i2c_write: pointer out of range` (pointer 0
+  is NULL where an import takes NULL);
+- a string not terminated within 256 bytes given to `cz_out_text` (`cz_log` cuts it; a store key gives
+  `CZ_ERR_ARGS`);
+- the code's own faults: an access outside memory, integer division by zero, `abort()`, an unreachable path, a stack
+  overflow (the 16 KiB stack lies first in memory, so an overflow traps instead of overwriting data).
+
+**Inputs and outputs.** `cz_in` returns the linked value while it is valid. While it is invalid, `cz_in` returns
+the manifest's `safe` value, or without one the last valid value (at first the default). `cz_in_valid` says whether
+the value is valid this tick. Outputs keep their value between calls and are invalid until first set.
+
+**Log.** `cz_log` and `cz_logf` lines are cut to 95 bytes and control characters become `?`. Five lines can come at
+once, then one per 200 ms; extra lines are dropped and counted. They reach the device log as `drv:<id> <node>: …`
+and the `log` of `drv.test`.
+
+**Store.** One small key/value store per package id, shared by its instances: keys of 1–15 characters `[a-z0-9_]`,
+at most 32 keys and 1024 bytes of values. `cz_store_get` returns the value's full length and copies at most `n` bytes
+(`CZ_ERR_NOT_FOUND` without the key); `cz_store_set` returns `CZ_ERR_NOSPACE` when the store is full (the old value
+stays). The device writes it to `/kv/<id>.json` at most every 10 s and before sleep or a reboot, so a power cut can
+lose the last 10 s. Installing a new version keeps it; `drv.remove` deletes it. Test vectors, `drv.check` and
+`drv.test` use a scratch store that starts empty.
+
+From `demo_counter` (the `fault` input that provokes failures is left out):
+
+```c
+static int s_count;
+
+int drv_init( void ) {
+  int32_t last;
+  s_count = 0;  // set statics here: a native build keeps them across starts
+  if ( (int)sizeof last == cz_store_get( "last", &last, sizeof last ) ) {
+    cz_out( CZ_OUT_LAST, (float)last );
+  }
+  else {
+    cz_out_invalid( CZ_OUT_LAST );
+  }
+  cz_logf( "%s %s started", CZ_PACKAGE_ID, CZ_PACKAGE_VERSION );
+  return CZ_OK;
+}
+
+int drv_poll( void ) {
+  char prefix[CZ_TEXT_MAX];
+  char label[CZ_TEXT_MAX];
+  s_count = cz_in_bool( CZ_IN_RESET ) ? 0 : s_count + 1;
+  cz_param_text( CZ_PARAM_PREFIX, prefix, sizeof prefix );
+  cz_fmt( label, sizeof label, "%s%d", prefix, s_count );
+  cz_out( CZ_OUT_OUT, cz_in( CZ_IN_IN ) * cz_param( CZ_PARAM_GAIN ) );
+  cz_out( CZ_OUT_COUNT, (float)s_count );
+  cz_out_text( CZ_OUT_LABEL, label );
+  cz_out_bool( CZ_OUT_EVEN, 0 == s_count % 2 );
+  return CZ_OK;
+}
+
+void drv_stop( void ) {
+  int32_t last = s_count;
+  cz_store_set( "last", &last, sizeof last );
+}
+```
+
+### Budgets
+
+Each call has two budgets: the instructions it executes, and the time it spends inside imports (bus transfers,
+`cz_delay_us`, waiting for the bus). Instructions are counted as WAMR's fast interpreter dispatches them: loads of
+locals and constants fold into the next operation, so a simple counted loop costs about 6 per iteration.
+`hello.code.budgets` states the budgets; the firmware of M23 has:
+
+| Function | Instructions | Import time |
+|---|---|---|
+| `drv_detect` | 2 000 000 | 150 ms |
+| `drv_init` | 20 000 000 | 2000 ms |
+| `drv_poll` | 2 000 000 | 150 ms |
+| `drv_write` | 2 000 000 | 150 ms |
+| `drv_stop` | 500 000 | 100 ms |
+| `drv_safe` | 500 000 | 100 ms |
+
+A call over a budget ends at once with node error `budget` and the message `2000000 instructions` or
+`import time over 150 ms`. `drivers_validate` (`drv.check`) reports what each function used across the test vectors,
+and `drivers_test` (`drv.test`) what it used on the device (`use`: `insns` and `host_ms` per function). Time spent waiting
+for the bus lock (another module on the same bus) is not charged; time the call loses to tasks of higher priority is,
+so leave room. A native build has only the
+import-time budget (it reports 0 instructions).
+
+### When code fails
+
+| What happens | Node error | Then |
+|---|---|---|
+| A function returns a negative code | `nack`, `bus`, `timeout`, `refused`, `range` or `check` | As with a declarative driver: three failed polls or writes in a row restart the node. |
+| A trap | `trap` (the app says "crashed") | At once, see below. |
+| A budget runs out | `budget` ("too slow") | At once, see below. |
+| Three traps or budgets in a row | `stopped` ("stopped") | The node stays off. |
+| The module cannot be loaded at a start (file missing, SHA-256 differs, memory short) | `invalid_driver`, `internal` or `unsupported`, with `op` `load` | The start is retried after 5 s. |
+
+A trap or an exhausted budget in a start, a poll or a write does not count towards the three failures:
+
+1. The node shows the error. `seq` is the function without `drv_` (`poll`), `op` the function (`drv_poll`), `msg`
+   what happened (`cz_in: no input 3`, `2000000 instructions`).
+2. An actuator gets its safe bytes from the device. `drv_safe` does not run: the instance is gone.
+3. After 5 s the node starts again with a fresh instance (`drv_detect`, `drv_init`). The store is kept.
+4. The third time in a row the node stops with code `stopped` and a message like
+   `drv_write: 2000000 instructions, 3 times in a row`. Nothing of it runs until a new graph is loaded: an edit that
+   rebuilds the graph (a node or a wire added or removed), sending the graph again, or activating a configuration. A
+   successful poll resets the count.
+
+### Timing
+
+- A code function never runs in the io task. The io task posts it as a job to the `drvvm` task (priority 10, core 1,
+  every 2 ms) and picks up the result in a later step; the simulator and `caznic-tool` run jobs inline. While a job of
+  a node runs, no other function of that node starts, except the hold and the removal.
+- Outputs reach the graph one tick after the call, or later. The editor says it for logic blocks: "updates every
+  20 ms, one step behind".
+- The `drvvm` task runs the jobs of all code blocks one after another. A block that uses its whole budget delays the
+  others.
+- `cz_delay_us` waits at least the time asked, at most 20 ms per call. Whole milliseconds sleep (other tasks run), the
+  rest busy-waits. It counts fully as import time. In test vectors it advances the virtual clock instead.
+- `cz_micros` and `cz_millis` are the device clock, or the virtual clock in test vectors.
+
+### Actuators and the hold
+
+A code actuator is held at the same moments as a declarative one (see [Actuators](#actuators)): STOP, a protection
+fault, the boot, an unarmed preview, the device menu, a preview whose app has gone, and before sleep or a reset.
+
+- **On hold**: the device marks the node held, sends the manifest's safe bytes itself from the io task, then runs
+  `drv_safe` if the instance is alive and exports it. `drv_safe` may send (for example, put the chip to sleep).
+- **While held**: the code cannot send. These imports still work: `cz_i2c_read`; `cz_i2c_write_read` and
+  `cz_i2c_aux` when they read at least one byte after writing at most one (a register pointer); `cz_spi_transfer`
+  with `tx` NULL; `cz_uart_read` and `cz_uart_available`. Every other bus import returns `CZ_ERR_REFUSED`, and
+  `cz_armed()` is false. A poll that only reads keeps its outputs live; a poll that fails with `CZ_ERR_REFUSED` goes
+  quiet until the hold ends. No `drv_init` or `drv_write` runs; a start refused while held is not an error.
+  The check runs while the bus is locked for the transfer, so a send that is already under way goes out before the
+  safe bytes, never after them.
+- **Release**: the node starts again (`drv_detect`, `drv_init`, then `drv_write` with the current inputs).
+- **A trap or a budget** sends the safe bytes at once (see [When code fails](#when-code-fails)).
+- **Removal**: an idle actuator runs `drv_stop`, then the device sends the safe bytes; a busy or held one gets only the
+  safe bytes. A hold that starts before that `drv_stop` runs refuses its sends as well, and sleep and resets wait
+  until it is done.
+- **`drv.test`**: a hold that starts during the test (STOP, link lost) refuses the code's sends and ends the polls;
+  the test always ends with the safe bytes and then `drv_safe` (trace phase `safe`).
+- **What is not covered**: a write-read with a one-byte write still goes out while held. On a module that takes a
+  single byte as a command (a PCF8574 sets its pins with one byte; some sensors start a measurement), held code can
+  still command it. An SPI read clocks out zero bytes. A chip select kept low with `CZ_SPI_KEEP_CS` keeps the SPI
+  bus locked until the function returns, so safe bytes on SPI may wait that long. And while it is armed, code sends whatever it decides: the
+  device limits time and memory, not what goes to the module. The catalog marks every package with a bus
+  (`driver.commands`), and the install dialog says it in plain words, for example "Demo servo runs its own code and
+  can command the module at I2C address 0x40, 0x41, 0x42, 0x43, 0x44, 0x46 or 0x47 on Qwiic: it decides itself what
+  it sends there."
+
+### Test vectors of code
+
+**Driver packages** (a bus) use the keys of [Test vectors](#test-vectors); `expect` also takes strings for text
+outputs. A vector runs:
+
+1. `params` and `inputs` are set; the address is the first of `i2c.addr`.
+2. `detect`: only when the vector has the key (it needs `drv_detect`).
+3. `init`: always runs `drv_init`; its transcript is the key's value, or `[]` without the key.
+4. `write`: when the key is present (it needs `drv_write`).
+5. `poll`: one `drv_poll` when the key is present.
+6. `expect` is checked.
+7. `safe`: when the key is present: the device's safe bytes, then `drv_safe` if exported.
+
+The clock is virtual and starts at 0; only `cz_delay_us` advances it. Each phase must use up its transcript. Imports
+map to lines like this:
+
+| Import | Lines |
+|---|---|
+| `cz_i2c_write` · `cz_i2c_read` | `w …` · `r …` |
+| `cz_i2c_write_read` | `w …`, then `r …` when it reads |
+| `cz_i2c_aux` | the same with the address: `w@0C …`, `r@0C …` |
+| `cz_spi_transfer` | tx and rx: `x <tx>` then `r <rx>`; tx only: `w <tx>`; rx only: `r <n bytes>` |
+| `cz_uart_write` | `tx …` |
+| `cz_uart_read` | takes the next `rx` line (at most `max` bytes) and returns its length; an empty `rx` is a timeout |
+| `cz_uart_available` | the length of the next line if it is `rx`, else 0; it takes nothing |
+
+A line that does not match makes the import return `CZ_ERR_NACK` (I2C) or `CZ_ERR_BUS` (SPI, UART), and the vector
+fails with the usual message (`poll: line 2: expected …`). From `demo_servo` (its `safe` lines are the device's safe
+bytes `FD 10`, then `drv_safe`'s write):
+
+```json
+{ "name": "center",
+  "detect": ["w 02", "r E2", "w 05", "r E0"],
+  "init": ["w 00 10", "w FE 79", "w 00 20", "w 01 04"],
+  "inputs": { "angle": 90 },
+  "write": ["w 06 00 00 33 01"],
+  "poll": ["w 00", "r 20"],
+  "expect": { "mode1": 32 },
+  "safe": ["w FD 10", "w 00 10"] }
+```
+
+**Logic blocks** (`"bus": "none"`) use steps:
+`{ "name", "params"?, "steps": [ { "inputs"?, "after_ms", "expect"? } ] }`.
+
+1. A fresh instance: params set, inputs at their defaults and valid, clock 0, an empty store. `drv_init` runs.
+2. For each step: `inputs` are merged (`null` makes an input invalid). On the first step, and whenever an input
+   changed, `drv_write` runs once if exported. Then, `after_ms / period_ms` times, the clock advances by `period_ms`
+   and `drv_poll` runs. Then `expect` is compared.
+3. `after_ms` is a whole multiple of `period_ms` (0 is allowed: a write without a poll). The steps of all vectors
+   together run `drv_poll` at most 1000 times, so a check stays short.
+4. A trap, an exhausted budget or a negative return fails the vector: `step 2: drv_poll: …`.
+
+From `demo_counter` (`period_ms` 20):
+
+```json
+{ "name": "counts and scales", "params": { "gain": 2 }, "steps": [
+  { "inputs": { "in": 1.5 }, "after_ms": 60,
+    "expect": { "out": 3, "count": 3, "label": "n=3", "even": false, "writes": 1, "last": null } },
+  { "inputs": { "reset": true }, "after_ms": 20, "expect": { "count": 0, "writes": 2 } },
+  { "inputs": { "reset": false }, "after_ms": 40, "expect": { "count": 2, "label": "n=2", "even": true, "writes": 3 } }
+] }
+```
+
+`expect` values: a number (exact), `[value, tolerance]`, a bool, a string, or `null` (invalid). `drivers_test` with
+`as_test_vector` turns a run on the device into a vector (steps for a logic block).
+
+### Building
+
+The module is built by clang and wasm-ld from LLVM 21, themselves compiled to WebAssembly (`@yowasp/clang`), with
+fixed flags: the same files give byte-identical modules in Node, the desktop app and every browser engine. The
+toolchain (about 100 MB) loads on the first build; a first build takes a few seconds, later ones well under a second.
+
+- **The desktop app**: `drivers_build` with `files` (`driver.json`, `src/*.c`, `src/*.h`, optional `LICENSE*` and
+  `README*`) or the `id` of a library package. It returns `{ok, id, bytes, sha256, diagnostics, ms}`, or on failure
+  `{ok: false, id, diagnostics, ms, log}` (the last 4000 characters of the compiler output). Diagnostics are clang's:
+  `{file, line, col, severity, msg}`. A good build goes into the library as a bundle, so `drivers_validate`,
+  `drivers_test` and `drivers_install` take its id. The browser app cannot build (`unsupported`: "Building needs the
+  desktop app or `caznic-tool driver build`").
+- **The command line**, with Node:
+
+```sh
+node sdk/bin/caznic-driver.mjs build <dir>             # writes src/cz_ports.h and <id>.wasm, sets code.wasm_sha256
+node sdk/bin/caznic-driver.mjs build <dir> --check     # builds in memory and compares; writes nothing (CI)
+node sdk/bin/caznic-driver.mjs bundle <dir> -o <id>.czpkg
+node sdk/bin/caznic-driver.mjs unbundle <id>.czpkg -o <dir>
+sim/out/host/caznic-tool driver build <dir>            # the build above, then driver check
+sim/out/host/caznic-tool driver check <dir> [--json]   # manifest rules, module rules, vectors in the VM
+sim/out/host/caznic-tool driver test <dir> [--backend wasm|native|both] [--json]
+```
+
+`build` edits only the hash value in `driver.json`. Exit codes are 0 (ok), 1 (problems) and 2 (usage). `driver test`
+runs on every back end the tool has by default; `native` needs the package compiled in (configure with
+`-DCAZNIC_NATIVE_EXTRA=<dir>`).
+
+**Module rules.** The device refuses a module (`invalid_driver` at `/code`) that breaks one:
+
+- the WebAssembly magic and version 1, at most 196 608 bytes (`module is N bytes, more than 196608`);
+- no start function and no data-count section (`start function not allowed`, `data count section not allowed`), no
+  export named `__post_instantiate`, no unknown or misordered section;
+- exactly one memory of its own, 2 pages (128 kB) with min = max, not shared (`memory must be exactly 2 pages (min =
+  max), not shared`);
+- imports only the functions of module `cz` above, with their exact types (`unknown import cz.foo`,
+  `import cz.in: wrong type`);
+- exports `cz_abi`, `drv_init` and `drv_poll` (`missing export drv_init`), and the optional functions only with their
+  types;
+- no bulk-memory, reference-type or SIMD instructions (`memory.copy` would run as one instruction and defeat the
+  budget);
+- `cz_abi()` returns 1.
+
+The SDK build produces such modules; a hand-made one must follow them too.
+
+### The flow for an AI
+
+1. Read this section (`drivers_guide {section: "code"}`). Section `schema` returns the driver file schema, not
+   `package-1`: the manifest keys are in the table above.
+2. Explore the module with the datasheet: `i2c_scan`, `i2c_transfer` (`spi_transfer`, `uart_transfer` on J40).
+3. Write `driver.json` (with `"code": {"abi": 1, "wasm_sha256": ""}` and at least one vector) and `src/<id>.c`.
+   `drivers_build {files}`; fix the diagnostics; build again.
+4. `drivers_validate {id}`: the device or the simulator checks the manifest and the module and runs the vectors.
+   Compare `code.use` with the budgets.
+5. `drivers_test {id, addr}` (or `cs`; nothing for UART and logic) runs it on the real module. An actuator moves, so
+   the person confirms first. Use `as_test_vector` to turn the run into a vector, add it to `tests`, and build again.
+6. `drivers_install {id}`. The person confirms what the code can reach.
+7. Add `drv:<id>` to the graph (`graph_add_node`) and check its outputs (`live_read`). The inspector shows the person
+   how much of its budgets the block's polls and writes used over the last 10 s (`graph.status`, `code`).
+
+Without the desktop app, build on the command line and give the bundle text to `drivers_validate`, `drivers_test` and
+`drivers_install` (`bundle`), or open the `.czpkg` in the app.
+
+### Limits
+
+| What | Limit |
+|---|---|
+| Code packages · code blocks per configuration | 4 · 6 ("More than 4 code packages", "More than 6 code blocks"). Code blocks also count towards the 8 devices on Qwiic and J40. |
+| Installed drivers on a device | 48, packages included |
+| Module | 196 608 bytes. Keep it small: it is uploaded, stored and held in PSRAM (`demo_servo` is about 1 kB, `demo_counter` with `cz_fmt` about 11 kB). |
+| Manifest | 16 KB |
+| Memory per instance | 128 kB: a 16 KiB stack first, then the data, then the `cz_alloc` arena |
+| The VM on the device | 4 MiB of PSRAM for all modules and instances; 5 modules and 7 instances (the running graph plus one check or test) |
+| Bus transfer | 1–256 bytes per direction |
+| `cz_delay_us` · `cz_uart_read` timeout | 20 ms · 100 ms per call |
+| Text values | 31 bytes; text parameters `max_len` 1–31 |
+| Log | 95 bytes per line; 5 at once, then one per 200 ms; `drv.test` keeps 16 lines |
+| Store | 1024 bytes, 32 keys |
+| Parameters · ports | 16 · 24 |
+| `period_ms` · `write.min_ms` | 10–60 000 · 0–60 000 |
+| Bundle | 64 files, 512 kB of text |
+| Install | free storage for the module, the manifest and 8 KB more. A board with 4 MB flash has 896 kB of storage. |
+
+### Back ends
+
+| | VM (`wasm`) | Native (`native`) |
+|---|---|---|
+| What | Installed packages, run by WAMR 2.4.6 (fast interpreter with instruction metering) | Bundled, reviewed packages in `drivers/<id>/` with `"native": true`, compiled into the firmware (`native_packages.cmake`) |
+| Budgets | Instructions and import time | Import time only (`insns` is 0) |
+| A trap | Ends the call; the instance is discarded | The call is left with `longjmp`; the instance is discarded |
+| Instances | As many as the limits allow | One per package (`<type> runs natively and can be used once`) |
+| Static data | Fresh at every start | Kept across starts |
+
+The same sources and the same imports serve both, so test vectors give the same results. Which one runs: a bundled
+package runs natively when it is compiled in; an installed package runs in the VM when the firmware has one, else
+natively when it is compiled in, else not at all (`unsupported`). A native package is ordinary firmware code: it is
+reviewed like any native node, since nothing contains it. M23 bundles no package; for comparing back ends,
+`caznic-tool` builds `sdk/examples` and `sim/tests/packages` natively with `-DCAZNIC_NATIVE_EXTRA=<dir>`.
+
+### The node type a package becomes
+
+- `type` `drv:<id>`, `source` `driver`; `category` `custom` for a logic block (its own palette group), else `device`.
+- The `driver` block as for a driver file, with `kind` the manifest's category (`logic` included), `actuator`
+  (`moves`), `commands: true` for every package with a bus, and `code`: `{abi, backend, bytes, sha256, period_ms}`
+  (`bytes` 0 and `sha256` "" for a native package).
+- Parameters: the package's own, then `addr` and `mux_ch` (I2C) or `cs` (SPI), as for a driver file. A logic block
+  has none of them.
+- Resources as for a driver file, aux addresses included; a logic block takes none.
+- `drv.list` marks packages with `code` (`wasm` or `native`) and `bytes`.
