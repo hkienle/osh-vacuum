@@ -10,7 +10,7 @@ import { useStore } from '../../state/store';
 import { useExpert, useOnline } from '../hooks';
 import { IconButton, Tooltip } from '../components';
 import { CATEGORIES, formatAddr, parseAddr, type CatalogIndex } from '../../model/catalog';
-import type { ConfigDoc, NodeTypeDescriptor } from '../../protocol/messages';
+import type { ConfigDoc, NodeTypeDescriptor, ParamValue } from '../../protocol/messages';
 import { CategoryGlyph } from './CategoryGlyph';
 import { DRAG_TYPE, searchTypes, useAddModule } from './add';
 
@@ -65,31 +65,54 @@ function Browse() {
 // ---------------------------------------------------------------------------------------------------------------------
 // On the bus
 
-interface BusEntry {
+export interface BusEntry {
   descriptor: NodeTypeDescriptor;
-  /** Parameters of the new module: its address. */
-  params: Record<string, string>;
-  addr: string;
+  /** Parameters of the new module: its address, and its multiplexer channel when it sits behind one. */
+  params: Record<string, ParamValue>;
+  /** Where it was found, for the label: "0x44", or "0x44 · ch 1" behind a multiplexer. */
+  where: string;
 }
 
 /** The descriptor's I2C address parameter. */
 const addrParam = (d: NodeTypeDescriptor | undefined): string | undefined => d?.params.find((p) => p.type === 'addr')?.id;
+/** Every driver node has the multiplexer channel parameter `mux_ch` (-1 = not behind a multiplexer). */
+const MUX_PARAM = 'mux_ch';
 
-/** Found devices with a matching driver that no module of the working graph uses yet (default addresses count). */
-export function busEntries(found: { addr: string | number; matches: string[] }[], catalog: CatalogIndex, doc: ConfigDoc): BusEntry[] {
+/** Key of one place on the bus: a driver type at an address on a multiplexer channel. */
+const placeKey = (type: string, addr: number, mux: number) => `${type}@${mux}:${addr}`;
+
+/**
+ * Found devices with a matching driver that no module of the working graph uses yet (default addresses count). The
+ * device reports matching drivers by id; without matches, every driver that may sit at the address is offered.
+ */
+export function busEntries(
+  found: { addr: string | number; mux_ch?: number | null; matches: string[] }[],
+  catalog: CatalogIndex,
+  doc: ConfigDoc,
+): BusEntry[] {
   const used = new Set<string>();
   for (const node of doc.nodes) {
     const param = addrParam(catalog.get(node.type));
-    if (param) used.add(`${node.type}@${parseAddr(catalog.effectiveParams(node)[param])}`);
+    if (!param) continue;
+    const values = catalog.effectiveParams(node);
+    used.add(placeKey(node.type, parseAddr(values[param]), Number(values[MUX_PARAM] ?? -1)));
   }
   const entries: BusEntry[] = [];
   for (const device of found) {
     const addr = parseAddr(device.addr);
-    const types = device.matches.length ? device.matches.map((t) => catalog.get(t)).filter((d): d is NodeTypeDescriptor => Boolean(d)) : catalog.driversForAddress(addr);
+    const mux = device.mux_ch ?? -1;
+    const types = device.matches.length
+      ? device.matches.map((id) => catalog.driver(id)).filter((d): d is NodeTypeDescriptor => Boolean(d))
+      : catalog.driversForAddress(addr);
     for (const descriptor of types) {
       const param = addrParam(descriptor);
-      if (!param || used.has(`${descriptor.type}@${addr}`)) continue;
-      entries.push({ descriptor, params: { [param]: formatAddr(addr) }, addr: formatAddr(addr) });
+      if (!param || used.has(placeKey(descriptor.type, addr, mux))) continue;
+      const behindMux = mux >= 0 && descriptor.params.some((p) => p.id === MUX_PARAM);
+      entries.push({
+        descriptor,
+        params: { [param]: formatAddr(addr), ...(behindMux ? { [MUX_PARAM]: mux } : {}) },
+        where: behindMux ? `${formatAddr(addr)} · ch ${mux}` : formatAddr(addr),
+      });
     }
   }
   return entries;
@@ -116,7 +139,7 @@ function OnTheBus() {
         <IconButton label={online ? 'Scan the Qwiic bus' : 'Connect a device to scan'} icon={<RefreshCw size={14} strokeWidth={1.5} />} size="s" disabled={!online || scanning} onClick={() => void scan()} />
       </div>
       {entries.map((e) => (
-        <PaletteItem key={`${e.descriptor.type}@${e.addr}`} descriptor={e.descriptor} addr={e.addr} params={e.params} />
+        <PaletteItem key={`${e.descriptor.type}@${e.where}`} descriptor={e.descriptor} addr={e.where} params={e.params} />
       ))}
       {entries.length === 0 && <p className={s.paletteNote}>{busNote(bus, scanning)}</p>}
     </section>
@@ -136,7 +159,7 @@ interface PaletteItemProps {
   descriptor: NodeTypeDescriptor;
   /** Shown for bus devices. */
   addr?: string;
-  params?: Record<string, string>;
+  params?: Record<string, ParamValue>;
 }
 
 function PaletteItem({ descriptor, addr, params }: PaletteItemProps) {

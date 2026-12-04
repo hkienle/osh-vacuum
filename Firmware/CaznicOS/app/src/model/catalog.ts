@@ -41,6 +41,11 @@ export class CatalogIndex {
     return this.byType.has(type);
   }
 
+  /** The node type of a driver: the device names drivers by id ("sht40"), the graph by type ("drv:sht40"). */
+  driver(id: string): NodeTypeDescriptor | undefined {
+    return this.get(id.startsWith('drv:') ? id : `drv:${id}`);
+  }
+
   /** Descriptors of one category, in catalog order, optionally hiding expert-only types. */
   inCategory(category: NodeCategory, expert: boolean): NodeTypeDescriptor[] {
     return this.descriptors.filter((d) => d.category === category && (expert || !d.expert));

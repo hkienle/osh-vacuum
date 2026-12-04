@@ -14,9 +14,9 @@ export function BatteryChip() {
     return <span className="value muted">{bat.v.toFixed(1)}<span className="unit">V</span></span>;
   }
   return (
-    <Tooltip content={`${estimate.cells} cells · ${(bat.v / estimate.cells).toFixed(2)} V per cell${bat.i !== null ? ` · ${bat.i.toFixed(1)} A` : ''}`}>
+    <Tooltip content={`${bat.v.toFixed(1)} V · ${estimate.cells} cells · ${(bat.v / estimate.cells).toFixed(2)} V per cell${bat.i !== null ? ` · ${bat.i.toFixed(1)} A` : ''}`}>
       <span className={s.battery}>
-        <span className="value">
+        <span className={`value ${s.batteryVolts}`}>
           {bat.v.toFixed(1)}
           <span className="unit">V</span>
         </span>

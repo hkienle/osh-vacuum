@@ -39,7 +39,7 @@ export function LinkChip() {
   }
 
   return (
-    <Tooltip content={status === 'reconnecting' ? 'The link dropped. Reconnecting for up to 10 s.' : 'Device panel'}>
+    <Tooltip content={status === 'reconnecting' ? 'The link dropped. Reconnecting for up to 10 s.' : `${name} · Device panel`}>
       <button
         className={s.link}
         data-state={status}

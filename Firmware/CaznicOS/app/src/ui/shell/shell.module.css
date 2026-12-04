@@ -30,6 +30,11 @@
   min-width: 0;
 }
 
+/* Nothing in the header gives way by squeezing into its neighbour: only the tabs shrink (and scroll), see below. */
+.header > * {
+  flex-shrink: 0;
+}
+
 .brand {
   font-family: var(--font-mono);
   font-weight: 500;
@@ -48,6 +53,10 @@
   display: flex;
   align-self: stretch;
   gap: var(--s1);
+  flex-shrink: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .tab {
@@ -82,7 +91,8 @@
 }
 
 .spacer {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .group {
@@ -189,6 +199,50 @@
 
 .batteryCells {
   width: 36px;
+}
+
+/*
+ * Narrower windows: the header keeps STOP, the configuration actions, the tabs and the state of the link, and drops
+ * details that a tooltip still shows (battery voltage and cells, the device name), then the wordmark. Only below
+ * that do the tabs scroll.
+ */
+@media (max-width: 1180px) {
+  .header {
+    gap: var(--s3);
+  }
+
+  .batteryVolts {
+    display: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .batteryCells,
+  .linkName,
+  .divider {
+    display: none;
+  }
+
+  .tab {
+    padding: 0 var(--s1);
+  }
+}
+
+@media (max-width: 900px) {
+  .brand {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .header {
+    gap: var(--s2);
+  }
+
+  /* The tabs may scroll now; fading the right edge shows that there is more. */
+  .tabs {
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
 }
 
 /* Link chip */

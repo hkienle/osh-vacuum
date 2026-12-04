@@ -2,6 +2,7 @@
  * The header (PLAN §9.5): identical on every tab and in both shells. Left to right in order of permanence:
  * product, tabs, configuration group (switcher, PREVIEW, Revert, Apply), device state (battery, AI, link), STOP.
  */
+import { useEffect, useRef } from 'react';
 import s from './shell.module.css';
 import { useStore, type Tab } from '../../state/store';
 import { act } from '../../api';
@@ -37,8 +38,13 @@ export function Header() {
 
 function Tabs() {
   const tab = useStore((st) => st.ui.tab);
+  const list = useRef<HTMLElement>(null);
+  // In a narrow window the tab row scrolls; keep the open tab in view (also when an AI switches it).
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab]);
   return (
-    <nav className={s.tabs} role="tablist" aria-label="Views">
+    <nav ref={list} className={s.tabs} role="tablist" aria-label="Views">
       {TABS.map((id) => (
         <button key={id} role="tab" aria-selected={tab === id} className={s.tab} onClick={() => void act('ui.navigate', { tab: id })}>
           {LABEL.tabs[id]}
