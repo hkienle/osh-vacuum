@@ -238,6 +238,8 @@ static void test_stop_holds_and_reset_starts_again( void ) {
   safetyStop();
   runMs( 20 );
   TEST_ASSERT_EQUAL_UINT8( NODE_DISARMED, node( "a" )->status );
+  TEST_ASSERT_FALSE( node( "a" )->hasErr );            // held is no error (M23 §2.10 keeps it so for code blocks)
+  TEST_ASSERT_EQUAL_UINT8( IO_BUSY_NONE, node( "a" )->ioBusy );  // declarative hooks never wait
   TEST_ASSERT_EQUAL_STRING( "w FD 10", logText() );  // the safe bytes, once
   fakeI2cLogClear();
   runMs( 1500 );  // no write, poll or probe while held

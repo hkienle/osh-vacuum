@@ -1,4 +1,5 @@
-// cmd_xfer.c – Chunked transfer commands (PLAN §6.3 "Transfer"): xfer.put, xfer.data, xfer.read, xfer.drop.
+// cmd_xfer.c – Chunked transfer commands (PLAN §6.3 "Transfer"): xfer.put, xfer.data, xfer.read, xfer.drop. xfer.put
+// takes an optional SHA-256 and answers have: true when the device already holds those bytes (M23 contract §2.8).
 #include <string.h>
 
 #include "base/codec.h"
@@ -23,8 +24,11 @@ static err_t cmdPut( proto_req_t * t_req ) {
 
   double       size;
   const char * crcText;
+  const char * sha = NULL;
   uint32_t     crc, x;
-  if ( !protoArgNum( t_req, "size", 0, kXferUploadMax, &size ) || !protoArgStr( t_req, "crc", &crcText ) ) {
+  bool         have = false;
+  if ( !protoArgNum( t_req, "size", 0, kXferUploadMax, &size ) || !protoArgStr( t_req, "crc", &crcText ) ||
+       !protoOptStr( t_req, "sha256", &sha ) ) {
 
     return ERR_BAD_ARGS;
   }
@@ -32,11 +36,19 @@ static err_t cmdPut( proto_req_t * t_req ) {
 
     return protoFail( t_req, ERR_BAD_ARGS, "\"crc\" must be the CRC-32 as 8 hex digits" );
   }
-  err_t err = xferPut( (size_t)size, crc, &x );
+  if ( sha && !codecSha256HexValid( sha ) ) {
+
+    return protoFail( t_req, ERR_BAD_ARGS, "\"sha256\" must be the SHA-256 as 64 lower-case hex digits" );
+  }
+  err_t err = xferPutHave( (size_t)size, crc, sha, &x, &have );
   if ( ERR_OK == err ) {
 
     cJSON_AddNumberToObject( t_req->r, "x", x );
     cJSON_AddNumberToObject( t_req->r, "chunk", kXferChunk );
+    if ( have ) {
+
+      cJSON_AddBoolToObject( t_req->r, "have", true );
+    }
   }
   return handleErr( t_req, err );
 }
@@ -100,14 +112,9 @@ static err_t cmdDrop( proto_req_t * t_req ) {
   return handleErr( t_req, xferDrop( x ) );
 }
 
-err_t cmdTakeDocument( proto_req_t * t_req, char ** t_text, size_t * t_len ) {
+err_t cmdTakeUpload( proto_req_t * t_req, uint32_t t_x, size_t t_max, char ** t_text, size_t * t_len ) {
 
-  uint32_t x;
-  if ( !protoArgX( t_req, &x ) ) {
-
-    return ERR_BAD_ARGS;
-  }
-  err_t err = xferTake( x, t_text, t_len );
+  err_t err = xferTakeMax( t_x, t_max, t_text, t_len );
   if ( ERR_BAD_ARGS == err ) {
 
     return protoFail( t_req, err, "The transfer is not complete, or it is a download" );
@@ -116,7 +123,26 @@ err_t cmdTakeDocument( proto_req_t * t_req, char ** t_text, size_t * t_len ) {
 
     return protoFail( t_req, err, "The staged document does not match its CRC; send it again" );
   }
+  if ( ERR_TOO_LARGE == err ) {
+
+    return protoFail( t_req, err, "Larger than this command takes (%u bytes)", (unsigned)t_max );
+  }
   return handleErr( t_req, err );
+}
+
+err_t cmdTakeDocumentMax( proto_req_t * t_req, size_t t_max, char ** t_text, size_t * t_len ) {
+
+  uint32_t x;
+  if ( !protoArgX( t_req, &x ) ) {
+
+    return ERR_BAD_ARGS;
+  }
+  return cmdTakeUpload( t_req, x, t_max, t_text, t_len );
+}
+
+err_t cmdTakeDocument( proto_req_t * t_req, char ** t_text, size_t * t_len ) {
+
+  return cmdTakeDocumentMax( t_req, kMaxConfigBytes, t_text, t_len );
 }
 
 const proto_cmd_t g_cmdXfer[] = {

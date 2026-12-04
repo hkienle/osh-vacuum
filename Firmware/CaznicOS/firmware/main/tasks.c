@@ -1,5 +1,7 @@
 // tasks.c – The FreeRTOS tasks of PLAN §3.4 and the control watchdog timer.
 // Priorities: safety above control above sense above io above link. Graph and I/O run on core 1, the link and NimBLE on core 0.
+// drvvm (code blocks, M23) shares io's priority on core 1: a long VM call is time-sliced with io, so a hold's safe
+// bytes never wait for it longer than one tick (M23 contract §5 item 9).
 #include "tasks.h"
 
 #include "caznic/core.h"
@@ -10,6 +12,10 @@
 #include "freertos/task.h"
 
 enum { kWatchdogPeriodUs = 100 * 1000 };  // safetyWatchdog() cuts the outputs once control is silent for 300 ms
+
+#if !configUSE_TIME_SLICING
+#error "drvvm and io share a priority and rely on FreeRTOS time slicing (M23 contract §5 item 9)"
+#endif
 
 typedef struct {
   const char * name;
@@ -26,6 +32,7 @@ static const task_spec_t kTasks[] = {
   { "sense", senseStep, kSenseStepMs, 15, 1, 3072 },  // above io: module inits there can take a second
   { "io", ioStep, kIoStepMs, 10, 1, 8192 },
   { "link", linkStep, kLinkStepMs, 8, 0, 16384 },
+  { "drvvm", drvvmStep, 2, 10, 1, 24576 },  // runs the queued VM jobs (core_platform_t.vmTask)
 };
 
 // Calls the step at a fixed rate; a step that overran is followed by the next one without a pause.

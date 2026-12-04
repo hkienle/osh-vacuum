@@ -1,6 +1,7 @@
 // hal_spi.c – SPI on J40: SPI2 with DMA on IO12/IO11/IO13, chip select IO10 or IO2, IO2 as a display's D/C line.
 // The bus starts on first use. One device handle per chip select / clock / mode, kept until the bus is released.
-// A transaction longer than the DMA bounce buffers is sent in pieces with CS held low throughout.
+// A transaction longer than the DMA bounce buffers is sent in pieces with CS held low throughout. A code block may keep
+// CS low across transfers (halSpiXferEx): the bus then stays acquired until a transfer without keepCs ends it.
 #include <string.h>
 
 #include "board.h"
@@ -37,6 +38,7 @@ static uint8_t   m_next  = 0;  // slot evicted next when all are in use
 static uint8_t * m_tx    = NULL;
 static uint8_t * m_rx    = NULL;
 static bool      m_dcOut = false;
+static int       m_kept  = -1;  // slot whose chip select a halSpiXferEx left low (it holds the acquired bus)
 
 static bool busEnsure( void ) {
 
@@ -72,8 +74,23 @@ static bool busEnsure( void ) {
   return true;
 }
 
+// Raises a kept chip select: an empty transaction without the keep flag ends it, then the bus is released.
+static void endKeep( void ) {
+
+  if ( m_kept < 0 ) {
+
+    return;
+  }
+  spi_device_handle_t h = m_devs[m_kept].handle;
+  spi_transaction_t   t = { 0 };
+  spi_device_polling_transmit( h, &t );
+  spi_device_release_bus( h );
+  m_kept = -1;
+}
+
 void portSpiForgetIo2( void ) {
 
+  endKeep();
   for ( uint8_t k = 0; k < kDevices; ++k ) {
 
     if ( m_devs[k].handle && HAL_SPI_CS_IO2 == m_devs[k].cs ) {
@@ -85,15 +102,28 @@ void portSpiForgetIo2( void ) {
   m_dcOut = false;
 }
 
-static spi_device_handle_t device( const hal_spi_dev_t * t_dev ) {
+static uint32_t clampHz( uint32_t t_hz ) { return t_hz < kMinHz ? kMinHz : t_hz > kMaxHz ? kMaxHz : t_hz; }
 
-  uint32_t hz = t_dev->hz < kMinHz ? kMinHz : t_dev->hz > kMaxHz ? kMaxHz : t_dev->hz;
+static int findDevice( const hal_spi_dev_t * t_dev ) {
+
+  uint32_t hz = clampHz( t_dev->hz );
   for ( uint8_t k = 0; k < kDevices; ++k ) {
 
     if ( m_devs[k].handle && m_devs[k].hz == hz && m_devs[k].mode == t_dev->mode && m_devs[k].cs == t_dev->cs ) {
 
-      return m_devs[k].handle;
+      return k;
     }
+  }
+  return -1;
+}
+
+static spi_device_handle_t device( const hal_spi_dev_t * t_dev ) {
+
+  uint32_t hz  = clampHz( t_dev->hz );
+  int      hit = findDevice( t_dev );
+  if ( hit >= 0 ) {
+
+    return m_devs[hit].handle;
   }
   device_t * d = &m_devs[m_next];
   m_next       = (uint8_t)( ( m_next + 1 ) % kDevices );
@@ -125,11 +155,23 @@ static spi_device_handle_t device( const hal_spi_dev_t * t_dev ) {
   return d->handle;
 }
 
-err_t halSpiXfer( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n ) {
+err_t halSpiXferEx( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n, bool t_keepCs ) {
 
   if ( !t_dev || t_dev->cs >= HAL_SPI_CS_COUNT || ( t_dev->dc >= 0 && HAL_SPI_CS_IO2 == t_dev->cs ) ) {
 
     return ERR_BAD_ARGS;
+  }
+  if ( m_kept >= 0 && findDevice( t_dev ) != m_kept ) {
+
+    endKeep();  // another device: the kept chip select rises first, and its handle may be evicted below
+  }
+  if ( 0 == t_n ) {
+
+    if ( !t_keepCs ) {
+
+      endKeep();
+    }
+    return ERR_OK;
   }
   spi_device_handle_t h = busEnsure() ? device( t_dev ) : NULL;
   if ( !h ) {
@@ -147,10 +189,12 @@ err_t halSpiXfer( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t
     }
     gpio_set_level( PIN_J40_IO2, (uint32_t)t_dev->dc );
   }
-  if ( ESP_OK != spi_device_acquire_bus( h, pdMS_TO_TICKS( kTimeoutMs ) ) ) {
+  bool acquired = m_kept >= 0;  // this device's kept chip select already holds the bus
+  if ( !acquired && ESP_OK != spi_device_acquire_bus( h, pdMS_TO_TICKS( kTimeoutMs ) ) ) {
 
     return ERR_TIMEOUT;
   }
+  m_kept    = -1;
   err_t err = ERR_OK;
   for ( size_t off = 0; off < t_n && ERR_OK == err; off += kBounce ) {
 
@@ -164,7 +208,7 @@ err_t halSpiXfer( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t
       memset( m_tx, 0, len );
     }
     spi_transaction_t t = {
-      .flags     = off + len < t_n ? SPI_TRANS_CS_KEEP_ACTIVE : 0,
+      .flags     = off + len < t_n || t_keepCs ? SPI_TRANS_CS_KEEP_ACTIVE : 0,
       .length    = len * 8,
       .rxlength  = t_rx ? len * 8 : 0,
       .tx_buffer = m_tx,
@@ -180,12 +224,28 @@ err_t halSpiXfer( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t
       memcpy( t_rx + off, m_rx, len );
     }
   }
+  if ( t_keepCs && ERR_OK == err ) {
+
+    m_kept = findDevice( t_dev );  // the bus stays acquired until a transfer without keepCs
+    return err;
+  }
+  if ( t_keepCs ) {
+
+    spi_transaction_t t = { 0 };  // failed while keeping: raise the chip select before the bus goes
+    spi_device_polling_transmit( h, &t );
+  }
   spi_device_release_bus( h );
   return err;
 }
 
+err_t halSpiXfer( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n ) {
+
+  return halSpiXferEx( t_dev, t_tx, t_rx, t_n, false );
+}
+
 void halSpiRelease( void ) {
 
+  endKeep();
   for ( uint8_t k = 0; k < kDevices; ++k ) {
 
     if ( m_devs[k].handle ) {

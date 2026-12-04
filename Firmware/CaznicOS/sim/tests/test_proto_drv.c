@@ -1,6 +1,7 @@
 // test_proto_drv.c – The I2C and driver commands of the link protocol (PLAN §6.3) and the simulator's sim.* commands,
 // on the simulated device with replayed Qwiic devices: scan, raw transfers and their refusals, drv.check, drv.test,
-// install / remove with storage and catalog events, and installed drivers across a reboot.
+// install / remove with storage and catalog events, and installed drivers across a reboot. M23: "wasm" is refused
+// for declarative drivers, manifests are capped at 16384 bytes, and declarative items in drv.list carry no "code".
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -283,6 +284,35 @@ static void test_test_from_upload( void ) {
   TEST_ASSERT_EQUAL_STRING( "invalid_driver", linkEnvErr( USB, req ) );
 }
 
+static void test_declarative_with_wasm_and_manifest_cap( void ) {
+
+  static const char * const kCmds[] = { "drv.check", "drv.test", "drv.install" };
+  char                      req[160];
+  for ( int k = 0; k < 3; ++k ) {
+
+    unsigned w = uploadText( "module" );
+    snprintf( req, sizeof req, "{'cmd':'%s','x':%u,'wasm':%u,'addr':68}", kCmds[k], uploadFile( "drivers/sht40.json" ), w );
+    TEST_ASSERT_EQUAL_STRING( "bad_args", linkEnvErr( USB, req ) );
+    TEST_ASSERT_NOT_NULL_MESSAGE( strstr( linkEnvLastMsg(), "declarative" ), linkEnvLastMsg() );
+    snprintf( req, sizeof req, "{'cmd':'xfer.drop','x':%u}", w );
+    cJSON_Delete( linkEnvRequest( USB, req ) );
+  }
+  size_t len;
+  char * text = testReadFile( "drivers/sht40.json", &len );
+  char * big  = memAlloc( kMaxDriverBytes + 2, MEM_BIG );
+  memcpy( big, text, len );
+  memset( big + len - 2, ' ', kMaxDriverBytes + 1 - len );  // the closing brace moves past 16384 bytes
+  memcpy( big + kMaxDriverBytes - 1, "}\n", 2 );
+  snprintf( req, sizeof req, "{'cmd':'drv.install','x':%u}", linkEnvUpload( USB, big, kMaxDriverBytes + 1 ) );
+  TEST_ASSERT_EQUAL_STRING( "too_large", linkEnvErr( USB, req ) );
+  memFree( big );
+  memFree( text );
+  cJSON * r = linkEnvOk( USB, "{'cmd':'drv.list'}" );
+  TEST_ASSERT_NULL( cJSON_GetObjectItem( cJSON_GetArrayItem( r, 0 ), "code" ) );
+  TEST_ASSERT_NULL( cJSON_GetObjectItem( cJSON_GetArrayItem( r, 0 ), "bytes" ) );
+  cJSON_Delete( r );
+}
+
 static void test_install_and_remove( void ) {
 
   char   req[96];
@@ -399,6 +429,7 @@ int main( void ) {
   RUN_TEST( test_test_run );
   RUN_TEST( test_test_actuator );
   RUN_TEST( test_test_from_upload );
+  RUN_TEST( test_declarative_with_wasm_and_manifest_cap );
   RUN_TEST( test_install_and_remove );
   RUN_TEST( test_install_reloads_running_graph );
   RUN_TEST( test_broken_installed_driver_is_skipped );

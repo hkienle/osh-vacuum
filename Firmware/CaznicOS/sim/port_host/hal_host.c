@@ -256,14 +256,20 @@ void halI2cLineLevels( bool * t_sda, bool * t_scl ) {
 
 // ---------------------------------------------------------------- J40: SPI and UART
 
-err_t halSpiXfer( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n ) {
+err_t halSpiXferEx( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n, bool t_keepCs ) {
 
   if ( !t_dev || t_dev->cs >= HAL_SPI_CS_COUNT || t_dev->mode > 3 || 0 == t_dev->hz ||
        ( t_dev->dc >= 0 && HAL_SPI_CS_IO2 == t_dev->cs ) ) {
 
     return ERR_BAD_ARGS;
   }
+  if ( 0 == t_n ) {
+
+    m_board.spiCsKept = m_board.spiCsKept && t_keepCs;  // an empty transfer only ends a kept chip select
+    return ERR_OK;
+  }
   m_board.spiXfers++;
+  m_board.spiCsKept = t_keepCs;
   m_nowUs += 20 + ( (uint64_t)t_n * 8u * 1000000u + t_dev->hz - 1 ) / t_dev->hz;
   if ( t_rx ) {
 
@@ -272,7 +278,16 @@ err_t halSpiXfer( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t
   return m_spi ? m_spi( t_dev, t_tx, t_rx, t_n ) : ERR_OK;
 }
 
-void halSpiRelease( void ) { m_board.spiReleases++; }
+err_t halSpiXfer( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n ) {
+
+  return halSpiXferEx( t_dev, t_tx, t_rx, t_n, false );
+}
+
+void halSpiRelease( void ) {
+
+  m_board.spiReleases++;
+  m_board.spiCsKept = false;
+}
 
 static unsigned uartBits( const hal_uart_cfg_t * t_c ) { return 1u + t_c->dataBits + ( 'N' != t_c->parity ) + t_c->stopBits; }
 

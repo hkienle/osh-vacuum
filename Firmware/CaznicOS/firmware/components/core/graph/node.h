@@ -80,6 +80,9 @@ typedef struct {
   err_t ( *write )( node_ctx_t * t_n );  // inputs or live parameters changed (io task)
   void ( *stop )( node_ctx_t * t_n );    // node removed: leave the device in a safe state (io task)
   err_t ( *probe )( node_ctx_t * t_n );  // does the device still answer? (io task; address only, no data)
+  // Code blocks (M23 contract §2.10): start, poll and write may return ERR_PENDING after posting VM work; the
+  // scheduler then calls the same hook again on later steps until it returns its result. Meanwhile only safe and stop
+  // run, and neither may block. ERR_TRAP and ERR_BUDGET mean the instance is dead: a new one is made at the next start.
   // Actuators (proposal §2.5): does the node move something? While safetyActuatorsHeld() the scheduler calls safe
   // once (send the bytes that hold it; errors are ignored, io task); then only poll runs, with t_n->ioHeld set, and
   // must fail with ERR_REFUSED instead of sending anything. No start, write or probe until the hold ends.
@@ -162,6 +165,10 @@ struct node_ctx {
   bool                    ioReinit;      // the device was gone (unplugged?): start again once it answers
   bool                    ioHeld;        // an actuator held by safety: safe bytes sent, only reading polls run
   bool                    ioHeldQuiet;   // … and its poll would send: nothing runs until the hold ends
+  uint8_t                 ioBusy;        // iosched_busy_t: the hook that returned ERR_PENDING and is called again
+  uint8_t                 ioTraps;       // traps and exhausted budgets in a row (code blocks)
+  bool                    ioOff;         // kIoMaxTraps reached: nothing runs until the next graph swap
+  bool                    ioClaim;       // the node holds resources its stop hook releases, in any phase (code blocks)
   uint32_t                ioNextMs;
   uint32_t                ioProbeMs;     // next presence probe
   uint32_t                ioLastWriteMs;

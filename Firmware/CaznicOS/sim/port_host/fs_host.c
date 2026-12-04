@@ -151,6 +151,7 @@ err_t halFsFree( size_t * t_total, size_t * t_used ) {
   size_t used = 0;
   halFsList( "/cfg", addSize, &used );
   halFsList( "/drv", addSize, &used );
+  halFsList( "/kv", addSize, &used );
   halFsList( "/sys", addSize, &used );
   *t_total = kCapacity;
   *t_used  = used;
@@ -167,7 +168,7 @@ static void removeIn( void * t_ctx, const char * t_name, size_t t_size ) {
 
 err_t halFsFormat( void ) {
 
-  static const char * const kDirs[] = { "/cfg", "/drv", "/sys" };
+  static const char * const kDirs[] = { "/cfg", "/drv", "/kv", "/sys" };
   for ( size_t k = 0; k < sizeof kDirs / sizeof kDirs[0]; ++k ) {
 
     halFsList( kDirs[k], removeIn, (void *)kDirs[k] );
@@ -177,7 +178,7 @@ err_t halFsFormat( void ) {
 
 void halHostDropFs( void ) {
 
-  static const char * const kDirs[] = { "/cfg", "/drv", "/sys" };
+  static const char * const kDirs[] = { "/cfg", "/drv", "/kv", "/sys" };
   char                      path[kPathMax];
   if ( !m_root[0] ) {
 

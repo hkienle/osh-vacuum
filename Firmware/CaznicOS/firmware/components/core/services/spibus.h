@@ -31,6 +31,15 @@ void spibusInit( void );
 // the last two count towards spibusErrors().
 err_t spibusXfer( const spibus_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n );
 
+// Code blocks (CZ_SPI_KEEP_CS), from one task only (the drvvm task): as spibusXfer; with t_keepCs the chip select
+// stays low and the bus stays locked for that task until the next transfer without the flag or spibusEndKeep. t_n 0
+// sends nothing.
+err_t spibusXferEx( const spibus_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n, bool t_keepCs );
+
+// Raises a chip select left low by spibusXferEx and unlocks the bus; nothing when none is low. The code host calls it
+// when a drv_* function returns, so a block cannot keep the bus.
+void spibusEndKeep( void );
+
 // Frees the bus when it was used: its pins and IO2 float again (a configuration without SPI modules is running).
 void spibusRelease( void );
 

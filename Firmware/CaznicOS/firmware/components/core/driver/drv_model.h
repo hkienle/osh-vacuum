@@ -1,6 +1,7 @@
 // drv_model.h – In-memory form of a loaded driver (PLAN §5.4): its bus (I2C, SPI or UART on J40), number slots,
 // buffers, flattened op arrays, byte templates and compiled expressions. Built by drv_load, immutable afterwards, read
-// by drv_exec, drv_node and drv_display.
+// by drv_exec, drv_node and drv_display. A code package (M23 contract §2.6) uses the same model without sequences:
+// its ports, parameters, bus, safe bytes and the `code` block; drv_code runs it.
 #pragma once
 
 #include <stdbool.h>
@@ -43,7 +44,10 @@ typedef enum {
   DRV_SEQ_NAMED
 } drv_seq_id_t;
 
-typedef enum { DRV_BUS_I2C = 0, DRV_BUS_SPI, DRV_BUS_UART } drv_bus_kind_t;
+typedef enum { DRV_BUS_I2C = 0, DRV_BUS_SPI, DRV_BUS_UART, DRV_BUS_NONE } drv_bus_kind_t;  // NONE: code logic
+
+// How a code package runs: in the VM from /drv/<id>.wasm, or compiled into the image (bundled, reviewed packages).
+typedef enum { DRV_CODE_NONE = 0, DRV_CODE_WASM, DRV_CODE_NATIVE } drv_backend_t;
 
 typedef enum { DRV_LAYOUT_PAGES = 0, DRV_LAYOUT_RGB565 } drv_layout_t;
 
@@ -118,7 +122,7 @@ typedef struct {
 
 typedef struct {
   char     id[17];
-  uint8_t  type;     // val_type_t
+  uint8_t  type;     // val_type_t (code packages: text outputs too)
   double   def;      // inputs: initial value (num, bool 0/1, color 0xRRGGBB)
   bool     hasSafe;  // inputs: value used while the input is invalid (else the last value)
   double   safe;
@@ -209,6 +213,15 @@ typedef struct drv_model {
   uint16_t      safeTpl[kDrvMaxSafe];
   uint16_t      safePath[kDrvMaxSafe];  // string offsets ("actuator/safe/0")
   bool          commands;        // sends bytes to a device on J40: it can command whatever is attached
+  // code packages (M23): set when the file has a "code" block
+  bool          isCode;
+  bool          codeNative;      // code.native: a bundled copy may run compiled into the image
+  uint8_t       backend;         // drv_backend_t; DRV_CODE_NONE until drv_registry chose one
+  char          sha256[65];      // code.wasm_sha256 (lower-case hex)
+  uint32_t      wasmBytes;       // size of the module (0 when native)
+  uint32_t      periodMs;        // period_ms: drv_poll runs this often
+  uint8_t       paramType[kDrvMaxParams];  // param_type_t of the package's own parameters
+  uint8_t       paramTextMax[kDrvMaxParams];  // text parameters: max_len
   // node integration
   cJSON *       descriptor;      // generated node type descriptor; handed to the catalog by drv_registry
   cJSON *       tests;           // the `tests` array when loaded with tests, else NULL

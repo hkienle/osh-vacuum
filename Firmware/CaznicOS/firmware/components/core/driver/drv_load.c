@@ -1,5 +1,6 @@
 // drv_load.c – Loader entry point: top-level keys, addresses, parameters, ports, vars and profiles of a driver file
-// (PLAN §5.3). Ops are compiled by drv_compile, the descriptor is built by drv_desc.
+// (PLAN §5.3). Ops are compiled by drv_compile, the descriptor is built by drv_desc. A file with a "code" block is a
+// code package (package-1, M23 contract §2.6): the same header, bus, ports, parameters and safe bytes, no sequences.
 #include "driver/drv_load.h"
 
 #include <ctype.h>
@@ -9,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "base/codec.h"
 #include "base/json.h"
 #include "base/mem.h"
 #include "caznic/limits.h"
@@ -21,6 +23,7 @@
 #include "services/uartport.h"
 
 static const char * const kKinds[]     = { "sensor", "input", "display", "light", "io", "actuator" };
+static const char * const kPkgKinds[]  = { "sensor", "input", "light", "io", "actuator" };  // plus "logic" (bus none)
 // Instance parameters, and those the loader adds to display drivers (drv_display.h).
 static const char * const kReserved[]  = { "addr",    "mux_ch",  "cs",        "text_size", "decimals", "screen1", "screen2",
                                            "screen3", "screen4", "labels1",   "labels2",  "labels3", "labels4",
@@ -195,7 +198,7 @@ static void checkHeader( drv_build_t * t_b ) {
 
     drvFail( t_b, "/driver", 0, "\"driver\" must be 1 (the format version)" );
   }
-  if ( jsonNum( r, "requires", 1 ) > kDrvCaps ) {
+  if ( !m->isCode && jsonNum( r, "requires", 1 ) > kDrvCaps ) {
 
     drvFail( t_b, "/requires", 0, "needs interpreter level %g, this firmware has %d", jsonNum( r, "requires", 1 ), kDrvCaps );
   }
@@ -212,7 +215,7 @@ static void checkHeader( drv_build_t * t_b ) {
   const char * name = needString( t_b, r, "name", "/name", 24, true );
   needString( t_b, r, "summary", "/summary", 60, true );
   const char * kind = needString( t_b, r, "category", "/category", 12, true );
-  if ( kind && !oneOf( kind, kKinds, sizeof kKinds / sizeof kKinds[0] ) ) {
+  if ( kind && !m->isCode && !oneOf( kind, kKinds, sizeof kKinds / sizeof kKinds[0] ) ) {
 
     drvFail( t_b, "/category", 0, "category must be sensor, input, display, light, io or actuator" );
   }
@@ -440,9 +443,28 @@ static bool newName( drv_build_t * t_b, const char * t_name, const char * t_path
 
 // ---------------------------------------------------------------- parameters, ports, vars
 
+// A code package's text parameter: { "type": "text", "default": "…", "max_len": 1–31 }.
+static uint8_t textParam( drv_build_t * t_b, const cJSON * t_p, const char * t_path ) {
+
+  const cJSON * maxLen = jsonGet( t_p, "max_len" );
+  const cJSON * def    = jsonGet( t_p, "default" );
+  if ( !jsonIsInt( maxLen ) || maxLen->valueint < 1 || maxLen->valueint >= kTextMax ) {
+
+    drvFail( t_b, t_path, 0, "a text parameter needs max_len from 1 to %d", kTextMax - 1 );
+    return kTextMax - 1;
+  }
+  if ( !cJSON_IsString( def ) || strlen( def->valuestring ) > (size_t)maxLen->valueint ) {
+
+    drvFail( t_b, t_path, 0, "a text parameter needs a default of at most max_len bytes" );
+  }
+  return (uint8_t)maxLen->valueint;
+}
+
 static void readParams( drv_build_t * t_b ) {
 
-  static const char * const kTypes[] = { "num", "bool", "enum", "color" };
+  static const char * const kTypes[] = { "num", "bool", "enum", "color", "text" };
+  static const uint8_t      kPt[]    = { PT_NUM, PT_BOOL, PT_ENUM, PT_COLOR, PT_TEXT };
+  size_t                    types    = t_b->m->isCode ? 5 : 4;  // text parameters only in code packages
   const cJSON *             it;
   int                       k = 0;
   cJSON_ArrayForEach( it, jsonGet( t_b->root, "params" ) ) {
@@ -459,11 +481,21 @@ static void readParams( drv_build_t * t_b ) {
 
       continue;
     }
-    if ( !oneOf( jsonStr( it, "type", "" ), kTypes, sizeof kTypes / sizeof kTypes[0] ) ) {
+    const char * type = jsonStr( it, "type", "" );
+    if ( !oneOf( type, kTypes, types ) ) {
 
-      drvFail( t_b, path, 0, "driver parameters are num, bool, enum or color" );
+      drvFail( t_b, path, 0, t_b->m->isCode ? "parameters are num, bool, enum, color or text" : "driver parameters are num, bool, enum or color" );
     }
-    strCopy( t_b->params[t_b->m->paramCount], kDrvNameMax + 1, id );
+    uint8_t n = t_b->m->paramCount;
+    for ( size_t j = 0; j < types; ++j ) {
+
+      t_b->m->paramType[n] = 0 == strcmp( type, kTypes[j] ) ? kPt[j] : t_b->m->paramType[n];
+    }
+    if ( PT_TEXT == t_b->m->paramType[n] ) {
+
+      t_b->m->paramTextMax[n] = textParam( t_b, it, path );
+    }
+    strCopy( t_b->params[n], kDrvNameMax + 1, id );
     t_b->m->paramLive[t_b->m->paramCount++] = jsonBool( it, "live", false );
   }
 }
@@ -499,14 +531,15 @@ static void readPort( drv_build_t * t_b, const cJSON * t_port, bool t_input, con
 
     return;
   }
-  if ( !valueTypeParse( jsonStr( t_port, "type", "" ), &type ) || VAL_TEXT == type ) {
+  bool textOk = m->isCode && !t_input;  // a code package's outputs may be text
+  if ( !valueTypeParse( jsonStr( t_port, "type", "" ), &type ) || ( VAL_TEXT == type && !textOk ) ) {
 
-    drvFail( t_b, t_path, 0, "driver ports are num, bool or color" );
+    drvFail( t_b, t_path, 0, textOk ? "outputs are num, bool, color or text" : m->isCode ? "inputs are num, bool or color" : "driver ports are num, bool or color" );
     type = VAL_NUM;
   }
   strCopy( p->id, sizeof p->id, id );
   p->type = (uint8_t)type;
-  p->def  = VAL_NUM == type ? NAN : 0;
+  p->def  = VAL_NUM == type ? NAN : 0;  // text outputs: unused
   if ( t_input && jsonGet( t_port, "default" ) && !portNumber( jsonGet( t_port, "default" ), p->type, &p->def ) ) {
 
     drvFail( t_b, t_path, 0, "the default does not fit the port type" );
@@ -787,9 +820,13 @@ static void readActuator( drv_build_t * t_b ) {
 
     drvFail( t_b, "/actuator", 0, "a display is not an actuator" );
   }
-  if ( !jsonGet( t_b->root, "write" ) ) {
+  if ( !m->isCode && !jsonGet( t_b->root, "write" ) ) {
 
     drvFail( t_b, "/actuator", 0, "an actuator moves in its \"write\" sequence, which is missing" );
+  }
+  if ( m->isCode && ( 0 != strcmp( m->kind, "actuator" ) || DRV_BUS_NONE == m->bus ) ) {
+
+    drvFail( t_b, "/actuator", 0, "only a package with category \"actuator\" and a bus has an \"actuator\" block" );
   }
   if ( !safeVector( jsonGet( t_b->root, "tests" ) ) ) {
 
@@ -806,8 +843,207 @@ static void layoutSlots( drv_model_t * t_m ) {
   t_m->slotCount = (uint8_t)( t_m->localBase + t_m->localCount );
 }
 
+// ---------------------------------------------------------------- code packages (M23 contract §2.6)
+
+static const char kPkgKeys[] = " $schema driver id version name summary search vendor links dashboard bus i2c spi uart "
+                               "category period_ms write params inputs outputs safe actuator code tests ";
+static const char * const kPkgForbidden[] = { "requires", "vars", "detect", "init", "poll", "deinit", "seq", "display" };
+
+static void checkPackageKeys( drv_build_t * t_b ) {
+
+  const cJSON * it;
+  cJSON_ArrayForEach( it, t_b->root ) {
+
+    char path[40];
+    snprintf( path, sizeof path, "/%.30s", it->string );
+    if ( oneOf( it->string, kPkgForbidden, sizeof kPkgForbidden / sizeof kPkgForbidden[0] ) ) {
+
+      drvFail( t_b, path, 0, "\"%s\" is not part of a code package: its code does that", it->string );
+    }
+    else {
+
+      char word[40];
+      snprintf( word, sizeof word, " %.30s ", it->string );
+      if ( !strstr( kPkgKeys, word ) ) {
+
+        drvFail( t_b, path, 0, "unknown key \"%.30s\"", it->string );
+      }
+    }
+  }
+}
+
+// "bus" names it; exactly the matching object follows (none for "none"). SPI has no D/C line in packages.
+static void checkPackageBus( drv_build_t * t_b ) {
+
+  static const char * const kBuses[] = { "i2c", "spi", "uart", "none" };
+  const char *              bus      = jsonStr( t_b->root, "bus", NULL );
+  int                       k        = -1;
+  for ( int j = 0; bus && j < 4; ++j ) {
+
+    k = 0 == strcmp( bus, kBuses[j] ) ? j : k;
+  }
+  if ( k < 0 ) {
+
+    drvFail( t_b, "/bus", 0, "\"bus\" is required: \"i2c\", \"spi\", \"uart\" or \"none\"" );
+    return;
+  }
+  for ( int j = 0; j < 3; ++j ) {
+
+    char path[8];
+    snprintf( path, sizeof path, "/%s", kBuses[j] );
+    if ( j != k && jsonGet( t_b->root, kBuses[j] ) ) {
+
+      drvFail( t_b, path, 0, "\"%s\" belongs to bus \"%s\", this package uses \"%s\"", kBuses[j], kBuses[j], bus );
+    }
+  }
+  const cJSON * obj = DRV_BUS_NONE == k ? NULL : jsonGet( t_b->root, kBuses[k] );
+  if ( DRV_BUS_NONE == k ) {
+
+    t_b->m->bus = DRV_BUS_NONE;
+  }
+  else if ( !cJSON_IsObject( obj ) ) {
+
+    drvFail( t_b, k == DRV_BUS_I2C ? "/i2c" : k == DRV_BUS_SPI ? "/spi" : "/uart", 0, "bus \"%s\" needs its \"%s\" settings object", bus, bus );
+  }
+  else if ( DRV_BUS_I2C == k ) {
+
+    checkI2c( t_b );
+  }
+  else if ( DRV_BUS_SPI == k ) {
+
+    if ( jsonGet( obj, "dc" ) ) {
+
+      drvFail( t_b, "/spi/dc", 0, "a code package has no D/C line" );
+    }
+    checkSpi( t_b, obj );
+  }
+  else {
+
+    checkUart( t_b, obj );
+  }
+}
+
+static void checkPackageCategory( drv_build_t * t_b ) {
+
+  drv_model_t * m = t_b->m;
+  if ( !m->kind[0] ) {
+
+    return;  // missing: reported by checkHeader
+  }
+  if ( DRV_BUS_NONE == m->bus && 0 != strcmp( m->kind, "logic" ) ) {
+
+    drvFail( t_b, "/category", 0, "a package with bus \"none\" has category \"logic\"" );
+  }
+  else if ( DRV_BUS_NONE != m->bus && !oneOf( m->kind, kPkgKinds, sizeof kPkgKinds / sizeof kPkgKinds[0] ) ) {
+
+    drvFail( t_b, "/category", 0, "category must be sensor, input, light, io or actuator (logic is for bus \"none\")" );
+  }
+}
+
+static void readPeriod( drv_build_t * t_b ) {
+
+  const cJSON * p     = jsonGet( t_b->root, "period_ms" );
+  const cJSON * write = jsonGet( t_b->root, "write" );
+  if ( !jsonIsInt( p ) || p->valuedouble < kDrvMinPollMs || p->valuedouble > 60000 ) {
+
+    drvFail( t_b, "/period_ms", 0, "period_ms is required, an integer from %d to 60000", kDrvMinPollMs );
+  }
+  t_b->m->periodMs    = jsonIsInt( p ) && p->valuedouble >= kDrvMinPollMs && p->valuedouble <= 60000 ? (uint32_t)p->valuedouble : 100u;
+  t_b->m->pollEveryMs = t_b->m->periodMs;
+  if ( !write ) {
+
+    return;
+  }
+  const cJSON * minMs = jsonGet( write, "min_ms" );
+  if ( !cJSON_IsObject( write ) ) {
+
+    drvFail( t_b, "/write", 0, "\"write\" is { \"min_ms\": 0–60000 }" );
+    return;
+  }
+  onlyKeys( t_b, write, "/write", " min_ms " );
+  if ( minMs && ( !jsonIsInt( minMs ) || minMs->valuedouble < 0 || minMs->valuedouble > 60000 ) ) {
+
+    drvFail( t_b, "/write/min_ms", 0, "min_ms must be an integer from 0 to 60000" );
+  }
+  t_b->m->writeMinMs = jsonIsInt( minMs ) && minMs->valuedouble > 0 && minMs->valuedouble <= 60000 ? (uint32_t)minMs->valuedouble : 0;
+}
+
+static void readCode( drv_build_t * t_b ) {
+
+  const cJSON * code = jsonGet( t_b->root, "code" );
+  const cJSON * abi  = jsonGet( code, "abi" );
+  const cJSON * sha  = jsonGet( code, "wasm_sha256" );
+  const cJSON * nat  = jsonGet( code, "native" );
+  if ( !cJSON_IsObject( code ) ) {
+
+    drvFail( t_b, "/code", 0, "\"code\" is { \"abi\": 1, \"wasm_sha256\": \"…\" }" );
+    return;
+  }
+  onlyKeys( t_b, code, "/code", " abi wasm_sha256 native " );
+  if ( !jsonIsInt( abi ) || 1 != abi->valueint ) {
+
+    drvFail( t_b, "/code/abi", 0, "abi must be 1 (the code interface of this firmware)" );
+  }
+  if ( !cJSON_IsString( sha ) || !codecSha256HexValid( sha->valuestring ) ) {
+
+    drvFail( t_b, "/code/wasm_sha256", 0, "wasm_sha256 is the SHA-256 of the module: 64 lower-case hex digits" );
+  }
+  if ( nat && !cJSON_IsBool( nat ) ) {
+
+    drvFail( t_b, "/code/native", 0, "native is true or false" );
+  }
+  strCopy( t_b->m->sha256, sizeof t_b->m->sha256, cJSON_IsString( sha ) ? sha->valuestring : "" );
+  t_b->m->codeNative = cJSON_IsTrue( nat );
+}
+
+static void readPackageTests( drv_build_t * t_b ) {
+
+  const cJSON * tests = jsonGet( t_b->root, "tests" );
+  if ( !cJSON_IsArray( tests ) || 0 == cJSON_GetArraySize( tests ) ) {
+
+    drvFail( t_b, "/tests", 0, "a code package needs \"tests\": at least one test vector" );
+  }
+}
+
+static void loadPackage( drv_build_t * t_b ) {
+
+  checkPackageKeys( t_b );
+  checkHeader( t_b );
+  checkPackageBus( t_b );
+  checkPackageCategory( t_b );
+  readPeriod( t_b );
+  readParams( t_b );
+  readActuator( t_b );
+  readPorts( t_b );
+  readSafe( t_b );
+  readCode( t_b );
+  readPackageTests( t_b );
+  t_b->m->commands = DRV_BUS_NONE != t_b->m->bus;  // code is opaque: it can send anything to its device
+  t_b->m->speedHz  = DRV_BUS_I2C == t_b->m->bus ? t_b->m->speedHz : 0;
+  if ( 0 == t_b->errors && drvCollectSymbols( t_b ) ) {
+
+    layoutSlots( t_b->m );
+    drvCompileSequences( t_b );  // no sequences: the safe templates only
+  }
+  if ( 0 == t_b->errors ) {
+
+    drvBuildDescriptor( t_b );
+  }
+}
+
 static void loadAll( drv_build_t * t_b, bool t_keepTests ) {
 
+  t_b->m->isCode = NULL != jsonGet( t_b->root, "code" );
+  if ( t_b->m->isCode ) {
+
+    loadPackage( t_b );
+    const cJSON * tests = jsonGet( t_b->root, "tests" );
+    if ( t_keepTests && cJSON_IsArray( tests ) ) {
+
+      t_b->m->tests = cJSON_DetachItemViaPointer( (cJSON *)t_b->root, (cJSON *)tests );
+    }
+    return;
+  }
   checkHeader( t_b );
   checkBus( t_b );
   readParams( t_b );

@@ -9,7 +9,9 @@
 #include "graph/catalog.h"
 #include "link/cmds.h"
 #include "link/device.h"
+#include "services/kvstore.h"
 #include "services/storage.h"
+#include "vm/drvvm.h"
 
 enum { kLogBudget = 1800 };
 
@@ -29,6 +31,24 @@ static void addLimits( cJSON * t_r ) {
   cJSON_AddNumberToObject( l, "driver_bytes", kMaxDriverBytes );
   cJSON_AddNumberToObject( l, "overrides", kMaxOverrides );
   cJSON_AddNumberToObject( l, "in_flight", kMaxInFlight );
+  cJSON_AddNumberToObject( l, "wasm_bytes", kMaxWasmBytes );
+  cJSON_AddNumberToObject( l, "code_packages", kMaxCodePackages );
+  cJSON_AddNumberToObject( l, "code_nodes", kMaxCodeNodes );
+}
+
+// code: {abi, budgets: {fn: [insns, host_ms]}} beside caps "code" (M23 contract §2.8).
+static void addCode( cJSON * t_r ) {
+
+  cJSON * code    = cJSON_AddObjectToObject( t_r, "code" );
+  cJSON * budgets = cJSON_CreateObject();
+  cJSON_AddNumberToObject( code, "abi", 1 );
+  for ( int fn = 0; fn < VM_FN_COUNT; ++fn ) {
+
+    cJSON * pair = cJSON_AddArrayToObject( budgets, vmFnName( (vm_fn_t)fn ) );
+    cJSON_AddItemToArray( pair, cJSON_CreateNumber( g_vmBudget[fn].insns ) );
+    cJSON_AddItemToArray( pair, cJSON_CreateNumber( g_vmBudget[fn].hostMs ) );
+  }
+  cJSON_AddItemToObject( code, "budgets", budgets );
 }
 
 static err_t cmdHello( proto_req_t * t_req ) {
@@ -58,6 +78,11 @@ static err_t cmdHello( proto_req_t * t_req ) {
     cJSON_AddItemToArray( caps, cJSON_CreateString( "sim" ) );
   }
   cJSON_AddItemToArray( caps, cJSON_CreateString( "values" ) );  // values.* and hw.* (set values, hardware profile)
+  if ( vmAvailable() ) {
+
+    cJSON_AddItemToArray( caps, cJSON_CreateString( "code" ) );  // custom blocks run in the VM (M23)
+    addCode( r );
+  }
   cJSON_AddItemToArray( cJSON_AddArrayToObject( r, "cfg_formats" ), cJSON_CreateNumber( 1 ) );
   cJSON_AddNumberToObject( r, "drv_caps", kDrvCaps );
   cJSON_AddStringToObject( r, "catalog_hash", hash );
@@ -152,6 +177,7 @@ static err_t cmdFactoryReset( proto_req_t * t_req ) {
 
     return protoFail( t_req, ERR_BAD_ARGS, "Pass \"confirm\": \"erase\" to erase all stored configurations, drivers and settings" );
   }
+  kvstoreFreeze();  // a running code package must not write its store back into the erased storage
   if ( ERR_OK != storageFormat() ) {
 
     return protoFail( t_req, ERR_STORAGE, "The storage could not be erased" );

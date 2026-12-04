@@ -10,6 +10,7 @@
 #include "services/battery.h"
 #include "services/brush.h"
 #include "services/buttons.h"
+#include "services/kvstore.h"
 #include "services/motor.h"
 #include "services/rails.h"
 #include "services/safety.h"
@@ -115,6 +116,7 @@ static void enterSleep( void ) {
   logWrite( HAL_LOG_INFO, "Going to sleep" );
   halOutputsKill();
   setvalsFlush();
+  kvstoreFlush();  // the stores of code packages (M23)
   batteryShutdown();
   railsInit();  // all rails off
   halStatLed( false );
@@ -159,6 +161,7 @@ static void runRequest( uint32_t t_now, bool t_txIdle ) {
   }
   halOutputsKill();
   setvalsFlush();
+  kvstoreFlush();
   halReset( m_resetMode );
   safetySetShutdown( false );  // the simulator reboots by itself
 }

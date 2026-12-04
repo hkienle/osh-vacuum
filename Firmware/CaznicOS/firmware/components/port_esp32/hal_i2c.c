@@ -10,7 +10,7 @@
 #include "port.h"
 
 enum {
-  kTimeoutMs  = 20,  // per transaction; also bounds clock stretching
+  kTimeoutMs  = 20,  // per transaction plus 1 ms per 4 bytes (256-byte code-block transfers); bounds clock stretching
   kMaxDevices = 24,  // cached device handles (each holds its address and speed)
   kHalfBitUs  = 5,   // bit-banged recovery clock: 100 kHz
 };
@@ -112,11 +112,12 @@ static err_t fromEsp( esp_err_t t_e ) {
 
 static esp_err_t transfer( i2c_master_dev_handle_t t_h, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn ) {
 
+  int ms = (int)( kTimeoutMs + ( t_wn + t_rn ) / 4 );
   if ( t_wn && t_rn ) {
 
-    return i2c_master_transmit_receive( t_h, t_w, t_wn, t_r, t_rn, kTimeoutMs );
+    return i2c_master_transmit_receive( t_h, t_w, t_wn, t_r, t_rn, ms );
   }
-  return t_rn ? i2c_master_receive( t_h, t_r, t_rn, kTimeoutMs ) : i2c_master_transmit( t_h, t_w, t_wn, kTimeoutMs );
+  return t_rn ? i2c_master_receive( t_h, t_r, t_rn, ms ) : i2c_master_transmit( t_h, t_w, t_wn, ms );
 }
 
 void portI2cInit( void ) {

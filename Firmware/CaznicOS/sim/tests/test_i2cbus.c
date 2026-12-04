@@ -35,8 +35,9 @@ static void test_without_multiplexer( void ) {
   TEST_ASSERT_EQUAL_HEX8( 0x42, r );
   TEST_ASSERT_EQUAL( ERR_BAD_ARGS, i2cbusXfer( 0, 0x44, w, 1, NULL, 0 ) );  // channel without a multiplexer
   TEST_ASSERT_EQUAL( ERR_BAD_ARGS, i2cbusXfer( 4, 0x44, w, 1, NULL, 0 ) );
-  uint8_t big[kI2cXferMax + 1] = { 0 };
+  uint8_t big[kI2cXferBig + 1] = { 0 };  // code blocks move up to 256 bytes per direction (M23); callers cap lower
   TEST_ASSERT_EQUAL( ERR_BAD_ARGS, i2cbusXfer( -1, 0x44, big, sizeof big, NULL, 0 ) );
+  TEST_ASSERT_EQUAL( ERR_BAD_ARGS, i2cbusXfer( -1, 0x44, w, 1, big, sizeof big ) );
   TEST_ASSERT_EQUAL( ERR_NACK, i2cbusXfer( -1, 0x50, w, 1, NULL, 0 ) );
   TEST_ASSERT_EQUAL_UINT32( 1, i2cbusErrors() );  // argument errors do not count, bus errors do
   TEST_ASSERT_TRUE( i2cbusProtected( 0x45 ) );

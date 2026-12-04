@@ -7,10 +7,14 @@
 
 typedef enum { IO_PHASE_START = 0, IO_PHASE_RUN } iosched_phase_t;
 
+// The hook a node waits for (it returned ERR_PENDING; M23 contract §2.10).
+typedef enum { IO_BUSY_NONE = 0, IO_BUSY_START, IO_BUSY_POLL, IO_BUSY_WRITE } iosched_busy_t;
+
 enum {
   kIoRetryMissingMs = 1000,  // re-probe period of a node that does not answer
   kIoRetryErrorMs   = 5000,  // retry period after any other start failure
   kIoMaxFails       = 3,     // consecutive failed polls, writes or probes before the node counts as missing
+  kIoMaxTraps       = 3,     // traps or exhausted budgets in a row before a code block is stopped
   kIoProbeMs        = 500,   // a running node silent this long is probed; also the re-check after a lost device
   kIoCheckMs        = 10,    // after a bus error: the probe that tells a glitch from a lost device
 };

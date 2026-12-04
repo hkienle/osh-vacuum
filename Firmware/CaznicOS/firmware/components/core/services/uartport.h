@@ -10,9 +10,10 @@
 #include "base/err.h"
 
 enum {
-  kUartMinBaud = 1200,
-  kUartMaxBaud = 1000000,
-  kUartRxMax   = 128,  // bytes one receive may take
+  kUartMinBaud  = 1200,
+  kUartMaxBaud  = 1000000,
+  kUartRxMax    = 128,  // bytes one receive of a declarative driver may take
+  kUartAheadMax = 256,  // bytes uartportAvailable can count (CZ_XFER_MAX)
 };
 
 typedef struct {
@@ -47,6 +48,9 @@ err_t uartportRead( uint8_t * t_buf, size_t t_n, int t_until, uint32_t t_timeout
 
 // Drops bytes received but not read yet.
 void uartportFlush( void );
+
+// Bytes received and not read yet, up to kUartAheadMax (cz_uart_available). 0 when the port is closed.
+size_t uartportAvailable( void );
 
 // Microseconds one byte takes on the wire with these settings (start, data, parity and stop bits).
 uint32_t uartportByteUs( const uartport_cfg_t * t_cfg );

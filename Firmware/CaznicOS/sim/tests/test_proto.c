@@ -1,5 +1,6 @@
 // test_proto.c – The link protocol end to end on the simulated device (PLAN §6): framing and errors, sessions with
 // control and heartbeat, the preview and its revert, configurations, telemetry and live commands, system commands.
+// M23: the limits and caps of code blocks, and the consumer cap of configurations.
 // Every exchange goes through linkRxBytes and the captured TX bytes, like a real transport.
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,6 +11,7 @@
 #include "link_env.h"
 #include "sim_harness.h"
 #include "unity.h"
+#include "vm/drvvm.h"
 
 #define USB LINK_USB
 #define BLE LINK_BLE
@@ -78,6 +80,18 @@ static void test_hello( void ) {
   TEST_ASSERT_EQUAL_STRING( "main-pcb-v2", str( r, "board" ) );
   TEST_ASSERT_EQUAL_STRING( "sim", cJSON_GetArrayItem( cJSON_GetObjectItem( r, "caps" ), 1 )->valuestring );
   TEST_ASSERT_EQUAL( kLineMax, num( cJSON_GetObjectItem( r, "limits" ), "line" ) );
+  TEST_ASSERT_EQUAL( 196608, num( cJSON_GetObjectItem( r, "limits" ), "xfer" ) );  // code modules (M23)
+  TEST_ASSERT_EQUAL( 196608, num( cJSON_GetObjectItem( r, "limits" ), "wasm_bytes" ) );
+  TEST_ASSERT_EQUAL( 4, num( cJSON_GetObjectItem( r, "limits" ), "code_packages" ) );
+  TEST_ASSERT_EQUAL( 6, num( cJSON_GetObjectItem( r, "limits" ), "code_nodes" ) );
+  bool          code = false;
+  const cJSON * cap;
+  cJSON_ArrayForEach( cap, cJSON_GetObjectItem( r, "caps" ) ) {
+
+    code = code || 0 == strcmp( cap->valuestring, "code" );
+  }
+  TEST_ASSERT_EQUAL( vmAvailable(), code );
+  TEST_ASSERT_EQUAL( vmAvailable(), NULL != cJSON_GetObjectItem( r, "code" ) );
   TEST_ASSERT_EQUAL( 8, strlen( str( r, "catalog_hash" ) ) );
   TEST_ASSERT_TRUE( cJSON_IsNull( cJSON_GetObjectItem( r, "boot_note" ) ) );
   TEST_ASSERT_TRUE( cJSON_IsFalse( cJSON_GetObjectItem( r, "safe_mode" ) ) );
@@ -270,6 +284,25 @@ static void test_preview_inhibits_outputs( void ) {
 }
 
 // ---------------------------------------------------------------- configurations
+
+// Uploads may be as large as a code module; a configuration is still capped at kMaxConfigBytes by its consumer.
+static void test_cfg_size_cap( void ) {
+
+  hello( USB, true );
+  size_t n   = kMaxConfigBytes + 64;
+  char * doc = memAlloc( n + 1, MEM_BIG );
+  char * src = quoted( kSmall );
+  size_t len = strlen( src );
+  memcpy( doc, src, len - 1 );
+  memset( doc + len - 1, ' ', n - len );
+  doc[n - 1] = '}';
+  doc[n]     = 0;
+  free( src );
+  char req[96];
+  snprintf( req, sizeof req, "{'cmd':'cfg.write','x':%u}", linkEnvUpload( USB, doc, n ) );
+  TEST_ASSERT_EQUAL_STRING( "too_large", linkEnvErr( USB, req ) );
+  memFree( doc );
+}
 
 static void test_cfg_lifecycle( void ) {
 
@@ -531,6 +564,7 @@ int main( void ) {
   RUN_TEST( test_preview_survives_quick_reconnect );
   RUN_TEST( test_preview_inhibits_outputs );
   RUN_TEST( test_cfg_lifecycle );
+  RUN_TEST( test_cfg_size_cap );
   RUN_TEST( test_cfg_write_invalid );
   RUN_TEST( test_catalog_get );
   RUN_TEST( test_subscription );

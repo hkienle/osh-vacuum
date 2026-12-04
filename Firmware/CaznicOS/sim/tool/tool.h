@@ -28,3 +28,4 @@ int toolCheckConfig( int t_argc, char ** t_argv );  // check-config [--json] <fi
 int toolCatalog( int t_argc, char ** t_argv );      // catalog [--md]
 int toolCheckDriver( int t_argc, char ** t_argv );  // check-driver [--json] <file>...
 int toolRun( int t_argc, char ** t_argv );          // run [--tcp <port>] [--fs <dir>] [--fast]
+int toolPkg( int t_argc, char ** t_argv );          // driver check|test|build <dir> (code packages, M23)

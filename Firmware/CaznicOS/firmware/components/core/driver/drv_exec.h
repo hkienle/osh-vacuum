@@ -25,6 +25,7 @@ typedef struct {
   int16_t         until;      // RX: stop after this byte, -1 = after rn bytes
   uint32_t        timeoutUs;  // RX
   size_t          got;        // RX: bytes received (set by the bus, on a timeout too)
+  bool            keepCs;     // SPI (code blocks): chip select stays low after the transfer (CZ_SPI_KEEP_CS)
 } drv_io_t;
 
 // Where bus operations go. The real buses go through i2cbus (with the node's multiplexer channel), spibus (with the
@@ -36,6 +37,8 @@ typedef struct drv_bus {
                    size_t t_rn );
   // SPI and UART: one operation.
   err_t ( *io )( struct drv_bus * t_bus, drv_io_t * t_io );
+  // UART (code blocks, cz_uart_available): bytes waiting; NULL = none.
+  size_t ( *available )( struct drv_bus * t_bus );
   void *   ctx;
   int      muxCh;        // used by drvBusI2c
   uint32_t spiHz;        // used by drvBusSpi

@@ -23,3 +23,7 @@ bool drvVersionValid( const char * t_v );
 
 // Name of a sequence for errors and traces ("poll", "init", "pixels").
 const char * drvSeqName( const drv_model_t * t_m, uint16_t t_seq );
+
+// Code packages: records how the package runs (drv_registry decides) in the model and in its descriptor's
+// driver.code block. Call before the descriptor is handed to the catalog.
+void drvModelSetBackend( drv_model_t * t_m, uint8_t t_backend, uint32_t t_bytes );

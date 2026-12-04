@@ -1,5 +1,6 @@
 // storage.h – Files of the device (PLAN §3.6): stored configurations /cfg/<id>.json, the active id /cfg/active,
-// installed drivers /drv/<id>.json and the device settings /sys/settings.json. Every write is atomic (halFsWrite).
+// installed drivers /drv/<id>.json with the modules of code packages /drv/<id>.wasm, the stores of code packages
+// /kv/<id>.json and the device settings /sys/settings.json. Every write is atomic (halFsWrite).
 #pragma once
 
 #include <stdbool.h>
@@ -11,6 +12,7 @@
 
 #define kStorageCfgDir "/cfg"
 #define kStorageDrvDir "/drv"
+#define kStorageKvDir  "/kv"
 
 typedef enum { BLE_MODE_ALWAYS = 0, BLE_MODE_BUTTON, BLE_MODE_OFF, BLE_MODE_COUNT } ble_mode_t;
 
@@ -57,6 +59,18 @@ err_t storageRemove( const char * t_dir, const char * t_id );
 
 // Calls t_fn for every <id>.json in t_dir with the id (without extension) and the file size.
 err_t storageList( const char * t_dir, void ( *t_fn )( void * t_ctx, const char * t_id, size_t t_size ), void * t_ctx );
+
+// ---------------------------------------------------------------- binary files <t_dir>/<t_id><t_ext> (code modules)
+
+// Reads the whole file into a new memAlloc(MEM_BIG) block (free with memFree). ERR_NOT_FOUND, ERR_TOO_LARGE (more
+// than t_max bytes), ERR_NO_MEMORY, ERR_STORAGE, ERR_BAD_ARGS.
+err_t storageReadBin( const char * t_dir, const char * t_id, const char * t_ext, size_t t_max, uint8_t ** t_buf,
+                      size_t * t_len );
+err_t storageWriteBin( const char * t_dir, const char * t_id, const char * t_ext, const uint8_t * t_buf, size_t t_len );
+err_t storageRemoveBin( const char * t_dir, const char * t_id, const char * t_ext );
+
+// Size of the file; ERR_NOT_FOUND when there is none.
+err_t storageSizeBin( const char * t_dir, const char * t_id, const char * t_ext, size_t * t_size );
 
 // Id of the active configuration from /cfg/active. ERR_NOT_FOUND when none was stored.
 err_t storageActiveGet( char * t_id, size_t t_size );
