@@ -32,4 +32,6 @@ The public header is `sdk/include/libc/math.h`.
 ## Updating
 
 Copy the same files from a newer tag, update the tag and commit above, then run `npm run gen -w @caznic/sdk` and
-rebuild the examples (`node sdk/bin/caznic-driver.mjs build sdk/examples/<id>`).
+rebuild every code package: the examples and the bundled packages (`node sdk/bin/caznic-driver.mjs build <dir>` for
+each `sdk/examples/<id>` and `drivers/<id>/`; `bno085` and `icm20948_fusion` use `<math.h>` too).
+`node tools/check-drivers.mjs` builds them all and fails on any whose checked-in module is out of date.

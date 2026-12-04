@@ -3,8 +3,8 @@
 Code blocks are drivers and logic blocks written in C against `include/caznic_driver.h` (ABI 1) and built to a
 small WebAssembly module, which the controller runs in WAMR with a budget per call. This package holds the header,
 the runtime that is linked into every module, the build (clang and wasm-ld as WebAssembly, from
-[@yowasp/clang](https://yowasp.org/)), the bundle format, the module rules and two examples. The desktop app uses the
-same library, so a package gives the same bytes on the command line and in the app.
+[@yowasp/clang](https://yowasp.org/)), the bundle format, the module rules and three examples. The desktop app uses
+the same library, so a package gives the same bytes on the command line and in the app.
 
 ## A package
 
@@ -27,7 +27,8 @@ A package defines `drv_init` and `drv_poll`. `drv_detect`, `drv_write`, `drv_saf
 Plain `int drv_init( void )` is enough; the build exports these names. The functions return `CZ_OK` or a negative
 `CZ_ERR_*`. Logic blocks use `"bus": "none"` and `"category": "logic"`. Their test vectors are steps with
 `inputs`, `after_ms` and `expect`. Drivers use transcripts per phase (`detect`, `init`, `write`, `poll`, `safe`).
-`examples/demo_counter` is a logic block and `examples/demo_servo` an I2C actuator.
+`examples/demo_counter` is a logic block, `examples/demo_servo` an I2C actuator and `examples/pid` a PID
+controller (logic).
 
 What a module can use:
 

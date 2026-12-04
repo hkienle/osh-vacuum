@@ -58,7 +58,7 @@
         "type": "object",
         "required": ["node", "param"],
         "properties": {
-          "node": { "$ref": "#/$defs/id" },
+          "node": { "$ref": "#/$defs/nodeId" },
           "param": { "$ref": "#/$defs/id" },
           "label": { "type": "string" }
         }
@@ -70,19 +70,24 @@
         { "const": false },
         {
           "type": "object",
-          "properties": { "display": { "$ref": "#/$defs/id" } }
+          "properties": { "display": { "$ref": "#/$defs/nodeId" } }
         }
       ]
     }
   },
   "$defs": {
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,15}$" },
+    "nodeId": {
+      "$ref": "#/$defs/id",
+      "not": { "const": "system" },
+      "description": "A node id, unique in the document; \"system\" is reserved for the board itself."
+    },
     "portRef": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,15}\\.[a-z][a-z0-9_]{0,15}$" },
     "node": {
       "type": "object",
       "required": ["id", "type"],
       "properties": {
-        "id": { "$ref": "#/$defs/id" },
+        "id": { "$ref": "#/$defs/nodeId" },
         "type": {
           "type": "string",
           "pattern": "^(drv:)?[a-z][a-z0-9_]*$",

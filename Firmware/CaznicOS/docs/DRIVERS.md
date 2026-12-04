@@ -49,6 +49,8 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 | `version` | yes | Semantic version (`1.2.0`, `1.3.0-beta.1`). Bump it with every change. |
 | `name` · `summary` | yes | Shown in the palette: name ≤ 24 characters, one functional line ≤ 60 characters. |
 | `search` | | Up to 16 more words the block search finds the driver by, English and German (`["co2", "air quality", "luftqualität"]`), each ≤ 32 characters. |
+| `info` | | A longer text about the block, beside `summary`. |
+| `expert` | | `true`: the palette offers the block in expert mode only. |
 | `category` | yes | `sensor`, `input`, `display`, `light`, `io` or `actuator` (the palette groups all drivers under "Devices"). `actuator` needs the `actuator` block. |
 | `vendor` · `links` | | Free text; `links: { "product": url, "datasheet": url }`. |
 | `i2c` · `spi` · `uart` | one of them | The module's bus, see below and [SPI and UART on J40](#spi-and-uart-on-j40). `i2c`: `addr`: selectable addresses as strings (`"0x44"`), the first is the default, at most 8. `aux`: further fixed addresses the device occupies (at most 4, claimed as resources). `speed`: highest bus clock the device supports (100 000 – 1 000 000 Hz, default 400 000; the bus runs at the slowest device of the graph). `current_ma`: typical supply current for the rail budget. `0x45` (the on-board current sensor) is never allowed. |
@@ -69,7 +71,12 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 | `tests` | bundled: yes | Test vectors, see [Test vectors](#test-vectors). |
 
 Names (parameter, port, var, local and buffer ids) follow `[a-z][a-z0-9_]{0,15}` and share one namespace per driver.
-`addr`, `mux_ch`, `cs` and `text_size` are reserved.
+A parameter, port or var must not take a name of the parameters the node type adds: `addr`, `mux_ch`, `cs`,
+`text_size`, `decimals`, `screen1`…`screen4`, `labels1`…`labels4` and `icon1`…`icon4`.
+
+A `unit` (of a parameter or a port) is one the device knows, or none: `V`, `A`, `W`, `°C`, `rpm`, `mm`, `lx`, `hPa`,
+`g`, `°/s`, `µT`, `°`, `s`, `ms`, `h`, `Hz`, `%`, `1/s`, `steps`, `ppm`. An I2C address (`addr`, `aux`, `at`) is a
+string from `"0x03"` to `"0x77"`.
 
 ## Ops
 
@@ -92,11 +99,11 @@ A sequence is a list of ops. Each op is an object whose first key is the verb. U
 | set | `{ "set": { "t": "u16be(d,0) / 100" } }` | Evaluate and assign, in the order written. A target is an output, a var, or else a local of this run. `nan` marks an output invalid. |
 | check | `{ "check": "u8(id,0) == 0xB4", "else": "wrong chip id" }` | Stop the sequence with this message (code `check`) if false. |
 | if | `{ "if": "u8(m,0) & 1", "then": [...], "else": [...] }` | Conditional. |
-| until | `{ "until": "u8(s,0) & 4", "do": [...], "timeout": 50, "every": 2 }` | Run `do`, test, wait `every` ms (default 1), repeat until true. `timeout` (≤ 2000 ms) is mandatory; reaching it stops the sequence (code `timeout`). `every` must not be longer than `timeout`; the sequence's time budget counts `timeout` + `every`. |
+| until | `{ "until": "u8(s,0) & 4", "do": [...], "timeout": 50, "every": 2 }` | Run `do`, test, wait `every` ms (default 1), repeat until true. `timeout` (≤ 2000 ms) is mandatory; reaching it stops the sequence (code `timeout`). `every` is at most 1000 ms and not longer than `timeout`; the sequence's time budget counts `timeout` + `every`. |
 | repeat | `{ "repeat": 12, "as": "k", "do": [...] }` | 1–64 times; the counter (0, 1, …) is the local `k` (a new local name, not an output or var). |
 | call | `{ "call": "pixels" }` | Run a named sequence. It shares the caller's locals. No recursion. |
-| fb | `{ "fb": { "prefix": "40", "chunk": 32 } }` | Displays: the whole framebuffer in chunks, each preceded by `prefix` (I2C). On SPI `{ "fb": {} }`: pixel data with D/C high, no prefix, `chunk` optional. |
-| fb_pages | `{ "fb_pages": { "cmd": "00 {0xB0 + page} 10 00", "prefix": "40", "chunk": 32 } }` | Displays: per 8-pixel page, `cmd` (with the local `page`), then that page's bytes in chunks. On SPI `cmd` goes with D/C low and the page with D/C high. |
+| fb | `{ "fb": { "prefix": "40", "chunk": 32 } }` | Displays: the whole framebuffer in chunks, each preceded by `prefix` (I2C: both required, `prefix` + `chunk` ≤ 64 bytes). On SPI `{ "fb": {} }`: pixel data with D/C high, no prefix, `chunk` optional (1–4096; none with `rgb565`). |
+| fb_pages | `{ "fb_pages": { "cmd": "00 {0xB0 + page} 10 00", "prefix": "40", "chunk": 32 } }` | Displays: per 8-pixel page, `cmd` (with the local `page`), then that page's bytes in chunks, as `fb`. On SPI `cmd` goes with D/C low and the page with D/C high. |
 
 Which ops a driver may use depends on its bus: I2C `w`, `r`, `writes`, `at`; SPI `w`, `r`, `writes`, `x`, `dc`; UART
 `tx`, `rx`, `rx_until`, `rx_flush`. A NACK, a bus error or a bus timeout in any bus op stops the sequence. Nesting of `if`, `until`, `repeat` and `call`
@@ -282,7 +289,7 @@ The loader generates the node type descriptor (`catalog.get`) from the file:
 | Ops (all sequences) · named sequences | 512 · 16 |
 | Nesting (if, until, repeat, call) | 4 levels |
 | `repeat` | 1–64 |
-| `wait`, `until.timeout` | ≤ 2000 ms |
+| `wait`, `until.timeout` · `until.every` | ≤ 2000 ms · ≤ 1000 ms |
 | Worst-case duration: `detect` · `init` · `poll` · `write` · `deinit` · `flush` | 100 · 2000 · 150 · 100 · 100 · 100 ms |
 | Op executions per run | 2000 |
 | `poll.every_ms` | 10 – 60 000 |
@@ -324,6 +331,11 @@ the JSON Schema `schema/driver-1.schema.json`, the loader and all test vectors, 
 version that is higher than in the base revision when the file changed (`--base <git ref>`, default `HEAD`), test
 vectors present and, for non-display drivers, at least one with a non-empty `expect`. It also checks
 `configs/*.json` against `schema/config-1.schema.json` and the device validator.
+
+The schema is stricter than the device in two ways, so a typo shows in the editor and in CI: it refuses keys it does
+not know (except in a parameter), and a `poll` or `write` without `ops`. The device refuses unknown keys only in `spi`,
+`uart`, `actuator` and an op's own keys; elsewhere (the top level, `i2c`, `poll`, `write`, `display`, ports, test
+vectors) it ignores them, and it takes a missing `ops` as no sequence.
 
 ## Contributing a driver
 
@@ -526,8 +538,8 @@ keys differ:
 | `tests` | yes | At least one test vector, see [Test vectors of code](#test-vectors-of-code). |
 
 `requires`, `vars`, `detect`, `init`, `poll`, `deinit`, `seq` and `display` are refused ("… is not part of a code
-package: its code does that"). The package id follows `[a-z][a-z0-9_]{1,23}`; port and parameter ids follow the
-driver rules, and `addr`, `mux_ch`, `cs` and `text_size` stay reserved.
+package: its code does that"). The package id follows `[a-z][a-z0-9_]{1,23}`; port and parameter ids, their units
+and the I2C addresses follow the driver rules, reserved names included.
 
 ### The C API
 
