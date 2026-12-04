@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "node ../../tools/ensure-sim.mjs && vite",
-    "build": "node ../../tools/ensure-sim.mjs && tsc --noEmit -p tsconfig.json && vite build",
+    "build": "node ../../tools/ensure-sim.mjs && node ../../tools/ensure-firmware.mjs && tsc --noEmit -p tsconfig.json && vite build",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",

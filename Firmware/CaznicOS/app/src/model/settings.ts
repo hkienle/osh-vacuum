@@ -5,7 +5,7 @@
  * grouped by module in pin order, each described by the parameter's descriptor (type, range, unit, info).
  */
 import type { ConfigDoc, ParamDesc, ParamValue } from '../protocol/messages';
-import type { CatalogIndex } from './catalog';
+import { paramVisible, type CatalogIndex } from './catalog';
 
 export interface SettingField {
   node: string;
@@ -20,7 +20,10 @@ export interface SettingGroup {
   fields: SettingField[];
 }
 
-/** Groups the pinned parameters by module. Pins that point nowhere are skipped (validation reports them). */
+/**
+ * Groups the pinned parameters by module. Pins that point nowhere are skipped (validation reports them), and so are
+ * parameters the module hides for its other values (`show_if`, e.g. the motor's ramps with the Xiaomi protocol).
+ */
 export function deriveSettings(doc: ConfigDoc, catalog: CatalogIndex): SettingGroup[] {
   const groups = new Map<string, SettingGroup>();
   for (const pin of doc.settings ?? []) {
@@ -28,6 +31,8 @@ export function deriveSettings(doc: ConfigDoc, catalog: CatalogIndex): SettingGr
     const descriptor = node && catalog.get(node.type);
     const param = descriptor?.params.find((p) => p.id === pin.param);
     if (!node || !descriptor || !param) continue;
+    const values = catalog.effectiveParams(node);
+    if (!paramVisible(param, values)) continue;
     let group = groups.get(node.id);
     if (!group) {
       group = { node: node.id, title: catalog.title(node), fields: [] };
@@ -37,7 +42,7 @@ export function deriveSettings(doc: ConfigDoc, catalog: CatalogIndex): SettingGr
       node: node.id,
       param,
       label: pin.label ?? param.name,
-      value: catalog.effectiveParams(node)[param.id],
+      value: values[param.id],
     });
   }
   return [...groups.values()];

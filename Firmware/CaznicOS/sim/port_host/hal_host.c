@@ -165,9 +165,11 @@ size_t halMotorUartWrite( const uint8_t * t_buf, size_t t_n ) {
 
 size_t halMotorUartRead( uint8_t * t_buf, size_t t_max ) {
 
-  (void)t_buf;
-  (void)t_max;
-  return 0;
+  size_t n = m_board.uartRxN - m_board.uartRxAt;
+  n        = n < t_max ? n : t_max;
+  memcpy( t_buf, m_board.uartRx + m_board.uartRxAt, n );
+  m_board.uartRxAt += n;
+  return n;
 }
 
 uint32_t halTachoCount( void ) { return m_board.tacho; }

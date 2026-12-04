@@ -135,16 +135,32 @@ Leave the board idle for the sleep time (Settings → Power): it sleeps; a butto
 
 ## 15. Xiaomi UART (experimental)
 
-Only once the PWM path is confirmed and a Xiaomi ESC is at hand.
+Only once the PWM path is confirmed and a Xiaomi ESC is at hand. Frames and timing follow the V1 firmware, which ran
+the ESC; the V2 test firmware sent the same running frames and did not. The board is the first suspect: R606
+(10 kΩ in series with TX after the level shifter U63, with a 100 kΩ pull-down) may leave too little of a low level at
+the ESC's input.
 
-1. Footer → **Expert**. *Configuration* tab → Motor → *Signal* **Xiaomi UART (experimental)**; set the logic level
-   jumper JP60 as for the PWM ESC. Apply.
-2. Connect the ESC's signal wire to J61 (TX IO17; RX IO18 is read back through the inverting stage), its supply to
-   V_MOT. With the trigger held the motor output arms **1 s** after V_MOT comes up (the ESC boots from it).
-3. If you have a logic analyser, put it on IO17 (9600 baud, 8E1). Expected: one wake byte `FE`, then alternating
-   `AC 03 07 02 55 02 00 02 00 00 00 65` (CTRL, mode 2 = mid) and, 25 ms later, `AC 01 03 02 01 2C 00 33` (SETP,
-   300 rpm) every 75 ms. *PLUS* / *MINUS* change the mode: eco below 34 %, boost above 67 %.
-4. Release the trigger: three pairs `AC 03 07 01 55 00 00 02 00 00 00 62` / `AC 01 03 00 00 00 00 04`, 75 ms
-   apart, then nothing.
-5. Note whether the ESC reacts (beeps, spins). If it does not, the capture above and one of an original Xiaomi
-   controller are what risk R3 in the plan needs; switch back to PWM afterwards.
+1. **Signal level first, without frames.** Footer → **Expert**. *Configuration* tab → Motor → *Signal* **PWM**,
+   JP60 at **3.3 V** (as on V1), ESC connected to J61 and powered. Set *Duty at lowest speed* and *Duty at full
+   speed* to 100 %, Apply, hold the trigger: pin 2 is driven high and should read close to the logic level. Both at
+   0 %: pin 2 is driven low and should read close to 0 V. A low between about 0.8 V and 2.5 V confirms the R606
+   problem: bridge R606 or replace it with about 220 Ω before going on. Set both duties back.
+2. *Signal* **Xiaomi UART (experimental)**. Apply.
+3. If you have a logic analyser, put it on IO17 and on J61 pin 2 (9600 baud, 8E1). Hold the trigger. Expected, about
+   0.3 s after V_MOT comes up (the soft start, no extra wait): one wake byte `FE`; 30 ms later
+   `AC 03 07 02 55 02 00 02 00 00 00 65` (CTRL, mode 2 = mid); 40 ms after the start of the CTRL
+   `AC 01 03 02 01 2C 00 33` (SETP, 300); 60 ms after the start of the SETP the next CTRL: a 100 ms cycle, about 25 ms
+   of idle line before each SETP and 50 ms before each CTRL, as V1 had. *PLUS* / *MINUS* change the mode at once (no
+   ramp): eco below 34 %, boost above 67 %.
+4. Release the trigger: at once `AC 03 07 02 55 00 00 02 00 00 00 63` (CTRL, run bit off, the last mode repeated),
+   30 ms later `AC 01 03 00 00 00 00 04` (SETP stop), and that pair twice more with 75 ms from each SETP to the next
+   CTRL; done 250 ms after the release, then nothing while the motor coasts down. V1 cut the ESC's power at this
+   point, so whether the stop frames alone stop it is new: note how long it spins on.
+5. Look at the device log (the device chip in the header → *Log*, Expert mode). *Xiaomi ESC first reply: AC …*
+   shows the first frame the ESC sent back; *Xiaomi ESC replied: … bytes, … frames; own frames echoed: …* follows
+   every 5 s at most while replies come in, and at the switch-off. Frames mean the ESC understands us, even if the
+   motor does not turn; own frames echoed mean TX reaches RX (wiring); no bytes at all point at wiring, power or the
+   signal level. If the levels are right and the ESC stays silent, a build without the wake byte is the next thing to
+   try (V1's probably never reached a running ESC).
+6. Note whether the ESC reacts (beeps, spins, stops on release). If it does not, the captures above and one of an
+   original Xiaomi controller are what risk R3 in the plan needs; switch back to PWM afterwards.

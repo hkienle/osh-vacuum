@@ -1,9 +1,9 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "seesaw_neoslider", "version": "1.0.3",
+  "driver": 1, "id": "seesaw_neoslider", "version": "1.0.4",
   "name": "NeoSlider", "summary": "Slide potentiometer with 4 RGB pixels", "category": "input",
   "vendor": "Adafruit", "links": { "product": "https://www.adafruit.com/product/5295" },
-  "i2c": { "addr": ["0x30", "0x31", "0x32", "0x33", "0x34", "0x35", "0x36", "0x37"], "current_ma": 45 },
+  "i2c": { "addr": ["0x30", "0x31", "0x32", "0x33", "0x34", "0x35", "0x36", "0x37", "0x38", "0x39", "0x3A", "0x3B", "0x3C", "0x3D", "0x3E", "0x3F"], "current_ma": 45 },
   "params": [
     { "id": "reverse", "name": "Reverse direction", "type": "bool", "default": false }
   ],

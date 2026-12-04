@@ -1,5 +1,6 @@
 // hal_motor.c – Motor connector J61: the signal on IO17 (LEDC PWM or UART2 TX), UART RX on IO18, tacho on IO16.
-// The calls are the ones proven by the V2 test suite (motsig.c, tacho.c); protocols live in the core.
+// LEDC, UART and PCNT are set up as in the V2 test suite (motsig.c, tacho.c); protocols live in the core. The UART
+// path has not run an ESC on V2 yet: see PLAN §3.10 for the TX stage (R606) to check on the bench.
 #include <math.h>
 
 #include "board.h"
@@ -7,12 +8,15 @@
 #include "driver/ledc.h"
 #include "driver/pulse_cnt.h"
 #include "driver/uart.h"
+#include "esp_log.h"
 #include "hal/hal.h"
 #include "port.h"
 
 #define SIG_UART    UART_NUM_2
 #define SIG_TIMER   LEDC_TIMER_0
 #define SIG_CHANNEL LEDC_CHANNEL_0
+
+static const char * const kTag = "motor";
 
 enum {
   kLedcClockHz   = 40000000,  // LEDC runs from the 40 MHz crystal
@@ -107,14 +111,29 @@ static void uartStart( void ) {
     .flow_ctrl  = UART_HW_FLOWCTRL_DISABLE,
     .source_clk = UART_SCLK_DEFAULT,
   };
-  if ( ESP_OK != uart_driver_install( SIG_UART, kUartRxBuffer, kUartTxBuffer, 0, NULL, 0 ) ) {
+  esp_err_t err = uart_driver_install( SIG_UART, kUartRxBuffer, kUartTxBuffer, 0, NULL, 0 );
+  if ( ESP_OK != err ) {
 
+    ESP_LOGE( kTag, "UART for the motor did not start (%s): no frames go out", esp_err_to_name( err ) );
     return;
   }
   m_uartOn = true;
-  uart_param_config( SIG_UART, &uc );
-  uart_set_pin( SIG_UART, PIN_MOT_TX, PIN_MOT_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE );
-  uart_set_line_inverse( SIG_UART, UART_SIGNAL_RXD_INV );  // NPN stage inverts RX; the TX level shifter does not
+  err      = uart_param_config( SIG_UART, &uc );
+  // The NPN stage inverts RX (the TX level shifter does not). Inverted before the pin is attached, so the idle line
+  // never reads as a break; whatever came in meanwhile is dropped.
+  if ( ESP_OK == err ) {
+
+    err = uart_set_line_inverse( SIG_UART, UART_SIGNAL_RXD_INV );
+  }
+  if ( ESP_OK == err ) {
+
+    err = uart_set_pin( SIG_UART, PIN_MOT_TX, PIN_MOT_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE );
+  }
+  if ( ESP_OK != err ) {
+
+    ESP_LOGE( kTag, "UART for the motor misconfigured (%s)", esp_err_to_name( err ) );
+  }
+  uart_flush_input( SIG_UART );
 }
 
 void halMotorSigMode( hal_motsig_t t_mode ) {

@@ -25,7 +25,9 @@ export function Select({ value, options, onChange, size = 'm', disabled, placeho
   return (
     <RadixSelect.Root value={value ?? ''} onValueChange={onChange} disabled={disabled}>
       <RadixSelect.Trigger className={cx(s.selectTrigger, size === 's' && s.small)} data-keep-case={keepCase || undefined} aria-label={aria['aria-label']}>
-        <RadixSelect.Value placeholder={placeholder} />
+        <span className={s.selectValue}>
+          <RadixSelect.Value placeholder={placeholder} />
+        </span>
         <RadixSelect.Icon>
           <ChevronDown size={14} strokeWidth={1.5} />
         </RadixSelect.Icon>

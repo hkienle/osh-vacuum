@@ -33,12 +33,13 @@ export function FlashHost() {
 function FlashFlow({ open, onOpenChange }: { open: boolean; onOpenChange(open: boolean): void }) {
   const platform = usePlatform();
   const flash = useFlash();
-  const [manifest, setManifest] = useState<FirmwareManifest | null>(null);
+  /** undefined while it loads, null when this build of the app carries no firmware. */
+  const [manifest, setManifest] = useState<FirmwareManifest | null | undefined>(undefined);
   const [erase, setErase] = useState(false);
   const ports = usePorts(open && !flash.running);
 
   useEffect(() => {
-    if (open) void platform.flasher?.manifest().then(setManifest);
+    if (open) void platform.flasher?.manifest().then(setManifest, () => setManifest(null));
     // Reset only when the dialog opens, never while a flash runs. Every opening starts at Update, never at Erase.
     if (open && !useFlash.getState().running) {
       useFlash.setState({ progress: null, error: null });
@@ -85,6 +86,14 @@ function FlashFlow({ open, onOpenChange }: { open: boolean; onOpenChange(open: b
       )}
 
       {!flash.running && !done && ports.listable && <PortPicker {...ports} />}
+
+      {manifest === null && !flash.running && (
+        <span className={s.flashError} role="alert">
+          {platform.kind === 'desktop'
+            ? 'This copy of the app has no firmware built in, so it cannot install one. Build the firmware and the app again (npm run firmware:build, then npm run build:desktop).'
+            : 'The firmware could not be loaded. Check the internet connection and open this dialog again.'}
+        </span>
+      )}
 
       {(flash.running || flash.progress) && (
         <div className={s.progress} aria-live="polite">
@@ -155,7 +164,7 @@ function PortPicker({ found, chosen, choose, refresh }: Ports) {
       {found && found.length > 0 && (
         <Select
           value={chosen}
-          options={found.map((b) => ({ value: b.id, label: b.detail ?? b.id }))}
+          options={found.map((b) => ({ value: b.id, label: boardLabel(b) }))}
           onChange={choose}
           keepCase
           aria-label="Board"
@@ -166,6 +175,12 @@ function PortPicker({ found, chosen, choose, refresh }: Ports) {
       </Button>
     </div>
   );
+}
+
+/** "ESP32-S3 · usbmodem2101": the kind and the port, without the serial number (the MAC), which tells nobody which
+ *  board it is. macOS's /dev/cu. prefix is the same for every board and dropped too. */
+function boardLabel(board: DeviceHint): string {
+  return `${board.label} · ${board.id.replace(/^\/dev\/cu\./, '')}`;
 }
 
 function Choice({ selected, onSelect, title, text }: { selected: boolean; onSelect(): void; title: string; text: string }) {

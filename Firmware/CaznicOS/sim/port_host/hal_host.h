@@ -34,6 +34,9 @@ typedef struct {
   // inputs read by the core (driven by the plant and by tests)
   bool         buttons[BTN_COUNT];
   bool         faultLow;
+  uint8_t      uartRx[256];              // bytes waiting at the motor UART's RX (tests append; halMotorUartRead takes them)
+  size_t       uartRxN;
+  size_t       uartRxAt;                 // how many of them were read
   uint32_t     tacho;
   uint32_t     ntcMv;
   bool         ntcAdcOk;

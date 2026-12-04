@@ -438,7 +438,14 @@
         "step": 0.1,
         "unit": "s",
         "setting": true,
-        "info": "Time from 0 to 100 %."
+        "info": "Time from 0 to 100 %.",
+        "show_if": {
+          "param": "protocol",
+          "is": [
+            "pwm",
+            "servo"
+          ]
+        }
       },
       {
         "id": "ramp_down_s",
@@ -449,7 +456,14 @@
         "max": 10,
         "step": 0.1,
         "unit": "s",
-        "info": "Time from 100 to 0 % while running. Switching off lets the motor coast."
+        "info": "Time from 100 to 0 % while running. Switching off lets the motor coast.",
+        "show_if": {
+          "param": "protocol",
+          "is": [
+            "pwm",
+            "servo"
+          ]
+        }
       },
       {
         "id": "tacho_ppr",
@@ -3433,7 +3447,7 @@
     "summary": "Slide potentiometer with 4 RGB pixels",
     "driver": {
       "id": "seesaw_neoslider",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "kind": "input",
       "vendor": "Adafruit",
       "links": {
@@ -3448,7 +3462,15 @@
           "0x34",
           "0x35",
           "0x36",
-          "0x37"
+          "0x37",
+          "0x38",
+          "0x39",
+          "0x3A",
+          "0x3B",
+          "0x3C",
+          "0x3D",
+          "0x3E",
+          "0x3F"
         ],
         "current_ma": 45
       }
@@ -3519,6 +3541,38 @@
           {
             "v": "0x37",
             "label": "0x37"
+          },
+          {
+            "v": "0x38",
+            "label": "0x38"
+          },
+          {
+            "v": "0x39",
+            "label": "0x39"
+          },
+          {
+            "v": "0x3A",
+            "label": "0x3A"
+          },
+          {
+            "v": "0x3B",
+            "label": "0x3B"
+          },
+          {
+            "v": "0x3C",
+            "label": "0x3C"
+          },
+          {
+            "v": "0x3D",
+            "label": "0x3D"
+          },
+          {
+            "v": "0x3E",
+            "label": "0x3E"
+          },
+          {
+            "v": "0x3F",
+            "label": "0x3F"
           }
         ],
         "default": "0x30",

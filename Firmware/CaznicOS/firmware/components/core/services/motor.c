@@ -262,7 +262,14 @@ static void stepRunning( uint32_t t_now, uint32_t t_dt, bool t_go ) {
     beginStop( t_now );
     return;
   }
-  slew( t_dt );
+  if ( m_proto->noRamp ) {
+
+    m_level = m_target;
+  }
+  else {
+
+    slew( t_dt );
+  }
   m_proto->set( m_level );
 }
 

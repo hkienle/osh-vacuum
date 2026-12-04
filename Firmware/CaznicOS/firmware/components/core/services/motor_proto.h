@@ -42,6 +42,7 @@ typedef struct {
   void ( *stop )( void );                            // release the pin
   void ( *step )( uint32_t t_nowMs );                // periodic work (UART frames, RX parsing); may be NULL
   uint32_t armMs;                                    // time at idle before the first non-zero level
+  bool     noRamp;                                   // the level jumps to the target (discrete modes, e.g. xiaomi)
   bool ( *telemetry )( motor_telemetry_t * t_out );  // rpm from the ESC; may be NULL
 } motor_proto_t;
 

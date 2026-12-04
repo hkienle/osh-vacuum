@@ -22,7 +22,7 @@ enum {
   kDrvMaxRunOps   = 2000,   // op executions per run (runtime guard, error `budget`)
   kDrvMaxRepeat   = 64,
   kDrvMaxNamed    = 16,     // named sequences (`seq`)
-  kDrvMaxAddrs    = 8,      // selectable addresses
+  kDrvMaxAddrs    = 16,     // selectable addresses (NeoSlider: 0x30–0x3F)
   kDrvMaxAux      = 4,      // further fixed addresses
   kDrvMinPollMs   = 10,
   kDrvCaps        = 1,      // capability level of this interpreter (`hello.drv_caps`, `requires`)

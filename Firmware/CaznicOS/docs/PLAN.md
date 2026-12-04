@@ -293,6 +293,7 @@ Firmware/CaznicOS/
     ├── gen-catalog.mjs               Runs caznic-tool, writes app/src/assets/catalog.json and docs/NODES.md
     ├── check-drivers.mjs             Schema validation (ajv) + `caznic-tool check-driver` for every driver
     ├── copy-firmware.mjs             Copies firmware build output + manifest into both shells
+    ├── ensure-firmware.mjs           Before a desktop build: refreshes the bundled firmware from firmware/build
     └── board/                        Notes and script to regenerate the board render and geometry from KiCad
 ```
 
@@ -564,7 +565,7 @@ typedef struct {
 |---|---|---|---|
 | `pwm` | LEDC on IO17, default 1 kHz | `freq_hz` 50–20 000, `duty_min` %, `duty_max` %, `invert` | Works on the board in the test suite |
 | `servo` | LEDC, 50–400 Hz, pulse width | `rate_hz`, `pulse_min_us` 1000, `pulse_max_us` 2000 | Signal generation proven in the test suite |
-| `xiaomi` | UART2 9600 8E1, TX IO17, RX IO18 **inverted in the HAL** | `levels` mapping of 0–100 % to eco / mid / boost | **Experimental.** Frames from the test suite: wake `FE`; every 50 ms `AC 03 07 <mode> 55 <en?2:0> 00 02 00 00 00 <sum>`, 25 ms later `AC 01 03 <mode> <speed_hi> <speed_lo> 00 <sum>`; sum = byte sum of bytes 1..n−2. Stop: both frames with the run bits off, three times 75 ms apart. Arms 1 s after V_MOT (the ESC boots from it). It did not run the motor on V2 yet (risk R3). Built in M15 (frames and timing checked byte for byte in `test_motor`), hidden behind Expert mode until confirmed. |
+| `xiaomi` | UART2 9600 8E1, TX IO17, RX IO18 **inverted in the HAL** (set before the pin is attached) | `eco_below` and `boost_above` map 0–100 % to eco / mid / boost; no ramp (the mode changes at once) | **Experimental.** Frames, sequence and gaps on the wire as in the V1 firmware, which ran the ESC (V1 timed each gap from the end of the previous frame, so its constants of 25 / 50 ms are about 39 / 59 ms start to start): wake `FE` when the soft start is over (`armMs` 0), the first CTRL 30 ms later; then CTRL `AC 03 07 <mode> 55 <run?2:0> 00 02 00 00 00 <sum>`, at least 40 ms later SETP `AC 01 03 <run?mode:0> <speed_hi> <speed_lo> 00 <sum>`, at least 60 ms later the next CTRL (100 ms cycle; gaps are minimums on the 10 ms tick); sum = byte sum of bytes 1..n−2. Stop: CTRL with the run bit off at once (mode byte = last running mode), SETP stop 30 ms later, three such pairs with 75 ms from each SETP to the next CTRL, done after 250 ms. Replies are counted, not used: the log shows the first reply frame and how many bytes, well-formed frames and copies of our own frames came back. V1 switched the ESC's supply together with the frames; a powered ESC receiving the wake byte, the stop sequence and a resume are new here. It did not run the motor on V2 yet (risk R3); the V2 test suite sent the same running frames with other timing. Bench suspect first: R606 (10 kΩ in series with TX after the level shifter U63, with a 100 kΩ pull-down) and JP60; see `HARDWARE-SMOKE-TEST.md` §15. Built in M15 (frames and timing checked tick by tick in `test_motor`), hidden behind Expert mode until confirmed. |
 
 Adding a protocol = one file implementing `motor_proto_t` + one line in the protocol table + an option in the motor
 node's `protocol` parameter.
@@ -1965,7 +1966,7 @@ Snippets live in one table in `mcp/install.rs` with a `verified_on` date, so the
 
 ### 8.6 Native flashing
 
-`flash.rs` embeds the same `manifest.json` and binaries as the web shell (`tools/copy-firmware.mjs` feeds both).
+`flash.rs` embeds the same `manifest.json` and binaries as the web shell (`tools/copy-firmware.mjs` feeds both). The desktop build runs `tools/ensure-firmware.mjs` first, so a local build always carries the firmware just built; an app built without any firmware says so in its install dialog instead of greying out Install.
 `espflash` handles reset into the bootloader over USB-Serial-JTAG; the UI flow and fallback instructions are shared
 with the web shell (§7.8).
 

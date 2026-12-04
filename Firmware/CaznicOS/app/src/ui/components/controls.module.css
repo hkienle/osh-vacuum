@@ -328,6 +328,7 @@
   gap: var(--s2);
   height: var(--control-h);
   min-width: 96px;
+  max-width: 100%;
   padding: 0 var(--s2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -336,6 +337,14 @@
   font-size: var(--fs-label);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
+}
+
+/* A long value stays on one line and ends in an ellipsis instead of wrapping inside the field. */
+.selectValue {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .selectTrigger[data-keep-case],
