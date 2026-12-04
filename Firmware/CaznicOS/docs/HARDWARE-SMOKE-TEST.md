@@ -180,11 +180,13 @@ board on J40 is optional. Nothing here may move unexpectedly: if it does, press 
 2. The node shows *held*; the servo is limp (safe bytes: every channel off). Changing the constant moves nothing.
 3. Arm (Dashboard): the dialog says "Arming lets … the servos move." Confirm: the servo goes to 90°, then follows the
    constant (0 and 180 are the ends; the pulse range is the expert parameters *Pulse at 0°* / *at 180°*).
-4. STOP: within a tick the servo goes limp and the node shows *held*. Reset STOP and arm again: it returns to the
-   constant's angle without a jump through 0.
+4. STOP: within a tick the servo goes limp, the node shows *held* and the outputs show disarmed (STOP ends the arm).
+   Reset STOP: the servo stays limp. Arm again (the dialog asks again): it returns to the constant's angle without a
+   jump through 0.
 5. Hold PLUS + MINUS 2 s (device menu): limp while the menu is open, back after leaving it (if still armed).
-6. Close the app during an armed preview: limp at once; the preview reverts after 10 s, and then the stored
-   configuration decides (one with the servo board moves it, as it runs without the app).
+6. Close the app during an armed preview: limp at once and disarmed, also when a second app (for example on a phone)
+   stays connected; the preview reverts after 10 s, and then the stored configuration decides (one with the servo
+   board moves it, as it runs without the app).
 7. Relay board (optional): an RS-485 adapter on the J40 UART with DE on IO2 (pull-down), board address 1. Add
    *Modbus relay board*: the app asks before using the J40 UART and warns about the boot text. Relays follow
    *Relay 1…4* only while armed; STOP switches them all off; *Relay 1 on…4 on* go invalid while held (reading the
@@ -212,8 +214,8 @@ node sdk/bin/caznic-driver.mjs bundle sdk/examples/demo_counter -o demo_counter.
    power-up; 160 when the chip also flags a restart) and stays live.
 4. STOP: within a tick the servo goes limp and the node shows *held*. The device sent the safe bytes `FD 10`, then
    the block's `drv_safe` put the chip to sleep: *MODE1 register* stays live (the poll only reads) and now has the
-   sleep bit set (16, or 144 with the restart flag). Reset STOP and arm again: the servo returns to the constant's
-   angle.
+   sleep bit set (16, or 144 with the restart flag), and the outputs show disarmed. Reset STOP and arm again (the
+   dialog asks again): the servo returns to the constant's angle.
 5. Armed, *Expert*: connect a constant 1 to the *Fault* input (an endless loop in `drv_write`). At once the node
    shows *too slow* (code `budget`, `drv_write: 2000000 instructions`) and the servo goes limp. The device starts the
    block again after 5 s; it fails the same way, and the third time the node shows *stopped*

@@ -8,7 +8,7 @@
 static bool m_owned;
 static bool m_request;
 static bool m_on;
-static bool m_needRelease;  // safety switched it off while requested: wait for the request to drop
+static bool m_needRelease;  // requested while safety blocked or inhibited it: wait for the request to drop
 
 void brushInit( void ) {
 
@@ -46,9 +46,9 @@ void brushStep( void ) {
 
     m_needRelease = false;
   }
-  else if ( safetyBlocked() ) {
+  else if ( safetyBlocked() || safetyInhibited() ) {
 
-    m_needRelease = true;  // a fault or the stop latch: no automatic restart
+    m_needRelease = true;  // no automatic start when a fault, the stop latch or an inhibit ends (as the motor)
   }
   bool on = want && allowed && !m_needRelease;
   if ( on != m_on ) {

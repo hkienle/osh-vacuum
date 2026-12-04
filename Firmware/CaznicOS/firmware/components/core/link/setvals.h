@@ -4,7 +4,9 @@
 // - /sys/remember.json: the values Remember and Timer keep, {"<config>.<node>": value} (services/remember.h).
 // - /cfg/<id>.values.json: the set values of configuration <id>, {"<node>.<param>": value}. Set values belong to a
 //   configuration: activating another one loads its own; Apply (cfg.save) keeps those that still fit and drops the
-//   rest; a preview runs with the set values of the active configuration.
+//   rest; a preview runs with the set values of the active configuration. values.set, values.reset and the device menu
+//   change them in RAM at once; the file follows kValuesWriteMs after the last change (a slider drag writes once),
+//   and at once before another configuration's values load, a rename, sleep and a reset.
 //
 // Link task only (boot excepted).
 #pragma once
@@ -13,6 +15,11 @@
 #include <stddef.h>
 
 #include "cJSON.h"
+
+enum {
+  kValuesWriteMs    = 1000,   // set values are written this long after their last change …
+  kValuesWriteMaxMs = 10000,  // … and at the latest this long after the first change not stored (also the retry)
+};
 
 // Loads the hardware profile (boot, after the file system is mounted and before a configuration starts).
 void setvalsInit( void );
@@ -25,8 +32,12 @@ const char * setvalsOwner( void );
 
 // Moves the hardware values of a configuration document into the profile (when the profile has none for that
 // parameter) and removes those equal to the profile. A differing value stays: it overrides the profile for this
-// configuration. True if the document changed. The profile is stored when it changed.
-bool setvalsMigrate( cJSON * t_root );
+// configuration. True if the document changed. *t_profile is the new profile when it grows (a new object), else
+// NULL: nothing changes until setvalsCommitHardware, so a document that is refused changes nothing.
+bool setvalsMigrate( cJSON * t_root, cJSON ** t_profile );
+
+// Makes t_profile (ownership taken; NULL does nothing) the hardware profile and stores it.
+void setvalsCommitHardware( cJSON * t_profile );
 
 // After document t_text was stored as configuration t_id: keeps the set values that still belong to a pinned,
 // settable parameter and fit it (except those equal to the stored value) and stores them for t_id. They come from
@@ -43,7 +54,10 @@ void setvalsDelete( const char * t_id );
 // values Remember and Timer keep (services/remember.h, /sys/remember.json) at most every 10 s while they changed.
 void setvalsStep( void );
 
-// Stores the kept values now, if they changed (before sleep or a reboot).
+// Stores the set values and the kept values now, if they changed (before sleep or a reboot).
 void setvalsFlush( void );
+
+// Factory reset: from now on nothing is written (set values, kept values, hardware profile) until the reboot.
+void setvalsFreeze( void );
 
 // The commands values.get, values.set, values.reset, hw.get and hw.set are g_cmdValues (link/cmds.h).

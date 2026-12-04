@@ -36,6 +36,7 @@ static bool              m_preview;
 static bool              m_armed;
 static bool              m_menu;
 static bool              m_linked;
+static bool              m_unattended;  // the preview's controlling app is gone (it reverts soon)
 static volatile bool     m_shutdown;
 static bool              m_lineLow;
 static safety_limits_t   m_limits;
@@ -49,11 +50,32 @@ static uint32_t          m_probeAtMs;
 
 static void onFaultIsr( void ) { m_isrFlag = true; }  // ISR context: outputs are already off
 
+static void postInhibit( bool t_before ) {
+
+  if ( t_before != safetyInhibited() ) {
+
+    eventsPost( EVT_SAFETY, "inhibit", NULL, safetyInhibited(), 0 );
+  }
+}
+
+// Every change of the arm goes out as the `armed` event (and telemetry's safety.armed), so the app asks again.
+static void setArmed( bool t_armed ) {
+
+  bool before = safetyInhibited();
+  if ( m_armed != t_armed ) {
+
+    m_armed = t_armed;
+    eventsPost( EVT_SAFETY, "armed", NULL, t_armed, 0 );
+  }
+  postInhibit( before );
+}
+
 static void raise( safety_fault_t t_f ) {
 
   if ( FAULT_BIT( t_f ) & kHardFaults ) {
 
     halOutputsKill();
+    setArmed( false );  // a latched fault ends the arm: after safety.reset a person arms again
   }
   if ( m_faults & FAULT_BIT( t_f ) ) {
 
@@ -79,14 +101,6 @@ static void clear( safety_fault_t t_f ) {
   logWrite( HAL_LOG_INFO, "Safety fault cleared: %s", kFaultNames[t_f] );
 }
 
-static void postInhibit( bool t_before ) {
-
-  if ( t_before != safetyInhibited() ) {
-
-    eventsPost( EVT_SAFETY, "inhibit", NULL, safetyInhibited(), 0 );
-  }
-}
-
 void safetyInit( void ) {
 
   m_faults      = 0;
@@ -98,6 +112,7 @@ void safetyInit( void ) {
   m_armed       = false;
   m_menu        = false;
   m_linked      = false;
+  m_unattended  = false;
   m_shutdown    = false;
   m_lineLow     = false;
   m_underSinceMs = 0;
@@ -345,6 +360,7 @@ void safetyWatchdog( void ) {
 
 void safetyStop( void ) {
 
+  setArmed( false );  // STOP ends the arm: after safety.reset a person arms again
   if ( !m_stopped ) {
 
     m_stopped = true;
@@ -382,9 +398,10 @@ void safetyBootDone( void ) {
 
 void safetySetPreview( bool t_preview ) {
 
-  bool before = safetyInhibited();
-  m_preview   = t_preview;
-  m_armed     = t_preview && m_armed;
+  bool before  = safetyInhibited();
+  m_preview    = t_preview;
+  m_armed      = t_preview && m_armed;
+  m_unattended = t_preview && m_unattended;
   postInhibit( before );
 }
 
@@ -399,20 +416,21 @@ void safetySetMenu( bool t_open ) {
 
 bool safetyMenu( void ) { return m_menu; }
 
-void safetyArm( bool t_armed ) {
-
-  bool before = safetyInhibited();
-  if ( m_armed != t_armed ) {
-
-    m_armed = t_armed;
-    eventsPost( EVT_SAFETY, "armed", NULL, t_armed, 0 );
-  }
-  postInhibit( before );
-}
+// An unattended preview stays disarmed until a controlling session is back (configsSessionBack).
+void safetyArm( bool t_armed ) { setArmed( t_armed && !( m_preview && m_unattended ) ); }
 
 bool safetyArmed( void ) { return m_armed; }
 
 void safetySetLinked( bool t_linked ) { m_linked = t_linked; }
+
+void safetySetUnattended( bool t_on ) {
+
+  m_unattended = t_on;
+  if ( t_on ) {
+
+    setArmed( false );
+  }
+}
 
 bool safetyLinked( void ) { return m_linked; }
 
@@ -426,7 +444,10 @@ bool safetyBlocked( void ) { return m_faults || m_stopped || m_isrFlag || ( halF
 
 bool safetyOutputsAllowed( void ) { return !safetyBlocked() && !safetyInhibited(); }
 
-bool safetyActuatorsHeld( void ) { return !safetyOutputsAllowed() || ( m_preview && !m_linked ) || m_shutdown; }
+bool safetyActuatorsHeld( void ) {
+
+  return !safetyOutputsAllowed() || ( m_preview && ( !m_linked || m_unattended ) ) || m_shutdown;
+}
 
 bool safetyHardCut( void ) { return 0 != ( m_faults & kHardFaults ); }
 

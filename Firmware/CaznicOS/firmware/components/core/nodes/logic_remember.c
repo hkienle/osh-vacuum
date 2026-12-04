@@ -3,6 +3,7 @@
 // one tick later (a unit delay like Previous value, so it may close a loop: Levels stage → Remember → Levels set).
 // Kept values are written to flash at most every 10 s and before sleep (services/remember.h).
 #include <math.h>
+#include <string.h>
 
 #include "nodes/nodes.h"
 #include "services/remember.h"
@@ -44,10 +45,21 @@ static err_t rememberInitHook( node_ctx_t * t_n ) {
   return ERR_OK;
 }
 
+// A new Start value counts while nothing was kept for this configuration (the output still is the Start value).
+static err_t rememberParam( node_ctx_t * t_n, const char * t_id ) {
+
+  float kept;
+  if ( 0 == strcmp( t_id, "start" ) && !rememberGet( t_n->cfgId, t_n->id, &kept ) ) {
+
+    ( (remember_state_t *)t_n->state )->value = paramNum( t_n, "start" );
+  }
+  return ERR_OK;
+}
+
 static void rememberTick( node_ctx_t * t_n ) {
 
   remember_state_t * st = t_n->state;
-  if ( nodeNewConfig( st->cfg, t_n ) ) {  // carried into another configuration: that one keeps its own value
+  if ( nodeNewConfig( st->cfg, t_n ) ) {
 
     load( t_n );
   }
@@ -61,7 +73,7 @@ static void rememberPost( node_ctx_t * t_n ) {
   if ( !isnan( v ) && v != st->value ) {
 
     st->value = v;
-    rememberPut( t_n->cfgId, t_n->id, v );
+    nodeKept( t_n, rememberPut( t_n->cfgId, t_n->id, v ) );
   }
 }
 
@@ -72,5 +84,6 @@ const node_type_t g_node_remember = {
   .stateSize  = sizeof( remember_state_t ),
   .init       = rememberInitHook,
   .tick       = rememberTick,
+  .param      = rememberParam,
   .post       = rememberPost,
 };

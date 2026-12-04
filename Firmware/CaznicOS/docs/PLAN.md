@@ -550,11 +550,22 @@ to find the source, records the fault, puts the motor state machine into `FAULT`
 
 - **Stop latch**: `safety.stop` (the STOP button, MCP `device_stop`, or all three buttons held 1 s on the device)
   cuts motor and brush with a soft stop and blocks them until `safety.reset`. The latch survives link loss and is
-  cleared by reboot.
+  cleared by reboot. STOP also ends the arm (below), and so does a latched protection fault (a hard cut): after the
+  reset the user arms again.
 - **Output inhibit during preview**: when a session loads a preview graph (`graph.load`) and has not armed outputs
   (`safety.arm`), motor and brush stay off while everything else runs live. The motor node keeps computing and reports
   what it would do. Standalone operation and stored configurations are never inhibited. The inhibit is tied to the
   session and ends on disconnect by reverting to the stored configuration (see below).
+- **The arm ends** (event `safety` `armed` off, telemetry `safety.armed`) when the preview ends, on STOP, on a latched
+  protection fault, as soon as the session that controls the preview ends (even while other sessions stay connected;
+  until a controlling session is back the preview's actuators are held and `safety.arm` has no effect), and when a new
+  preview adds a node that moves or commands that the running graph did not have under the same id and type (a motor, a
+  brush, a driver `actuator`, a driver that `commands` and is no display).
+- **No start by itself after a block**: motor and brush run only once their run request was seen off after the last
+  block ended – a fault, the stop latch, or an inhibit (an unarmed preview lifted by Apply or `safety.arm`, the
+  device menu). A trigger held, or a toggle left on, through the block waits for its release, like after an
+  under-voltage stop. The boot inhibit ends before the first control tick, so the press that wakes the device still
+  starts the motor (§3.7).
 - **Virtual button presses and overrides** expire: each needs a refresh within 1 s (the app refreshes every 300 ms
   while the pointer is down); all are cleared when the link drops.
 - **Link loss with an unsaved preview**: the preview keeps running for 10 s (BLE hiccup tolerance), then the device
@@ -562,12 +573,12 @@ to find the source, records the fault, puts the motor state machine into `FAULT`
 
 **Actuators held** (proposal §2.5): a driver of category `actuator` (servos, relays, pumps on I2C, SPI or the J40 UART)
 is held whenever the motor and brush are: STOP, a protection fault, the boot, an unarmed preview, the device menu, a
-preview without its app, and before sleep or a reset (the link asks for it, then waits up to 200 ms). Holding sends
-the driver's safe bytes once, within one io cycle, and from then on refuses every op that sends; reads go on, so a
-sensor part keeps its outputs live, and a poll that would send makes the node quiet with invalid outputs. The node
-reports `disarmed`; on release it starts again with `init` and a `write` of the current inputs. This is best effort at
-io priority, not the hard cut of (a): the module must obey its safe bytes, and the current limits do not see a module
-with its own supply. An actuator installs only if its test vectors, including the safe bytes, pass (§5.3).
+preview without its controlling app, and before sleep or a reset (the link asks for it, then waits up to 200 ms).
+Holding sends the driver's safe bytes once, within one io cycle, and from then on refuses every op that sends; reads go
+on, so a sensor part keeps its outputs live, and a poll that would send makes the node quiet with invalid outputs. The
+node reports `disarmed`; on release it starts again with `init` and a `write` of the current inputs. This is best
+effort at io priority, not the hard cut of (a): the module must obey its safe bytes, and the current limits do not see
+a module with its own supply. An actuator installs only if its test vectors, including the safe bytes, pass (§5.3).
 
 **Hardware resource ownership**: every node type declares the resources it needs; `compile` refuses a graph in which
 two nodes claim the same one (§4.5). Services additionally assert a single owner at runtime.
@@ -680,11 +691,15 @@ Invalid stays invalid through a conversion; as text it renders `--`.
 - **Stale samples** (§3.4) are invalid.
 - **Time** inside nodes comes from the tick counter (10 ms steps), not from a clock, so behaviour is deterministic and
   testable; the simulator and the tests advance virtual time.
-- **Hot swap.** A new graph is compiled next to the running one and swapped between two ticks. State is carried over
-  for every node whose id, type and type revision are unchanged (a toggle stays toggled, a counter keeps its value);
-  driver instances with unchanged driver, address and parameters are not re-initialised; the motor keeps running if the
-  same motor node still requests it. Changing a single parameter uses `graph.param` and does not recompile unless the
-  node type marks the parameter as structural (`rebuild: true`, e.g. LED count, I2C address).
+- **Hot swap.** A new graph is compiled next to the running one and swapped between two ticks. Within one
+  configuration (the same id, or the id a rename gave it) state is carried over for every node whose id, type and type
+  revision are unchanged (a toggle stays toggled, a counter keeps its value); driver instances with unchanged driver,
+  address and parameters are not re-initialised; the motor keeps running if the same motor node still requests it.
+  Another configuration, `cfg.activate` and a revert (a preview left without Apply) start every node fresh, so nothing
+  of a dropped preview or of another configuration carries over. After an Apply that lifted the preview inhibit,
+  motor and brush wait for their run request to go off once (§3.8). Changing a single parameter uses `graph.param`
+  and does not recompile unless the node type marks the parameter as structural (`rebuild: true`, e.g. LED count, I2C
+  address).
 - **Overrides** (test controls): any port can be forced to a value for a limited time. An overridden output port
   replaces the node's result; an overridden input port replaces its link. Overrides are session state, never stored.
 
@@ -896,11 +911,14 @@ A parameter runs with the first of these that applies (`graph/layers.c`, used by
 
 1. **A set value** (`/cfg/<id>.values.json`, keyed `"<node>.<param>"`): what a person changed while using the vacuum,
    in Settings, on the dashboard or (M18) in the device menu. Only for parameters the configuration pins in
-   `settings` and that change live: no `rebuild`, no `hardware`, no `expr`. A set value that does not fit the
-   parameter is ignored. It never changes the document (I7), takes effect at once and is stored at once. A preview runs
-   with the set values of the active configuration. Apply (`cfg.write`, `cfg.save`) keeps those that still fit,
-   removes those equal to the stored value ("Use as default") and reports the rest as `dropped`; renaming a
-   configuration takes them along, deleting it deletes them, a configuration saved as a new one starts with them.
+   `settings` and that change live: no `rebuild`, no `hardware`, no `expr`. A set value runs only where the running
+   graph pins its parameter, and one that does not fit the parameter is ignored. It never changes the document (I7)
+   and takes effect at once; the file is written about 1 s after the last change (at the latest 10 s after the first),
+   and at once before sleep, a restart, and switching, renaming or deleting the configuration. A preview runs with
+   the set values of the active configuration; a setting only the preview pins is refused until Apply. Apply
+   (`cfg.write`, `cfg.save`) keeps those that still fit, removes those equal to the stored value ("Use as default")
+   and reports the rest as `dropped`; renaming a configuration takes them along, deleting it deletes them, a
+   configuration saved as a new one starts with them.
 2. **The document's value.**
 3. **The hardware profile** (`/sys/hardware.json`, keyed `"<type>.<param>"`): facts about the vacuum for parameters
    with `"hardware": true` in the descriptor (motor signal and its timing, LED count, battery cells and cell voltages,
@@ -916,9 +934,12 @@ A differing value stays as that configuration's override (the app reports it as 
 **Kept values (M19).** *Remember* and *Timer* keep a number through power-off in `/sys/remember.json`, keyed
 `"<config>.<node>"` (at most 32, `services/remember.c`), so each configuration keeps its own. They are not parameters
 and never touch the document. The link task writes changes at most every 10 s, and at once before deep sleep and a
-restart; a power cut loses at most the last 10 s. Renaming a configuration takes its kept values along, deleting it
-deletes them. Nodes carried into another configuration by a hot swap load that configuration's value
-(`nodeNewConfig`).
+restart; a failed write is tried again 10 s later; a factory reset writes nothing back. A power cut loses at most the
+last 10 s. Renaming a configuration takes its kept values along (its nodes go on, `nodeNewConfig`), deleting it
+deletes them. Storing or activating a configuration drops the values of nodes it no longer has as Remember or Timer
+with Keep, and the values of previews that were never stored once they end. A Timer keeps its total when it stops
+running, also when its node leaves. When all places are used, a node that cannot keep its value reports the error
+`full`.
 
 ### 4.8 Default configuration (`configs/default.json`, built into the firmware)
 
@@ -1922,10 +1943,11 @@ runs in controlled mode (`nodes`, `edges` derived from the working graph by a me
   limit protects less than the default), *Device* (name, Bluetooth in plain words, sleep, firmware, configurations,
   log, factory reset) and *App* (mode, design, theme, follow AI, AI access on the desktop). *Use* is derived, not
   designed per configuration: `model/settings.ts` maps the `settings` pins to fields using each parameter's
-  descriptor, grouped by node. A change there is a set value (`settings.set` → `values.set`), stored at once and never
-  in the configuration; firmware without `values` in its caps gets the older behaviour (the change edits the working
-  graph). Every row has a scope line ("For “Default”", "Every configuration") and Reset when changed. Offline the
-  device sections show the last known values, read-only. The dashboard shows the same settings as a card.
+  descriptor, grouped by node. A change there is a set value (`settings.set` → `values.set`), applied at once, stored a
+  second later (§4.7.1) and never in the configuration; firmware without `values` in its caps gets the older behaviour
+  (the change edits the working graph). Every row has a scope line ("For “Default”", "Every configuration") and Reset
+  when changed. Offline the device sections show the last known values, read-only. The dashboard shows the same settings
+  as a card.
 - **The inspector** shows a pinned parameter with a set value as "Default · set in Settings: …" with *Use as default*
   (copies it into the configuration for Apply) and *Reset*. A hardware parameter edits My vacuum
   (`hardware.set`); in Expert mode *Only here* makes it an override of this configuration.

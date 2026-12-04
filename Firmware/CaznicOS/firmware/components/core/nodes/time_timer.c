@@ -42,15 +42,16 @@ static void keep( node_ctx_t * t_n, timer_state_t * t_st ) {
   if ( paramBool( t_n, "keep" ) && t_st->keptTicks != t_st->totalTicks ) {
 
     t_st->keptTicks = t_st->totalTicks;
-    rememberPut( t_n->cfgId, t_n->id, (float)t_st->totalTicks / kTicksPerS );
+    nodeKept( t_n, rememberPut( t_n->cfgId, t_n->id, (float)t_st->totalTicks / kTicksPerS ) );
   }
 }
 
 static void load( node_ctx_t * t_n, timer_state_t * t_st ) {
 
-  float total      = 0;
-  bool  kept       = paramBool( t_n, "keep" ) && rememberGet( t_n->cfgId, t_n->id, &total ) && total > 0;
-  t_st->totalTicks = kept ? (uint32_t)lroundf( fminf( total, 4e7f ) * kTicksPerS ) : 0;
+  float total = 0;
+  bool  kept  = paramBool( t_n, "keep" ) && rememberGet( t_n->cfgId, t_n->id, &total ) && total > 0;
+  // At most 4e9 ticks (463 days): fits uint32_t, and no 32-bit long is involved (lroundf would overflow on the device).
+  t_st->totalTicks = kept ? (uint32_t)( fminf( total, 4e7f ) * kTicksPerS + 0.5f ) : 0;
   t_st->keptTicks  = t_st->totalTicks;
   t_st->runTicks   = 0;
 }
@@ -62,6 +63,10 @@ static err_t timerInit( node_ctx_t * t_n ) {
   load( t_n, st );
   return ERR_OK;
 }
+
+// The node leaves (another configuration, a fresh start of this one, or it was removed): the seconds since the last
+// full minute are kept under its own configuration, so a new start loses nothing.
+static void timerDeinit( node_ctx_t * t_n ) { keep( t_n, t_n->state ); }
 
 static void timerTick( node_ctx_t * t_n ) {
 
@@ -109,4 +114,5 @@ const node_type_t g_node_timer = {
   .stateSize  = sizeof( timer_state_t ),
   .init       = timerInit,
   .tick       = timerTick,
+  .deinit     = timerDeinit,
 };

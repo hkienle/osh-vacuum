@@ -13,6 +13,7 @@
 #include "graph/params.h"
 #include "graph/validate.h"
 #include "hal/hal.h"
+#include "services/safety.h"
 
 static hal_mutex_t m_mutex;
 static graph_t *   m_active;
@@ -29,6 +30,9 @@ static uint32_t          m_retireEpoch;
 static bool              m_retireBusy;
 static volatile bool     m_retireNeedsIo;  // the io task must run stop hooks of the retired graph before it is freed
 static volatile bool     m_swapWanted;     // a swap waits for the io task to step out; it does not step in meanwhile
+static bool              m_pendingFresh;   // the queued graph starts every node anew (RUNTIME_FRESH)
+static char              m_renamedFrom[kCfgIdMax + 1];  // runtimeRenamed: one configuration under two ids until
+static char              m_renamedTo[kCfgIdMax + 1];    // the next swap
 
 void runtimeLock( void ) { halMutexLock( m_mutex ); }
 
@@ -133,8 +137,20 @@ static void carry( node_ctx_t * t_old, node_ctx_t * t_new ) {
   }
 }
 
-// Carries state node by node, stops the nodes that leave, starts the nodes that arrive.
-static void transition( graph_t * t_old, graph_t * t_new ) {
+static const char * cfgIdOf( const graph_t * t_g ) { return t_g->cfg->id ? t_g->cfg->id : ""; }
+
+// True if both graphs run the same configuration: the same id, or the two ids of a rename. State never carries into
+// another configuration: a toggle that was on there must not switch on this one's motor.
+static bool sameConfig( const graph_t * t_old, const graph_t * t_new ) {
+
+  const char * a = cfgIdOf( t_old );
+  const char * b = cfgIdOf( t_new );
+  return 0 == strcmp( a, b ) || ( m_renamedFrom[0] && 0 == strcmp( a, m_renamedFrom ) && 0 == strcmp( b, m_renamedTo ) );
+}
+
+// Carries state node by node (within one configuration, unless t_fresh), stops the nodes that leave, starts the nodes
+// that arrive.
+static void transition( graph_t * t_old, graph_t * t_new, bool t_fresh ) {
 
   for ( uint16_t k = 0; k < t_new->count; ++k ) {
 
@@ -144,7 +160,8 @@ static void transition( graph_t * t_old, graph_t * t_new ) {
 
     t_old->nodes[k].carried = false;  // still set from the swap that brought the old graph in
   }
-  for ( uint16_t k = 0; t_old && k < t_new->count; ++k ) {
+  bool same = t_old && !t_fresh && sameConfig( t_old, t_new );
+  for ( uint16_t k = 0; same && k < t_new->count; ++k ) {
 
     int j = graphFindNode( t_old, t_new->nodes[k].id );
     if ( j >= 0 && canCarry( &t_old->nodes[j], &t_new->nodes[k] ) ) {
@@ -200,7 +217,9 @@ static void applyPending( void ) {
   graph_t * next = m_pending;
   graph_t * prev = m_active;
   m_pending      = NULL;
-  transition( prev, next );
+  transition( prev, next, m_pendingFresh );
+  m_pendingFresh   = false;
+  m_renamedFrom[0] = 0;
   halCriticalEnter();
   m_active        = next;
   m_retired       = prev;
@@ -250,7 +269,42 @@ void runtimeTick( void ) {
 
 // ---------------------------------------------------------------- loading
 
-err_t runtimeLoad( config_t * t_cfg, problems_t * t_problems, uint32_t * t_gen ) {
+// True if the node moves something or sends commands: the motor, the brush, an actuator driver, or a driver that
+// commands its device (J40, code blocks), displays excepted, as the app's arm question names them.
+static bool moves( const node_ctx_t * t_n ) {
+
+  const cJSON * drv = jsonGet( t_n->entry->json, "driver" );
+  if ( jsonGet( drv, "actuator" ) || ( cJSON_IsTrue( jsonGet( drv, "commands" ) ) && !jsonGet( drv, "display" ) ) ) {
+
+    return true;
+  }
+  const cJSON * res;
+  cJSON_ArrayForEach( res, t_n->desc->resources ) {
+
+    if ( cJSON_IsString( res ) && ( 0 == strcmp( res->valuestring, "motor" ) || 0 == strcmp( res->valuestring, "brush" ) ) ) {
+
+      return true;
+    }
+  }
+  return false;
+}
+
+// True if t_new has a moving node that t_old (NULL: none) does not have under the same id and type.
+static bool addsMover( const graph_t * t_old, const graph_t * t_new ) {
+
+  for ( uint16_t k = 0; k < t_new->count; ++k ) {
+
+    const node_ctx_t * n = &t_new->nodes[k];
+    int                j = t_old ? graphFindNode( t_old, n->id ) : -1;
+    if ( moves( n ) && ( j < 0 || 0 != strcmp( t_old->nodes[j].entry->type, n->entry->type ) ) ) {
+
+      return true;
+    }
+  }
+  return false;
+}
+
+static err_t load( config_t * t_cfg, bool t_fresh, problems_t * t_problems, uint32_t * t_gen ) {
 
   graph_t * g = NULL;
   if ( !validateConfig( t_cfg, t_problems ) ) {
@@ -269,16 +323,43 @@ err_t runtimeLoad( config_t * t_cfg, problems_t * t_problems, uint32_t * t_gen )
   graph_t * replaced = m_pending;
   g->gen             = m_nextGen++;
   m_pending          = g;
+  m_pendingFresh     = m_pendingFresh || t_fresh;
+  // An armed preview was armed for what it had: a new module that moves or commands needs the question again. The
+  // queued graph never ran, so the running one is what was armed.
+  if ( safetyArmed() && addsMover( m_active, g ) ) {
+
+    safetyArm( false );
+  }
+  uint32_t gen = g->gen;
   runtimeUnlock();
   graphFree( replaced );  // never became active: no hooks ran
   if ( t_gen ) {
 
-    *t_gen = g->gen;
+    *t_gen = gen;
   }
   return ERR_OK;
 }
 
+err_t runtimeLoad( config_t * t_cfg, problems_t * t_problems, uint32_t * t_gen ) {
+
+  return load( t_cfg, false, t_problems, t_gen );
+}
+
+void runtimeRenamed( const char * t_from, const char * t_to ) {
+
+  runtimeLock();
+  strCopy( m_renamedFrom, sizeof m_renamedFrom, t_from );
+  strCopy( m_renamedTo, sizeof m_renamedTo, t_to );
+  runtimeUnlock();
+}
+
 err_t runtimeLoadText( const char * t_text, size_t t_len, problems_t * t_problems, uint32_t * t_gen ) {
+
+  return runtimeLoadTextAs( t_text, t_len, RUNTIME_CARRY, t_problems, t_gen );
+}
+
+err_t runtimeLoadTextAs( const char * t_text, size_t t_len, runtime_start_t t_start, problems_t * t_problems,
+                         uint32_t * t_gen ) {
 
   problem_t  spare[1];
   problems_t local;
@@ -294,7 +375,7 @@ err_t runtimeLoadText( const char * t_text, size_t t_len, problems_t * t_problem
     configFree( cfg );  // format or limit errors found while parsing (validateConfig only counts its own)
     return ERR_INVALID_GRAPH;
   }
-  return cfg ? runtimeLoad( cfg, t_problems, t_gen ) : ERR_INVALID_GRAPH;
+  return cfg ? load( cfg, RUNTIME_FRESH == t_start, t_problems, t_gen ) : ERR_INVALID_GRAPH;
 }
 
 char * runtimePrintLatest( uint32_t * t_gen ) {
@@ -333,8 +414,10 @@ void runtimeShutdown( void ) {
   m_active        = NULL;
   m_pending       = NULL;
   m_retired       = NULL;
-  m_retireNeedsIo = false;
-  m_swapWanted    = false;
+  m_retireNeedsIo  = false;
+  m_swapWanted     = false;
+  m_pendingFresh   = false;
+  m_renamedFrom[0] = 0;
   overridesReset();
   runtimeUnlock();
 }
@@ -407,10 +490,11 @@ static void paramApply( param_change_t * t_c, bool t_doc ) {
   }
 }
 
-// True if a set value replaces this parameter of node t_node (it exists and fits).
+// True if a set value replaces this parameter of node t_node (it exists, fits and the running document pins it).
 static bool setValueRuns( const char * t_node, const param_desc_t * t_d ) {
 
-  const cJSON * v = layersSettable( t_d ) ? layersSetValue( t_node, t_d->id ) : NULL;
+  bool          pinned = layersSettable( t_d ) && layersPinned( m_active->cfg, t_node, t_d->id );
+  const cJSON * v      = pinned ? layersSetValue( t_node, t_d->id ) : NULL;
   char          str[kExprTextMax + 1];
   char          why[64];
   param_val_t   tmp = { .strCap = paramStrCap( t_d ) };
@@ -450,9 +534,9 @@ err_t runtimeParamValue( const char * t_node, const char * t_param, const cJSON 
 
     err = t_value ? paramPrepare( t_node, t_param, t_value, t_problems, &c ) : docValue( t_node, t_param, &c );
   }
-  if ( ERR_OK == err && !layersSettable( c.desc ) ) {
+  if ( ERR_OK == err && ( !layersSettable( c.desc ) || ( t_value && !layersPinned( m_active->cfg, t_node, t_param ) ) ) ) {
 
-    err = ERR_REFUSED;
+    err = ERR_REFUSED;  // a set value runs only where the running document pins it, as when it is compiled
   }
   if ( ERR_OK == err && !c.unchanged ) {
 

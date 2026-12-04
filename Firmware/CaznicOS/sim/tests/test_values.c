@@ -126,6 +126,7 @@ static void test_set_value_runs_at_once_and_survives_a_reset( void ) {
   r = linkEnvOk( USB, "{'cmd':'hello'}" );
   TEST_ASSERT_FALSE( cJSON_IsTrue( cJSON_GetObjectItem( r, "preview" ) ) );
   cJSON_Delete( r );
+  harnessRun( 1000 );  // the file is written about 1 s after the last change
   simDeviceReboot();
   harnessRun( 20 );
   GRAPH_EXPECT( "speed.value", "40" );
