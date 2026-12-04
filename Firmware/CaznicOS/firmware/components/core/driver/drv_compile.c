@@ -13,8 +13,6 @@
 #include "graph/node.h"
 #include "services/i2cbus.h"
 
-static const cJSON * get( const cJSON * t_o, const char * t_k ) { return cJSON_GetObjectItemCaseSensitive( t_o, t_k ); }
-
 static bool same( const char * t_a, const char * t_b, size_t t_len ) { return strlen( t_a ) == t_len && 0 == strncmp( t_a, t_b, t_len ); }
 
 // ---------------------------------------------------------------- growable arrays
@@ -143,30 +141,52 @@ static void collectOp( drv_build_t * t_b, const cJSON * t_op, const char * t_pat
   static const char * const kChildren[] = { "then", "else", "do" };
   char                      path[96];
   const cJSON *             it;
-  if ( get( t_op, "to" ) ) {
+  if ( !cJSON_IsObject( t_op ) ) {
+
+    return;  // reported by the compiler
+  }
+  if ( jsonGet( t_op, "to" ) ) {
 
     addBuffer( t_b, t_op, t_path );
   }
-  cJSON_ArrayForEach( it, get( t_op, "set" ) ) {
+  snprintf( path, sizeof path, "%s/set", t_path );
+  const cJSON * set = jsonGet( t_op, "set" );
+  set               = drvMembers( t_b, set, path, "name → expression" ) ? set : NULL;
+  cJSON_ArrayForEach( it, set ) {
 
     snprintf( path, sizeof path, "%s/set/%.16s", t_path, it->string );
     addLocal( t_b, it->string, path );
   }
-  if ( cJSON_IsString( get( t_op, "as" ) ) ) {
+  if ( cJSON_IsString( jsonGet( t_op, "as" ) ) ) {
 
     snprintf( path, sizeof path, "%s/as", t_path );
-    addLocal( t_b, get( t_op, "as" )->valuestring, path );
+    addLocal( t_b, jsonGet( t_op, "as" )->valuestring, path );
   }
-  if ( get( t_op, "fb_pages" ) && 0xFF == t_b->pageSlot ) {
+  if ( jsonGet( t_op, "fb_pages" ) ) {
 
-    t_b->pageSlot = t_b->m->localCount;
-    addLocal( t_b, "page", t_path );
+    addLocal( t_b, "page", t_path );  // the slot is resolved by name when the op is compiled
   }
   for ( size_t k = 0; k < sizeof kChildren / sizeof kChildren[0]; ++k ) {
 
     snprintf( path, sizeof path, "%s/%s", t_path, kChildren[k] );
-    collectArray( t_b, get( t_op, kChildren[k] ), path );
+    collectArray( t_b, jsonGet( t_op, kChildren[k] ), path );
   }
+}
+
+// Op lists nest at most kDrvMaxDepth levels below a sequence; deeper lists are reported once and not entered, so
+// recursion stays bounded whatever the file holds.
+static bool enterList( drv_build_t * t_b, const char * t_path, bool t_report ) {
+
+  if ( t_b->depth > kDrvMaxDepth ) {
+
+    if ( t_report ) {
+
+      drvFail( t_b, t_path, 0, "ops nest deeper than %d levels (if, until, repeat and call each add one)", kDrvMaxDepth );
+    }
+    return false;
+  }
+  t_b->depth++;
+  return true;
 }
 
 static void collectArray( drv_build_t * t_b, const cJSON * t_arr, const char * t_path ) {
@@ -174,29 +194,34 @@ static void collectArray( drv_build_t * t_b, const cJSON * t_arr, const char * t
   int           k    = 0;
   const cJSON * list = cJSON_IsArray( t_arr ) ? t_arr : NULL;
   const cJSON * it;
+  if ( !list || !enterList( t_b, t_path, true ) ) {
+
+    return;
+  }
   cJSON_ArrayForEach( it, list ) {
 
     char path[96];
     snprintf( path, sizeof path, "%s/%d", t_path, k++ );
     collectOp( t_b, it, path );
   }
+  t_b->depth--;
 }
 
 // Calls t_fn for every op array of the file with its JSON pointer path.
 static void forEachSequence( drv_build_t * t_b, void ( *t_fn )( drv_build_t *, uint16_t, const cJSON *, const char * ) ) {
 
   const cJSON * r = t_b->root;
-  t_fn( t_b, DRV_SEQ_DETECT, get( r, "detect" ), "/detect" );
-  t_fn( t_b, DRV_SEQ_INIT, get( r, "init" ), "/init" );
-  t_fn( t_b, DRV_SEQ_POLL, get( get( r, "poll" ), "ops" ), "/poll/ops" );
-  t_fn( t_b, DRV_SEQ_WRITE, get( get( r, "write" ), "ops" ), "/write/ops" );
-  t_fn( t_b, DRV_SEQ_DEINIT, get( r, "deinit" ), "/deinit" );
-  t_fn( t_b, DRV_SEQ_FLUSH, get( get( r, "display" ), "flush" ), "/display/flush" );
+  t_fn( t_b, DRV_SEQ_DETECT, jsonGet( r, "detect" ), "/detect" );
+  t_fn( t_b, DRV_SEQ_INIT, jsonGet( r, "init" ), "/init" );
+  t_fn( t_b, DRV_SEQ_POLL, jsonGet( jsonGet( r, "poll" ), "ops" ), "/poll/ops" );
+  t_fn( t_b, DRV_SEQ_WRITE, jsonGet( jsonGet( r, "write" ), "ops" ), "/write/ops" );
+  t_fn( t_b, DRV_SEQ_DEINIT, jsonGet( r, "deinit" ), "/deinit" );
+  t_fn( t_b, DRV_SEQ_FLUSH, jsonGet( jsonGet( r, "display" ), "flush" ), "/display/flush" );
   for ( uint8_t k = 0; k < t_b->m->namedCount; ++k ) {
 
     char path[48];
     snprintf( path, sizeof path, "/seq/%s", t_b->named[k] );
-    t_fn( t_b, (uint16_t)( DRV_SEQ_NAMED + k ), get( get( r, "seq" ), t_b->named[k] ), path );
+    t_fn( t_b, (uint16_t)( DRV_SEQ_NAMED + k ), jsonGet( jsonGet( r, "seq" ), t_b->named[k] ), path );
   }
 }
 
@@ -242,6 +267,13 @@ static bool resolve( void * t_ctx, const char * t_s, size_t t_len, expr_sym_t * 
   return true;
 }
 
+// An allocation failed: the load fails (never a model with a missing expression or template).
+static uint16_t outOfMemory( drv_build_t * t_b, const char * t_path ) {
+
+  drvFail( t_b, t_path, 0, "out of memory" );
+  return kDrvNone;
+}
+
 // Compiles an expression; t_col is the column of its first character in the JSON string (for error positions).
 static uint16_t compileExpr( drv_build_t * t_b, const char * t_src, size_t t_len, const char * t_path, int t_col ) {
 
@@ -258,14 +290,14 @@ static uint16_t compileExpr( drv_build_t * t_b, const char * t_src, size_t t_len
 
     uint32_t  cap  = ( t_b->codeLen + (uint32_t)used ) * 2 + 256;
     uint8_t * next = memAlloc( cap, MEM_BIG );
-    if ( !next ) return kDrvNone;
+    if ( !next ) return outOfMemory( t_b, t_path );
     if ( m->code ) memcpy( next, m->code, t_b->codeLen );
     memFree( m->code );
     m->code = next, t_b->codeCap = cap;
   }
   if ( !grow( (void **)&m->exprs, sizeof *m->exprs, t_b->exprCount, &t_b->exprCap ) ) {
 
-    return kDrvNone;
+    return outOfMemory( t_b, t_path );
   }
   memcpy( m->code + t_b->codeLen, code, used );
   m->exprs[t_b->exprCount] = ( drv_expr_t ){ .off = t_b->codeLen, .len = (uint16_t)used };
@@ -296,10 +328,14 @@ static bool addSeg( drv_build_t * t_b, const drv_seg_t * t_seg ) {
 // Compiles a byte template ("0E 04 {g(color)} {x:u16be}") into segments; returns the template index.
 static uint16_t compileTemplate( drv_build_t * t_b, const cJSON * t_v, const char * t_path ) {
 
-  if ( !cJSON_IsString( t_v ) || !grow( (void **)&t_b->m->tpls, sizeof *t_b->m->tpls, t_b->tplCount, &t_b->tplCap ) ) {
+  if ( !cJSON_IsString( t_v ) ) {
 
     drvFail( t_b, t_path, 0, "a byte template (text such as \"0E 05\") is required" );
     return kDrvNone;
+  }
+  if ( !grow( (void **)&t_b->m->tpls, sizeof *t_b->m->tpls, t_b->tplCount, &t_b->tplCap ) ) {
+
+    return outOfMemory( t_b, t_path );
   }
   const char * cur = t_v->valuestring, * why = NULL;
   drv_tpl_t    tpl = { .first = t_b->segCount };
@@ -314,7 +350,7 @@ static uint16_t compileTemplate( drv_build_t * t_b, const cJSON * t_v, const cha
       out.expr = compileExpr( t_b, seg.expr, seg.exprLen, t_path, (int)( seg.expr - t_v->valuestring ) + 1 );
     }
     bytes += HEX_SEG_EXPR == seg.kind ? hexEncWidth( (hex_enc_t)seg.enc ) : 1;
-    if ( !addSeg( t_b, &out ) ) return kDrvNone;
+    if ( !addSeg( t_b, &out ) ) return outOfMemory( t_b, t_path );
     tpl.count++;
   }
   if ( rc < 0 ) {
@@ -355,7 +391,7 @@ static void child( drv_build_t * t_b, const cJSON * t_op, const char * t_key, co
 
   char path[96];
   snprintf( path, sizeof path, "%s/%s", t_path, t_key );
-  const cJSON * arr = get( t_op, t_key );
+  const cJSON * arr = jsonGet( t_op, t_key );
   if ( !arr && !t_required ) {
 
     *t_out = ( drv_block_t ){ 0, 0 };
@@ -366,7 +402,7 @@ static void child( drv_build_t * t_b, const cJSON * t_op, const char * t_key, co
 
 static uint8_t auxIndex( drv_build_t * t_b, const cJSON * t_op, const char * t_path ) {
 
-  const cJSON * at = get( t_op, "at" );
+  const cJSON * at = jsonGet( t_op, "at" );
   uint8_t       a  = 0;
   if ( !at ) {
 
@@ -386,17 +422,17 @@ static uint8_t auxIndex( drv_build_t * t_b, const cJSON * t_op, const char * t_p
 static void opXfer( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, const char * t_path ) {
 
   char          path[100];
-  const cJSON * r = get( t_op, "r" );
+  const cJSON * r = jsonGet( t_op, "r" );
   t_o->tpl        = kDrvNone;
-  if ( get( t_op, "w" ) ) {
+  if ( jsonGet( t_op, "w" ) ) {
 
     snprintf( path, sizeof path, "%s/w", t_path );
-    t_o->tpl = compileTemplate( t_b, get( t_op, "w" ), path );
+    t_o->tpl = compileTemplate( t_b, jsonGet( t_op, "w" ), path );
   }
   t_o->at = auxIndex( t_b, t_op, t_path );
   if ( !r ) {
 
-    if ( get( t_op, "to" ) ) drvFail( t_b, t_path, 0, "\"to\" needs \"r\"" );
+    if ( jsonGet( t_op, "to" ) ) drvFail( t_b, t_path, 0, "\"to\" needs \"r\"" );
     return;
   }
   const char * to = jsonStr( t_op, "to", "" );
@@ -412,7 +448,7 @@ static void opXfer( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, const
 
 static void opWrites( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, const char * t_path ) {
 
-  const cJSON * list = get( t_op, "writes" );
+  const cJSON * list = jsonGet( t_op, "writes" );
   int           k    = 0;
   const cJSON * it;
   t_o->tpl = t_b->tplCount;
@@ -434,7 +470,7 @@ static void opWrites( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, con
 // Milliseconds member → microseconds; false (and a problem) if missing or out of range.
 static bool msMember( drv_build_t * t_b, const cJSON * t_op, const char * t_key, const char * t_path, double t_max, uint32_t * t_us ) {
 
-  const cJSON * v = get( t_op, t_key );
+  const cJSON * v = jsonGet( t_op, t_key );
   if ( !cJSON_IsNumber( v ) || v->valuedouble <= 0 || v->valuedouble > t_max ) {
 
     drvFail( t_b, t_path, 0, "\"%s\" must be a number of milliseconds above 0 and up to %g", t_key, t_max );
@@ -447,8 +483,10 @@ static bool msMember( drv_build_t * t_b, const cJSON * t_op, const char * t_key,
 static void opSet( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, const char * t_path ) {
 
   const cJSON * it;
-  t_o->expr = t_b->setCount;
-  cJSON_ArrayForEach( it, get( t_op, "set" ) ) {
+  const cJSON * set     = jsonGet( t_op, "set" );
+  const cJSON * members = cJSON_IsObject( set ) ? set : NULL;  // anything else was reported while collecting
+  t_o->expr             = t_b->setCount;
+  cJSON_ArrayForEach( it, members ) {
 
     char       path[100];
     expr_sym_t sym = { 0, 0 };
@@ -458,11 +496,15 @@ static void opSet( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, const 
       continue;  // reported while collecting symbols
     }
     uint16_t e = compileExprJson( t_b, it, path );
-    if ( !grow( (void **)&t_b->m->sets, sizeof *t_b->m->sets, t_b->setCount, &t_b->setCap ) ) return;
+    if ( !grow( (void **)&t_b->m->sets, sizeof *t_b->m->sets, t_b->setCount, &t_b->setCap ) ) {
+
+      outOfMemory( t_b, path );
+      return;
+    }
     t_b->m->sets[t_b->setCount++] = ( drv_set_t ){ .slot = sym.index, .expr = e };
   }
   t_o->n = (uint16_t)( t_b->setCount - t_o->expr );
-  if ( 0 == t_o->n && cJSON_GetArraySize( get( t_op, "set" ) ) == 0 ) {
+  if ( 0 == t_o->n && cJSON_IsObject( set ) && cJSON_GetArraySize( set ) == 0 ) {
 
     drvFail( t_b, t_path, 0, "\"set\" needs at least one assignment" );
   }
@@ -472,11 +514,11 @@ static void opCond( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, const
 
   char path[100];
   snprintf( path, sizeof path, "%s/%s", t_path, t_key );
-  t_o->expr = compileExprJson( t_b, get( t_op, t_key ), path );
+  t_o->expr = compileExprJson( t_b, jsonGet( t_op, t_key ), path );
   switch ( t_o->kind ) {
 
     case DRV_OP_CHECK:
-      t_o->msg = cJSON_IsString( get( t_op, "else" ) ) ? drvAddString( t_b, get( t_op, "else" )->valuestring ) : kDrvNone;
+      t_o->msg = cJSON_IsString( jsonGet( t_op, "else" ) ) ? drvAddString( t_b, jsonGet( t_op, "else" )->valuestring ) : kDrvNone;
       break;
     case DRV_OP_IF:
       child( t_b, t_op, "then", t_path, &t_o->a, false );
@@ -486,22 +528,22 @@ static void opCond( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, const
       child( t_b, t_op, "do", t_path, &t_o->a, true );
       msMember( t_b, t_op, "timeout", t_path, 2000, &t_o->us );
       t_o->everyUs = 1000;
-      if ( get( t_op, "every" ) ) msMember( t_b, t_op, "every", t_path, 1000, &t_o->everyUs );
+      if ( jsonGet( t_op, "every" ) ) msMember( t_b, t_op, "every", t_path, 1000, &t_o->everyUs );
   }
 }
 
 static void opRepeat( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, const char * t_path ) {
 
-  const cJSON * n = get( t_op, "repeat" );
+  const cJSON * n = jsonGet( t_op, "repeat" );
   if ( !jsonIsInt( n ) || n->valueint < 1 || n->valueint > kDrvMaxRepeat ) {
 
     drvFail( t_b, t_path, 0, "\"repeat\" must be a count from 1 to %d", kDrvMaxRepeat );
   }
   t_o->n    = jsonIsInt( n ) ? (uint16_t)n->valueint : 0;
   t_o->slot = 0xFF;
-  if ( cJSON_IsString( get( t_op, "as" ) ) ) {
+  if ( cJSON_IsString( jsonGet( t_op, "as" ) ) ) {
 
-    const char * as = get( t_op, "as" )->valuestring;
+    const char * as = jsonGet( t_op, "as" )->valuestring;
     int          k  = findName( t_b->locals, t_b->m->localCount, as, strlen( as ) );
     t_o->slot       = k >= 0 ? (uint8_t)( t_b->m->localBase + k ) : 0xFF;
   }
@@ -522,8 +564,8 @@ static void opCall( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, const
 
 static void opFb( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, const char * t_path ) {
 
-  const cJSON * fb    = get( t_op, DRV_OP_FB == t_o->kind ? "fb" : "fb_pages" );
-  const cJSON * chunk = get( fb, "chunk" );
+  const cJSON * fb    = jsonGet( t_op, DRV_OP_FB == t_o->kind ? "fb" : "fb_pages" );
+  const cJSON * chunk = jsonGet( fb, "chunk" );
   char          path[100];
   if ( !t_b->m->isDisplay || !cJSON_IsObject( fb ) ) {
 
@@ -531,13 +573,19 @@ static void opFb( drv_build_t * t_b, const cJSON * t_op, drv_op_t * t_o, const c
     return;
   }
   snprintf( path, sizeof path, "%s/%s/prefix", t_path, DRV_OP_FB == t_o->kind ? "fb" : "fb_pages" );
-  t_o->tpl2 = compileTemplate( t_b, get( fb, "prefix" ), path );
+  t_o->tpl2 = compileTemplate( t_b, jsonGet( fb, "prefix" ), path );
   t_o->n    = jsonIsInt( chunk ) ? (uint16_t)chunk->valueint : 0;
   if ( DRV_OP_FB_PAGES == t_o->kind ) {
 
     snprintf( path, sizeof path, "%s/fb_pages/cmd", t_path );
-    t_o->tpl  = compileTemplate( t_b, get( fb, "cmd" ), path );
-    t_o->slot = (uint8_t)( t_b->m->localBase + t_b->pageSlot );
+    t_o->tpl = compileTemplate( t_b, jsonGet( fb, "cmd" ), path );
+    expr_sym_t page = { 0, 0 };
+    if ( !resolve( t_b, "page", 4, &page ) || EXPR_SYM_NUM != page.kind || page.index < t_b->m->outBase ) {
+
+      drvFail( t_b, t_path, 0, "\"fb_pages\" counts in \"page\", which must be free to assign" );
+      return;
+    }
+    t_o->slot = page.index;  // a local, or an output or var of the same name
   }
   unsigned prefix = kDrvNone != t_o->tpl2 ? t_b->m->tpls[t_o->tpl2].bytes : 0;
   if ( t_o->n < 1 || prefix + t_o->n > kI2cXferMax ) {
@@ -558,14 +606,29 @@ static const op_spec_t * opSpec( const char * t_verb ) {
   return NULL;
 }
 
+// True if t_word is one of the space-separated words of t_list (whole words only: "r to" is not a key).
+static bool hasWord( const char * t_list, const char * t_word ) {
+
+  size_t n = strlen( t_word );
+  for ( const char * w = t_list; *w; ) {
+
+    w += strspn( w, " " );
+    size_t len = strcspn( w, " " );
+    if ( len && len == n && 0 == strncmp( w, t_word, n ) ) {
+
+      return true;
+    }
+    w += len;
+  }
+  return false;
+}
+
 static bool checkKeys( drv_build_t * t_b, const cJSON * t_op, const op_spec_t * t_spec, const char * t_path ) {
 
   const cJSON * it;
   cJSON_ArrayForEach( it, t_op ) {
 
-    char key[24];
-    snprintf( key, sizeof key, " %.20s ", it->string );
-    if ( !strstr( t_spec->keys, key ) ) {
+    if ( !hasWord( t_spec->keys, it->string ) ) {
 
       drvFail( t_b, t_path, 0, "unknown key \"%.20s\" in a \"%s\" op", it->string, t_spec->verb );
       return false;
@@ -615,6 +678,10 @@ static drv_block_t compileBlock( drv_build_t * t_b, const cJSON * t_arr, const c
     drvFail( t_b, t_path, 0, n < 0 ? "an op list is required here" : "more than %d ops in the driver", kDrvMaxOps );
     return blk;
   }
+  if ( !enterList( t_b, t_path, false ) ) {
+
+    return blk;  // too deep: reported while collecting
+  }
   blk.count = (uint16_t)n;
   t_b->m->opCount = (uint16_t)( t_b->m->opCount + n );  // reserve the block; nested blocks follow it
   int           k = 0;
@@ -625,6 +692,7 @@ static drv_block_t compileBlock( drv_build_t * t_b, const cJSON * t_arr, const c
     snprintf( path, sizeof path, "%s/%d", t_path, k );
     compileOp( t_b, it, (uint16_t)( blk.first + k++ ), path );
   }
+  t_b->depth--;
   return blk;
 }
 
@@ -647,6 +715,8 @@ void drvCompileSequences( drv_build_t * t_b ) {
     return;
   }
   forEachSequence( t_b, compileSeq );
+  t_b->m->exprCount = t_b->exprCount;
+  t_b->m->tplCount  = t_b->tplCount;
   drv_op_t * exact = memAlloc( ( t_b->m->opCount ? t_b->m->opCount : 1 ) * sizeof *exact, MEM_BIG );
   if ( exact ) {
 
@@ -658,7 +728,11 @@ void drvCompileSequences( drv_build_t * t_b ) {
 
 // ---------------------------------------------------------------- static analysis
 
+enum { kXferOverheadUs = 100 };  // per transaction besides the clocks: driver call, START, STOP, gaps
+
 typedef struct {
+  uint32_t hz;      // bus clock the durations are computed for
+  bool     report;  // add problems (only the run at the driver's own speed does)
   uint8_t  state[DRV_SEQ_NAMED + kDrvMaxNamed];  // 0 = not visited, 1 = in progress, 2 = done
   uint8_t  depth[DRV_SEQ_NAMED + kDrvMaxNamed];
   uint64_t us[DRV_SEQ_NAMED + kDrvMaxNamed];
@@ -677,16 +751,43 @@ static void analyseSeq( drv_build_t * t_b, analysis_t * t_a, uint16_t t_seq ) {
   t_a->state[t_seq] = 2;
 }
 
-// Worst-case microseconds of a framebuffer op (1 ms per transaction).
-static uint64_t fbUs( const drv_model_t * t_m, const drv_op_t * t_o ) {
+static unsigned tplBytes( const drv_model_t * t_m, uint16_t t_tpl ) { return kDrvNone != t_tpl ? t_m->tpls[t_tpl].bytes : 0; }
+
+// One transaction writing t_w and reading t_r bytes: nine clocks per byte (8 bits + ACK), the address byte before
+// the write and again before the read, plus the fixed overhead.
+static uint64_t xferUs( const analysis_t * t_a, unsigned t_w, unsigned t_r ) {
+
+  unsigned bytes = ( t_w || !t_r ? 1u + t_w : 0u ) + ( t_r ? 1u + t_r : 0u );
+  return kXferOverheadUs + ( 9ull * bytes * 1000000ull + t_a->hz - 1u ) / t_a->hz;
+}
+
+// Worst case of a framebuffer op: every chunk full.
+static uint64_t fbUs( const drv_model_t * t_m, const analysis_t * t_a, const drv_op_t * t_o ) {
 
   unsigned chunk = t_o->n ? t_o->n : 1;
   unsigned pages = t_m->display.height / 8u;
+  uint64_t data  = xferUs( t_a, tplBytes( t_m, t_o->tpl2 ) + chunk, 0 );
   if ( DRV_OP_FB == t_o->kind ) {
 
-    return 1000ull * ( ( (unsigned)t_m->display.width * pages + chunk - 1 ) / chunk );
+    return data * ( ( (unsigned)t_m->display.width * pages + chunk - 1 ) / chunk );
   }
-  return 1000ull * pages * ( 1u + ( t_m->display.width + chunk - 1 ) / chunk );
+  return pages * ( xferUs( t_a, tplBytes( t_m, t_o->tpl ), 0 ) + data * ( ( t_m->display.width + chunk - 1u ) / chunk ) );
+}
+
+static uint64_t busUs( const drv_model_t * t_m, const analysis_t * t_a, const drv_op_t * t_o ) {
+
+  uint64_t us = 0;
+  switch ( t_o->kind ) {
+
+    case DRV_OP_XFER: return xferUs( t_a, tplBytes( t_m, t_o->tpl ), t_o->rlen );
+    case DRV_OP_WRITES:
+      for ( uint16_t k = 0; k < t_o->n; ++k ) {
+
+        us += xferUs( t_a, tplBytes( t_m, (uint16_t)( t_o->tpl + k ) ), 0 );
+      }
+      return us;
+    default: return fbUs( t_m, t_a, t_o );
+  }
 }
 
 static void analyseOp( drv_build_t * t_b, analysis_t * t_a, const drv_op_t * t_o, uint8_t * t_depth, uint64_t * t_us ) {
@@ -695,15 +796,18 @@ static void analyseOp( drv_build_t * t_b, analysis_t * t_a, const drv_op_t * t_o
   uint64_t ua = 0, ub = 0;
   switch ( t_o->kind ) {
 
-    case DRV_OP_XFER: *t_us += 1000; return;
-    case DRV_OP_WRITES: *t_us += 1000ull * t_o->n; return;
-    case DRV_OP_WAIT: *t_us += t_o->us; return;
+    case DRV_OP_XFER:
+    case DRV_OP_WRITES:
     case DRV_OP_FB:
-    case DRV_OP_FB_PAGES: *t_us += fbUs( t_b->m, t_o ); return;
+    case DRV_OP_FB_PAGES: *t_us += busUs( t_b->m, t_a, t_o ); return;
+    case DRV_OP_WAIT: *t_us += t_o->us; return;
     case DRV_OP_CALL:
       if ( 1 == t_a->state[t_o->n] ) {
 
-        drvFail( t_b, drvStr( t_b->m, t_o->path ), 0, "recursive call of \"%s\"", drvSeqName( t_b->m, t_o->n ) );
+        if ( t_a->report ) {
+
+          drvFail( t_b, drvStr( t_b->m, t_o->path ), 0, "recursive call of \"%s\"", drvSeqName( t_b->m, t_o->n ) );
+        }
         return;
       }
       analyseSeq( t_b, t_a, t_o->n );
@@ -729,33 +833,77 @@ static void analyseBlock( drv_build_t * t_b, analysis_t * t_a, drv_block_t t_blk
   }
 }
 
-void drvAnalyse( drv_build_t * t_b ) {
+static const uint32_t kBudgetMs[] = { 100, 2000, 150, 100, 100, 100 };
 
-  static const uint32_t     kBudgetMs[] = { 100, 2000, 150, 100, 100, 100 };
-  static const char * const kRoots[]    = { "/detect", "/init", "/poll/ops", "/write/ops", "/deinit", "/display/flush" };
-  analysis_t *              a           = memCalloc( sizeof *a, MEM_BIG );
-  drv_model_t *             m           = t_b->m;
-  for ( uint16_t s = 0; a && s < DRV_SEQ_NAMED + m->namedCount; ++s ) {
+// Analyses every sequence with the bus at t_hz. True if every fixed sequence fits its budget. With t_a->report the
+// depth, recursion and budget problems are added and the worst cases stored in the model.
+static bool analyseAt( drv_build_t * t_b, analysis_t * t_a, uint32_t t_hz ) {
+
+  static const char * const kRoots[] = { "/detect", "/init", "/poll/ops", "/write/ops", "/deinit", "/display/flush" };
+  drv_model_t *             m        = t_b->m;
+  bool                      fits     = true;
+  bool                      report   = t_a->report;
+  memset( t_a, 0, sizeof *t_a );
+  t_a->hz     = t_hz;
+  t_a->report = report;
+  for ( uint16_t s = 0; s < DRV_SEQ_NAMED + m->namedCount; ++s ) {
 
     if ( !m->hasSeq[s] ) {
 
       continue;
     }
-    analyseSeq( t_b, a, s );
+    analyseSeq( t_b, t_a, s );
     char root[48];
     snprintf( root, sizeof root, s < DRV_SEQ_NAMED ? "%s" : "/seq/%s", s < DRV_SEQ_NAMED ? kRoots[s] : drvSeqName( m, s ) );
-    if ( a->depth[s] > kDrvMaxDepth ) {
+    if ( report && t_a->depth[s] > kDrvMaxDepth ) {
 
       drvFail( t_b, root, 0, "ops nest deeper than %d levels (if, until, repeat and call each add one)", kDrvMaxDepth );
     }
-    if ( s < DRV_SEQ_NAMED ) {
+    uint32_t ms = (uint32_t)( ( t_a->us[s] + 999 ) / 1000 );
+    if ( s >= DRV_SEQ_NAMED || ms <= kBudgetMs[s] ) {
 
-      m->worstMs[s] = (uint32_t)( ( a->us[s] + 999 ) / 1000 );
-      if ( m->worstMs[s] > kBudgetMs[s] ) {
+      continue;
+    }
+    fits = false;
+    if ( report ) {
 
-        drvFail( t_b, root, 0, "worst case %u ms exceeds the %u ms budget of %s (waits, until timeouts and 1 ms per "
-                               "transaction)", (unsigned)m->worstMs[s], (unsigned)kBudgetMs[s], drvSeqName( m, s ) );
+      drvFail( t_b, root, 0, "worst case %u ms exceeds the %u ms budget of %s at %u kHz", (unsigned)ms,
+               (unsigned)kBudgetMs[s], drvSeqName( m, s ), (unsigned)( t_hz / 1000 ) );
+    }
+  }
+  for ( uint16_t s = 0; report && s < DRV_SEQ_NAMED; ++s ) {
+
+    m->worstMs[s] = (uint32_t)( ( t_a->us[s] + 999 ) / 1000 );
+  }
+  return fits;
+}
+
+void drvAnalyse( drv_build_t * t_b ) {
+
+  static const uint32_t kSlower[] = { 1000000, 400000, 100000, kI2cBusMinHz };
+  analysis_t *          a         = memCalloc( sizeof *a, MEM_BIG );
+  drv_model_t *         m         = t_b->m;
+  if ( !a ) {
+
+    drvFail( t_b, "", 0, "out of memory" );
+    return;
+  }
+  a->report   = true;
+  m->minBusHz = m->speedHz;
+  if ( analyseAt( t_b, a, m->speedHz ) ) {
+
+    a->report = false;  // how slow may a configuration run the bus before a budget breaks?
+    for ( size_t k = 0; k < sizeof kSlower / sizeof kSlower[0]; ++k ) {
+
+      if ( kSlower[k] >= m->speedHz ) {
+
+        continue;
       }
+      if ( !analyseAt( t_b, a, kSlower[k] ) ) {
+
+        break;
+      }
+      m->minBusHz = kSlower[k];
     }
   }
   memFree( a );

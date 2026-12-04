@@ -43,5 +43,8 @@ void batteryGet( battery_t * t_out );
 void  batterySetOcp( float t_amps );
 float batteryOcp( void );
 
+// Puts the INA237 into shutdown before deep sleep (PLAN §3.9).
+void batteryShutdown( void );
+
 // Reads DIAG_ALRT, which clears the latched alert flags (safety task, after the fault line went low).
 err_t batteryReadAlert( uint16_t * t_diag );

@@ -5,11 +5,13 @@
 #include "driver/drv_node.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "driver/drv_display.h"
 #include "graph/catalog.h"
 #include "graph/runtime.h"
+#include "services/i2cbus.h"
 
 typedef struct {
   uint8_t       addr;
@@ -120,9 +122,13 @@ static void showOutputs( node_ctx_t * t_n, const drv_state_t * t_s, const drv_mo
 
       outBool( t_n, k, 0.0f != v );
     }
+    else if ( VAL_COLOR == t_m->outputs[k].type && ( v < 0.0f || v > (float)0xFFFFFF ) ) {
+
+      outInvalid( t_n, k );  // not a 24-bit colour (and a cast would be undefined beyond the integer range)
+    }
     else if ( VAL_COLOR == t_m->outputs[k].type ) {
 
-      outColor( t_n, k, (uint32_t)v & 0xFFFFFFu );
+      outColor( t_n, k, (uint32_t)v );
     }
     else {
 
@@ -323,7 +329,24 @@ static void ioStop( node_ctx_t * t_n ) {
   run( t_n, &inst, DRV_SEQ_DEINIT );
 }
 
-static const node_io_t kIo = { .start = ioStart, .poll = ioPoll, .write = ioWrite, .stop = ioStop };
+// Presence check between polls (hot plug): the address alone, on the node's segment, no data.
+static err_t ioProbe( node_ctx_t * t_n ) {
+
+  const drv_state_t * s   = t_n->state;
+  err_t               err = i2cbusXfer( s->muxCh, s->addr, NULL, 0, NULL, 0 );
+  if ( ERR_OK != err ) {
+
+    node_err_t * e = &t_n->ioErr;
+    strCopy( e->seq, sizeof e->seq, "probe" );
+    strCopy( e->code, sizeof e->code, errName( err ) );
+    snprintf( e->msg, sizeof e->msg, "%s 0x%02X", ERR_NACK == err ? "no answer from" : "bus error at", s->addr );
+  }
+  return err;
+}
+
+static const node_io_t kIo = {
+  .start = ioStart, .poll = ioPoll, .write = ioWrite, .stop = ioStop, .probe = ioProbe,
+};
 
 const node_type_t g_drvNodeType = {
   .type = "drv", .rev = 1, .descriptor = "{}", .init = init, .tick = tick, .param = param, .io = &kIo,

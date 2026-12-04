@@ -2,6 +2,7 @@
 // (and a column inside expressions and templates), static analysis (depth, recursion, time budget), the generated
 // model and descriptor, versions.
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "base/json.h"
@@ -10,6 +11,7 @@
 #include "driver/drv_exec.h"
 #include "driver/drv_load.h"
 #include "graph_env.h"
+#include "hal_host.h"
 #include "test_env.h"
 #include "unity.h"
 
@@ -56,6 +58,7 @@ typedef struct {
 static const bad_t kBad[] = {
   { "{" H ",'init':[", "", -1, "Not valid JSON" },
   { "[1]", "", 0, "JSON object" },
+  { "{" H ",'outputs':[{'id':'o','name':'O','type':'num','expert':1}],'init':[]}", "/outputs/0/expert", -1, "true or false" },
   { "{'driver':2,'id':'tt','version':'1.0.0','name':'T','summary':'S','category':'sensor','i2c':{'addr':['0x44']},'init':[]}", "/driver", 0, "must be 1" },
   { "{" H ",'requires':2,'init':[]}", "/requires", 0, "interpreter level" },
   { "{'driver':1,'id':'Tt','version':'1.0.0','name':'T','summary':'S','category':'sensor','i2c':{'addr':['0x44']},'init':[]}", "/id", 0, "[a-z]" },
@@ -87,6 +90,12 @@ static const bad_t kBad[] = {
   { "{" H ",'init':{}}", "/init", 0, "required" },
   { "{" H ",'seq':{'Bad':[]},'init':[]}", "/seq/Bad", 0, "named sequences" },
   { "{" H ",'init':[{'w':'01','x':1}]}", "/init/0", 0, "unknown key \"x\"" },
+  { "{" H ",'init':[{'w':'01','r to':1}]}", "/init/0", 0, "unknown key \"r to\"" },
+  { "{" H ",'init':[{'set':[1]}]}", "/init/0/set", 0, "must be an object" },
+  { "{" H ",'init':[{'if':'1','then':[{'set':['x']}]}]}", "/init/0/then/0/set", 0, "must be an object" },
+  { "{" H ",'inputs':[{'id':'c','name':'C','type':'bool'}],'safe':[1],'init':[]}", "/safe", 0, "must be an object" },
+  { "{" H ",'vars':[1],'init':[]}", "/vars", 0, "must be an object" },
+  { "{" H ",'seq':[[]],'init':[]}", "/seq", 0, "must be an object" },
   { "{" H ",'init':[{'foo':1}]}", "/init/0", 0, "first key is the verb" },
   { "{" H ",'init':[5]}", "/init/0", 0, "first key is the verb" },
   { "{" H ",'outputs':[{'id':'o','name':'O','type':'num'}],'poll':{'every_ms':10,'ops':[{'set':{'o':'1 + zz'}}]},'init':[]}", "/poll/ops/0/set/o", 5, "zz" },
@@ -116,7 +125,7 @@ static const bad_t kBad[] = {
   { "{" H ",'init':[{'call':'nope'}]}", "/init/0", 0, "no sequence \"nope\"" },
   { "{" H ",'seq':{'a':[{'call':'b'}],'b':[{'call':'a'}]},'init':[{'call':'a'}]}", NULL, 0, "recursive call" },
   { "{" H ",'seq':{'a':[{'call':'a'}]},'init':[]}", "/seq/a/0", 0, "recursive call of \"a\"" },
-  { "{" H ",'init':[{'if':'1','then':[{'if':'1','then':[{'if':'1','then':[{'if':'1','then':[{'if':'1','then':[]}]}]}]}]}]}", "/init", 0, "deeper than 4" },
+  { "{" H ",'init':[{'if':'1','then':[{'if':'1','then':[{'if':'1','then':[{'if':'1','then':[{'if':'1','then':[]}]}]}]}]}]}", "/init/0/then/0/then/0/then/0/then/0/then", 0, "deeper than 4" },
   { "{" H ",'seq':{'a':[{'if':'1','then':[{'if':'1','then':[{'if':'1','then':[]}]}]}]},'init':[{'if':'1','then':[{'call':'a'}]}]}", "/init", 0, "deeper than 4" },
   { "{" H ",'poll':{'every_ms':100,'ops':[{'wait':151}]},'init':[]}", "/poll/ops", 0, "151 ms exceeds the 150 ms budget of poll" },
   { "{" H ",'init':[{'repeat':64,'do':[{'wait':40}]}]}", "/init", 0, "budget of init" },
@@ -215,8 +224,11 @@ static void test_model_of_a_valid_driver( void ) {
   TEST_ASSERT_EQUAL_UINT16( 6, m->bufBytes );
   TEST_ASSERT_EQUAL_UINT32( 250, m->pollEveryMs );
   TEST_ASSERT_EQUAL_UINT32( 40, m->writeMinMs );
-  TEST_ASSERT_EQUAL_UINT32( 4, m->worstMs[DRV_SEQ_INIT] );  // 1 + 1.5 + 1 ms
-  TEST_ASSERT_EQUAL_UINT32( 12, m->worstMs[DRV_SEQ_POLL] );
+  // per transaction 0.1 ms + 9 clocks per byte (address included) at 400 kHz
+  TEST_ASSERT_EQUAL_UINT32( 2, m->worstMs[DRV_SEQ_INIT] );   // 0.145 + 1.5 + 0.168 ms
+  TEST_ASSERT_EQUAL_UINT32( 11, m->worstMs[DRV_SEQ_POLL] );  // 0.145 + 10 + 0.258 ms + the call-free rest
+  TEST_ASSERT_EQUAL_UINT32( 400000, m->speedHz );
+  TEST_ASSERT_EQUAL_UINT32( 50000, m->minBusHz );  // the 10 ms wait dominates: fits at the slowest bus
   TEST_ASSERT_TRUE( m->hasSeq[DRV_SEQ_WRITE] && m->hasSeq[DRV_SEQ_DEINIT] && !m->hasSeq[DRV_SEQ_DETECT] );
   TEST_ASSERT_EQUAL_UINT8( 1, m->namedCount );
   TEST_ASSERT_EQUAL_STRING( "px", drvSeqName( m, DRV_SEQ_NAMED ) );
@@ -248,7 +260,8 @@ static void test_descriptor( void ) {
   drv_model_t * m = load( "{'driver':1,'id':'tt','version':'1.2.3','name':'T','summary':'S','category':'sensor','vendor':'V',"
                           "'links':{'product':'https://x.test/p'},'i2c':{'addr':['0x44','0x46'],'aux':['0x0C'],'speed':100000,'current_ma':3},"
                           "'params':[{'id':'p','name':'P','type':'num','default':1,'min':0,'max':5,'live':true}],"
-                          "'outputs':[{'id':'t','name':'T','type':'num','unit':'°C','decimals':1,'widget':'thermo'}],"
+                          "'outputs':[{'id':'t','name':'T','type':'num','unit':'°C','decimals':1,'widget':'thermo'},"
+                          "{'id':'raw','name':'Raw','type':'num','expert':true}],"
                           "'dashboard':{'widget':'imu','ports':{'pitch':'t'}},'init':[]}",
                           false, NULL );
   TEST_ASSERT_NOT_NULL_MESSAGE( m, m_problems.count ? m_items[0].msg : "?" );
@@ -272,10 +285,13 @@ static void test_descriptor( void ) {
   TEST_ASSERT_EQUAL_STRING( "addr", jsonStr( addr, "type", "" ) );
   TEST_ASSERT_EQUAL_STRING( "0x44", jsonStr( addr, "default", "" ) );
   TEST_ASSERT_TRUE( jsonBool( addr, "rebuild", false ) );
+  TEST_ASSERT_TRUE( jsonBool( addr, "expert", false ) );
   TEST_ASSERT_EQUAL_STRING( "0x46", jsonStr( cJSON_GetArrayItem( cJSON_GetObjectItem( addr, "options" ), 1 ), "v", "" ) );
   const cJSON * mux = findById( params, "mux_ch" );
   TEST_ASSERT_EQUAL_DOUBLE( -1, jsonNum( mux, "default", 0 ) );
   TEST_ASSERT_EQUAL_INT( 5, cJSON_GetArraySize( cJSON_GetObjectItem( mux, "options" ) ) );
+  TEST_ASSERT_TRUE( jsonBool( mux, "expert", false ) );
+  TEST_ASSERT_FALSE( jsonBool( findById( params, "p" ), "expert", false ) );
   TEST_ASSERT_TRUE( jsonBool( findById( params, "p" ), "live", false ) );
   const cJSON * res = cJSON_GetObjectItem( d, "resources" );
   TEST_ASSERT_EQUAL_INT( 2, cJSON_GetArraySize( res ) );
@@ -285,6 +301,8 @@ static void test_descriptor( void ) {
   const cJSON * out = cJSON_GetArrayItem( cJSON_GetObjectItem( d, "outputs" ), 0 );
   TEST_ASSERT_EQUAL_STRING( "°C", jsonStr( out, "unit", "" ) );
   TEST_ASSERT_EQUAL_STRING( "thermo", jsonStr( out, "widget", "" ) );
+  TEST_ASSERT_FALSE( jsonBool( out, "expert", false ) );
+  TEST_ASSERT_TRUE( jsonBool( cJSON_GetArrayItem( cJSON_GetObjectItem( d, "outputs" ), 1 ), "expert", false ) );
   drvModelFree( m );
 }
 
@@ -303,13 +321,99 @@ static void test_display_descriptor_and_layout( void ) {
   TEST_ASSERT_EQUAL_STRING( "on", m->inputs[5].id );
   TEST_ASSERT_EQUAL_DOUBLE( 1, m->inputs[5].def );
   TEST_ASSERT_TRUE( isnan( m->inputs[4].def ) );
-  TEST_ASSERT_EQUAL_UINT32( 16, m->worstMs[DRV_SEQ_FLUSH] );  // 512 bytes in chunks of 32, 1 ms each
+  TEST_ASSERT_EQUAL_UINT32( 14, m->worstMs[DRV_SEQ_FLUSH] );  // 16 transactions of 34 bytes at 400 kHz: 0.865 ms each
+  TEST_ASSERT_EQUAL_UINT32( 50000, m->minBusHz );              // 99.5 ms at 50 kHz still fits the 100 ms budget
   const cJSON * d = m->descriptor;
   TEST_ASSERT_NOT_NULL( findById( cJSON_GetObjectItem( d, "params" ), "text_size" ) );
   TEST_ASSERT_EQUAL_STRING( "display", jsonStr( cJSON_GetObjectItem( d, "dashboard" ), "widget", "" ) );
   TEST_ASSERT_EQUAL_DOUBLE( 128, jsonNum( cJSON_GetObjectItem( cJSON_GetObjectItem( d, "driver" ), "display" ), "width", 0 ) );
   TEST_ASSERT_EQUAL_STRING( "text", jsonStr( findById( cJSON_GetObjectItem( d, "inputs" ), "line1" ), "type", "" ) );
   drvModelFree( m );
+}
+
+// fb_pages counts in "page"; when an earlier op already made "page" a local (or it is an output) the op must use that
+// slot, not the next free one (which would write past the instance's number slots).
+static void test_fb_pages_slot_is_resolved_by_name( void ) {
+
+  static const char * const kFlush[] = {
+    "[{'set':{'page':'0'}},{'fb_pages':{'cmd':'00 {0xB0 + page}','prefix':'40','chunk':32}}]",
+    "[{'fb_pages':{'cmd':'00 {0xB0 + page}','prefix':'40','chunk':32}},{'set':{'page':'page'}}]",
+  };
+  for ( size_t k = 0; k < sizeof kFlush / sizeof kFlush[0]; ++k ) {
+
+    char json[600];
+    snprintf( json, sizeof json, "{" H ",'display':{'width':128,'height':32,'flush':%s},'init':[]}", kFlush[k] );
+    drv_model_t * m = load( json, false, NULL );
+    TEST_ASSERT_NOT_NULL_MESSAGE( m, m_problems.count ? m_items[0].msg : "?" );
+    TEST_ASSERT_EQUAL_UINT8( 1, m->localCount );
+    const drv_op_t * pages = NULL;
+    for ( uint16_t j = 0; j < m->opCount; ++j ) {
+
+      pages = DRV_OP_FB_PAGES == m->ops[j].kind ? &m->ops[j] : pages;
+    }
+    TEST_ASSERT_NOT_NULL( pages );
+    TEST_ASSERT_EQUAL_UINT8( m->localBase, pages->slot );
+    TEST_ASSERT_TRUE( pages->slot < m->slotCount );
+    drvModelFree( m );
+  }
+}
+
+// A full 128×64 frame (32 transactions of 34 bytes) needs 101 ms at 100 kHz: the driver fits its budget only at
+// 400 kHz or faster, which configurations learn from the `i2c_speed` warning.
+static void test_slowest_bus_of_a_large_display( void ) {
+
+  drv_model_t * m = load( "{" H ",'display':{'width':128,'height':64,'flush':[{'w':'00 21 00 7F'},{'fb':{'prefix':'40','chunk':32}}]},"
+                          "'init':[]}", false, NULL );
+  TEST_ASSERT_NOT_NULL_MESSAGE( m, m_problems.count ? m_items[0].msg : "?" );
+  TEST_ASSERT_EQUAL_UINT32( 28, m->worstMs[DRV_SEQ_FLUSH] );
+  TEST_ASSERT_EQUAL_UINT32( 400000, m->minBusHz );
+  drvModelFree( m );
+  // at its own (lower) speed the same frame breaks the budget at load time
+  load( "{'driver':1,'id':'tt','version':'1.0.0','name':'T','summary':'S','category':'display','i2c':{'addr':['0x3C'],"
+        "'speed':100000},'display':{'width':128,'height':64,'flush':[{'fb':{'prefix':'40','chunk':32}}]},'init':[]}", false, NULL );
+  TEST_ASSERT_TRUE( problemsHasRule( &m_problems, "driver" ) );
+  TEST_ASSERT_NOT_NULL_MESSAGE( strstr( m_items[0].msg, "at 100 kHz" ), m_items[0].msg );
+}
+
+// Every allocation of a load may fail: the load then fails with a problem and frees everything; it never returns a
+// model with a missing expression or template (whose index the executor would follow).
+static void test_out_of_memory_at_every_allocation( void ) {
+
+  char * text = graphEnvJson( "{" H ",'outputs':[{'id':'o','name':'O','type':'num'}],'vars':{'acc':1},"
+                              "'seq':{'px':[{'w':'0E {acc + 1}'}]},'init':[{'w':'01 {acc}'},{'writes':['02','03 {acc * 2}']}],"
+                              "'poll':{'every_ms':100,'ops':[{'r':2,'to':'d'},{'set':{'o':'u16be(d, 0) / 2','acc':'acc + 1'}},"
+                              "{'if':'o > 3','then':[{'call':'px'}]}]}}" );
+  drv_model_t * ref = NULL;
+  TEST_ASSERT_EQUAL( ERR_OK, drvLoad( text, strlen( text ), false, &ref, &m_problems ) );
+  int32_t live   = memLiveBlocks();
+  bool    loaded = false;
+  for ( int32_t n = 0; n < 2000 && !loaded; ++n ) {
+
+    drv_model_t * m = NULL;
+    problemsClear( &m_problems );
+    halHostFailAllocAfter( n );
+    err_t err = drvLoad( text, strlen( text ), false, &m, &m_problems );
+    halHostFailAllocAfter( -1 );
+    if ( ERR_OK != err ) {
+
+      char why[48];
+      snprintf( why, sizeof why, "allocation %d failed", (int)n );
+      TEST_ASSERT_EQUAL_INT32_MESSAGE( live, memLiveBlocks(), why );  // nothing leaked
+      TEST_ASSERT_NULL( m );
+      TEST_ASSERT_EQUAL_MESSAGE( ERR_NO_MEMORY, err, why );
+      TEST_ASSERT_EQUAL_UINT16( 1, m_problems.count );
+      TEST_ASSERT_NOT_NULL( strstr( m_problems.items[0].msg, "memory" ) );
+      continue;
+    }
+    TEST_ASSERT_EQUAL_UINT16( ref->exprCount, m->exprCount );
+    TEST_ASSERT_EQUAL_UINT16( ref->tplCount, m->tplCount );
+    TEST_ASSERT_EQUAL_UINT16( ref->opCount, m->opCount );
+    drvModelFree( m );
+    loaded = true;
+  }
+  TEST_ASSERT_TRUE( loaded );
+  drvModelFree( ref );
+  memFree( text );
 }
 
 static void test_versions( void ) {
@@ -348,6 +452,9 @@ int main( void ) {
   RUN_TEST( test_model_of_a_valid_driver );
   RUN_TEST( test_descriptor );
   RUN_TEST( test_display_descriptor_and_layout );
+  RUN_TEST( test_fb_pages_slot_is_resolved_by_name );
+  RUN_TEST( test_slowest_bus_of_a_large_display );
+  RUN_TEST( test_out_of_memory_at_every_allocation );
   RUN_TEST( test_versions );
   RUN_TEST( test_tests_are_kept_on_request );
   return UNITY_END();

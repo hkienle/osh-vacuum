@@ -6,17 +6,21 @@
 
 static uint32_t m_allocs = 0;
 static int32_t  m_live   = 0;
+static uint32_t m_failed = 0;
 
 void * memAlloc( size_t t_size, uint32_t t_flags ) {
 
   void * p = halMemAlloc( t_size ? t_size : 1, t_flags );
+  halCriticalEnter();
   if ( p ) {
 
-    halCriticalEnter();
     m_allocs++;
     m_live++;
-    halCriticalExit();
+  } else {
+
+    m_failed++;
   }
+  halCriticalExit();
   return p;
 }
 
@@ -45,3 +49,5 @@ void memFree( void * t_ptr ) {
 uint32_t memAllocCount( void ) { return m_allocs; }
 
 int32_t memLiveBlocks( void ) { return m_live; }
+
+uint32_t memFailCount( void ) { return m_failed; }

@@ -11,7 +11,8 @@
 enum {
   kExprMaxTokens = 96,   // tokens per expression
   kExprMaxStack  = 16,   // evaluation stack entries
-  kExprMaxNest   = 40,   // recursion levels of the compiler (two per parenthesis level)
+  kExprMaxNest   = 40,   // compiler recursion: one level per parenthesis, unary operator and right-hand operand
+  kExprMaxLen    = 400,  // characters of one expression
   kExprMaxCode   = 512,  // bytecode bytes of one expression (worst case is below this)
 };
 

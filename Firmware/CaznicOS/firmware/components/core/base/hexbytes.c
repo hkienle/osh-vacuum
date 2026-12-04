@@ -5,7 +5,7 @@
 #include <ctype.h>
 #include <string.h>
 
-static int hexDigit( char t_c ) {
+int hexDigit( char t_c ) {
 
   if ( t_c >= '0' && t_c <= '9' ) return t_c - '0';
   if ( t_c >= 'a' && t_c <= 'f' ) return t_c - 'a' + 10;

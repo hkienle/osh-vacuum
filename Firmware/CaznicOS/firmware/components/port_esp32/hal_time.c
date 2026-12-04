@@ -21,7 +21,18 @@ uint32_t halNowMs( void ) { return (uint32_t)( esp_timer_get_time() / 1000 ); }
 
 uint64_t halNowUs( void ) { return (uint64_t)esp_timer_get_time(); }
 
-void halDelayMs( uint32_t t_ms ) { vTaskDelay( pdMS_TO_TICKS( t_ms ) ); }  // 0 ms yields
+// At least t_ms: vTaskDelay( n ) returns at the n-th tick interrupt from now, which can come up to a tick early (a wait
+// of 1 ms would take anything from 0 to 1 ms), so the rest up to t_ms is busy-waited. 0 ms yields.
+void halDelayMs( uint32_t t_ms ) {
+
+  int64_t end = esp_timer_get_time() + (int64_t)t_ms * 1000;
+  vTaskDelay( pdMS_TO_TICKS( t_ms ) );
+  int64_t left = end - esp_timer_get_time();
+  if ( left > 0 ) {
+
+    esp_rom_delay_us( (uint32_t)left );
+  }
+}
 
 void halDelayUs( uint32_t t_us ) { esp_rom_delay_us( t_us ); }
 

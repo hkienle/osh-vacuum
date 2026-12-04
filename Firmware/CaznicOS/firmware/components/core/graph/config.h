@@ -73,3 +73,6 @@ char * configPrint( const config_t * t_cfg );
 
 // True if t_id matches [a-z0-9-]{1,32} (configuration ids double as file names).
 bool configIdValid( const char * t_id );
+
+// Splits a port reference "<node>.<port>" into t_node and t_port (kIdMax + 1 bytes each). False if malformed.
+bool configSplitRef( const char * t_ref, char * t_node, char * t_port );

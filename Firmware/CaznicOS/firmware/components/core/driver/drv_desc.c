@@ -8,24 +8,21 @@
 #include "driver/drv_build.h"
 #include "graph/descriptor.h"
 
-static const cJSON * get( const cJSON * t_o, const char * t_k ) { return cJSON_GetObjectItemCaseSensitive( t_o, t_k ); }
-
 static void copyIf( cJSON * t_dst, const cJSON * t_src, const char * t_key ) {
 
-  const cJSON * v = get( t_src, t_key );
+  const cJSON * v = jsonGet( t_src, t_key );
   if ( v ) {
 
-    cJSON_AddItemToObject( t_dst, t_key, cJSON_Duplicate( v, true ) );
+    jsonAdd( t_dst, t_key, cJSON_Duplicate( v, true ) );
   }
 }
 
 static cJSON * option( cJSON * t_list, cJSON * t_v, const char * t_label ) {
 
   cJSON * o = cJSON_CreateObject();
-  cJSON_AddItemToObject( o, "v", t_v );
+  jsonAdd( o, "v", t_v );
   cJSON_AddStringToObject( o, "label", t_label );
-  cJSON_AddItemToArray( t_list, o );
-  return o;
+  return jsonPush( t_list, o ) ? o : NULL;
 }
 
 static cJSON * param( cJSON * t_params, const char * t_id, const char * t_name, const char * t_type, const char * t_info ) {
@@ -35,8 +32,7 @@ static cJSON * param( cJSON * t_params, const char * t_id, const char * t_name, 
   cJSON_AddStringToObject( p, "name", t_name );
   cJSON_AddStringToObject( p, "type", t_type );
   cJSON_AddStringToObject( p, "info", t_info );
-  cJSON_AddItemToArray( t_params, p );
-  return p;
+  return jsonPush( t_params, p ) ? p : NULL;
 }
 
 static void addAddrParam( cJSON * t_params, const drv_model_t * t_m ) {
@@ -52,6 +48,7 @@ static void addAddrParam( cJSON * t_params, const drv_model_t * t_m ) {
     option( opts, cJSON_CreateString( text ), text );
   }
   cJSON_AddBoolToObject( p, "rebuild", true );
+  cJSON_AddBoolToObject( p, "expert", true );
 }
 
 static void addInstanceParams( cJSON * t_params, const drv_model_t * t_m ) {
@@ -69,6 +66,7 @@ static void addInstanceParams( cJSON * t_params, const drv_model_t * t_m ) {
   }
   cJSON_AddNumberToObject( mux, "default", -1 );
   cJSON_AddBoolToObject( mux, "rebuild", true );
+  cJSON_AddBoolToObject( mux, "expert", true );
   if ( t_m->isDisplay ) {
 
     cJSON * size = param( t_params, "text_size", "Text size", "enum", "Large text shows fewer characters per line." );
@@ -85,8 +83,7 @@ static cJSON * port( cJSON * t_list, const char * t_id, const char * t_name, con
   cJSON_AddStringToObject( p, "id", t_id );
   cJSON_AddStringToObject( p, "name", t_name );
   cJSON_AddStringToObject( p, "type", t_type );
-  cJSON_AddItemToArray( t_list, p );
-  return p;
+  return jsonPush( t_list, p ) ? p : NULL;
 }
 
 static cJSON * displayInputs( void ) {
@@ -101,7 +98,7 @@ static cJSON * displayInputs( void ) {
   }
   cJSON * bar = port( list, "bar", "Bar", "num" );
   cJSON_AddStringToObject( bar, "unit", "%" );
-  cJSON_AddItemToObject( bar, "range", cJSON_CreateIntArray( ( const int[] ){ 0, 100 }, 2 ) );
+  jsonAdd( bar, "range", cJSON_CreateIntArray( ( const int[] ){ 0, 100 }, 2 ) );
   cJSON_AddStringToObject( bar, "info", "Draws a bar along the bottom edge while connected." );
   cJSON * on = port( list, "on", "On", "bool" );
   cJSON_AddBoolToObject( on, "default", true );
@@ -111,14 +108,14 @@ static cJSON * displayInputs( void ) {
 static cJSON * driverBlock( const cJSON * t_root, const drv_model_t * t_m ) {
 
   cJSON * d   = cJSON_CreateObject();
-  cJSON * i2c = cJSON_Duplicate( get( t_root, "i2c" ), true );
+  cJSON * i2c = cJSON_Duplicate( jsonGet( t_root, "i2c" ), true );
   cJSON_DeleteItemFromObjectCaseSensitive( i2c, "speed" );
   cJSON_AddStringToObject( d, "id", t_m->id );
   cJSON_AddStringToObject( d, "version", t_m->version );
   cJSON_AddStringToObject( d, "kind", t_m->kind );
   copyIf( d, t_root, "vendor" );
   copyIf( d, t_root, "links" );
-  cJSON_AddItemToObject( d, "i2c", i2c );
+  jsonAdd( d, "i2c", i2c );
   if ( t_m->isDisplay ) {
 
     cJSON * disp = cJSON_AddObjectToObject( d, "display" );
@@ -131,16 +128,17 @@ static cJSON * driverBlock( const cJSON * t_root, const drv_model_t * t_m ) {
 static cJSON * resources( const drv_model_t * t_m ) {
 
   cJSON * list = cJSON_CreateArray();
-  cJSON_AddItemToArray( list, cJSON_CreateString( "i2c:{mux_ch}:{addr}" ) );
+  jsonPush( list, cJSON_CreateString( "i2c:{mux_ch}:{addr}" ) );
   for ( uint8_t k = 0; k < t_m->auxCount; ++k ) {
 
     char res[32];
     snprintf( res, sizeof res, "i2c:{mux_ch}:0x%02X", t_m->aux[k] );
-    cJSON_AddItemToArray( list, cJSON_CreateString( res ) );
+    jsonPush( list, cJSON_CreateString( res ) );
   }
   return list;
 }
 
+// A failed allocation leaves parts out (without leaking them); drvLoad notices it by memFailCount and refuses the driver.
 static cJSON * describe( const cJSON * t_root, const drv_model_t * t_m ) {
 
   cJSON * d = cJSON_CreateObject();
@@ -149,21 +147,21 @@ static cJSON * describe( const cJSON * t_root, const drv_model_t * t_m ) {
   copyIf( d, t_root, "summary" );
   copyIf( d, t_root, "info" );
   copyIf( d, t_root, "expert" );
-  cJSON_AddItemToObject( d, "driver", driverBlock( t_root, t_m ) );
-  cJSON * inputs = t_m->isDisplay ? displayInputs() : cJSON_Duplicate( get( t_root, "inputs" ), true );
-  cJSON_AddItemToObject( d, "inputs", inputs ? inputs : cJSON_CreateArray() );
-  cJSON * outputs = cJSON_Duplicate( get( t_root, "outputs" ), true );
-  cJSON_AddItemToObject( d, "outputs", outputs ? outputs : cJSON_CreateArray() );
-  cJSON * params = cJSON_Duplicate( get( t_root, "params" ), true );
+  jsonAdd( d, "driver", driverBlock( t_root, t_m ) );
+  cJSON * inputs = t_m->isDisplay ? displayInputs() : cJSON_Duplicate( jsonGet( t_root, "inputs" ), true );
+  jsonAdd( d, "inputs", inputs ? inputs : cJSON_CreateArray() );
+  cJSON * outputs = cJSON_Duplicate( jsonGet( t_root, "outputs" ), true );
+  jsonAdd( d, "outputs", outputs ? outputs : cJSON_CreateArray() );
+  cJSON * params = cJSON_Duplicate( jsonGet( t_root, "params" ), true );
   params         = params ? params : cJSON_CreateArray();
   addInstanceParams( params, t_m );
-  cJSON_AddItemToObject( d, "params", params );
-  cJSON_AddItemToObject( d, "resources", resources( t_m ) );
-  if ( get( t_root, "dashboard" ) || t_m->isDisplay ) {
+  jsonAdd( d, "params", params );
+  jsonAdd( d, "resources", resources( t_m ) );
+  if ( jsonGet( t_root, "dashboard" ) || t_m->isDisplay ) {
 
-    cJSON * dash = get( t_root, "dashboard" ) ? cJSON_Duplicate( get( t_root, "dashboard" ), true ) : cJSON_CreateObject();
-    if ( !get( dash, "widget" ) ) cJSON_AddStringToObject( dash, "widget", "display" );
-    cJSON_AddItemToObject( d, "dashboard", dash );
+    cJSON * dash = jsonGet( t_root, "dashboard" ) ? cJSON_Duplicate( jsonGet( t_root, "dashboard" ), true ) : cJSON_CreateObject();
+    if ( !jsonGet( dash, "widget" ) ) cJSON_AddStringToObject( dash, "widget", "display" );
+    jsonAdd( d, "dashboard", dash );
   }
   return d;
 }
@@ -173,6 +171,11 @@ void drvBuildDescriptor( drv_build_t * t_b ) {
   cJSON *     d = describe( t_b->root, t_b->m );
   node_desc_t desc;
   uint16_t    first = t_b->p->count, errors = t_b->p->errors;
+  if ( !d ) {
+
+    drvFail( t_b, "", 0, "out of memory" );
+    return;
+  }
   if ( descriptorParse( d, &desc, t_b->p ) ) {
 
     descriptorFree( &desc );

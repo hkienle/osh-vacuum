@@ -7,6 +7,7 @@
 
 #include "base/json.h"
 #include "base/mem.h"
+#include "caznic/limits.h"
 #include "driver/drv_load.h"
 #include "driver/drv_registry.h"
 #include "driver/drv_vectors.h"
@@ -212,6 +213,24 @@ static char * driverText( const char * t_version, const char * t_name ) {
   return graphEnvJson( json );
 }
 
+// Version of a bundled driver as its file says, so drivers can be bumped without touching this test.
+static const char * fileVersion( const char * t_id ) {
+
+  static char version[16];
+  version[0] = 0;
+  for ( size_t k = 0; k < g_embeddedDriverCount; ++k ) {
+
+    cJSON * root = jsonParse( g_embeddedDrivers[k].text, g_embeddedDrivers[k].len );
+    if ( 0 == strcmp( jsonStr( root, "id", "" ), t_id ) ) {
+
+      strCopy( version, sizeof version, jsonStr( root, "version", "" ) );
+    }
+    cJSON_Delete( root );
+  }
+  TEST_ASSERT_NOT_EQUAL( 0, version[0] );
+  return version;
+}
+
 static err_t installText( const char * t_version, const char * t_name, bool t_force, drv_install_t * t_out ) {
 
   char * text = driverText( t_version, t_name );
@@ -224,27 +243,29 @@ static err_t installText( const char * t_version, const char * t_name, bool t_fo
 static void test_registry_precedence_and_removal( void ) {
 
   drv_install_t res;
+  char          bundled[16];
+  strCopy( bundled, sizeof bundled, fileVersion( "sht40" ) );
   TEST_ASSERT_EQUAL_INT( 0, drvRegistryLoadBundled( g_embeddedDrivers, g_embeddedDriverCount, &s_problems ) );
   TEST_ASSERT_EQUAL_size_t( 13, drvRegistryCount() );
   const drv_record_t * r = drvRegistryFind( "sht40" );
   TEST_ASSERT_NOT_NULL( r );
   TEST_ASSERT_EQUAL_UINT8( DRV_SRC_BUNDLED, r->source );
-  TEST_ASSERT_EQUAL_STRING( "1.0.0", r->bundledVersion );
+  TEST_ASSERT_EQUAL_STRING( bundled, r->bundledVersion );
   TEST_ASSERT_NOT_NULL( catalogFind( "drv:sht40" ) );
   TEST_ASSERT_EQUAL_STRING( "sht40", drvRegistryModel( "sht40" )->id );
   TEST_ASSERT_EQUAL_STRING( "icm20948", drvRegistryAt( 0 )->id );
   TEST_ASSERT_NULL( drvRegistryAt( 99 ) );
   // equal or lower versions are refused unless forced
-  TEST_ASSERT_EQUAL( ERR_EXISTS, installText( "1.0.0", "Mine", false, &res ) );
-  TEST_ASSERT_EQUAL( ERR_EXISTS, installText( "0.9.0", "Mine", false, &res ) );
-  TEST_ASSERT_EQUAL( ERR_OK, installText( "1.1.0", "Mine", false, &res ) );
+  TEST_ASSERT_EQUAL( ERR_EXISTS, installText( bundled, "Mine", false, &res ) );
+  TEST_ASSERT_EQUAL( ERR_EXISTS, installText( "0.0.1", "Mine", false, &res ) );
+  TEST_ASSERT_EQUAL( ERR_OK, installText( "90.0.0", "Mine", false, &res ) );
   TEST_ASSERT_TRUE( res.replaced );
-  TEST_ASSERT_EQUAL_STRING( "1.1.0", res.version );
+  TEST_ASSERT_EQUAL_STRING( "90.0.0", res.version );
   TEST_ASSERT_EQUAL_STRING( "Mine", jsonStr( catalogFind( "drv:sht40" )->json, "name", "" ) );
   TEST_ASSERT_EQUAL_UINT8( DRV_SRC_INSTALLED, drvRegistryFind( "sht40" )->source );
-  TEST_ASSERT_EQUAL_STRING( "1.0.0", drvRegistryFind( "sht40" )->bundledVersion );
-  TEST_ASSERT_EQUAL( ERR_OK, installText( "0.5.0", "Older", true, &res ) );
-  TEST_ASSERT_EQUAL_STRING( "0.5.0", drvRegistryFind( "sht40" )->version );
+  TEST_ASSERT_EQUAL_STRING( bundled, drvRegistryFind( "sht40" )->bundledVersion );
+  TEST_ASSERT_EQUAL( ERR_OK, installText( "0.0.1", "Older", true, &res ) );
+  TEST_ASSERT_EQUAL_STRING( "0.0.1", drvRegistryFind( "sht40" )->version );
   // invalid files are refused with problems
   TEST_ASSERT_EQUAL( ERR_INVALID_DRIVER, installText( "1.x", "Bad", true, &res ) );
   TEST_ASSERT_EQUAL_STRING( "/version", s_items[0].path );
@@ -253,7 +274,7 @@ static void test_registry_precedence_and_removal( void ) {
   TEST_ASSERT_TRUE( drvRegistryInUse( "sht40" ) );
   TEST_ASSERT_EQUAL( ERR_IN_USE, drvRegistryRemove( "sht40" ) );
   // replacing while in use keeps the running graph on its model until it is swapped out
-  TEST_ASSERT_EQUAL( ERR_OK, installText( "2.0.0", "Newest", false, &res ) );
+  TEST_ASSERT_EQUAL( ERR_OK, installText( "91.0.0", "Newest", false, &res ) );
   TEST_ASSERT_EQUAL_STRING( "Older", runtimeGraph()->nodes[0].entry->desc.name );
   graphEnvLoad( "{'caznic':1,'id':'t','name':'T','nodes':[],'links':[]}" );
   ioschedStep();
@@ -262,10 +283,41 @@ static void test_registry_precedence_and_removal( void ) {
   // removing an installed driver restores the bundled one; bundled drivers cannot be removed
   TEST_ASSERT_EQUAL( ERR_OK, drvRegistryRemove( "sht40" ) );
   TEST_ASSERT_EQUAL_UINT8( DRV_SRC_BUNDLED, drvRegistryFind( "sht40" )->source );
-  TEST_ASSERT_EQUAL_STRING( "1.0.0", drvRegistryFind( "sht40" )->version );
+  TEST_ASSERT_EQUAL_STRING( bundled, drvRegistryFind( "sht40" )->version );
   TEST_ASSERT_EQUAL_STRING( "SHT40", jsonStr( catalogFind( "drv:sht40" )->json, "name", "" ) );
   TEST_ASSERT_EQUAL( ERR_REFUSED, drvRegistryRemove( "sht40" ) );
   TEST_ASSERT_EQUAL( ERR_NOT_FOUND, drvRegistryRemove( "nope" ) );
+}
+
+// A driver the catalog refuses (here: the catalog is full) gets no registry record, so the registry never lists a
+// driver whose node type does not exist.
+static void test_driver_the_catalog_refuses_is_not_recorded( void ) {
+
+  static char        names[kMaxCatalogTypes][12];
+  static node_type_t fill[kMaxCatalogTypes];
+  for ( int k = 0; catalogCount() < kMaxCatalogTypes - 1; ++k ) {
+
+    snprintf( names[k], sizeof names[k], "fill%d", k );
+    fill[k] = ( node_type_t ){ .type = names[k], .rev = 1, .descriptor = "{\"name\":\"F\",\"category\":\"math\",\"summary\":\"S\"}" };
+    TEST_ASSERT_EQUAL_STRING( "ok", errName( catalogAddNative( &fill[k], NULL ) ) );
+  }
+  const char * ids[] = { "last", "over" };
+  err_t        want[] = { ERR_OK, ERR_TOO_LARGE };
+  for ( int k = 0; k < 2; ++k ) {
+
+    char          json[256];
+    drv_install_t res;
+    snprintf( json, sizeof json,
+              "{'driver':1,'id':'%s','version':'1.0.0','name':'N','summary':'S','category':'io','i2c':{'addr':['0x20']},'init':[]}",
+              ids[k] );
+    char * text = graphEnvJson( json );
+    TEST_ASSERT_EQUAL_STRING( errName( want[k] ), errName( drvRegistryInstall( text, strlen( text ), false, &res, &s_problems ) ) );
+    memFree( text );
+  }
+  TEST_ASSERT_NOT_NULL( drvRegistryFind( "last" ) );
+  TEST_ASSERT_NULL( drvRegistryFind( "over" ) );
+  TEST_ASSERT_NULL( catalogFind( "drv:over" ) );
+  TEST_ASSERT_EQUAL_size_t( 1, drvRegistryCount() );
 }
 
 static void test_registry_new_driver_install_and_remove( void ) {
@@ -293,5 +345,6 @@ int main( void ) {
   RUN_TEST( test_bundled_drivers_run_as_nodes_against_their_replay );
   RUN_TEST( test_registry_precedence_and_removal );
   RUN_TEST( test_registry_new_driver_install_and_remove );
+  RUN_TEST( test_driver_the_catalog_refuses_is_not_recorded );
   return UNITY_END();
 }

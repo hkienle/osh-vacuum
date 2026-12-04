@@ -47,6 +47,35 @@ char * testReadFile( const char * t_relPath, size_t * t_len ) {
   return buf;
 }
 
+char * testDriverAs( const char * t_relPath, const char * t_version, char * t_was, size_t * t_len ) {
+
+  size_t       len;
+  char *       text = testReadFile( t_relPath, &len );
+  const char * key  = "\"version\": \"";
+  char *       at   = strstr( text, key );
+  TEST_ASSERT_NOT_NULL_MESSAGE( at, "driver file without \"version\": \"" );
+  at += strlen( key );
+  char * end = strchr( at, '"' );
+  TEST_ASSERT_TRUE( end && end - at < 16 );
+  if ( t_was ) {
+
+    snprintf( t_was, 16, "%.*s", (int)( end - at ), at );
+  }
+  char * out = text;
+  if ( t_version ) {
+
+    size_t cap = len + 32;
+    out        = memAlloc( cap, MEM_BIG );
+    len        = (size_t)snprintf( out, cap, "%.*s%s%s", (int)( at - text ), text, t_version, end );
+    memFree( text );
+  }
+  if ( t_len ) {
+
+    *t_len = len;
+  }
+  return out;
+}
+
 const char * testScratchDir( const char * t_name ) {
 
   static char dir[512];

@@ -133,7 +133,8 @@ typedef struct drv_model {
   uint8_t       addrCount;
   uint8_t       aux[kDrvMaxAux];
   uint8_t       auxCount;
-  uint32_t      speedHz;
+  uint32_t      speedHz;         // i2c.speed: the clock the durations are checked at
+  uint32_t      minBusHz;        // slowest bus clock at which every fixed sequence still fits its budget
   // symbols: number slots are [params][inputs][outputs][vars][locals]
   uint8_t       paramCount;      // driver parameters; their values are the node's first parameters
   bool          paramLive[kDrvMaxParams];
@@ -149,6 +150,8 @@ typedef struct drv_model {
   drv_op_t *    ops;
   uint16_t      opCount;
   drv_tpl_t *   tpls;
+  uint16_t      tplCount;        // templates and expressions: the executor refuses an index past these
+  uint16_t      exprCount;
   drv_seg_t *   segs;
   drv_set_t *   sets;
   drv_expr_t *  exprs;

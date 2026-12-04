@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "base/hexbytes.h"
+
 static const char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 uint32_t codecCrc32( uint32_t t_crc, const void * t_data, size_t t_n ) {
@@ -34,8 +36,7 @@ bool codecHexU32( const char * t_s, uint32_t * t_out ) {
   uint32_t v = 0;
   for ( size_t k = 0; k < n; ++k ) {
 
-    char c = t_s[k];
-    int  d = ( c >= '0' && c <= '9' ) ? c - '0' : ( c >= 'a' && c <= 'f' ) ? c - 'a' + 10 : ( c >= 'A' && c <= 'F' ) ? c - 'A' + 10 : -1;
+    int d = hexDigit( t_s[k] );
     if ( d < 0 ) {
 
       return false;
@@ -76,10 +77,18 @@ bool codecBase64Decode( const char * t_in, size_t t_len, uint8_t * t_out, size_t
   uint32_t acc = 0;
   int      bits = 0;
   size_t   n    = 0;
+  if ( t_len % 4 ) {
+
+    return false;  // padded groups of four characters only
+  }
   for ( size_t i = 0; i < t_len; ++i ) {
 
     if ( '=' == t_in[i] ) {
 
+      if ( t_len - i > 2 || ( t_len - i == 2 && '=' != t_in[i + 1] ) ) {
+
+        return false;  // at most "==", and nothing after it
+      }
       break;
     }
     int d = b64Index( t_in[i] );
@@ -98,6 +107,10 @@ bool codecBase64Decode( const char * t_in, size_t t_len, uint8_t * t_out, size_t
       }
       t_out[n++] = (uint8_t)( acc >> bits );
     }
+  }
+  if ( acc & ( ( 1u << bits ) - 1u ) ) {
+
+    return false;  // the bits after the last byte must be zero (one encoding per byte string)
   }
   *t_n = n;
   return true;

@@ -78,6 +78,7 @@ typedef struct {
   err_t ( *poll )( node_ctx_t * t_n );   // read the device and publish outputs (io task)
   err_t ( *write )( node_ctx_t * t_n );  // inputs or live parameters changed (io task)
   void ( *stop )( node_ctx_t * t_n );    // node removed: leave the device in a safe state (io task)
+  err_t ( *probe )( node_ctx_t * t_n );  // does the device still answer? (io task; address only, no data)
 } node_io_t;
 
 typedef struct {
@@ -142,8 +143,9 @@ struct node_ctx {
   node_err_t              ioErr;           // filled by a failing I/O hook (sequence, op, code, message)
   uint8_t                 ioPhase;       // iosched_phase_t
   uint8_t                 ioFails;
-  bool                    ioStopped;
+  bool                    ioReinit;      // the device stopped answering (unplugged?): start again once it answers
   uint32_t                ioNextMs;
+  uint32_t                ioProbeMs;     // next presence probe
   uint32_t                ioLastWriteMs;
   uint32_t                ioLastPollMs;
   bool                    carried;       // during a swap: state moved between this node and its counterpart in the

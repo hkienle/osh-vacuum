@@ -32,9 +32,14 @@ typedef enum {
   OPC_BAND,
   OPC_BXOR,
   OPC_BOR,
-  OPC_LAND,
+  OPC_LAND,  // && and || are tokens only: they compile to the jumps below
   OPC_LOR,
-  OPC_SELECT,  // c ? a : b with c, a, b on the stack
+  OPC_BOOL,  // top → 1 if truthy, else 0
+  // jumps: + forward distance (16 bits, little endian) counted from the end of the instruction
+  OPC_JMP,   // always
+  OPC_JF,    // pops the condition, jumps if it is false (?:)
+  OPC_ANDJ,  // &&: if the top is false it becomes 0 and the jump is taken, else it is popped
+  OPC_ORJ,   // ||: if the top is true it becomes 1 and the jump is taken, else it is popped
 } opcode_t;
 
 // ================================================================ functions
@@ -414,6 +419,10 @@ static void parseIdentifier( parser_t * t_p ) {
 
 static void parsePrimary( parser_t * t_p ) {
 
+  if ( t_p->failed ) {
+
+    return;  // stop at the first error: no recursion over the rest of the input
+  }
   token_t t = t_p->cur;
   switch ( t.kind ) {
 
@@ -474,21 +483,60 @@ static int bindingPower( const token_t * t_t ) {
   }
 }
 
+// Emits a jump with a placeholder distance; returns the position of the distance (for patchJump).
+static size_t emitJump( parser_t * t_p, uint8_t t_op, int t_stackDelta ) {
+
+  uint8_t b[3] = { t_op, 0, 0 };
+  emit( t_p, b, sizeof b, t_stackDelta );
+  return t_p->len - 2;
+}
+
+// Points the jump whose distance sits at t_at to the next instruction.
+static void patchJump( parser_t * t_p, size_t t_at ) {
+
+  if ( !t_p->failed ) {
+
+    size_t d            = t_p->len - ( t_at + 2 );
+    t_p->code[t_at]     = (uint8_t)( d & 0xFF );
+    t_p->code[t_at + 1] = (uint8_t)( d >> 8 );
+  }
+}
+
+// Only the chosen branch runs, so a guarded decode (len(d) > 2 ? u8(d, 2) : 0) never reads out of range.
 static void parseTernary( parser_t * t_p ) {
 
   next( t_p );  // '?'
+  size_t toElse = emitJump( t_p, OPC_JF, -1 );
   parseExpr( t_p, 0 );
   expect( t_p, TK_COLON, "':'" );
+  size_t toEnd = emitJump( t_p, OPC_JMP, -1 );  // the else branch starts without the then value
+  patchJump( t_p, toElse );
   parseExpr( t_p, 0 );  // right-associative: a ? b : c ? d : e = a ? b : (c ? d : e)
-  emitOp( t_p, OPC_SELECT, -2 );
+  patchJump( t_p, toEnd );
+}
+
+// a && b, a || b: b runs only when a does not decide the result.
+static void parseLogic( parser_t * t_p, uint8_t t_op, int t_bp ) {
+
+  next( t_p );
+  size_t toEnd = emitJump( t_p, OPC_LAND == t_op ? OPC_ANDJ : OPC_ORJ, -1 );
+  parseExpr( t_p, t_bp );
+  emitOp( t_p, OPC_BOOL, 0 );
+  patchJump( t_p, toEnd );
 }
 
 static void parseExpr( parser_t * t_p, int t_minBp ) {
 
-  if ( ++t_p->nest > kExprMaxNest ) {
+  if ( t_p->failed ) {
+
+    return;
+  }
+  if ( t_p->nest >= kExprMaxNest ) {
 
     fail( t_p, t_p->cur.col, "expression nested too deeply", NULL, 0 );
+    return;
   }
+  t_p->nest++;
   parsePrimary( t_p );
   while ( !t_p->failed ) {
 
@@ -503,6 +551,11 @@ static void parseExpr( parser_t * t_p, int t_minBp ) {
       continue;
     }
     uint8_t op = t_p->cur.op;
+    if ( OPC_LAND == op || OPC_LOR == op ) {
+
+      parseLogic( t_p, op, bp );
+      continue;
+    }
     next( t_p );
     parseExpr( t_p, bp );
     emitOp( t_p, op, -1 );
@@ -515,6 +568,12 @@ err_t exprCompile( const char * t_src, size_t t_len, expr_resolve_t t_resolve, v
 
   parser_t p = { .src = t_src, .srcLen = t_len, .code = t_code, .cap = t_cap, .resolve = t_resolve, .ctx = t_ctx, .err = t_err };
   memset( t_err, 0, sizeof *t_err );
+  if ( t_len > kExprMaxLen ) {
+
+    _Static_assert( 400 == kExprMaxLen, "the message names the limit" );
+    fail( &p, 1, "expression too long (more than 400 characters)", NULL, 0 );
+    return ERR_BAD_ARGS;
+  }
   next( &p );
   if ( TK_END == p.cur.kind ) {
 
@@ -703,10 +762,26 @@ static double binary( uint8_t t_op, double t_a, double t_b ) {
     case OPC_NE:   return !( t_a == t_b );
     case OPC_BAND: return (double)( toU32( t_a ) & toU32( t_b ) );
     case OPC_BXOR: return (double)( toU32( t_a ) ^ toU32( t_b ) );
-    case OPC_BOR:  return (double)( toU32( t_a ) | toU32( t_b ) );
-    case OPC_LAND: return exprTruthy( t_a ) && exprTruthy( t_b );
-    default:       return exprTruthy( t_a ) || exprTruthy( t_b );  // OPC_LOR
+    default:       return (double)( toU32( t_a ) | toU32( t_b ) );  // OPC_BOR
   }
+}
+
+// Executes a jump instruction at t_pc (the distance follows); returns the next pc.
+static size_t jump( uint8_t t_op, const uint8_t * t_code, size_t t_pc, double * t_st, int * t_sp ) {
+
+  size_t to = t_pc + 2 + (size_t)( t_code[t_pc] | ( t_code[t_pc + 1] << 8 ) );
+  if ( OPC_JMP == t_op ) {
+
+    return to;
+  }
+  bool truthy = exprTruthy( t_st[*t_sp - 1] );
+  if ( OPC_JF != t_op && ( OPC_ANDJ == t_op ) != truthy ) {
+
+    t_st[*t_sp - 1] = truthy ? 1.0 : 0.0;  // decided: false for &&, true for ||
+    return to;
+  }
+  ( *t_sp )--;
+  return OPC_JF == t_op && !truthy ? to : t_pc + 2;
 }
 
 err_t exprEval( const uint8_t * t_code, size_t t_len, const expr_env_t * t_env, double * t_out ) {
@@ -739,11 +814,8 @@ err_t exprEval( const uint8_t * t_code, size_t t_len, const expr_env_t * t_env, 
     else if ( OPC_NEG == op ) st[sp - 1] = -st[sp - 1];
     else if ( OPC_NOT == op ) st[sp - 1] = exprTruthy( st[sp - 1] ) ? 0.0 : 1.0;
     else if ( OPC_BNOT == op ) st[sp - 1] = (double)( ~toU32( st[sp - 1] ) );
-    else if ( OPC_SELECT == op ) {
-
-      sp -= 2;
-      st[sp - 1] = exprTruthy( st[sp - 1] ) ? st[sp] : st[sp + 1];
-    }
+    else if ( OPC_BOOL == op ) st[sp - 1] = exprTruthy( st[sp - 1] ) ? 1.0 : 0.0;
+    else if ( op >= OPC_JMP ) pc = jump( op, t_code, pc, st, &sp );
     else {
 
       sp--;
@@ -762,6 +834,6 @@ void exprForEachLoad( const uint8_t * t_code, size_t t_len, void ( *t_visit )( v
     uint8_t op = t_code[pc++];
     if ( OPC_CONST == op ) pc += sizeof( double );
     else if ( OPC_LOAD == op ) t_visit( t_ctx, t_code[pc++] );
-    else if ( OPC_CALL == op ) pc += 2;
+    else if ( OPC_CALL == op || op >= OPC_JMP ) pc += 2;
   }
 }

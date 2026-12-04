@@ -1,0 +1,402 @@
+// sim_cmds.c – sim.* commands on the plant, the fake bus (replay devices answering from a driver's first test vector)
+// and injected port values, which are kept as overrides refreshed every 500 ms until cleared.
+#include "sim_cmds.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "base/json.h"
+#include "base/mem.h"
+#include "driver/drv_model.h"
+#include "driver/drv_registry.h"
+#include "embedded_assets.h"
+#include "fake_i2c.h"
+#include "graph/runtime.h"
+#include "link/proto.h"
+#include "plant.h"
+#include "services/storage.h"
+
+enum { kSimDevices = 8, kSimInjects = 8, kInjectRefreshMs = 500, kInjectTtlMs = 1000, kPortMax = 40 };
+
+typedef struct {
+  bool          used;
+  char          driver[kDrvIdMax + 1];
+  uint8_t       addr;
+  int8_t        muxCh;
+  cJSON *       doc;                     // the driver file (owns the vector the replays read)
+  fake_replay_t replay[1 + kDrvMaxAux];  // main address, then aux addresses
+  uint8_t       aux[kDrvMaxAux];
+  uint8_t       auxCount;
+} sim_dev_t;
+
+typedef struct {
+  char    port[kPortMax];
+  cJSON * value;
+} inject_t;
+
+static sim_dev_t m_devs[kSimDevices];
+static inject_t  m_injects[kSimInjects];
+static double    m_speed = 1.0;
+static uint32_t  m_lastRefreshMs;
+
+static void devFree( sim_dev_t * t_d ) {
+
+  if ( t_d->used ) {
+
+    fakeI2cRemove( t_d->muxCh, t_d->addr );
+    for ( uint8_t k = 0; k < t_d->auxCount; ++k ) {
+
+      fakeI2cRemove( t_d->muxCh, t_d->aux[k] );
+    }
+  }
+  cJSON_Delete( t_d->doc );
+  memset( t_d, 0, sizeof *t_d );
+}
+
+void simCmdsReset( void ) {
+
+  for ( int k = 0; k < kSimDevices; ++k ) {
+
+    cJSON_Delete( m_devs[k].doc );  // the fake bus was reset already
+    memset( &m_devs[k], 0, sizeof m_devs[k] );
+  }
+  for ( int k = 0; k < kSimInjects; ++k ) {
+
+    cJSON_Delete( m_injects[k].value );
+    memset( &m_injects[k], 0, sizeof m_injects[k] );
+  }
+  m_speed = 1.0;
+}
+
+void simCmdsStep( void ) {
+
+  uint32_t now = halNowMs();
+  if ( now - m_lastRefreshMs < kInjectRefreshMs ) {
+
+    return;
+  }
+  m_lastRefreshMs = now;
+  for ( int k = 0; k < kSimInjects; ++k ) {
+
+    if ( m_injects[k].value ) {
+
+      runtimeOverrideSet( m_injects[k].port, m_injects[k].value, kInjectTtlMs );
+    }
+  }
+}
+
+double simCmdsSpeed( void ) { return m_speed; }
+
+// ---------------------------------------------------------------- sim.get, sim.set, sim.time
+
+static const char * faultName( plant_fault_t t_f ) {
+
+  switch ( t_f ) {
+
+    case PLANT_FAULT_OVERCURRENT: return "overcurrent";
+    case PLANT_FAULT_RAIL_3V3: return "rail_3v3";
+    case PLANT_FAULT_RAIL_5V: return "rail_5v";
+    default: return NULL;
+  }
+}
+
+// A plant float as the number it was set to (0.4f would print as 0.40000000596046448): six significant digits.
+static void addFloat( cJSON * t_obj, const char * t_key, float t_v ) {
+
+  char text[32];
+  snprintf( text, sizeof text, "%.6g", (double)t_v );
+  cJSON_AddNumberToObject( t_obj, t_key, strtod( text, NULL ) );
+}
+
+static err_t cmdGet( proto_req_t * t_req ) {
+
+  const plant_cfg_t * c = plantCfg();
+  cJSON *             r = t_req->r;
+  addFloat( r, "battery_v", c->batteryV );
+  if ( isnan( c->ntcC ) ) cJSON_AddNullToObject( r, "ntc_c" );
+  else addFloat( r, "ntc_c", c->ntcC );
+  cJSON * motor = cJSON_AddObjectToObject( r, "motor" );
+  cJSON_AddBoolToObject( motor, "tacho", c->tacho );
+  addFloat( motor, "inertia_s", c->inertiaS );
+  addFloat( motor, "rpm", (float)plantRpm() );
+  if ( faultName( c->fault ) ) cJSON_AddStringToObject( r, "fault", faultName( c->fault ) );
+  else cJSON_AddNullToObject( r, "fault" );
+  cJSON * devs = cJSON_AddArrayToObject( r, "devices" );
+  for ( int k = 0; k < kSimDevices; ++k ) {
+
+    if ( m_devs[k].used ) {
+
+      char    addr[8];
+      cJSON * d = cJSON_CreateObject();
+      snprintf( addr, sizeof addr, "0x%02X", m_devs[k].addr );
+      cJSON_AddStringToObject( d, "driver", m_devs[k].driver );
+      cJSON_AddStringToObject( d, "addr", addr );
+      if ( m_devs[k].muxCh >= 0 ) cJSON_AddNumberToObject( d, "mux_ch", m_devs[k].muxCh );
+      cJSON_AddItemToArray( devs, d );
+    }
+  }
+  cJSON_AddNumberToObject( r, "speed", m_speed );
+  return ERR_OK;
+}
+
+static bool setFault( proto_req_t * t_req, plant_cfg_t * t_c ) {
+
+  const cJSON * f = cJSON_GetObjectItemCaseSensitive( t_req->args, "fault" );
+  if ( !f ) {
+
+    return true;
+  }
+  if ( cJSON_IsNull( f ) ) {
+
+    t_c->fault = PLANT_FAULT_NONE;
+    return true;
+  }
+  for ( int k = PLANT_FAULT_OVERCURRENT; k <= PLANT_FAULT_RAIL_5V; ++k ) {
+
+    if ( cJSON_IsString( f ) && 0 == strcmp( f->valuestring, faultName( (plant_fault_t)k ) ) ) {
+
+      t_c->fault = (plant_fault_t)k;
+      return true;
+    }
+  }
+  protoFail( t_req, ERR_BAD_ARGS, "\"fault\" must be \"overcurrent\", \"rail_3v3\", \"rail_5v\" or null" );
+  return false;
+}
+
+static err_t cmdSet( proto_req_t * t_req ) {
+
+  plant_cfg_t   c     = *plantCfg();
+  const cJSON * motor = cJSON_GetObjectItemCaseSensitive( t_req->args, "motor" );
+  const cJSON * ntc   = cJSON_GetObjectItemCaseSensitive( t_req->args, "ntc_c" );
+  double        v     = c.batteryV;
+  if ( !protoOptNum( t_req, "battery_v", 0, 36, &v ) || !setFault( t_req, &c ) ) {
+
+    return ERR_BAD_ARGS;
+  }
+  c.batteryV = (float)v;
+  if ( cJSON_IsNull( ntc ) ) c.ntcC = NAN;
+  else if ( cJSON_IsNumber( ntc ) && ntc->valuedouble >= -40 && ntc->valuedouble <= 150 ) c.ntcC = (float)ntc->valuedouble;
+  else if ( ntc ) return protoFail( t_req, ERR_BAD_ARGS, "\"ntc_c\" must be -40…150 or null" );
+  if ( motor && !cJSON_IsObject( motor ) ) {
+
+    return protoFail( t_req, ERR_BAD_ARGS, "\"motor\" must be an object" );
+  }
+  c.tacho    = jsonBool( motor, "tacho", c.tacho );
+  c.inertiaS = (float)fmin( fmax( jsonNum( motor, "inertia_s", c.inertiaS ), 0.01 ), 10.0 );
+  *plantCfg() = c;
+  return cmdGet( t_req );
+}
+
+static err_t cmdTime( proto_req_t * t_req ) {
+
+  double speed;
+  if ( !protoArgNum( t_req, "speed", 0, 100, &speed ) ) {
+
+    return ERR_BAD_ARGS;
+  }
+  m_speed = speed;
+  cJSON_AddNumberToObject( t_req->r, "speed", m_speed );
+  return ERR_OK;
+}
+
+// ---------------------------------------------------------------- sim.device.add, sim.device.remove
+
+// The driver file: installed copy, else the bundled one. Parsed; NULL if unknown.
+static cJSON * driverDoc( const char * t_id ) {
+
+  const drv_record_t * rec  = drvRegistryFind( t_id );
+  char *               text = NULL;
+  size_t               len  = 0;
+  cJSON *              doc  = NULL;
+  if ( rec && DRV_SRC_INSTALLED == rec->source && ERR_OK == storageRead( kStorageDrvDir, t_id, 65536, &text, &len ) ) {
+
+    doc = jsonParse( text, len );
+    memFree( text );
+  }
+  else if ( rec && rec->bundledText ) {
+
+    doc = jsonParse( rec->bundledText, rec->bundledLen );
+  }
+  return doc;
+}
+
+static bool addrArg( proto_req_t * t_req, uint8_t * t_addr, int * t_ch ) {
+
+  const cJSON * a  = cJSON_GetObjectItemCaseSensitive( t_req->args, "addr" );
+  unsigned      v  = 0;
+  double        ch = -1;
+  if ( cJSON_IsNumber( a ) && a->valuedouble >= 0 && a->valuedouble <= 0xFF ) {
+
+    v = (unsigned)a->valuedouble;
+  }
+  else if ( cJSON_IsString( a ) && 1 != sscanf( a->valuestring, "0x%x", &v ) ) {
+
+    v = 0;
+  }
+  if ( v < 0x08 || v > 0x77 ) {
+
+    protoFail( t_req, ERR_BAD_ARGS, "\"addr\" must be a 7-bit address (number or \"0x44\")" );
+    return false;
+  }
+  *t_addr = (uint8_t)v;
+  if ( !protoOptNum( t_req, "mux_ch", 0, 3, &ch ) ) {
+
+    return false;
+  }
+  *t_ch = (int)ch;
+  return true;
+}
+
+static sim_dev_t * findDev( uint8_t t_addr, int t_ch ) {
+
+  for ( int k = 0; k < kSimDevices; ++k ) {
+
+    if ( m_devs[k].used && m_devs[k].addr == t_addr && m_devs[k].muxCh == t_ch ) {
+
+      return &m_devs[k];
+    }
+  }
+  return NULL;
+}
+
+static err_t plugIn( proto_req_t * t_req, sim_dev_t * t_d, const cJSON * t_vector ) {
+
+  const drv_model_t * m = drvRegistryModel( t_d->driver );
+  fakeReplayInit( &t_d->replay[0], t_vector, -1 );
+  if ( !fakeI2cAdd( t_d->muxCh, t_d->addr, fakeReplayXfer, &t_d->replay[0] ) ) {
+
+    return protoFail( t_req, ERR_BUSY, "The simulated bus is full" );
+  }
+  t_d->used = true;
+  for ( uint8_t k = 0; m && k < m->auxCount; ++k ) {
+
+    fakeReplayInit( &t_d->replay[1 + k], t_vector, m->aux[k] );
+    if ( fakeI2cAdd( t_d->muxCh, m->aux[k], fakeReplayXfer, &t_d->replay[1 + k] ) ) {
+
+      t_d->aux[t_d->auxCount++] = m->aux[k];
+    }
+  }
+  return ERR_OK;
+}
+
+static err_t cmdDevAdd( proto_req_t * t_req ) {
+
+  const char * id;
+  uint8_t      addr;
+  int          ch;
+  sim_dev_t *  d = NULL;
+  if ( !protoArgStr( t_req, "driver", &id ) || !addrArg( t_req, &addr, &ch ) ) {
+
+    return ERR_BAD_ARGS;
+  }
+  for ( int k = 0; !d && k < kSimDevices; ++k ) {
+
+    d = m_devs[k].used ? NULL : &m_devs[k];
+  }
+  if ( findDev( addr, ch ) || !d ) {
+
+    return protoFail( t_req, findDev( addr, ch ) ? ERR_EXISTS : ERR_BUSY, "%s", findDev( addr, ch ) ? "A simulated device sits there already" : "Too many simulated devices" );
+  }
+  cJSON *       doc    = driverDoc( id );
+  const cJSON * vector = cJSON_GetArrayItem( cJSON_GetObjectItemCaseSensitive( doc, "tests" ), 0 );
+  if ( !cJSON_IsObject( vector ) ) {
+
+    cJSON_Delete( doc );
+    return protoFail( t_req, ERR_NOT_FOUND, "No driver \"%.24s\" with a test vector to replay", id );
+  }
+  strCopy( d->driver, sizeof d->driver, id );
+  d->addr  = addr;
+  d->muxCh = (int8_t)ch;
+  d->doc   = doc;
+  err_t err = plugIn( t_req, d, vector );
+  if ( ERR_OK != err ) {
+
+    devFree( d );
+  }
+  return err;
+}
+
+static err_t cmdDevRemove( proto_req_t * t_req ) {
+
+  uint8_t addr;
+  int     ch;
+  if ( !addrArg( t_req, &addr, &ch ) ) {
+
+    return ERR_BAD_ARGS;
+  }
+  sim_dev_t * d = findDev( addr, ch );
+  if ( !d ) {
+
+    return protoFail( t_req, ERR_NOT_FOUND, "No simulated device at 0x%02X", addr );
+  }
+  devFree( d );
+  return ERR_OK;
+}
+
+// ---------------------------------------------------------------- sim.inject
+
+static inject_t * findInject( const char * t_port, bool t_free ) {
+
+  for ( int k = 0; k < kSimInjects; ++k ) {
+
+    if ( m_injects[k].value && 0 == strcmp( m_injects[k].port, t_port ) ) {
+
+      return &m_injects[k];
+    }
+  }
+  for ( int k = 0; t_free && k < kSimInjects; ++k ) {
+
+    if ( !m_injects[k].value ) {
+
+      return &m_injects[k];
+    }
+  }
+  return NULL;
+}
+
+static err_t cmdInject( proto_req_t * t_req ) {
+
+  const char *  port;
+  const cJSON * value = cJSON_GetObjectItemCaseSensitive( t_req->args, "value" );
+  if ( !protoArgStr( t_req, "port", &port ) ) {
+
+    return ERR_BAD_ARGS;
+  }
+  inject_t * in = findInject( port, !cJSON_IsNull( value ) && value );
+  if ( !value || cJSON_IsNull( value ) ) {
+
+    if ( in ) {
+
+      cJSON_Delete( in->value );
+      memset( in, 0, sizeof *in );
+    }
+    runtimeOverrideClear( port );
+    return ERR_OK;
+  }
+  if ( !in || strlen( port ) >= kPortMax ) {
+
+    return protoFail( t_req, ERR_BUSY, "Too many injected ports (%d)", kSimInjects );
+  }
+  err_t err = runtimeOverrideSet( port, value, kInjectTtlMs );
+  if ( ERR_OK != err ) {
+
+    return protoFail( t_req, err, "\"%.40s\" cannot take this value (%s)", port, errName( err ) );
+  }
+  cJSON_Delete( in->value );
+  strCopy( in->port, sizeof in->port, port );
+  in->value = cJSON_Duplicate( value, true );
+  return ERR_OK;
+}
+
+static const proto_cmd_t kSimCmds[] = {
+  { "sim.get", cmdGet, 0 },
+  { "sim.set", cmdSet, 0 },
+  { "sim.time", cmdTime, 0 },
+  { "sim.device.add", cmdDevAdd, 0 },
+  { "sim.device.remove", cmdDevRemove, 0 },
+  { "sim.inject", cmdInject, 0 },
+};
+
+void simCmdsRegister( void ) { protoAddCommands( kSimCmds, sizeof kSimCmds / sizeof kSimCmds[0] ); }

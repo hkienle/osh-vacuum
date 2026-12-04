@@ -9,8 +9,9 @@
 #include "base/json.h"
 #include "base/mem.h"
 #include "graph/params.h"
+#include "services/i2cbus.h"
 
-enum { kI2cSpeedMin = 10000, kI2cSpeedMax = 1000000, kI2cSpeedDefault = 400000, kMuxFirst = 0x70, kMuxLast = 0x77 };
+enum { kI2cSpeedDefault = 400000, kMuxFirst = 0x70, kMuxLast = 0x77 };
 
 static void problem( problems_t * t_p, const char * t_rule, const char * t_node, const char * t_fmt, ... )
   __attribute__( ( format( printf, 4, 5 ) ) );
@@ -23,8 +24,6 @@ static void problem( problems_t * t_p, const char * t_rule, const char * t_node,
   va_end( ap );
   problemSetWhere( p, t_node, NULL, NULL );
 }
-
-static const cJSON * get( const cJSON * t_obj, const char * t_key ) { return cJSON_GetObjectItemCaseSensitive( t_obj, t_key ); }
 
 // Characters (code points) of a UTF-8 string; the limits of §4.7 count characters, not bytes.
 static size_t utf8Len( const char * t_s ) {
@@ -59,8 +58,8 @@ bool configIdValid( const char * t_id ) {
 
 static void parseHeader( config_t * t_c, problems_t * t_p ) {
 
-  const cJSON * version = get( t_c->root, "caznic" );
-  const cJSON * note    = get( t_c->root, "note" );
+  const cJSON * version = jsonGet( t_c->root, "caznic" );
+  const cJSON * note    = jsonGet( t_c->root, "note" );
   if ( !cJSON_IsNumber( version ) || 1 != version->valuedouble ) {
 
     problem( t_p, "format", NULL, "Unsupported format version (this firmware reads \"caznic\": 1)" );
@@ -83,8 +82,8 @@ static void parseHeader( config_t * t_c, problems_t * t_p ) {
 
 static void parseI2c( config_t * t_c, problems_t * t_p ) {
 
-  const cJSON * i2c = get( t_c->root, "i2c" );
-  const cJSON * mux = get( i2c, "mux" );
+  const cJSON * i2c = jsonGet( t_c->root, "i2c" );
+  const cJSON * mux = jsonGet( i2c, "mux" );
   double        hz  = jsonNum( i2c, "speed", kI2cSpeedDefault );
   unsigned      addr;
   t_c->i2cSpeed = kI2cSpeedDefault;
@@ -94,11 +93,11 @@ static void parseI2c( config_t * t_c, problems_t * t_p ) {
     problem( t_p, "format", NULL, "\"i2c\" must be an object" );
     return;
   }
-  if ( hz < kI2cSpeedMin || hz > kI2cSpeedMax ) {
+  if ( hz < kI2cBusMinHz || hz > kI2cBusMaxHz ) {
 
-    problem( t_p, "format", NULL, "I2C speed must be between %d and %d Hz", kI2cSpeedMin, kI2cSpeedMax );
+    problem( t_p, "format", NULL, "I2C speed must be between %d and %d Hz", kI2cBusMinHz, kI2cBusMaxHz );
   }
-  t_c->i2cSpeed = (uint32_t)( hz >= kI2cSpeedMin && hz <= kI2cSpeedMax ? hz : kI2cSpeedDefault );
+  t_c->i2cSpeed = (uint32_t)( hz >= kI2cBusMinHz && hz <= kI2cBusMaxHz ? hz : kI2cSpeedDefault );
   if ( mux && !cJSON_IsNull( mux ) ) {
 
     if ( !paramAddrParse( mux, &addr ) || addr < kMuxFirst || addr > kMuxLast ) {
@@ -120,7 +119,7 @@ static void parseNode( config_t * t_c, uint16_t t_k, const cJSON * t_it, problem
   n->json        = t_it;
   n->id          = jsonStr( t_it, "id", "" );
   n->type        = jsonStr( t_it, "type", "" );
-  n->params      = get( t_it, "params" );
+  n->params      = jsonGet( t_it, "params" );
   if ( !cJSON_IsObject( t_it ) || !nodeIdValid( n->id ) ) {
 
     problem( t_p, "format", NULL, "Invalid module id \"%.20s\" (expected [a-z][a-z0-9_]{0,15})", n->id );
@@ -143,7 +142,7 @@ static void parseNode( config_t * t_c, uint16_t t_k, const cJSON * t_it, problem
 
 static bool parseNodes( config_t * t_c, problems_t * t_p ) {
 
-  const cJSON * nodes = get( t_c->root, "nodes" );
+  const cJSON * nodes = jsonGet( t_c->root, "nodes" );
   if ( !cJSON_IsArray( nodes ) ) {
 
     problem( t_p, "format", NULL, "\"nodes\" must be a list" );
@@ -168,25 +167,28 @@ static bool parseNodes( config_t * t_c, problems_t * t_p ) {
   return true;
 }
 
-// Splits "<node>.<port>" into its parts. False if malformed.
-static bool splitEnd( const cJSON * t_item, char * t_node, char * t_port ) {
+bool configSplitRef( const char * t_ref, char * t_node, char * t_port ) {
 
-  const char * s   = cJSON_IsString( t_item ) ? t_item->valuestring : "";
-  const char * dot = strchr( s, '.' );
-  size_t       n   = dot ? (size_t)( dot - s ) : 0;
+  const char * dot = t_ref ? strchr( t_ref, '.' ) : NULL;
+  size_t       n   = dot ? (size_t)( dot - t_ref ) : 0;
   if ( !dot || n < 1 || n > kIdMax || !dot[1] || strlen( dot + 1 ) > kIdMax ) {
 
     return false;
   }
-  memcpy( t_node, s, n );
+  memcpy( t_node, t_ref, n );
   t_node[n] = 0;
   strCopy( t_port, kIdMax + 1, dot + 1 );
   return true;
 }
 
+static bool splitEnd( const cJSON * t_item, char * t_node, char * t_port ) {
+
+  return configSplitRef( cJSON_IsString( t_item ) ? t_item->valuestring : NULL, t_node, t_port );
+}
+
 static bool parseLinks( config_t * t_c, problems_t * t_p ) {
 
-  const cJSON * links = get( t_c->root, "links" );
+  const cJSON * links = jsonGet( t_c->root, "links" );
   if ( !cJSON_IsArray( links ) ) {
 
     problem( t_p, "format", NULL, "\"links\" must be a list" );
@@ -214,7 +216,7 @@ static bool parseLinks( config_t * t_c, problems_t * t_p ) {
 
 static bool parseSettings( config_t * t_c, problems_t * t_p ) {
 
-  const cJSON * settings = get( t_c->root, "settings" );
+  const cJSON * settings = jsonGet( t_c->root, "settings" );
   if ( !settings ) {
 
     return true;

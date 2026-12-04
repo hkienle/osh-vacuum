@@ -19,6 +19,9 @@ file(GLOB_RECURSE CAZNIC_CORE_SOURCES ${CAZNIC_GLOB_FLAGS}
   "${CMAKE_CURRENT_LIST_DIR}/link/*.c"
   "${CMAKE_CURRENT_LIST_DIR}/system/*.c")
 set(CAZNIC_CJSON_SOURCES "${CMAKE_CURRENT_LIST_DIR}/third_party/cjson/cJSON.c")
+# Deepest JSON the core parses (cJSON's default is 1000): every document it reads (requests, configurations, drivers
+# with ops nested kDrvMaxDepth levels) fits in 16, and recursive walkers stay far from the 8–12 KB task stacks.
+set(CAZNIC_JSON_DEPTH 16)
 set(CAZNIC_CORE_INCLUDES
   "${CMAKE_CURRENT_LIST_DIR}"
   "${CMAKE_CURRENT_LIST_DIR}/include"
@@ -31,9 +34,11 @@ if(ESP_PLATFORM)
   # Problem paths ("nodes/3/params/…") are cut to their buffers on purpose; GCC's truncation analysis would flag every
   # one of those snprintf calls (clang on the host does not have this warning).
   target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wextra -Werror -Wno-format-truncation)
+  target_compile_definitions(${COMPONENT_LIB} PUBLIC CJSON_NESTING_LIMIT=${CAZNIC_JSON_DEPTH})
 else()
   add_library(caznic_cjson STATIC ${CAZNIC_CJSON_SOURCES})
   target_include_directories(caznic_cjson PUBLIC "${CMAKE_CURRENT_LIST_DIR}/third_party/cjson")
+  target_compile_definitions(caznic_cjson PUBLIC CJSON_NESTING_LIMIT=${CAZNIC_JSON_DEPTH})
 
   add_library(caznic_core STATIC ${CAZNIC_CORE_SOURCES})
   target_include_directories(caznic_core PUBLIC ${CAZNIC_CORE_INCLUDES})

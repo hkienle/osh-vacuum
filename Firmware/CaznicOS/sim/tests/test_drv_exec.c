@@ -304,6 +304,47 @@ static void test_framebuffer_ops( void ) {
   TEST_ASSERT_EQUAL( ERR_RANGE, run( DRV_SEQ_FLUSH ) );
 }
 
+// Template values beyond the integer range go out as the low 32 bits of their integer part (no undefined cast).
+static void test_huge_template_values( void ) {
+
+  static const double kIn[]   = { 4294967297.0, -2.0, 1e300, -1e300, 1.5e10, -1.5e10 };
+  static const char * kWant[] = { "00 00 00 01", "FF FF FF FE", "00 00 00 00", "00 00 00 00", "7E 11 D6 00", "81 EE 2A 00" };
+  openDrv( "{" H ",'params':[{'id':'y','name':'Y','type':'num','default':0}],'init':[{'w':'{y:u32be}'}]}" );
+  for ( int k = 0; k < 6; ++k ) {
+
+    B.nums[0] = kIn[k];
+    TEST_ASSERT_EQUAL( ERR_OK, run( DRV_SEQ_INIT ) );
+    expectWrite( k, kWant[k] );
+  }
+}
+
+// A model whose op names an expression or template that does not exist (a loader bug) fails the op instead of
+// reading past the tables.
+static void test_missing_expression_or_template_fails_the_op( void ) {
+
+  openDrv( "{" H ",'init':[{'check':'1 > 0'},{'w':'01 {1 + 1}'}]}" );
+  drv_op_t * ops = &B.m->ops[B.m->seqs[DRV_SEQ_INIT].first];
+  ops[0].expr    = kDrvNone;
+  TEST_ASSERT_EQUAL( ERR_RANGE, run( DRV_SEQ_INIT ) );
+  TEST_ASSERT_NOT_NULL( strstr( B.err.msg, "no expression" ) );
+  ops[0].expr = 0;
+  ops[1].tpl  = B.m->tplCount;
+  TEST_ASSERT_EQUAL( ERR_RANGE, run( DRV_SEQ_INIT ) );
+  TEST_ASSERT_NOT_NULL( strstr( B.err.msg, "no template" ) );
+  TEST_ASSERT_EQUAL_INT( 0, s_recN );
+}
+
+// A prefix that cannot be built (here it reads a buffer that holds nothing yet) stops the op: no pixel data goes out
+// without its prefix, where the display would take it for commands.
+static void test_framebuffer_prefix_failure_sends_nothing( void ) {
+
+  openDrv( "{" H ",'display':{'width':16,'height':16,'flush':[{'fb':{'prefix':'{u8(d, 0)}','chunk':10}}]},"
+           "'init':[{'r':1,'to':'d'}]}" );
+  TEST_ASSERT_EQUAL( ERR_RANGE, run( DRV_SEQ_FLUSH ) );
+  TEST_ASSERT_EQUAL_INT( 0, s_recN );
+  TEST_ASSERT_EQUAL_STRING( "range", B.err.code );
+}
+
 static void test_missing_sequence_and_trace( void ) {
 
   openDrv( "{" H ",'init':[{'w':'01','r':1,'to':'d'},{'w':'02'}]}" );
@@ -341,10 +382,11 @@ static void test_real_bus_through_i2cbus( void ) {
   TEST_ASSERT_EQUAL_HEX8( 0x07, dev.regs[0x20] );
   TEST_ASSERT_EQUAL( ERR_OK, run( DRV_SEQ_POLL ) );
   TEST_ASSERT_EQUAL_DOUBLE( 0x5A, out( 0 ) );
-  // channel selected once: mux write, init write, poll write-read
-  TEST_ASSERT_EQUAL_UINT32( 3, fakeI2cXfers() );
+  // the channel is selected before every transaction: mux, init write, mux, poll write-read
+  TEST_ASSERT_EQUAL_UINT32( 4, fakeI2cXfers() );
   TEST_ASSERT_EQUAL_HEX8( 0x70, fakeI2cLogAt( 0 )->addr );
   TEST_ASSERT_EQUAL_HEX8( 0x04, fakeI2cLogAt( 0 )->w[0] );
+  TEST_ASSERT_EQUAL_HEX8( 0x70, fakeI2cLogAt( 2 )->addr );
   // a device that is not there
   drvBusI2c( &B.bus, 1 );
   TEST_ASSERT_EQUAL( ERR_NACK, run( DRV_SEQ_POLL ) );
@@ -356,6 +398,9 @@ int main( void ) {
 
   UNITY_BEGIN();
   RUN_TEST( test_templates_and_encodings );
+  RUN_TEST( test_framebuffer_prefix_failure_sends_nothing );
+  RUN_TEST( test_missing_expression_or_template_fails_the_op );
+  RUN_TEST( test_huge_template_values );
   RUN_TEST( test_read_decode_and_outputs );
   RUN_TEST( test_wait_on_virtual_time );
   RUN_TEST( test_check_failure_reports_op_and_message );

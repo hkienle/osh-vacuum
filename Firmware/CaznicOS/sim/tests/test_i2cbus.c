@@ -1,5 +1,5 @@
-// test_i2cbus.c – Shared Qwiic bus (PLAN §3.1, §5.4): PCA9546 channel selection only on change, argument checks,
-// error counting, protected addresses, recovery and the scan over the main segment and every channel.
+// test_i2cbus.c – Shared Qwiic bus (PLAN §3.1, §5.4): PCA9546 segment selection before every transaction, argument
+// checks, error counting, protected addresses, recovery of a stuck bus and the scan over every segment.
 #include <string.h>
 
 #include "fake_i2c.h"
@@ -47,7 +47,7 @@ static void test_without_multiplexer( void ) {
   TEST_ASSERT_EQUAL( ERR_BUS, i2cbusRecover() );
 }
 
-static void test_channel_selected_only_on_change( void ) {
+static void test_segment_selected_before_every_transaction( void ) {
 
   uint8_t w = 0x00;
   fakeI2cSetMux( 0x70 );
@@ -57,26 +57,96 @@ static void test_channel_selected_only_on_change( void ) {
   TEST_ASSERT_TRUE( i2cbusProtected( 0x70 ) );
   TEST_ASSERT_EQUAL( ERR_OK, i2cbusXfer( 1, 0x44, &w, 1, NULL, 0 ) );
   TEST_ASSERT_EQUAL( ERR_OK, i2cbusXfer( 1, 0x44, &w, 1, NULL, 0 ) );
-  TEST_ASSERT_EQUAL_UINT32( 3, fakeI2cXfers() );  // select + 2
+  TEST_ASSERT_EQUAL_UINT32( 4, fakeI2cXfers() );  // (select + transaction) × 2
+  TEST_ASSERT_EQUAL_HEX8( 0x70, fakeI2cLogAt( 2 )->addr );
+  TEST_ASSERT_EQUAL_HEX8( 0x02, fakeI2cLogAt( 2 )->w[0] );
   TEST_ASSERT_EQUAL( ERR_OK, i2cbusXfer( 3, 0x44, &w, 1, NULL, 0 ) );
-  TEST_ASSERT_EQUAL_UINT32( 5, fakeI2cXfers() );  // select again
-  TEST_ASSERT_EQUAL_HEX8( 0x70, fakeI2cLogAt( 3 )->addr );
-  TEST_ASSERT_EQUAL_HEX8( 0x08, fakeI2cLogAt( 3 )->w[0] );
-  TEST_ASSERT_EQUAL_INT( 3, fakeI2cLogAt( 4 )->muxCh );
-  // the main segment needs no selection (channel 3 stays connected, as on the real PCA9546)
-  uint32_t before = fakeI2cXfers();
-  TEST_ASSERT_EQUAL( ERR_NACK, i2cbusXfer( -1, 0x50, &w, 1, NULL, 0 ) );
-  TEST_ASSERT_EQUAL_UINT32( before + 1, fakeI2cXfers() );
-  // recovery forgets the channel: the next transaction selects again
-  before = fakeI2cXfers();
-  TEST_ASSERT_EQUAL( ERR_OK, i2cbusRecover() );
+  TEST_ASSERT_EQUAL_HEX8( 0x08, fakeI2cLogAt( 4 )->w[0] );
+  TEST_ASSERT_EQUAL_INT( 3, fakeI2cLogAt( 5 )->muxCh );
+  // the main segment switches every channel off first
+  TEST_ASSERT_EQUAL( ERR_NACK, i2cbusXfer( -1, 0x44, &w, 1, NULL, 0 ) );  // the channel 3 device is cut off
+  TEST_ASSERT_EQUAL_HEX8( 0x00, fakeI2cLogAt( 6 )->w[0] );
+  // a multiplexer that was power-cycled (all channels off) is set again by the next transaction
+  fakeI2cSetMux( 0x70 );
   TEST_ASSERT_EQUAL( ERR_OK, i2cbusXfer( 3, 0x44, &w, 1, NULL, 0 ) );
-  TEST_ASSERT_EQUAL_UINT32( before + 2, fakeI2cXfers() );
-  // reconfiguring forgets it too
+  const fake_xfer_t * last = fakeI2cLogAt( fakeI2cLogCount() - 1 );
+  TEST_ASSERT_TRUE( last->acked );
+  TEST_ASSERT_EQUAL_INT( 3, last->muxCh );
+}
+
+static void test_main_segment_cuts_off_the_channels( void ) {
+
+  uint8_t r = 0, reg = 0x00;
+  s_main.regs[0] = 0xA1;
+  s_ch1.regs[0]  = 0x5C;
+  fakeI2cSetMux( 0x70 );
+  TEST_ASSERT_TRUE( fakeI2cAdd( -1, 0x44, fakeRegsXfer, &s_main ) );  // used by a node
+  TEST_ASSERT_TRUE( fakeI2cAdd( 1, 0x44, fakeRegsXfer, &s_ch1 ) );    // a stray breakout, not in the configuration
+  TEST_ASSERT_TRUE( fakeI2cAdd( 1, 0x29, fakeRegsXfer, &s_ch3 ) );    // used by a node on channel 1
   i2cbusConfigure( 400000, 0x70 );
-  before = fakeI2cXfers();
-  TEST_ASSERT_EQUAL( ERR_OK, i2cbusXfer( 3, 0x44, &w, 1, NULL, 0 ) );
-  TEST_ASSERT_EQUAL_UINT32( before + 2, fakeI2cXfers() );
+  TEST_ASSERT_EQUAL( ERR_OK, i2cbusXfer( 1, 0x29, &reg, 1, &r, 1 ) );
+  TEST_ASSERT_EQUAL( ERR_OK, i2cbusXfer( -1, 0x44, &reg, 1, &r, 1 ) );
+  TEST_ASSERT_EQUAL_HEX8( 0xA1, r );  // channel 1 was switched off: no collision (0xA1 & 0x5C)
+}
+
+static void test_missing_multiplexer_keeps_the_main_segment( void ) {
+
+  uint8_t w = 0x00;
+  TEST_ASSERT_TRUE( fakeI2cAdd( -1, 0x45, fakeRegsXfer, &s_main ) );  // the on-board INA237
+  i2cbusConfigure( 400000, 0x70 );                                       // configured, but not plugged in
+  TEST_ASSERT_EQUAL( ERR_OK, i2cbusXfer( -1, 0x45, &w, 1, NULL, 0 ) );
+  TEST_ASSERT_EQUAL( ERR_NACK, i2cbusXfer( 2, 0x44, &w, 1, NULL, 0 ) );  // a channel needs the multiplexer
+  TEST_ASSERT_EQUAL_UINT32( 1, i2cbusErrors() );
+}
+
+// A main-segment transaction whose "all channels off" failed on the bus does not run: the channel may still be
+// connected and its devices would answer too.
+static void test_failed_channel_off_fails_the_transaction( void ) {
+
+  uint8_t r = 0, reg = 0x00;
+  s_main.regs[0] = 0xA1;
+  s_ch1.regs[0]  = 0x5C;
+  fakeI2cSetMux( 0x70 );
+  TEST_ASSERT_TRUE( fakeI2cAdd( -1, 0x44, fakeRegsXfer, &s_main ) );
+  TEST_ASSERT_TRUE( fakeI2cAdd( 1, 0x44, fakeRegsXfer, &s_ch1 ) );  // a stray breakout at the same address
+  TEST_ASSERT_TRUE( fakeI2cAdd( 1, 0x29, fakeRegsXfer, &s_ch3 ) );  // used by a node on channel 1
+  i2cbusConfigure( 400000, 0x70 );
+  TEST_ASSERT_EQUAL( ERR_OK, i2cbusXfer( 1, 0x29, &reg, 1, &r, 1 ) );  // channel 1 is on now
+  uint32_t before = fakeI2cXfers();
+  fakeI2cFailNext( 0x70, ERR_BUS );
+  TEST_ASSERT_EQUAL( ERR_BUS, i2cbusXfer( -1, 0x44, &reg, 1, &r, 1 ) );
+  TEST_ASSERT_EQUAL_UINT32( before + 1, fakeI2cXfers() );  // only the failed select
+  TEST_ASSERT_EQUAL_UINT32( 1, i2cbusErrors() );
+  // the next one switches the channel off and reads the main device alone
+  TEST_ASSERT_EQUAL( ERR_OK, i2cbusXfer( -1, 0x44, &reg, 1, &r, 1 ) );
+  TEST_ASSERT_EQUAL_HEX8( 0xA1, r );
+}
+
+static void test_stuck_bus_recovers( void ) {
+
+  uint8_t w = 0x00;
+  TEST_ASSERT_TRUE( fakeI2cAdd( -1, 0x44, fakeRegsXfer, &s_main ) );
+  i2cbusConfigure( 400000, -1 );
+  halHostAdvanceUs( 2000000 );
+  // a device cut off mid-byte holds SDA low: the failing transaction clocks it free
+  halHostBoard()->i2cSdaStuck = true;
+  TEST_ASSERT_EQUAL( ERR_BUS, i2cbusXfer( -1, 0x44, &w, 1, NULL, 0 ) );
+  TEST_ASSERT_EQUAL_UINT32( 1, halHostBoard()->i2cRecovers );
+  TEST_ASSERT_EQUAL_UINT32( 1, i2cbusRecoveries() );
+  TEST_ASSERT_EQUAL( ERR_OK, i2cbusXfer( -1, 0x44, &w, 1, NULL, 0 ) );
+  // at most once per second
+  halHostBoard()->i2cSdaStuck = true;
+  TEST_ASSERT_EQUAL( ERR_BUS, i2cbusXfer( -1, 0x44, &w, 1, NULL, 0 ) );
+  TEST_ASSERT_EQUAL_UINT32( 1, i2cbusRecoveries() );
+  halHostAdvanceUs( 1000000 );
+  TEST_ASSERT_EQUAL( ERR_BUS, i2cbusXfer( -1, 0x44, &w, 1, NULL, 0 ) );
+  TEST_ASSERT_EQUAL_UINT32( 2, i2cbusRecoveries() );
+  TEST_ASSERT_EQUAL( ERR_OK, i2cbusXfer( -1, 0x44, &w, 1, NULL, 0 ) );
+  // a NACK means the bus works: no recovery
+  TEST_ASSERT_EQUAL( ERR_NACK, i2cbusXfer( -1, 0x50, &w, 1, NULL, 0 ) );
+  halHostAdvanceUs( 2000000 );
+  TEST_ASSERT_EQUAL( ERR_NACK, i2cbusXfer( -1, 0x50, &w, 1, NULL, 0 ) );
+  TEST_ASSERT_EQUAL_UINT32( 2, halHostBoard()->i2cRecovers );
 }
 
 typedef struct {
@@ -140,7 +210,11 @@ int main( void ) {
 
   UNITY_BEGIN();
   RUN_TEST( test_without_multiplexer );
-  RUN_TEST( test_channel_selected_only_on_change );
+  RUN_TEST( test_segment_selected_before_every_transaction );
+  RUN_TEST( test_main_segment_cuts_off_the_channels );
+  RUN_TEST( test_missing_multiplexer_keeps_the_main_segment );
+  RUN_TEST( test_failed_channel_off_fails_the_transaction );
+  RUN_TEST( test_stuck_bus_recovers );
   RUN_TEST( test_scan );
   RUN_TEST( test_timing );
   return UNITY_END();

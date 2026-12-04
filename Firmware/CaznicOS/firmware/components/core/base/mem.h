@@ -23,3 +23,7 @@ uint32_t memAllocCount( void );
 
 // Number of blocks currently allocated (allocations minus frees), for leak checks in tests.
 int32_t memLiveBlocks( void );
+
+// Number of allocations that failed since boot. Code that builds through libraries which swallow a failed allocation
+// (cJSON leaves an item out) compares it before and after to tell an incomplete result from a complete one.
+uint32_t memFailCount( void );

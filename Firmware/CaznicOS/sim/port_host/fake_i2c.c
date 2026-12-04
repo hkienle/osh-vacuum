@@ -22,6 +22,8 @@ static uint8_t     m_muxAddr;
 static uint8_t     m_muxMask;
 static fake_xfer_t m_log[kFakeI2cLog];
 static uint32_t    m_count;
+static uint8_t     m_failAddr;  // fakeI2cFailNext
+static err_t       m_failErr;
 
 static fake_dev_t * find( int t_muxCh, uint8_t t_addr ) {
 
@@ -35,15 +37,24 @@ static fake_dev_t * find( int t_muxCh, uint8_t t_addr ) {
   return NULL;
 }
 
-// The device that answers t_addr now: main segment first, then the selected channels.
-static fake_dev_t * visible( uint8_t t_addr ) {
+// The devices that see t_addr now: the main segment and every selected channel. Returns the count.
+static int visible( uint8_t t_addr, fake_dev_t * t_out[5] ) {
 
+  int          n = 0;
   fake_dev_t * d = find( -1, t_addr );
-  for ( int ch = 0; !d && ch < 4; ++ch ) {
+  if ( d && d->present ) {
+
+    t_out[n++] = d;
+  }
+  for ( int ch = 0; ch < 4; ++ch ) {
 
     d = ( m_muxMask & ( 1u << ch ) ) ? find( ch, t_addr ) : NULL;
+    if ( d && d->present ) {
+
+      t_out[n++] = d;
+    }
   }
-  return d && d->present ? d : NULL;
+  return n;
 }
 
 static void logXfer( uint8_t t_addr, int t_ch, const uint8_t * t_w, size_t t_wn, size_t t_rn, bool t_acked ) {
@@ -61,6 +72,13 @@ static void logXfer( uint8_t t_addr, int t_ch, const uint8_t * t_w, size_t t_wn,
 
 static err_t busXfer( uint8_t t_addr, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn ) {
 
+  if ( m_failErr && t_addr == m_failAddr ) {
+
+    err_t err = m_failErr;
+    m_failErr = ERR_OK;
+    logXfer( t_addr, -1, t_w, t_wn, t_rn, false );
+    return err;
+  }
   if ( m_muxAddr && t_addr == m_muxAddr ) {
 
     if ( 1 == t_wn ) {
@@ -74,9 +92,26 @@ static err_t busXfer( uint8_t t_addr, const uint8_t * t_w, size_t t_wn, uint8_t 
     logXfer( t_addr, -1, t_w, t_wn, t_rn, true );
     return ERR_OK;
   }
-  fake_dev_t * d   = visible( t_addr );
-  err_t        err = d ? d->fn( d->ctx, t_w, t_wn, t_r, t_rn ) : ERR_NACK;
-  logXfer( t_addr, d ? d->muxCh : -1, t_w, t_wn, t_rn, ERR_OK == err );
+  // Several devices at one address all acknowledge and drive SDA together: reads are wired-AND, as on a real bus.
+  fake_dev_t * devs[5];
+  int          n   = visible( t_addr, devs );
+  err_t        err = n ? ERR_OK : ERR_NACK;
+  uint8_t      mine[64];
+  if ( n && t_rn ) {
+
+    memset( t_r, 0xFF, t_rn );
+  }
+  for ( int k = 0; k < n; ++k ) {
+
+    memset( mine, 0, sizeof mine );
+    err_t e = devs[k]->fn( devs[k]->ctx, t_w, t_wn, mine, t_rn < sizeof mine ? t_rn : sizeof mine );
+    err     = ERR_OK == e ? err : e;
+    for ( size_t j = 0; j < t_rn && j < sizeof mine; ++j ) {
+
+      t_r[j] &= mine[j];
+    }
+  }
+  logXfer( t_addr, n ? devs[0]->muxCh : -1, t_w, t_wn, t_rn, ERR_OK == err );
   return err;
 }
 
@@ -85,6 +120,7 @@ void fakeI2cReset( void ) {
   memset( m_devs, 0, sizeof m_devs );
   m_muxAddr = 0;
   m_muxMask = 0;
+  m_failErr = ERR_OK;
   fakeI2cLogClear();
   halHostSetI2c( busXfer );
 }
@@ -286,4 +322,10 @@ err_t fakeReplayXfer( void * t_ctx, const uint8_t * t_w, size_t t_wn, uint8_t * 
     advance( r );
   }
   return ERR_OK;
+}
+
+void fakeI2cFailNext( uint8_t t_addr, err_t t_err ) {
+
+  m_failAddr = t_addr;
+  m_failErr  = t_err;
 }

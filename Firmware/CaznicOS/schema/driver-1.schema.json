@@ -52,7 +52,7 @@
           "items": { "$ref": "#/$defs/addr" },
           "description": "Further fixed addresses the device occupies (claimed as resources)."
         },
-        "speed": { "type": "integer", "minimum": 10000, "maximum": 1000000, "default": 400000 },
+        "speed": { "type": "integer", "minimum": 100000, "maximum": 1000000, "default": 400000 },
         "current_ma": { "type": "number", "minimum": 0, "maximum": 250, "description": "Typical supply current." }
       }
     },
@@ -303,7 +303,8 @@
         "range": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
         "decimals": { "type": "integer", "minimum": 0, "maximum": 6 },
         "widget": { "type": "string", "description": "value, bar, gauge, thermo, slider, dial, toggle, touch, color, spark." },
-        "info": { "type": "string" }
+        "info": { "type": "string" },
+        "expert": { "type": "boolean", "description": "Shown in expert mode only." }
       }
     },
     "output": { "$ref": "#/$defs/portBase", "unevaluatedProperties": false },

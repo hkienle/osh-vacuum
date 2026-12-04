@@ -232,3 +232,12 @@ err_t batteryReadAlert( uint16_t * t_diag ) {
   }
   return readReg( REG_DIAG, t_diag );
 }
+
+void batteryShutdown( void ) {
+
+  if ( m_configured ) {
+
+    writeReg( REG_ADC, kAdcConfig & 0x0FFF );  // MODE = 0: shutdown
+    m_configured = false;
+  }
+}

@@ -92,6 +92,8 @@ static void shortestFloat( float t_v, char t_buf[32] ) {
   }
 }
 
+const cJSON * jsonGet( const cJSON * t_obj, const char * t_key ) { return cJSON_GetObjectItemCaseSensitive( t_obj, t_key ); }
+
 cJSON * jsonFloat( float t_v ) {
 
   if ( !isfinite( t_v ) ) {
@@ -106,8 +108,27 @@ cJSON * jsonFloat( float t_v ) {
 cJSON * jsonAddFloat( cJSON * t_obj, const char * t_key, float t_v ) {
 
   cJSON * it = jsonFloat( t_v );
-  cJSON_AddItemToObject( t_obj, t_key, it );
-  return it;
+  return jsonAdd( t_obj, t_key, it ) ? it : NULL;
+}
+
+bool jsonAdd( cJSON * t_obj, const char * t_key, cJSON * t_item ) {
+
+  if ( t_obj && t_item && cJSON_AddItemToObject( t_obj, t_key, t_item ) ) {
+
+    return true;
+  }
+  cJSON_Delete( t_item );
+  return false;
+}
+
+bool jsonPush( cJSON * t_arr, cJSON * t_item ) {
+
+  if ( t_arr && t_item && cJSON_AddItemToArray( t_arr, t_item ) ) {
+
+    return true;
+  }
+  cJSON_Delete( t_item );
+  return false;
 }
 
 cJSON * jsonFromValue( const value_t * t_v ) {

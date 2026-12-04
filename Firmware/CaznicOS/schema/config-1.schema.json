@@ -19,10 +19,10 @@
       "properties": {
         "speed": {
           "type": "integer",
-          "minimum": 10000,
+          "minimum": 50000,
           "maximum": 1000000,
           "default": 400000,
-          "description": "Qwiic bus clock in Hz."
+          "description": "Qwiic bus clock in Hz (lowered to the slowest device of the graph)."
         },
         "mux": {
           "description": "Address of a PCA9546 multiplexer (0x70–0x77), or null for none.",

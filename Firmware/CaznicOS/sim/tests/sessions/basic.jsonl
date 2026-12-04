@@ -1,0 +1,11 @@
+{"req":1,"cmd":"hello","control":true}
+{"req":2,"cmd":"ping"}
+{"req":3,"cmd":"xfer.put","size":188,"crc":"87ac6744"}
+{"req":4,"cmd":"xfer.data","x":1,"o":0,"d":"eyJjYXpuaWMiOjEsImlkIjoic2NyaXB0IiwibmFtZSI6IlNjcmlwdCIsIm5vZGVzIjpbeyJpZCI6ImsiLCJ0eXBlIjoiY29uc3RfbnVtIiwicGFyYW1zIjp7InZhbHVlIjoyMX19LHsiaWQiOiJtIiwidHlwZSI6Im1hdGgiLCJwYXJhbXMiOnsib3AiOiJtdWx0aXBseSIsImIiOjJ9fV0sImxpbmtzIjpbWyJrLm91dCIsIm0uYSJdXX0="}
+{"req":5,"cmd":"cfg.write","x":1,"activate":true}
+{"req":6,"cmd":"live.read","ports":["m.out"]}
+{"req":7,"cmd":"cfg.list"}
+{"req":8,"cmd":"sub.set","ports":["m.out"],"hz":10,"sys_hz":1}
+{"req":9,"cmd":"nope"}
+this line is ignored
+{"req":10,"cmd":"graph.status"}

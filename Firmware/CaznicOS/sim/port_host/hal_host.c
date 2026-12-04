@@ -9,6 +9,7 @@
 static host_board_t m_board;
 static uint64_t     m_nowUs = 0;
 static host_i2c_fn  m_i2c   = NULL;
+static int32_t      m_allocsLeft = -1;  // halHostFailAllocAfter
 static host_link_fn m_linkFn[LINK_COUNT];
 static bool         m_linkUp[LINK_COUNT];
 static hal_fault_fn m_faultHandler = NULL;
@@ -19,18 +20,26 @@ host_board_t * halHostBoard( void ) { return &m_board; }
 
 void halHostReset( bool t_coldBoot ) {
 
-  uint32_t     boot = m_board.bootCounter;
-  hal_wake_t   wake = m_board.wake;
-  hal_button_t btn  = m_board.wakeBtn;
+  uint32_t     boot   = m_board.bootCounter;
+  hal_wake_t   wake   = m_board.wake;
+  hal_button_t btn    = m_board.wakeBtn;
+  uint32_t     resets = m_board.resetRequests;
+  hal_reset_t  last   = m_board.lastReset;
+  bool         held[BTN_COUNT];
+  memcpy( held, m_board.buttons, sizeof held );
   memset( &m_board, 0, sizeof m_board );
+  m_allocsLeft     = -1;
   m_board.ntcAdcOk = true;
   m_board.ntcMv    = 3250;  // open input: pulled up to 3V3_EXT
   m_board.chipC    = 35.0f;
   if ( !t_coldBoot ) {
 
-    m_board.bootCounter = boot;
-    m_board.wake        = wake;
-    m_board.wakeBtn     = btn;
+    m_board.bootCounter   = boot;
+    m_board.wake          = wake;
+    m_board.wakeBtn       = btn;
+    m_board.resetRequests = resets;  // observations for tests, not hardware state
+    m_board.lastReset     = last;
+    memcpy( m_board.buttons, held, sizeof held );  // a button held through the reset stays held
   }
   m_nowUs        = 0;
   m_faultHandler = NULL;
@@ -84,9 +93,16 @@ void halCriticalExit( void ) {}
 
 // ---------------------------------------------------------------- memory
 
+void halHostFailAllocAfter( int32_t t_n ) { m_allocsLeft = t_n; }
+
 void * halMemAlloc( size_t t_size, uint32_t t_caps ) {
 
   (void)t_caps;
+  if ( 0 == m_allocsLeft ) {
+
+    return NULL;
+  }
+  m_allocsLeft -= m_allocsLeft > 0;
   return malloc( t_size );
 }
 
@@ -184,17 +200,31 @@ err_t halI2cXfer( uint8_t t_addr, const uint8_t * t_w, size_t t_wn, uint8_t * t_
 
     return ERR_BUS;  // pull-ups unpowered: SDA/SCL stuck low
   }
+  if ( m_board.i2cSdaStuck ) {
+
+    m_nowUs += 1000;
+    return ERR_BUS;  // the controller cannot generate a START
+  }
   m_nowUs += 100 + ( t_wn + t_rn ) * 25;  // ~400 kHz transfer time
   return m_i2c ? m_i2c( t_addr, t_w, t_wn, t_r, t_rn ) : ERR_NACK;
 }
 
 void halI2cSetSpeed( uint32_t t_hz ) { m_board.i2cSpeed = t_hz; }
 
-err_t halI2cRecover( void ) { return m_board.rails[RAIL_3V3_EXT] ? ERR_OK : ERR_BUS; }
+err_t halI2cRecover( void ) {
+
+  m_board.i2cRecovers++;
+  if ( !m_board.rails[RAIL_3V3_EXT] ) {
+
+    return ERR_BUS;
+  }
+  m_board.i2cSdaStuck = false;  // nine clocks let the device finish its byte
+  return ERR_OK;
+}
 
 void halI2cLineLevels( bool * t_sda, bool * t_scl ) {
 
-  *t_sda = m_board.rails[RAIL_3V3_EXT];
+  *t_sda = m_board.rails[RAIL_3V3_EXT] && !m_board.i2cSdaStuck;
   *t_scl = m_board.rails[RAIL_3V3_EXT];
 }
 

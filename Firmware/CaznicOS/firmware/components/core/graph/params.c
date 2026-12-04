@@ -2,6 +2,7 @@
 // Types and rules of PLAN §4.5 ("Parameter types"); the same checks run for native nodes and drivers.
 #include "graph/params.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,9 +57,9 @@ static bool setStr( param_val_t * t_out, const char * t_s ) {
 
 static bool checkRange( const param_desc_t * t_d, double t_v, char * t_why, size_t t_len ) {
 
-  if ( !isfinite( t_v ) ) {
+  if ( !isfinite( t_v ) || fabs( t_v ) > FLT_MAX ) {
 
-    return why( t_why, t_len, "must be a finite number" );
+    return why( t_why, t_len, "must be a finite number" );  // values are floats: 1e300 would turn into infinity
   }
   if ( ( t_d->hasMin && t_v < t_d->min ) || ( t_d->hasMax && t_v > t_d->max ) ) {
 
@@ -108,7 +109,7 @@ bool paramAddrParse( const cJSON * t_json, unsigned * t_out ) {
   long         v   = -1;
   if ( cJSON_IsNumber( t_json ) && jsonIsInt( t_json ) ) {
 
-    v = (long)t_json->valuedouble;
+    v = t_json->valuedouble >= 0 && t_json->valuedouble <= 0x7F ? (long)t_json->valuedouble : -1;
   }
   else if ( s && ( 0 == strncmp( s, "0x", 2 ) || 0 == strncmp( s, "0X", 2 ) ) ) {
 
@@ -197,8 +198,9 @@ bool paramParse( const param_desc_t * t_d, const cJSON * t_json, param_val_t * t
 
     case PT_NUM:
       if ( !cJSON_IsNumber( t_json ) ) return why( t_why, t_whyLen, "must be a number" );
+      if ( !checkRange( t_d, t_json->valuedouble, t_why, t_whyLen ) ) return false;
       t_out->num = (float)t_json->valuedouble;
-      return checkRange( t_d, t_json->valuedouble, t_why, t_whyLen );
+      return true;
     case PT_BOOL:
       if ( !cJSON_IsBool( t_json ) ) return why( t_why, t_whyLen, "must be true or false" );
       t_out->num = cJSON_IsTrue( t_json ) ? 1.0f : 0.0f;

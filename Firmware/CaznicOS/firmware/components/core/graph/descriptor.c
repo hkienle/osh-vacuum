@@ -36,13 +36,11 @@ static void fail( check_t * t_c, const char * t_path, const char * t_fmt, ... ) 
   t_c->ok = false;
 }
 
-static const cJSON * get( const cJSON * t_obj, const char * t_key ) { return cJSON_GetObjectItemCaseSensitive( t_obj, t_key ); }
-
 // Fails if t_key is present but not of the expected JSON type.
 static void optional( check_t * t_c, const cJSON * t_obj, const char * t_key, const char * t_path, json_is_t t_is,
                       const char * t_what ) {
 
-  const cJSON * v = get( t_obj, t_key );
+  const cJSON * v = jsonGet( t_obj, t_key );
   if ( v && !t_is( v ) ) {
 
     char path[64];
@@ -93,15 +91,15 @@ static void checkHeader( check_t * t_c, const cJSON * t_j, node_desc_t * t_d ) {
 
     fail( t_c, "/category", "category \"%s\" is not one of the palette categories", t_d->category );
   }
-  if ( !cJSON_IsString( get( t_j, "summary" ) ) ) {
+  if ( !cJSON_IsString( jsonGet( t_j, "summary" ) ) ) {
 
     fail( t_c, "/summary", "summary is required" );
   }
   optional( t_c, t_j, "info", "", cJSON_IsString, "a string" );
   optional( t_c, t_j, "expert", "", cJSON_IsBool, "true or false" );
   optional( t_c, t_j, "wide", "", cJSON_IsBool, "true or false" );
-  const cJSON * dash = get( t_j, "dashboard" );
-  if ( dash && !cJSON_IsString( get( dash, "widget" ) ) ) {
+  const cJSON * dash = jsonGet( t_j, "dashboard" );
+  if ( dash && !cJSON_IsString( jsonGet( dash, "widget" ) ) ) {
 
     fail( t_c, "/dashboard", "dashboard must be an object with a widget name" );
   }
@@ -113,9 +111,9 @@ static void checkHeader( check_t * t_c, const cJSON * t_j, node_desc_t * t_d ) {
 static void parsePortFormat( check_t * t_c, const cJSON * t_it, const char * t_path, port_desc_t * t_p ) {
 
   char          path[64];
-  const cJSON * u     = get( t_it, "unit" );
+  const cJSON * u     = jsonGet( t_it, "unit" );
   const char *  unit  = cJSON_IsString( u ) ? u->valuestring : ( u ? "?" : "" );
-  const cJSON * range = get( t_it, "range" );
+  const cJSON * range = jsonGet( t_it, "range" );
   double        dec   = jsonNum( t_it, "decimals", 0 );
   if ( !descriptorUnitKnown( unit ) ) {
 
@@ -129,7 +127,7 @@ static void parsePortFormat( check_t * t_c, const cJSON * t_it, const char * t_p
     snprintf( path, sizeof path, "%s/range", t_path );
     fail( t_c, path, "range must be [low, high] with low < high" );
   }
-  if ( dec < 0 || dec > 6 || dec != (int)dec || ( get( t_it, "decimals" ) && !cJSON_IsNumber( get( t_it, "decimals" ) ) ) ) {
+  if ( dec < 0 || dec > 6 || dec != (int)dec || ( jsonGet( t_it, "decimals" ) && !cJSON_IsNumber( jsonGet( t_it, "decimals" ) ) ) ) {
 
     snprintf( path, sizeof path, "%s/decimals", t_path );
     fail( t_c, path, "decimals must be an integer from 0 to 6" );
@@ -146,7 +144,7 @@ static void parsePortDefault( check_t * t_c, const cJSON * t_it, const char * t_
     case VAL_COLOR: t_p->def = valueColor( 0 ); break;
     default:        t_p->def = valueText( t_p->defText ); break;
   }
-  const cJSON * def = get( t_it, "default" );
+  const cJSON * def = jsonGet( t_it, "default" );
   if ( def && ( cJSON_IsNull( def ) || !jsonToValue( def, (val_type_t)t_p->type, &t_p->def, t_p->defText ) ) ) {
 
     char path[64];
@@ -186,6 +184,7 @@ static void parsePort( check_t * t_c, const cJSON * t_it, const char * t_path, p
   optional( t_c, t_it, "pulse", t_path, cJSON_IsBool, "true or false" );
   optional( t_c, t_it, "widget", t_path, cJSON_IsString, "a string" );
   optional( t_c, t_it, "info", t_path, cJSON_IsString, "a string" );
+  optional( t_c, t_it, "expert", t_path, cJSON_IsBool, "true or false" );
   parsePortFormat( t_c, t_it, t_path, t_p );
   parsePortDefault( t_c, t_it, t_path, t_p );
 }
@@ -229,7 +228,7 @@ static void linkPortParams( check_t * t_c, node_desc_t * t_d, const cJSON * t_in
   }
   for ( uint8_t k = 0; k < t_d->outCount; ++k ) {
 
-    if ( get( cJSON_GetArrayItem( t_outputs, k ), "param" ) ) {
+    if ( jsonGet( cJSON_GetArrayItem( t_outputs, k ), "param" ) ) {
 
       char path[64];
       snprintf( path, sizeof path, "/outputs/%u/param", k );
@@ -259,8 +258,8 @@ static void checkUniquePorts( check_t * t_c, const node_desc_t * t_d ) {
 static void parseParamBounds( check_t * t_c, const cJSON * t_it, const char * t_path, param_desc_t * t_p ) {
 
   char          path[64];
-  const cJSON * min = get( t_it, "min" );
-  const cJSON * max = get( t_it, "max" );
+  const cJSON * min = jsonGet( t_it, "min" );
+  const cJSON * max = jsonGet( t_it, "max" );
   t_p->hasMin       = cJSON_IsNumber( min );
   t_p->hasMax       = cJSON_IsNumber( max );
   t_p->min          = t_p->hasMin ? (float)min->valuedouble : 0.0f;
@@ -304,7 +303,7 @@ static bool optionDuplicate( const cJSON * t_opts, const cJSON * t_until, const 
 
   for ( const cJSON * o = t_opts->child; o && o != t_until; o = o->next ) {
 
-    if ( cJSON_Compare( get( o, "v" ), t_v, true ) ) {
+    if ( cJSON_Compare( jsonGet( o, "v" ), t_v, true ) ) {
 
       return true;
     }
@@ -315,7 +314,7 @@ static bool optionDuplicate( const cJSON * t_opts, const cJSON * t_until, const 
 static void parseParamOptions( check_t * t_c, const cJSON * t_it, const char * t_path, param_desc_t * t_p ) {
 
   char          path[64];
-  const cJSON * opts = get( t_it, "options" );
+  const cJSON * opts = jsonGet( t_it, "options" );
   t_p->options       = opts;
   snprintf( path, sizeof path, "%s/options", t_path );
   if ( PT_ENUM != t_p->type && PT_ADDR != t_p->type ) {
@@ -335,8 +334,8 @@ static void parseParamOptions( check_t * t_c, const cJSON * t_it, const char * t
   const cJSON * o;
   cJSON_ArrayForEach( o, opts ) {
 
-    const cJSON * v = get( o, "v" );
-    if ( !cJSON_IsString( get( o, "label" ) ) || !optionValueOk( t_p, v ) || optionDuplicate( opts, o, v ) ) {
+    const cJSON * v = jsonGet( o, "v" );
+    if ( !cJSON_IsString( jsonGet( o, "label" ) ) || !optionValueOk( t_p, v ) || optionDuplicate( opts, o, v ) ) {
 
       snprintf( path, sizeof path, "%s/options/%d", t_path, k );
       fail( t_c, path, "option needs a unique value v and a label" );
@@ -352,7 +351,7 @@ static void checkParamDefault( check_t * t_c, const char * t_path, param_desc_t 
   param_val_t v       = { 0 };
   v.strCap            = paramStrCap( t_p );
   v.str               = v.strCap ? str : NULL;
-  const cJSON * def   = get( t_p->json, "default" );
+  const cJSON * def   = jsonGet( t_p->json, "default" );
   bool          ok    = def ? paramParse( t_p, def, &v, why, sizeof why ) : paramDefault( t_p, &v );
   if ( !ok ) {
 
@@ -398,13 +397,13 @@ static void parseParam( check_t * t_c, const cJSON * t_it, const char * t_path, 
 
 static void checkShowIf( check_t * t_c, const node_desc_t * t_d, uint8_t t_k ) {
 
-  const cJSON * s = get( t_d->params[t_k].json, "show_if" );
+  const cJSON * s = jsonGet( t_d->params[t_k].json, "show_if" );
   if ( !s ) {
 
     return;
   }
   int idx = paramIndex( t_d, jsonStr( s, "param", "" ) );
-  if ( idx < 0 || idx == t_k || !get( s, "is" ) ) {
+  if ( idx < 0 || idx == t_k || !jsonGet( s, "is" ) ) {
 
     char path[64];
     snprintf( path, sizeof path, "/params/%u/show_if", t_k );
@@ -476,7 +475,7 @@ static bool templateOk( const node_desc_t * t_d, const char * t_s ) {
 
 static void checkResources( check_t * t_c, const cJSON * t_j, node_desc_t * t_d ) {
 
-  t_d->resources = get( t_j, "resources" );
+  t_d->resources = jsonGet( t_j, "resources" );
   int           k = 0;
   const cJSON * it;
   cJSON_ArrayForEach( it, t_d->resources ) {
@@ -527,7 +526,7 @@ static bool checkArrays( check_t * t_c, const cJSON * t_j ) {
   static const char * const kArrays[] = { "inputs", "outputs", "params", "resources" };
   for ( size_t k = 0; k < sizeof kArrays / sizeof kArrays[0]; ++k ) {
 
-    if ( !cJSON_IsArray( get( t_j, kArrays[k] ) ) ) {
+    if ( !cJSON_IsArray( jsonGet( t_j, kArrays[k] ) ) ) {
 
       char path[32];
       snprintf( path, sizeof path, "/%s", kArrays[k] );
@@ -547,14 +546,14 @@ bool descriptorParse( const cJSON * t_json, node_desc_t * t_out, problems_t * t_
     return false;
   }
   checkHeader( &c, t_json, t_out );
-  const cJSON * ins  = get( t_json, "inputs" );
-  const cJSON * outs = get( t_json, "outputs" );
-  if ( !checkArrays( &c, t_json ) || !allocate( &c, ins, outs, get( t_json, "params" ), t_out ) ) {
+  const cJSON * ins  = jsonGet( t_json, "inputs" );
+  const cJSON * outs = jsonGet( t_json, "outputs" );
+  if ( !checkArrays( &c, t_json ) || !allocate( &c, ins, outs, jsonGet( t_json, "params" ), t_out ) ) {
 
     descriptorFree( t_out );
     return false;
   }
-  parseParams( &c, get( t_json, "params" ), t_out );
+  parseParams( &c, jsonGet( t_json, "params" ), t_out );
   parsePorts( &c, ins, "inputs", t_out->inputs );
   parsePorts( &c, outs, "outputs", t_out->outputs );
   linkPortParams( &c, t_out, ins, outs );

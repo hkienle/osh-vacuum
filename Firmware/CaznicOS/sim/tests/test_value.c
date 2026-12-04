@@ -170,6 +170,13 @@ static void test_codec( void ) {
   TEST_ASSERT_EQUAL( 4, n );
   TEST_ASSERT_EQUAL_MEMORY( "abcd", out, 4 );
   TEST_ASSERT_FALSE( codecBase64Decode( "YW*j", 4, out, sizeof out, &n ) );
+  const char * const bad[] = { "YWJjZA==garbage", "YWJjZA=x", "YWJjZA", "YWJj=A==", "YWJjZA===", "YWJjZB==" };
+  for ( size_t k = 0; k < sizeof bad / sizeof bad[0]; ++k ) {
+
+    TEST_ASSERT_FALSE_MESSAGE( codecBase64Decode( bad[k], strlen( bad[k] ), out, sizeof out, &n ), bad[k] );
+  }
+  TEST_ASSERT_TRUE( codecBase64Decode( "", 0, out, sizeof out, &n ) );
+  TEST_ASSERT_EQUAL( 0, n );
   uint32_t v;
   TEST_ASSERT_TRUE( codecHexU32( "CBF43926", &v ) );
   TEST_ASSERT_EQUAL_HEX32( 0xCBF43926, v );

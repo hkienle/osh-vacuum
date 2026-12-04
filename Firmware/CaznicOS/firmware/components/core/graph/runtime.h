@@ -28,6 +28,10 @@ err_t runtimeLoad( config_t * t_cfg, problems_t * t_problems, uint32_t * t_gen )
 // Same from document text.
 err_t runtimeLoadText( const char * t_text, size_t t_len, problems_t * t_problems, uint32_t * t_gen );
 
+// The configuration document of the newest graph (queued or active) as text (memAlloc; free with memFree) and its
+// generation; NULL when there is none. graph.get uses it so a reply right after a load already shows the new graph.
+char * runtimePrintLatest( uint32_t * t_gen );
+
 // Live parameter change (graph.param). Non-structural parameters change in place and call the node's param hook;
 // structural ones (`rebuild`) recompile through runtimeLoad. The running document is updated so graph.get returns it.
 // Errors: ERR_NOT_FOUND (no graph, node or parameter), ERR_INVALID_GRAPH (value invalid, see problems), ERR_BUSY
@@ -65,7 +69,8 @@ void            runtimeTickStatsReset( void );
 
 // ---------------------------------------------------------------- io context
 
-// The graph whose I/O hooks the io task may run until runtimeIoLeave (NULL when none).
+// The graph whose I/O hooks the io task may run until runtimeIoLeave (NULL when none, or while a swap waits for the
+// io task to step out: the swap copies node state the io task writes).
 graph_t * runtimeIoEnter( void );
 void      runtimeIoLeave( void );
 

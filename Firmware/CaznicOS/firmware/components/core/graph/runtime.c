@@ -26,6 +26,7 @@ static volatile uint32_t m_ioEpoch;
 static uint32_t          m_retireEpoch;
 static bool              m_retireBusy;
 static volatile bool     m_retireNeedsIo;  // the io task must run stop hooks of the retired graph before it is freed
+static volatile bool     m_swapWanted;     // a swap waits for the io task to step out; it does not step in meanwhile
 
 void runtimeLock( void ) { halMutexLock( m_mutex ); }
 
@@ -104,7 +105,9 @@ static void carry( node_ctx_t * t_old, node_ctx_t * t_new ) {
   t_new->ioWriteMinMs = t_old->ioWriteMinMs;
   t_new->ioPhase      = t_old->ioPhase;
   t_new->ioFails      = t_old->ioFails;
+  t_new->ioReinit     = t_old->ioReinit;
   t_new->ioNextMs     = t_old->ioNextMs;
+  t_new->ioProbeMs    = t_old->ioProbeMs;
   t_new->ioLastPollMs = t_old->ioLastPollMs;
   t_new->ioLastWriteMs = t_old->ioLastWriteMs;
   t_new->ioWritePending = t_old->ioWritePending;
@@ -176,6 +179,15 @@ static void applyPending( void ) {
 
     return;  // nothing queued, or the previous swap is not collected yet (retry next tick)
   }
+  // carry() copies node state that the io task writes (driver buffers, io phase): only while it is outside the graph.
+  halCriticalEnter();
+  m_swapWanted = true;
+  bool busy    = m_ioBusy;
+  halCriticalExit();
+  if ( busy ) {
+
+    return;  // retry next tick; the io task stays out from its next step on
+  }
   graph_t * next = m_pending;
   graph_t * prev = m_active;
   m_pending      = NULL;
@@ -186,6 +198,7 @@ static void applyPending( void ) {
   m_retireEpoch   = m_ioEpoch;
   m_retireBusy    = m_ioBusy;
   m_retireNeedsIo = needsIoStop( prev );
+  m_swapWanted    = false;
   halCriticalExit();
   overridesBind( next );
 }
@@ -257,8 +270,31 @@ err_t runtimeLoad( config_t * t_cfg, problems_t * t_problems, uint32_t * t_gen )
 
 err_t runtimeLoadText( const char * t_text, size_t t_len, problems_t * t_problems, uint32_t * t_gen ) {
 
-  config_t * cfg = configParse( t_text, t_len, t_problems );
+  problem_t  spare[1];
+  problems_t local;
+  if ( !t_problems ) {
+
+    problemsInit( &local, spare, 1 );  // errors are counted even when the list is full
+    t_problems = &local;
+  }
+  uint16_t   before = t_problems->errors;
+  config_t * cfg    = configParse( t_text, t_len, t_problems );
+  if ( cfg && t_problems->errors > before ) {
+
+    configFree( cfg );  // format or limit errors found while parsing (validateConfig only counts its own)
+    return ERR_INVALID_GRAPH;
+  }
   return cfg ? runtimeLoad( cfg, t_problems, t_gen ) : ERR_INVALID_GRAPH;
+}
+
+char * runtimePrintLatest( uint32_t * t_gen ) {
+
+  runtimeLock();
+  const graph_t * g    = m_pending ? m_pending : m_active;
+  char *          text = g ? configPrint( g->cfg ) : NULL;
+  *t_gen               = g ? g->gen : 0;
+  runtimeUnlock();
+  return text;
 }
 
 void runtimeCollect( void ) {
@@ -288,6 +324,7 @@ void runtimeShutdown( void ) {
   m_pending       = NULL;
   m_retired       = NULL;
   m_retireNeedsIo = false;
+  m_swapWanted    = false;
   overridesReset();
   runtimeUnlock();
 }
@@ -434,8 +471,8 @@ void runtimeTickStatsReset( void ) { m_tickMaxUs = 0; }
 graph_t * runtimeIoEnter( void ) {
 
   halCriticalEnter();
-  m_ioBusy    = true;
-  graph_t * g = m_active;
+  m_ioBusy    = !m_swapWanted;
+  graph_t * g = m_swapWanted ? NULL : m_active;
   halCriticalExit();
   return g;
 }

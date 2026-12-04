@@ -9,7 +9,8 @@ typedef enum { IO_PHASE_START = 0, IO_PHASE_RUN } iosched_phase_t;
 enum {
   kIoRetryMissingMs = 1000,  // re-probe period of a node that does not answer
   kIoRetryErrorMs   = 5000,  // retry period after any other start failure
-  kIoMaxFails       = 3,     // consecutive failed polls or writes before the node counts as missing
+  kIoMaxFails       = 3,     // consecutive failed polls, writes or probes before the node counts as missing
+  kIoProbeMs        = 500,   // a running node silent this long is probed; also the re-check after a lost device
 };
 
 // One pass of the io task: runs the stop hooks of nodes that left with the last swap, applies the bus settings

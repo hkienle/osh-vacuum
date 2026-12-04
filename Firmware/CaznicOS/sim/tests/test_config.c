@@ -211,6 +211,14 @@ static void test_param_types( void ) {
   TEST_ASSERT_TRUE( parse( &p[2], "-1", &v[2], why ) );
   TEST_ASSERT_EQUAL_FLOAT( -1, v[2].num );
   expectJson( &p[2], &v[2], "-1" );
+  // values are floats: beyond their range is refused, not turned into infinity (or an undefined cast)
+  TEST_ASSERT_TRUE( parse( &p[5], "[3e38,-3e38]", &v[5], why ) );
+  TEST_ASSERT_FALSE( parse( &p[5], "[1,1e300]", &v[5], why ) );
+  TEST_ASSERT_EQUAL_STRING( "must be a finite number", why );
+  TEST_ASSERT_FALSE( parse( &p[5], "[-1e39]", &v[5], why ) );
+  TEST_ASSERT_FALSE( parse( &p[0], "1e300", &v[0], why ) );
+  TEST_ASSERT_FALSE( parse( &p[6], "1e300", &v[6], why ) );
+  TEST_ASSERT_FALSE( parse( &p[6], "-1e300", &v[6], why ) );
   TEST_ASSERT_TRUE( parse( &p[3], "'#00ff00'", &v[3], why ) );
   expectJson( &p[3], &v[3], "'#00FF00'" );
   TEST_ASSERT_FALSE( parse( &p[3], "'red'", &v[3], why ) );

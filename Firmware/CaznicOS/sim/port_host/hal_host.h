@@ -25,6 +25,7 @@ typedef struct {
   size_t       ledCount;
   uint32_t     ledWrites;
   uint32_t     i2cSpeed;
+  uint32_t     i2cRecovers;              // halI2cRecover() calls
   uint32_t     kills;                    // halOutputsKill() calls
   // inputs read by the core (driven by the plant and by tests)
   bool         buttons[BTN_COUNT];
@@ -33,6 +34,7 @@ typedef struct {
   uint32_t     ntcMv;
   bool         ntcAdcOk;
   float        chipC;
+  bool         i2cSdaStuck;              // a device holds SDA low: transactions fail with ERR_BUS until a recovery
   // system
   uint32_t     bootCounter;
   hal_wake_t   wake;
@@ -48,11 +50,16 @@ typedef void ( *host_link_fn )( hal_link_t t_link, const uint8_t * t_buf, size_t
 // The board state (single instance).
 host_board_t * halHostBoard( void );
 
-// Power-on state: clock at 0, everything off, buttons released, boot counter and wake cause kept unless t_coldBoot.
+// Power-on state: clock at 0, everything off. Unless t_coldBoot (a reset, not a power cycle) the boot counter, the
+// wake cause, held buttons and the reset observations (resetRequests, lastReset) are kept.
 void halHostReset( bool t_coldBoot );
 
 // Advances the virtual clock.
 void halHostAdvanceUs( uint64_t t_us );
+
+// Lets the next t_n allocations succeed and fails every one after them (tests of out-of-memory paths); -1 = never
+// fail (the default; halHostReset restores it).
+void halHostFailAllocAfter( int32_t t_n );
 
 // Routes I2C transactions (fake bus); NULL = every address NACKs.
 void halHostSetI2c( host_i2c_fn t_fn );
@@ -68,3 +75,6 @@ void halHostSetLogEcho( bool t_on );
 
 // Root directory of the host file system; created if missing. Must be set before any halFs call.
 void halHostSetFsRoot( const char * t_dir );
+
+// Erases the host file system, removes its directories and forgets the root (test teardown).
+void halHostDropFs( void );

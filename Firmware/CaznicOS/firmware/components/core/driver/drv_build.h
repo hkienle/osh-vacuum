@@ -20,9 +20,9 @@ typedef struct {
   char          named[kDrvMaxNamed][kDrvNameMax + 1];  // named sequences, index = seq id − DRV_SEQ_NAMED
   char          params[kDrvMaxParams][kDrvNameMax + 1];
   char          vars[kDrvMaxVars][kDrvNameMax + 1];
-  uint8_t       pageSlot;                            // local `page` (fb_pages), 0xFF = none
+  uint8_t       depth;                               // op lists being collected or compiled (recursion bound)
   // growable arrays (counts live here, the arrays in the model)
-  uint16_t      tplCount, tplCap, segCount, segCap, setCount, setCap, exprCount, exprCap, opCap;
+  uint16_t      tplCount, tplCap, segCount, segCap, setCount, setCap, exprCount, exprCap;
   uint32_t      codeLen, codeCap, strLen, strCap;
 } drv_build_t;
 
@@ -33,8 +33,11 @@ void drvFail( drv_build_t * t_b, const char * t_path, int t_col, const char * t_
 // Appends a string to the model's string pool; returns its offset (0 = "" on failure).
 uint16_t drvAddString( drv_build_t * t_b, const char * t_s );
 
-// Parses an I2C address string "0x44" (or a number). False if not a 7-bit address.
+// Parses an I2C address string such as "0x44" (numbers are refused). False unless it is 0x03–0x77.
 bool drvParseAddr( const cJSON * t_v, uint8_t * t_out );
+
+// True if t_v is absent or an object (so every member has a name); otherwise adds "t_path must be an object of …".
+bool drvMembers( drv_build_t * t_b, const cJSON * t_v, const char * t_path, const char * t_what );
 
 // ---------------------------------------------------------------- drv_compile
 // Collects buffer names and sizes, locals (set targets, repeat counters, `page`) from every op array. Returns false

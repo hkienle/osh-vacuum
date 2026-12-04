@@ -37,6 +37,9 @@ void fakeI2cRemove( int t_muxCh, uint8_t t_addr );
 // Makes a device stop answering (unplugged) or answer again.
 void fakeI2cSetPresent( int t_muxCh, uint8_t t_addr, bool t_present );
 
+// The next transaction to t_addr (the multiplexer included) fails with t_err and has no effect (a glitch).
+void fakeI2cFailNext( uint8_t t_addr, err_t t_err );
+
 // Transaction log (oldest first, the last kFakeI2cLog entries) and total count.
 size_t              fakeI2cLogCount( void );
 const fake_xfer_t * fakeI2cLogAt( size_t t_index );

@@ -15,6 +15,10 @@ void testEnvBase( void );
 // Reads a repository file (path relative to Firmware/CaznicOS) into a new memAlloc block; aborts the test if missing.
 char * testReadFile( const char * t_relPath, size_t * t_len );
 
+// Reads a repository driver file with its "version" replaced by t_version (NULL keeps it) into a new memAlloc block.
+// *t_was (optional, 16 bytes) receives the file's own version, so tests do not depend on the bundled version.
+char * testDriverAs( const char * t_relPath, const char * t_version, char * t_was, size_t * t_len );
+
 // A unique, empty scratch directory for one test (removed by the next call with the same name).
 const char * testScratchDir( const char * t_name );
 

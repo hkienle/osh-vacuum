@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "base/json.h"
+#include "graph/config.h"
 
 typedef struct {
   bool     used;
@@ -22,21 +23,6 @@ typedef struct {
 static override_t m_ovr[kMaxOverrides];
 
 void overridesReset( void ) { memset( m_ovr, 0, sizeof m_ovr ); }
-
-// Splits "node.port"; false if malformed.
-static bool split( const char * t_ref, char * t_node, char * t_port ) {
-
-  const char * dot = t_ref ? strchr( t_ref, '.' ) : NULL;
-  size_t       n   = dot ? (size_t)( dot - t_ref ) : 0;
-  if ( !dot || n < 1 || n > kIdMax || !dot[1] || strlen( dot + 1 ) > kIdMax ) {
-
-    return false;
-  }
-  memcpy( t_node, t_ref, n );
-  t_node[n] = 0;
-  strCopy( t_port, kIdMax + 1, dot + 1 );
-  return true;
-}
 
 // Resolves an entry's node and port in t_g; false if they do not exist or the type changed.
 static bool locate( const graph_t * t_g, override_t * t_o ) {
@@ -129,7 +115,7 @@ err_t overridesSet( graph_t * t_g, const char * t_port, const cJSON * t_value, u
 
   override_t o;
   memset( &o, 0, sizeof o );
-  if ( !t_g || !split( t_port, o.node, o.port ) || !locate( t_g, &o ) ) {
+  if ( !t_g || !configSplitRef( t_port, o.node, o.port ) || !locate( t_g, &o ) ) {
 
     return ERR_NOT_FOUND;
   }
@@ -160,7 +146,7 @@ bool overridesClear( graph_t * t_g, const char * t_port ) {
   char node[kIdMax + 1], port[kIdMax + 1];
   bool cleared = false;
   bool all     = NULL == t_port;
-  if ( !all && !split( t_port, node, port ) ) {
+  if ( !all && !configSplitRef( t_port, node, port ) ) {
 
     return false;
   }

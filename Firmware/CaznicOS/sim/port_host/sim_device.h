@@ -16,11 +16,12 @@ void simDeviceReboot( void );
 void simDeviceStop( void );
 
 // Advances virtual time by t_ms in 5 ms slots: plant, safety and control (every 10 ms), io, link (every 5 ms) and
-// the 100 ms watchdog timer, in device priority order.
+// the 100 ms watchdog timer, in device priority order. A reset the core requested reboots the device after its slot;
+// while asleep only the plant runs and a pressed TRIG, PLUS or MINUS boots it again.
 void simDeviceRun( uint32_t t_ms );
 
 // Stops calling controlStep (to test the watchdog) or resumes.
 void simDeviceStallControl( bool t_stalled );
 
-// Called once per 5 ms slot after the io step (the link layer, from M5 on); NULL = runtimeCollect only.
-void simDeviceSetLinkHook( void ( *t_hook )( void ) );
+// True after halSleep until a button press wakes the device.
+bool simDeviceAsleep( void );

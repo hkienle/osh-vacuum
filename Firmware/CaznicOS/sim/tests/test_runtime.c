@@ -367,6 +367,52 @@ static void test_limits( void ) {
   memFree( json );
 }
 
+// Errors found while parsing (format, duplicate ids, limits) refuse the load even though validation proper finds none.
+static void test_parse_errors_refuse_the_load( void ) {
+
+  const char * const bad[] = {
+    "{'caznic':99,'id':'t','name':'T','nodes':[{'id':'c','type':'const_num'}],'links':[]}",
+    HEAD "'nodes':[{'id':'c','type':'const_num'},{'id':'c','type':'const_num'}],'links':[]}",
+    HEAD "'nodes':[{'id':'a_node_id_that_is_much_longer_than_allowed','type':'const_num'}],'links':[]}",
+  };
+  for ( size_t k = 0; k < sizeof bad / sizeof bad[0]; ++k ) {
+
+    uint32_t gen = runtimeGeneration();
+    TEST_ASSERT_EQUAL_STRING_MESSAGE( "invalid_graph", errName( graphEnvTryLoad( bad[k] ) ), bad[k] );
+    TEST_ASSERT_TRUE( graphEnvProblems()->errors > 0 );
+    runtimeTick();
+    TEST_ASSERT_EQUAL_UINT32( gen, runtimeGeneration() );  // nothing was queued
+  }
+  // without a problem list the errors still count
+  char *   text = graphEnvJson( bad[1] );
+  uint32_t gen  = 0;
+  TEST_ASSERT_EQUAL( ERR_INVALID_GRAPH, runtimeLoadText( text, strlen( text ), NULL, &gen ) );
+  memFree( text );
+}
+
+// A swap copies node state the io task writes (driver buffers, io phase), so it waits while the io task is inside the
+// graph; meanwhile the io task does not step in again, so the swap cannot starve.
+static void test_swap_waits_for_the_io_task( void ) {
+
+  graphEnvLoad( HEAD "'nodes':[{'id':'c','type':'const_num'}],'links':[]}" );
+  const graph_t * old = runtimeGraph();
+  TEST_ASSERT_EQUAL_PTR( old, runtimeIoEnter() );  // the io task is inside a node of the old graph
+  TEST_ASSERT_EQUAL_STRING( "ok", errName( graphEnvTryLoad( HEAD "'nodes':[{'id':'c','type':'const_num','params':{'value':2}}],'links':[]}" ) ) );
+  runtimeTick();
+  TEST_ASSERT_EQUAL_PTR( old, runtimeGraph() );
+  TEST_ASSERT_TRUE( runtimeSwapPending() );
+  runtimeIoLeave();
+  TEST_ASSERT_NULL( runtimeIoEnter() );  // a swap is waiting: the io task stays out
+  runtimeIoLeave();
+  runtimeTick();
+  TEST_ASSERT_FALSE( runtimeSwapPending() );
+  TEST_ASSERT_TRUE( old != runtimeGraph() );
+  TEST_ASSERT_EQUAL_PTR( runtimeGraph(), runtimeIoEnter() );
+  runtimeIoLeave();
+  graphEnvTicks( 1 );
+  GRAPH_EXPECT( "c.out", "2" );
+}
+
 static void test_tick_does_not_allocate_and_arena_is_exact( void ) {
 
   graphEnvLoad( HEAD "'nodes':[{'id':'o','type':'oscillator'},{'id':'f','type':'format','params':{'template':'{} %'}},"
@@ -401,6 +447,8 @@ int main( void ) {
   RUN_TEST( test_param_live );
   RUN_TEST( test_param_live_nodes );
   RUN_TEST( test_limits );
+  RUN_TEST( test_parse_errors_refuse_the_load );
   RUN_TEST( test_tick_does_not_allocate_and_arena_is_exact );
+  RUN_TEST( test_swap_waits_for_the_io_task );
   return UNITY_END();
 }

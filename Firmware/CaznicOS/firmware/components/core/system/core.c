@@ -8,10 +8,18 @@
 #include "base/events.h"
 #include "base/json.h"
 #include "base/log.h"
+#include "base/mem.h"
+#include "caznic/limits.h"
 #include "driver/drv_registry.h"
 #include "graph/catalog.h"
 #include "graph/iosched.h"
 #include "graph/runtime.h"
+#include "link/configs.h"
+#include "link/device.h"
+#include "link/frame.h"
+#include "link/proto.h"
+#include "link/telemetry.h"
+#include "link/xfer.h"
 #include "nodes/nodes.h"
 #include "services/battery.h"
 #include "services/brush.h"
@@ -23,21 +31,29 @@
 #include "services/rails.h"
 #include "services/safety.h"
 #include "services/statled.h"
-#include "system/core_state.h"
+#include "services/storage.h"
 
 enum { kBootProblems = 8 };
 
-static const char kEmptyConfig[] = "{\"caznic\":1,\"id\":\"empty\",\"name\":\"Empty\",\"nodes\":[],\"links\":[]}";
+static uint32_t m_busRailGen;  // 3V3_EXT generation the I2C devices were set up for
 
-static core_platform_t m_platform;
-static char            m_bootNote[kBootNoteMax];
-static uint32_t        m_busRailGen;  // 3V3_EXT generation the I2C devices were set up for
+// Boot-loop guard (PLAN §3.7 step 4): the counter survives resets and is cleared after 20 s of uptime (deviceStep).
+static bool bootGuard( void ) {
 
-const core_platform_t * corePlatform( void ) { return &m_platform; }
+  uint32_t n = halBootCounterGet() + 1;
+  halBootCounterSet( n );
+  bool held = halButtonRaw( BTN_PLUS ) && halButtonRaw( BTN_MINUS );
+  if ( n >= kBootCounterSafe || held ) {
 
-const char * coreBootNote( void ) { return m_bootNote; }
-
-void coreSetBootNote( const char * t_note ) { strCopy( m_bootNote, sizeof m_bootNote, t_note ? t_note : "" ); }
+    char note[kBootNoteMax];
+    snprintf( note, sizeof note, "Safe mode (%s): no stored configuration or installed driver was loaded",
+              held ? "PLUS and MINUS held at power-on" : "the device restarted repeatedly" );
+    deviceSetBootNote( note );
+    logWrite( HAL_LOG_WARN, "%s", note );
+    return true;
+  }
+  return false;
+}
 
 // Services in dependency order; 3V3_EXT stays on while the device is awake (the over-current alert needs it).
 static void initServices( void ) {
@@ -57,71 +73,101 @@ static void initServices( void ) {
   m_busRailGen = railsGeneration( RAIL_3V3_EXT );
 }
 
-// Native node types and bundled drivers; a driver that fails to load is skipped and logged (PLAN §3.7 step 7).
-static void initCatalog( void ) {
+static void logProblems( const char * t_what, const problems_t * t_problems ) {
+
+  for ( uint16_t k = 0; k < t_problems->count; ++k ) {
+
+    logWrite( HAL_LOG_ERROR, "%s: %s %s", t_what, t_problems->items[k].path, t_problems->items[k].msg );
+  }
+}
+
+// One stored driver of /drv; it wins over the bundled version (it was installed on purpose, maybe with force).
+static void installStored( void * t_ctx, const char * t_id, size_t t_size ) {
+
+  char *        text = NULL;
+  size_t        len  = 0;
+  problem_t     items[kBootProblems];
+  problems_t    problems;
+  drv_install_t out;
+  (void)t_ctx;
+  (void)t_size;
+  problemsInit( &problems, items, kBootProblems );
+  err_t err = storageRead( kStorageDrvDir, t_id, kMaxDriverBytes, &text, &len );
+  err       = ERR_OK == err ? drvRegistryInstall( text, len, true, &out, &problems ) : err;
+  memFree( text );
+  if ( ERR_OK != err ) {
+
+    logWrite( HAL_LOG_ERROR, "Installed driver %s not loaded: %s", t_id, errName( err ) );
+    logProblems( t_id, &problems );
+  }
+}
+
+// Native node types, bundled drivers, then the installed ones (not in safe mode). A driver that fails to load is
+// skipped and logged (PLAN §3.7 step 7).
+static void initCatalog( bool t_safeMode ) {
 
   problem_t  items[kBootProblems];
   problems_t problems;
+  const core_platform_t * p = devicePlatform();
   problemsInit( &problems, items, kBootProblems );
   catalogInit();
   nodesRegister( &problems );
   drvRegistryInit();
-  drvRegistryLoadBundled( m_platform.drivers, m_platform.driverCount, &problems );
-  for ( uint16_t k = 0; k < problems.count; ++k ) {
+  drvRegistryLoadBundled( p->drivers, p->driverCount, &problems );
+  logProblems( "Boot", &problems );
+  if ( !t_safeMode ) {
 
-    logWrite( HAL_LOG_ERROR, "Boot: %s %s", items[k].path, items[k].msg );
+    storageList( kStorageDrvDir, installStored, NULL );
   }
 }
 
-// The factory configuration, else an empty graph (PLAN §3.7 step 8). Returns ERR_OK if the default loaded.
-err_t coreLoadFallback( const char * t_why ) {
+// The link layer: frames, transfers, sessions, telemetry, stored configurations.
+static void initLink( void ) {
 
-  problem_t  items[kBootProblems];
-  problems_t problems;
-  uint32_t   gen;
-  problemsInit( &problems, items, kBootProblems );
-  const core_file_t * def = m_platform.defaultConfig;
-  err_t               err = def && def->len ? runtimeLoadText( def->text, def->len, &problems, &gen ) : ERR_NOT_FOUND;
-  if ( ERR_OK != err ) {
+  if ( !frameInit() ) {
 
-    char note[kBootNoteMax];
-    snprintf( note, sizeof note, "%s%sthe built-in default configuration did not load (%s)", t_why ? t_why : "",
-              t_why ? "; " : "", problems.count ? items[0].msg : errName( err ) );
-    coreSetBootNote( note );
-    logWrite( HAL_LOG_ERROR, "%s", note );
-    runtimeLoadText( kEmptyConfig, sizeof kEmptyConfig - 1, &problems, &gen );
+    logWrite( HAL_LOG_ERROR, "Boot: no memory for the link buffers" );
   }
-  else if ( t_why ) {
-
-    coreSetBootNote( t_why );
-  }
-  return err;
+  xferInit();
+  protoInit();
+  telemetryInit();
+  configsInit();
 }
 
 err_t coreInit( const core_platform_t * t_platform ) {
 
-  m_platform = *t_platform;
-  m_bootNote[0] = 0;
+  deviceInit( t_platform );
   jsonInit();
   eventsInit();
   logInit();
+  bool safe = bootGuard();
+  deviceSetSafeMode( safe );
   initServices();
-  initCatalog();
+  deviceLoadSettings();
+  initCatalog( safe );
+  initLink();
   runtimeInit();
   ioschedReset();
-  coreLoadFallback( NULL );
+  configsBoot( safe );
+  if ( safe ) {
+
+    statledSetMode( STATLED_SAFE );
+  }
   hal_button_t btn;
   if ( HAL_WAKE_BUTTON == halWakeCause( &btn ) ) {
 
     buttonsWake( btn );  // the press that woke the device counts (PLAN §3.7 step 10)
   }
   safetyBootDone();
-  logWrite( HAL_LOG_INFO, "CaznicOS %s started", m_platform.fwVersion ? m_platform.fwVersion : "" );
+  logWrite( HAL_LOG_INFO, "CaznicOS %s started%s", t_platform->fwVersion ? t_platform->fwVersion : "", safe ? " in safe mode" : "" );
   return ERR_OK;
 }
 
 void coreShutdown( void ) {
 
+  telemetryShutdown();
+  xferShutdown();
+  frameShutdown();
   runtimeShutdown();
   catalogShutdown();
   drvRegistryInit();
@@ -162,4 +208,15 @@ void ioStep( void ) {
   ntcStep();
   ioschedStep();
   ledsStep();
+}
+
+void linkStep( void ) {
+
+  protoStep();
+  configsStep();
+  telemetryStep();
+  xferStep();
+  runtimeCollect();
+  frameFlush();
+  deviceStep( frameIdle() );
 }

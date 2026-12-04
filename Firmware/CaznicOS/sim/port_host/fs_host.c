@@ -169,3 +169,23 @@ err_t halFsFormat( void ) {
   }
   return ERR_OK;
 }
+
+void halHostDropFs( void ) {
+
+  static const char * const kDirs[] = { "/cfg", "/drv", "/sys" };
+  char                      path[kPathMax];
+  if ( !m_root[0] ) {
+
+    return;
+  }
+  halFsFormat();
+  for ( size_t k = 0; k < sizeof kDirs / sizeof kDirs[0]; ++k ) {
+
+    if ( mapPath( kDirs[k], path ) ) {
+
+      rmdir( path );
+    }
+  }
+  rmdir( m_root );
+  m_root[0] = 0;
+}

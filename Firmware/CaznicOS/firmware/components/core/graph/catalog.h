@@ -20,6 +20,7 @@ struct catalog_entry {
   void *              model;      // drivers: the loaded driver
   void ( *freeModel )( void * t_model );
   uint32_t            busMaxHz;   // drivers: highest I2C clock the device supports (0 = no limit)
+  uint32_t            busMinHz;   // drivers: slowest I2C clock at which its sequences fit their time budgets
   uint16_t            refs;       // compiled graphs holding the entry
   bool                retired;    // no longer listed; freed when refs drops to 0
 };
@@ -34,6 +35,7 @@ typedef struct {
   void *              model;       // ownership passes to the catalog (freed with freeModel)
   void ( *freeModel )( void * t_model );
   uint32_t            busMaxHz;    // the driver's i2c.speed (0 = no limit)
+  uint32_t            busMinHz;    // slowest clock at which its sequences fit their time budgets (0 = any)
 } catalog_driver_t;
 
 // Empties the catalog. Native types are registered afterwards by nodesRegister() (nodes/nodes.h).

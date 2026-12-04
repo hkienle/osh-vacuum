@@ -29,14 +29,24 @@ bool jsonGetNum( const cJSON * t_obj, const char * t_key, double * t_out );
 bool jsonGetStr( const cJSON * t_obj, const char * t_key, const char ** t_out );
 bool jsonGetBool( const cJSON * t_obj, const char * t_key, bool * t_out );
 
+// Member t_key of t_obj (case-sensitive), NULL if t_obj is not an object or has no such member.
+const cJSON * jsonGet( const cJSON * t_obj, const char * t_key );
+
 // True if t_item is a number without fractional part.
 bool jsonIsInt( const cJSON * t_item );
 
 // A float as a JSON number with its shortest round-trip decimal form (0.1f prints as 0.1, not 0.100000001).
 cJSON * jsonFloat( float t_v );
 
-// Adds a float to an object (see jsonFloat). Returns the new item.
+// Adds a float to an object (see jsonFloat). Returns the new item, NULL if it could not be added.
 cJSON * jsonAddFloat( cJSON * t_obj, const char * t_key, float t_v );
+
+// cJSON_AddItemToObject that deletes t_item when it cannot be added (the key copy failed or t_obj is NULL), so a
+// failed allocation does not leak the item. Returns false then; t_item must not be used afterwards.
+bool jsonAdd( cJSON * t_obj, const char * t_key, cJSON * t_item );
+
+// The same for arrays: appends t_item or deletes it when t_arr is NULL.
+bool jsonPush( cJSON * t_arr, cJSON * t_item );
 
 // Port value → JSON: num → number, bool → true/false, color → "#RRGGBB", text → UTF-8 string, invalid → null.
 cJSON * jsonFromValue( const value_t * t_v );

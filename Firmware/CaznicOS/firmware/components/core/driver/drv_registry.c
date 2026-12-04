@@ -39,29 +39,45 @@ static err_t enter( drv_model_t * t_m, problems_t * t_problems ) {
   char             type[kTypeMax + 1];
   catalog_driver_t drv = { .type = type, .rev = 1, .vt = &g_drvNodeType, .descriptor = t_m->descriptor,
                            .stateSize = drvNodeStateSize( t_m ), .model = t_m, .freeModel = freeModel,
-                           .busMaxHz = t_m->speedHz };
+                           .busMaxHz = t_m->speedHz, .busMinHz = t_m->minBusHz };
   typeName( t_m->id, type, sizeof type );
   t_m->descriptor = NULL;  // ownership passes to the catalog
   return catalogAddDriver( &drv, t_problems );
 }
 
-static drv_record_t * record( const drv_model_t * t_m, drv_source_t t_src ) {
+// Enters the model in the catalog first; only a driver the catalog accepted gets (or updates) its record. The caller
+// made sure a new id has room. t_bundled (may be NULL) is the bundled file the model came from.
+static err_t registerModel( drv_model_t * t_m, drv_source_t t_src, const core_file_t * t_bundled, problems_t * t_problems ) {
 
-  drv_record_t * r = findRecord( t_m->id );
-  if ( !r && m_count < kMaxRecords ) {
+  drv_record_t rec;
+  memset( &rec, 0, sizeof rec );
+  strCopy( rec.id, sizeof rec.id, t_m->id );
+  strCopy( rec.version, sizeof rec.version, t_m->version );
+  strCopy( rec.name, sizeof rec.name, t_m->name );
+  strCopy( rec.kind, sizeof rec.kind, t_m->kind );
+  rec.source = (uint8_t)t_src;
+  err_t err  = enter( t_m, t_problems );  // the model belongs to the catalog from here on (freed on failure)
+  if ( ERR_OK != err ) {
 
-    r = &m_records[m_count++];
-    memset( r, 0, sizeof *r );
-    strCopy( r->id, sizeof r->id, t_m->id );
+    return err;
   }
-  if ( r ) {
+  drv_record_t * r = findRecord( rec.id );
+  if ( !r ) {
 
-    strCopy( r->version, sizeof r->version, t_m->version );
-    strCopy( r->name, sizeof r->name, t_m->name );
-    strCopy( r->kind, sizeof r->kind, t_m->kind );
-    r->source = (uint8_t)t_src;
+    r  = &m_records[m_count++];
+    *r = rec;
   }
-  return r;
+  strCopy( r->version, sizeof r->version, rec.version );
+  strCopy( r->name, sizeof r->name, rec.name );
+  strCopy( r->kind, sizeof r->kind, rec.kind );
+  r->source = rec.source;
+  if ( t_bundled ) {
+
+    r->bundledText = t_bundled->text;
+    r->bundledLen  = t_bundled->len;
+    strCopy( r->bundledVersion, sizeof r->bundledVersion, rec.version );
+  }
+  return ERR_OK;
 }
 
 void drvRegistryInit( void ) {
@@ -83,11 +99,7 @@ int drvRegistryLoadBundled( const core_file_t * t_files, size_t t_count, problem
     }
     if ( ERR_OK == err ) {
 
-      drv_record_t * r = record( m, DRV_SRC_BUNDLED );
-      r->bundledText   = t_files[k].text;
-      r->bundledLen    = t_files[k].len;
-      strCopy( r->bundledVersion, sizeof r->bundledVersion, m->version );
-      err = enter( m, t_problems );
+      err = registerModel( m, DRV_SRC_BUNDLED, &t_files[k], t_problems );
     }
     else {
 
@@ -121,8 +133,7 @@ err_t drvRegistryInstall( const char * t_text, size_t t_len, bool t_force, drv_i
   strCopy( t_out->id, sizeof t_out->id, m->id );
   strCopy( t_out->version, sizeof t_out->version, m->version );
   t_out->replaced = NULL != old;
-  record( m, DRV_SRC_INSTALLED );
-  return enter( m, t_problems );
+  return registerModel( m, DRV_SRC_INSTALLED, NULL, t_problems );
 }
 
 bool drvRegistryInUse( const char * t_id ) {
@@ -155,8 +166,7 @@ err_t drvRegistryRemove( const char * t_id ) {
     drv_model_t * m = NULL;
     if ( ERR_OK == drvLoad( r->bundledText, r->bundledLen, false, &m, NULL ) ) {
 
-      record( m, DRV_SRC_BUNDLED );
-      return enter( m, NULL );
+      return registerModel( m, DRV_SRC_BUNDLED, NULL, NULL );
     }
   }
   catalogRemove( type );

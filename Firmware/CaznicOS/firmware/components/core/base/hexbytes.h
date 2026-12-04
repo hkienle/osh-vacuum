@@ -7,6 +7,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Value of a hex digit (0–9, a–f, A–F), -1 for any other character.
+int hexDigit( char t_c );
+
 // Parses space-separated (or unseparated) hex byte pairs. "??" is a wildcard: the byte is 0 and its t_mask entry 0
 // (t_mask may be NULL when wildcards are not allowed). Returns false on syntax errors or more than t_max bytes.
 bool hexParse( const char * t_s, uint8_t * t_out, uint8_t * t_mask, size_t t_max, size_t * t_n );

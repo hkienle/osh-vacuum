@@ -1,7 +1,8 @@
 // test_drv_node.c – Driver nodes in a running graph (PLAN §3.8, §4.3, §5.4, §5.6): the io scheduler starts, polls
 // and writes them on the simulated bus; outputs reach the graph; inputs and live parameters reach the device with
 // rate limits; three failed polls make a node `missing` and it comes back by itself; start failures retry; swaps
-// stop removed nodes and carry kept ones; display nodes flush only changed content; bus settings follow the graph.
+// stop removed nodes and carry kept ones; display nodes flush only changed content; bus settings follow the graph;
+// hot plug: probes notice silent nodes, a replugged device is initialised again, a stuck bus is clocked free.
 #include <math.h>
 #include <string.h>
 
@@ -125,6 +126,23 @@ static void test_start_poll_and_publish( void ) {
   TEST_ASSERT_EQUAL_HEX8( 1, s_dev.regs[0x21] );
 }
 
+// A colour output beyond 24 bits is no colour: the output becomes invalid (a cast of such a float is undefined).
+static void test_colour_output_out_of_range( void ) {
+
+  install( "{'driver':1,'id':'tc','version':'1.0.0','name':'TC','summary':'S','category':'sensor','i2c':{'addr':['0x44']},"
+           "'outputs':[{'id':'c','name':'C','type':'color'}],'init':[],'poll':{'every_ms':20,'ops':[{'w':'10','r':1,'to':'d'},"
+           "{'set':{'c':'u8(d,0) == 1 ? -1 : u8(d,0) == 2 ? 16777216 * 16777216 * 16777216 : 0xFF5A00'}}]}}" );
+  load( HEAD "'nodes':[{'id':'s','type':'drv:tc'}],'links':[]}" );
+  runMs( 100 );
+  GRAPH_EXPECT( "s.c", "'#FF5A00'" );
+  s_dev.regs[0x10] = 1;
+  runMs( 40 );
+  GRAPH_EXPECT( "s.c", "null" );
+  s_dev.regs[0x10] = 2;
+  runMs( 40 );
+  GRAPH_EXPECT( "s.c", "null" );
+}
+
 static void test_inputs_reach_the_device_rate_limited( void ) {
 
   load( HEAD "'nodes':[{'id':'s','type':'drv:tn'}],'links':[]}" );
@@ -158,8 +176,8 @@ static void test_missing_after_three_failed_polls_and_back( void ) {
   TEST_ASSERT_EQUAL_UINT8( NODE_MISSING, node( "s" )->status );
   TEST_ASSERT_TRUE( node( "s" )->hasErr );
   TEST_ASSERT_EQUAL_STRING( "nack", node( "s" )->err.code );
-  TEST_ASSERT_EQUAL_STRING( "poll", node( "s" )->err.seq );
-  TEST_ASSERT_EQUAL_STRING( "poll/0", node( "s" )->err.op );
+  TEST_ASSERT_EQUAL_STRING( "probe", node( "s" )->err.seq );  // after the failed poll only probes run
+  TEST_ASSERT_EQUAL_STRING( "no answer from 0x44", node( "s" )->err.msg );
   GRAPH_EXPECT( "s.val", "null" );
   // re-probed every second; init runs again when it answers
   s_dev.regs[0x01] = 0xEE;
@@ -270,11 +288,12 @@ static void test_display_flushes_only_changes( void ) {
   uint32_t n = fakeI2cXfers();
   TEST_ASSERT_TRUE( n >= 3 + 1 + 16 );  // init (3), window, 512 bytes in 16 chunks
   runMs( 500 );
-  TEST_ASSERT_EQUAL_UINT32( n, fakeI2cXfers() );  // unchanged: nothing sent
+  TEST_ASSERT_EQUAL_UINT32( n + 1, fakeI2cXfers() );  // unchanged: only the presence probe
+  TEST_ASSERT_EQUAL_UINT8( 0, fakeI2cLogAt( fakeI2cLogCount() - 1 )->wn );
   graphEnvSet( "d.line1", "'World'" );
   graphEnvSet( "d.line2", "'x'" );
   runMs( 300 );
-  TEST_ASSERT_EQUAL_UINT32( n + 17, fakeI2cXfers() );  // one flush (max 10 per second, both changes in one)
+  TEST_ASSERT_EQUAL_UINT32( n + 1 + 17, fakeI2cXfers() );  // one flush (max 10 per second, both changes in one)
   // the live contrast parameter runs the write sequence
   uint32_t   gen = 0;
   problem_t  items[4];
@@ -302,10 +321,128 @@ static void test_multiplexer_channel( void ) {
   TEST_ASSERT_EQUAL_UINT32( 50000, halHostBoard()->i2cSpeed );
 }
 
+// A configuration whose bus is slower than a driver needs for its time budgets gets an `i2c_speed` warning: by its own
+// clock setting or because a slow device lowers the whole bus.
+static void test_bus_speed_warning( void ) {
+
+  TEST_ASSERT_EQUAL_INT( 0, drvRegistryLoadBundled( g_embeddedDrivers, g_embeddedDriverCount, NULL ) );
+  const char * oled = "'nodes':[{'id':'d','type':'drv:ssd1306_128x64'}],'links':[]}";
+  char         json[400];
+  snprintf( json, sizeof json, HEAD "'i2c':{'speed':400000},%s", oled );
+  TEST_ASSERT_FALSE( problemsHasRule( graphEnvValidate( json ), "i2c_speed" ) );
+  snprintf( json, sizeof json, HEAD "'i2c':{'speed':100000},%s", oled );
+  TEST_ASSERT_TRUE( problemsHasRule( graphEnvValidate( json ), "i2c_speed" ) );
+  snprintf( json, sizeof json, HEAD "'nodes':[{'id':'d','type':'drv:ssd1306_128x64'},{'id':'io','type':'drv:pcf8574'}],"
+                                    "'links':[]}" );
+  const problems_t * p = graphEnvValidate( json );
+  TEST_ASSERT_TRUE( problemsHasRule( p, "i2c_speed" ) );  // the PCF8574 (100 kHz) slows the bus for the display
+  TEST_ASSERT_EQUAL_UINT16( 0, p->errors );
+}
+
+// The first transaction after t_from that carries data (probes have none).
+static const fake_xfer_t * firstData( size_t t_from ) {
+
+  for ( size_t k = t_from; k < fakeI2cLogCount(); ++k ) {
+
+    if ( fakeI2cLogAt( k )->wn || fakeI2cLogAt( k )->rn ) {
+
+      return fakeI2cLogAt( k );
+    }
+  }
+  return NULL;
+}
+
+static void test_quick_replug_runs_init_again( void ) {
+
+  load( HEAD "'nodes':[{'id':'s','type':'drv:tn','params':{'mode':3}}],'links':[]}" );
+  runMs( 60 );
+  TEST_ASSERT_EQUAL_HEX8( 3, s_dev.regs[0x01] );
+  // unplugged for one poll only, then back with power-on register values
+  fakeI2cSetPresent( -1, 0x44, false );
+  runMs( 25 );
+  TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "s" )->status );
+  s_dev.regs[0x01] = 0;
+  fakeI2cSetPresent( -1, 0x44, true );
+  fakeI2cLogClear();
+  runMs( 60 );
+  TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "s" )->status );
+  TEST_ASSERT_EQUAL_HEX8( 3, s_dev.regs[0x01] );  // init ran again
+  const fake_xfer_t * first = firstData( 0 );
+  TEST_ASSERT_NOT_NULL( first );
+  TEST_ASSERT_EQUAL_HEX8( 0x01, first->w[0] );  // before any poll
+  GRAPH_EXPECT( "s.val", "42" );
+}
+
+static void test_unplugged_display_is_noticed_and_comes_back( void ) {
+
+  static fake_regs_t oled;
+  memset( &oled, 0, sizeof oled );
+  TEST_ASSERT_EQUAL_INT( 0, drvRegistryLoadBundled( g_embeddedDrivers, g_embeddedDriverCount, NULL ) );
+  TEST_ASSERT_TRUE( fakeI2cAdd( -1, 0x3C, fakeRegsXfer, &oled ) );
+  load( HEAD "'nodes':[{'id':'d','type':'drv:ssd1306_128x32'}],'links':[]}" );
+  graphEnvSet( "d.line1", "'Hello'" );
+  runMs( 100 );
+  TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "d" )->status );
+  // nothing to draw, but the probe notices the unplug: three failed probes, 0.5 s apart
+  fakeI2cSetPresent( -1, 0x3C, false );
+  runMs( 1000 );
+  TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "d" )->status );
+  runMs( 1000 );
+  TEST_ASSERT_EQUAL_UINT8( NODE_MISSING, node( "d" )->status );
+  TEST_ASSERT_EQUAL_STRING( "no answer from 0x3C", node( "d" )->err.msg );
+  // replugged: init and a full flush of the current content within the 1 s retry
+  memset( &oled, 0, sizeof oled );
+  fakeI2cSetPresent( -1, 0x3C, true );
+  fakeI2cLogClear();
+  runMs( 1100 );
+  TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "d" )->status );
+  TEST_ASSERT_TRUE( oled.writes > 512 );  // init commands and the whole framebuffer
+}
+
+static void test_multiplexer_replug_and_power_cycle( void ) {
+
+  fakeI2cRemove( -1, 0x44 );
+  fakeI2cSetMux( 0x70 );
+  TEST_ASSERT_TRUE( fakeI2cAdd( 1, 0x44, fakeRegsXfer, &s_dev ) );
+  load( HEAD "'i2c':{'mux':'0x70'},'nodes':[{'id':'s','type':'drv:tn','params':{'mux_ch':1}}],'links':[]}" );
+  runMs( 60 );
+  TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "s" )->status );
+  // the multiplexer loses power (all channels off): the next transaction selects the channel again
+  fakeI2cSetMux( 0x70 );
+  uint32_t errors = i2cbusErrors();
+  runMs( 100 );
+  TEST_ASSERT_EQUAL_UINT32( errors, i2cbusErrors() );
+  TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "s" )->status );
+  // the sensor behind channel 1 is unplugged and plugged back
+  fakeI2cSetPresent( 1, 0x44, false );
+  runMs( 200 );
+  TEST_ASSERT_EQUAL_UINT8( NODE_MISSING, node( "s" )->status );
+  s_dev.regs[0x01] = 0xEE;
+  fakeI2cSetPresent( 1, 0x44, true );
+  runMs( 1100 );
+  TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "s" )->status );
+  TEST_ASSERT_EQUAL_HEX8( 0, s_dev.regs[0x01] );
+  GRAPH_EXPECT( "s.val", "42" );
+}
+
+static void test_stuck_bus_is_recovered( void ) {
+
+  load( HEAD "'nodes':[{'id':'s','type':'drv:tn'}],'links':[]}" );
+  runMs( 1100 );
+  TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "s" )->status );
+  halHostBoard()->i2cSdaStuck = true;  // a device cut off mid-byte holds SDA low
+  runMs( 100 );
+  TEST_ASSERT_FALSE( halHostBoard()->i2cSdaStuck );
+  TEST_ASSERT_EQUAL_UINT32( 1, i2cbusRecoveries() );
+  TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "s" )->status );
+  GRAPH_EXPECT( "s.val", "42" );
+}
+
 int main( void ) {
 
   UNITY_BEGIN();
   RUN_TEST( test_start_poll_and_publish );
+  RUN_TEST( test_colour_output_out_of_range );
   RUN_TEST( test_inputs_reach_the_device_rate_limited );
   RUN_TEST( test_missing_after_three_failed_polls_and_back );
   RUN_TEST( test_start_failures );
@@ -314,5 +451,10 @@ int main( void ) {
   RUN_TEST( test_retired_graph_waits_for_io_stop );
   RUN_TEST( test_display_flushes_only_changes );
   RUN_TEST( test_multiplexer_channel );
+  RUN_TEST( test_bus_speed_warning );
+  RUN_TEST( test_quick_replug_runs_init_again );
+  RUN_TEST( test_unplugged_display_is_noticed_and_comes_back );
+  RUN_TEST( test_multiplexer_replug_and_power_cycle );
+  RUN_TEST( test_stuck_bus_is_recovered );
   return UNITY_END();
 }

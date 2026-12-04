@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "base/hexbytes.h"
+
 static const char * const kTypeNames[VAL_TYPE_COUNT] = { "num", "bool", "color", "text" };
 
 value_t valueNum( float t_v ) {
@@ -145,14 +147,6 @@ value_t valueConvert( const value_t * t_src, val_type_t t_to, const value_fmt_t 
     out = valueBool( t_src->num >= 0.5f );
   }
   return out;
-}
-
-static int hexDigit( char t_c ) {
-
-  if ( t_c >= '0' && t_c <= '9' ) return t_c - '0';
-  if ( t_c >= 'a' && t_c <= 'f' ) return t_c - 'a' + 10;
-  if ( t_c >= 'A' && t_c <= 'F' ) return t_c - 'A' + 10;
-  return -1;
 }
 
 bool valueColorParse( const char * t_s, uint32_t * t_out ) {

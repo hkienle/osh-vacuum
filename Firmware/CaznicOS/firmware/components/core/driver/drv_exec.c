@@ -84,6 +84,11 @@ static void wait( run_t * t_r, uint32_t t_us ) {
 
 static err_t eval( run_t * t_r, const drv_op_t * t_op, uint16_t t_expr, double * t_out ) {
 
+  if ( t_expr >= t_r->m->exprCount ) {
+
+    *t_out = NAN;
+    return fail( t_r, t_op, ERR_RANGE, "internal: no expression %u", (unsigned)t_expr );
+  }
   const drv_expr_t * e = &t_r->m->exprs[t_expr];
   if ( ERR_OK != exprEval( t_r->m->code + e->off, e->len, &t_r->env, t_out ) ) {
 
@@ -93,8 +98,25 @@ static err_t eval( run_t * t_r, const drv_op_t * t_op, uint16_t t_expr, double *
 }
 
 // Fills t_out with the bytes of template t_tpl; returns the byte count (0 on an error, reported).
+// A template value as the low 32 bits of its integer part (two's complement, so -1 is FFFFFFFF); NaN and infinity
+// give 0. Defined for every double, unlike a cast of a value beyond the integer range.
+static uint32_t wire32( double t_v ) {
+
+  if ( !isfinite( t_v ) ) {
+
+    return 0;
+  }
+  double w = fmod( trunc( t_v ), 4294967296.0 );
+  return (uint32_t)( w < 0 ? w + 4294967296.0 : w );
+}
+
 static size_t build( run_t * t_r, const drv_op_t * t_op, uint16_t t_tpl, uint8_t * t_out ) {
 
+  if ( t_tpl >= t_r->m->tplCount ) {
+
+    fail( t_r, t_op, ERR_RANGE, "internal: no template %u", (unsigned)t_tpl );
+    return 0;
+  }
   const drv_tpl_t * tpl = &t_r->m->tpls[t_tpl];
   size_t            n   = 0;
   for ( uint8_t k = 0; k < tpl->count; ++k ) {
@@ -110,8 +132,7 @@ static size_t build( run_t * t_r, const drv_op_t * t_op, uint16_t t_tpl, uint8_t
 
       return 0;
     }
-    uint32_t u = isfinite( v ) ? (uint32_t)(int64_t)v : 0;
-    n += hexEncode( (hex_enc_t)s->enc, u, &t_out[n] );
+    n += hexEncode( (hex_enc_t)s->enc, wire32( v ), &t_out[n] );
   }
   return n;
 }
@@ -189,6 +210,10 @@ static err_t sendChunks( run_t * t_r, const drv_op_t * t_o, const uint8_t * t_sr
 
   uint8_t w[kI2cXferMax];
   size_t  prefix = build( t_r, t_o, t_o->tpl2, w );
+  if ( 0 == prefix ) {
+
+    return ERR_RANGE;  // reported by build: never send pixel data without its prefix
+  }
   for ( size_t off = 0; off < t_n; off += t_o->n ) {
 
     size_t len = t_n - off < t_o->n ? t_n - off : t_o->n;

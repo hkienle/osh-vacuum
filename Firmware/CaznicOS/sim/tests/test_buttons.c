@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "base/events.h"
+#include "link_env.h"
 #include "services/buttons.h"
 #include "sim_harness.h"
 #include "unity.h"
@@ -88,22 +89,11 @@ static void test_virtual_press_expires( void ) {
 
 static void test_events( void ) {
 
-  event_t e;
-  while ( eventsTake( &e ) ) {
-  }
+  linkEnvOpen( LINK_USB );
+  cJSON_Delete( linkEnvOk( LINK_USB, "{'cmd':'hello'}" ) );
   buttonsVirtual( BTN_PLUS, true );
   harnessRun( 30 );
-  bool seen = false;
-  while ( eventsTake( &e ) ) {
-
-    if ( EVT_BUTTON == e.kind ) {
-
-      TEST_ASSERT_EQUAL_STRING( "plus", e.a );
-      TEST_ASSERT_EQUAL_INT32( 1, e.n1 );
-      TEST_ASSERT_EQUAL_INT32( 1, e.n2 );  // virtual
-      seen = true;
-    }
-  }
+  bool seen = NULL != linkEnvFind( LINK_USB, "{\"t\":\"evt\",\"k\":\"button\",\"btn\":\"plus\",\"down\":true,\"virtual\":true}" );
   TEST_ASSERT_TRUE( seen );
   hal_button_t b;
   TEST_ASSERT_TRUE( buttonParse( "trig", &b ) );

@@ -26,6 +26,7 @@ static const tool_cmd_t kCommands[] = {
   { "check-config", toolCheckConfig, "check-config [--json] <file>...  validate configurations like graph.load" },
   { "check-driver", toolCheckDriver, "check-driver [--json] <file>...  load driver files and run their test vectors" },
   { "catalog", toolCatalog, "catalog [--md]                    print the node catalog (JSON or Markdown)" },
+  { "run", toolRun, "run [--tcp <port>] [--fs <dir>] [--fast]  run the simulated device on stdin/stdout or TCP" },
 };
 
 static void printUsage( void ) {

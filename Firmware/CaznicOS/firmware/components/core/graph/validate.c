@@ -368,6 +368,29 @@ static void warnMotor( validator_t * t_v ) {
   }
 }
 
+// The bus runs at the configured clock, lowered to the slowest device of the graph (as iosched applies it). A driver
+// whose sequences only fit their time budgets at a faster clock would overrun them.
+static void warnBusSpeed( validator_t * t_v ) {
+
+  const config_t * c  = t_v->cfg;
+  uint32_t         hz = c->i2cSpeed;
+  for ( uint16_t k = 0; k < c->nodeCount; ++k ) {
+
+    const catalog_entry_t * e = c->nodes[k].entry;
+    hz                        = e && e->busMaxHz && e->busMaxHz < hz ? e->busMaxHz : hz;
+  }
+  for ( uint16_t k = 0; k < c->nodeCount; ++k ) {
+
+    const catalog_entry_t * e = c->nodes[k].entry;
+    if ( e && e->isDriver && e->busMinHz > hz ) {
+
+      report( t_v, SEV_WARNING, "i2c_speed", c->nodes[k].id,
+              "\"%s\" needs the I2C bus at %u kHz or faster to keep its timing; it runs at %u kHz", c->nodes[k].id,
+              (unsigned)( e->busMinHz / 1000 ), (unsigned)( hz / 1000 ) );
+    }
+  }
+}
+
 static void addWarnings( validator_t * t_v ) {
 
   const config_t * c      = t_v->cfg;
@@ -386,6 +409,7 @@ static void addWarnings( validator_t * t_v ) {
     }
   }
   warnMotor( t_v );
+  warnBusSpeed( t_v );
   if ( railMa > kRailBudgetMa ) {
 
     report( t_v, SEV_WARNING, "rail_budget", NULL, "Qwiic devices draw about %.0f mA (3V3_EXT budget %d mA)", railMa,

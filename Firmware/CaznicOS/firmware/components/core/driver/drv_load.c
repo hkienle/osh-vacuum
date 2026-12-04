@@ -38,6 +38,7 @@ uint16_t drvAddString( drv_build_t * t_b, const char * t_s ) {
   size_t n = strlen( t_s ) + 1;
   if ( t_b->strLen + n > 0xFFFF ) {
 
+    drvFail( t_b, "", 0, "more than 64 kB of names, paths and messages" );
     return 0;
   }
   if ( t_b->strLen + n > t_b->strCap ) {
@@ -46,6 +47,7 @@ uint16_t drvAddString( drv_build_t * t_b, const char * t_s ) {
     char *   next = memAlloc( cap, MEM_BIG );
     if ( !next ) {
 
+      drvFail( t_b, "", 0, "out of memory" );
       return 0;
     }
     memcpy( next, t_b->m->strings, t_b->strLen );
@@ -70,13 +72,21 @@ bool drvParseAddr( const cJSON * t_v, uint8_t * t_out ) {
   return true;
 }
 
-static const cJSON * get( const cJSON * t_o, const char * t_k ) { return cJSON_GetObjectItemCaseSensitive( t_o, t_k ); }
+bool drvMembers( drv_build_t * t_b, const cJSON * t_v, const char * t_path, const char * t_what ) {
 
-// Checks a string member: required or not, length range in UTF-8 characters, and an optional id pattern.
+  if ( t_v && !cJSON_IsObject( t_v ) ) {
+
+    drvFail( t_b, t_path, 0, "must be an object of %s", t_what );
+    return false;
+  }
+  return true;
+}
+
+// Checks a string member: required or not, 1 to t_max UTF-8 characters.
 static const char * needString( drv_build_t * t_b, const cJSON * t_o, const char * t_key, const char * t_path,
                                 size_t t_max, bool t_required ) {
 
-  const cJSON * v = get( t_o, t_key );
+  const cJSON * v = jsonGet( t_o, t_key );
   if ( !v ) {
 
     if ( t_required ) {
@@ -174,7 +184,7 @@ static void checkHeader( drv_build_t * t_b ) {
 
   const cJSON * r  = t_b->root;
   drv_model_t * m  = t_b->m;
-  const cJSON * fv = get( r, "driver" );
+  const cJSON * fv = jsonGet( r, "driver" );
   if ( !cJSON_IsNumber( fv ) || 1 != fv->valueint ) {
 
     drvFail( t_b, "/driver", 0, "\"driver\" must be 1 (the format version)" );
@@ -232,29 +242,29 @@ static uint8_t readAddrs( drv_build_t * t_b, const cJSON * t_arr, const char * t
 
 static void checkI2c( drv_build_t * t_b ) {
 
-  const cJSON * i2c  = get( t_b->root, "i2c" );
-  const cJSON * addr = get( i2c, "addr" );
+  const cJSON * i2c  = jsonGet( t_b->root, "i2c" );
+  const cJSON * addr = jsonGet( i2c, "addr" );
   if ( !cJSON_IsObject( i2c ) || !cJSON_IsArray( addr ) || 0 == cJSON_GetArraySize( addr ) ) {
 
     drvFail( t_b, "/i2c", 0, "\"i2c\" needs \"addr\": a list of at least one address" );
     return;
   }
   t_b->m->addrCount = readAddrs( t_b, addr, "addr", t_b->m->addrs, kDrvMaxAddrs );
-  if ( get( i2c, "aux" ) ) {
+  if ( jsonGet( i2c, "aux" ) ) {
 
-    t_b->m->auxCount = readAddrs( t_b, get( i2c, "aux" ), "aux", t_b->m->aux, kDrvMaxAux );
+    t_b->m->auxCount = readAddrs( t_b, jsonGet( i2c, "aux" ), "aux", t_b->m->aux, kDrvMaxAux );
   }
   double speed = jsonNum( i2c, "speed", 400000 );
   double ma    = jsonNum( i2c, "current_ma", 0 );
-  if ( speed < 10000 || speed > 1000000 ) {
+  if ( speed < kI2cDevMinHz || speed > kI2cBusMaxHz ) {
 
-    drvFail( t_b, "/i2c/speed", 0, "speed must be between 10000 and 1000000 Hz" );
+    drvFail( t_b, "/i2c/speed", 0, "speed must be between %d and %d Hz", kI2cDevMinHz, kI2cBusMaxHz );
   }
   if ( ma < 0 || ma > 250 ) {
 
     drvFail( t_b, "/i2c/current_ma", 0, "current_ma must be between 0 and 250" );
   }
-  t_b->m->speedHz = speed >= 10000 && speed <= 1000000 ? (uint32_t)speed : 400000u;
+  t_b->m->speedHz = speed >= kI2cDevMinHz && speed <= kI2cBusMaxHz ? (uint32_t)speed : 400000u;
 }
 
 // ---------------------------------------------------------------- names
@@ -305,7 +315,7 @@ static void readParams( drv_build_t * t_b ) {
   static const char * const kTypes[] = { "num", "bool", "enum", "color" };
   const cJSON *             it;
   int                       k = 0;
-  cJSON_ArrayForEach( it, get( t_b->root, "params" ) ) {
+  cJSON_ArrayForEach( it, jsonGet( t_b->root, "params" ) ) {
 
     char path[32];
     snprintf( path, sizeof path, "/params/%d", k++ );
@@ -367,7 +377,7 @@ static void readPort( drv_build_t * t_b, const cJSON * t_port, bool t_input, con
   strCopy( p->id, sizeof p->id, id );
   p->type = (uint8_t)type;
   p->def  = VAL_NUM == type ? NAN : 0;
-  if ( t_input && get( t_port, "default" ) && !portNumber( get( t_port, "default" ), p->type, &p->def ) ) {
+  if ( t_input && jsonGet( t_port, "default" ) && !portNumber( jsonGet( t_port, "default" ), p->type, &p->def ) ) {
 
     drvFail( t_b, t_path, 0, "the default does not fit the port type" );
   }
@@ -381,7 +391,7 @@ static void readPorts( drv_build_t * t_b ) {
 
     int           k = 0;
     const cJSON * it;
-    cJSON_ArrayForEach( it, get( t_b->root, kKeys[dir] ) ) {
+    cJSON_ArrayForEach( it, jsonGet( t_b->root, kKeys[dir] ) ) {
 
       char path[32];
       snprintf( path, sizeof path, "/%s/%d", kKeys[dir], k++ );
@@ -393,7 +403,12 @@ static void readPorts( drv_build_t * t_b ) {
 static void readSafe( drv_build_t * t_b ) {
 
   const cJSON * it;
-  cJSON_ArrayForEach( it, get( t_b->root, "safe" ) ) {
+  const cJSON * safe = jsonGet( t_b->root, "safe" );
+  if ( !drvMembers( t_b, safe, "/safe", "input id → value" ) ) {
+
+    return;
+  }
+  cJSON_ArrayForEach( it, safe ) {
 
     char path[48];
     snprintf( path, sizeof path, "/safe/%.16s", it->string );
@@ -415,7 +430,12 @@ static void readSafe( drv_build_t * t_b ) {
 static void readVars( drv_build_t * t_b ) {
 
   const cJSON * it;
-  cJSON_ArrayForEach( it, get( t_b->root, "vars" ) ) {
+  const cJSON * vars = jsonGet( t_b->root, "vars" );
+  if ( !drvMembers( t_b, vars, "/vars", "name → initial number" ) ) {
+
+    return;
+  }
+  cJSON_ArrayForEach( it, vars ) {
 
     char path[48];
     snprintf( path, sizeof path, "/vars/%.16s", it->string );
@@ -450,13 +470,13 @@ static void displayInputs( drv_model_t * t_m ) {
 
 static void readDisplay( drv_build_t * t_b ) {
 
-  const cJSON * d = get( t_b->root, "display" );
+  const cJSON * d = jsonGet( t_b->root, "display" );
   drv_model_t * m = t_b->m;
   if ( !d ) {
 
     return;
   }
-  if ( get( t_b->root, "inputs" ) ) {
+  if ( jsonGet( t_b->root, "inputs" ) ) {
 
     drvFail( t_b, "/inputs", 0, "a display driver gets the standard display inputs; do not declare inputs" );
   }
@@ -469,7 +489,7 @@ static void readDisplay( drv_build_t * t_b ) {
 
     drvFail( t_b, "/display", 0, "layout must be \"pages\" and max_fps 1–30" );
   }
-  if ( !cJSON_IsArray( get( d, "flush" ) ) ) {
+  if ( !cJSON_IsArray( jsonGet( d, "flush" ) ) ) {
 
     drvFail( t_b, "/display/flush", 0, "a display needs a \"flush\" sequence" );
   }
@@ -483,8 +503,8 @@ static void readDisplay( drv_build_t * t_b ) {
 
 static void readTiming( drv_build_t * t_b ) {
 
-  const cJSON * poll  = get( t_b->root, "poll" );
-  const cJSON * write = get( t_b->root, "write" );
+  const cJSON * poll  = jsonGet( t_b->root, "poll" );
+  const cJSON * write = jsonGet( t_b->root, "write" );
   if ( poll ) {
 
     double every = jsonNum( poll, "every_ms", 0 );
@@ -503,7 +523,7 @@ static void readTiming( drv_build_t * t_b ) {
     }
     t_b->m->writeMinMs = minMs > 0 && minMs <= 60000 ? (uint32_t)minMs : 0;
   }
-  if ( !cJSON_IsArray( get( t_b->root, "init" ) ) ) {
+  if ( !cJSON_IsArray( jsonGet( t_b->root, "init" ) ) ) {
 
     drvFail( t_b, "/init", 0, "\"init\" is required (an op list, may be empty)" );
   }
@@ -512,7 +532,12 @@ static void readTiming( drv_build_t * t_b ) {
 static void readNamedSeqs( drv_build_t * t_b ) {
 
   const cJSON * it;
-  cJSON_ArrayForEach( it, get( t_b->root, "seq" ) ) {
+  const cJSON * seq = jsonGet( t_b->root, "seq" );
+  if ( !drvMembers( t_b, seq, "/seq", "name → op list" ) ) {
+
+    return;
+  }
+  cJSON_ArrayForEach( it, seq ) {
 
     char path[48];
     snprintf( path, sizeof path, "/seq/%.16s", it->string );
@@ -558,7 +583,7 @@ static void loadAll( drv_build_t * t_b, bool t_keepTests ) {
     drvAnalyse( t_b );
     drvBuildDescriptor( t_b );
   }
-  const cJSON * tests = get( t_b->root, "tests" );
+  const cJSON * tests = jsonGet( t_b->root, "tests" );
   if ( tests && !cJSON_IsArray( tests ) ) {
 
     drvFail( t_b, "/tests", 0, "\"tests\" must be a list of test vectors" );
@@ -583,6 +608,14 @@ static void syntaxError( problems_t * t_p, const char * t_text ) {
   problemSetPath( p, "", col );
 }
 
+// cJSON leaves items out when an allocation fails, so whatever was built (and reported) is not the driver.
+static err_t outOfMemory( problems_t * t_p, const problems_t * t_before ) {
+
+  *t_p = *t_before;
+  problemSetPath( problemsAdd( t_p, SEV_ERROR, "driver", "Not enough memory to load the driver" ), "", 0 );
+  return ERR_NO_MEMORY;
+}
+
 err_t drvLoad( const char * t_text, size_t t_len, bool t_keepTests, drv_model_t ** t_out, problems_t * t_problems ) {
 
   problem_t  local[4];
@@ -598,24 +631,22 @@ err_t drvLoad( const char * t_text, size_t t_len, bool t_keepTests, drv_model_t 
     problemSetPath( problemsAdd( t_problems, SEV_ERROR, "driver", "Driver file larger than %d bytes", kMaxDriverBytes ), "", 0 );
     return ERR_TOO_LARGE;
   }
-  cJSON *       root = jsonParse( t_text, t_len );
-  drv_model_t * m    = root ? memCalloc( sizeof *m, MEM_BIG ) : NULL;
-  if ( !root || !cJSON_IsObject( root ) || !m ) {
+  problems_t    before = *t_problems;
+  uint32_t      failed = memFailCount();
+  cJSON *       root   = jsonParse( t_text, t_len );
+  drv_model_t * m      = root ? memCalloc( sizeof *m, MEM_BIG ) : NULL;
+  drv_build_t * b      = m ? memCalloc( sizeof *b, MEM_BIG ) : NULL;
+  err_t         err    = ERR_INVALID_DRIVER;
+  if ( !root && failed == memFailCount() ) syntaxError( t_problems, t_text );
+  else if ( root && !cJSON_IsObject( root ) ) problemSetPath( problemsAdd( t_problems, SEV_ERROR, "driver", "A driver file is a JSON object" ), "", 0 );
+  else if ( b ) {
 
-    if ( !root ) syntaxError( t_problems, t_text );
-    else problemSetPath( problemsAdd( t_problems, SEV_ERROR, "driver", "A driver file is a JSON object" ), "", 0 );
-    cJSON_Delete( root );
-    memFree( m );
-    return ERR_INVALID_DRIVER;
-  }
-  drv_build_t * b = memCalloc( sizeof *b, MEM_BIG );
-  if ( b ) {
-
-    b->m = m, b->p = t_problems, b->root = root, b->pageSlot = 0xFF;
+    b->m = m, b->p = t_problems, b->root = root;
     drvAddString( b, "" );  // offset 0 = empty string
     loadAll( b, t_keepTests );
+    err = b->errors ? ERR_INVALID_DRIVER : ERR_OK;
   }
-  err_t err = !b ? ERR_NO_MEMORY : b->errors ? ERR_INVALID_DRIVER : ERR_OK;
+  err = failed != memFailCount() ? outOfMemory( t_problems, &before ) : err;
   memFree( b );
   cJSON_Delete( root );
   if ( ERR_OK != err ) {

@@ -1,0 +1,44 @@
+// cmds.h – The command tables of the link protocol (PLAN §6.3), one per group and file. proto.c dispatches through
+// them; the simulator adds its own table with protoAddCommands.
+#pragma once
+
+#include <stddef.h>
+
+#include "base/err.h"
+#include "link/proto.h"
+
+extern const proto_cmd_t g_cmdSys[];    // cmd_sys.c: hello, ping, sys.*
+extern const size_t      g_cmdSysCount;
+extern const proto_cmd_t g_cmdCfg[];    // cmd_cfg.c: catalog.get, cfg.*
+extern const size_t      g_cmdCfgCount;
+extern const proto_cmd_t g_cmdGraph[];  // cmd_graph.c: graph.*
+extern const size_t      g_cmdGraphCount;
+extern const proto_cmd_t g_cmdLive[];   // cmd_live.c: sub.set, live.read, input.button, override.*, safety.*
+extern const size_t      g_cmdLiveCount;
+extern const proto_cmd_t g_cmdI2c[];    // cmd_i2c.c: i2c.*
+extern const size_t      g_cmdI2cCount;
+extern const proto_cmd_t g_cmdDrv[];    // cmd_drv.c: drv.*
+extern const size_t      g_cmdDrvCount;
+extern const proto_cmd_t g_cmdXfer[];   // cmd_xfer.c: xfer.*
+extern const size_t      g_cmdXferCount;
+
+// Takes the staged upload named by the argument "x" (consuming commands). *t_text is a terminated memAlloc block.
+err_t cmdTakeDocument( proto_req_t * t_req, char ** t_text, size_t * t_len );
+
+// Problem list → error details (with t_err) or, for ERR_OK, the "problems" array of the result (warnings).
+err_t cmdProblems( proto_req_t * t_req, const problems_t * t_problems, err_t t_err );
+
+// ---------------------------------------------------------------- I2C helpers (cmd_i2c.c)
+
+// "addr" as a number or "0x44" text, 0x08–0x77.
+bool cmdArgAddr( proto_req_t * t_req, uint8_t * t_addr );
+
+// Optional "mux_ch" 0–3 (needs a multiplexer in the running configuration); -1 when absent.
+bool cmdArgMuxCh( proto_req_t * t_req, int * t_ch );
+
+// Who owns an address: "system" (INA237, multiplexer) or the id of the running node that claims it on this channel
+// (the main segment counts for every channel). False and "" when nobody.
+bool cmdI2cOwner( int t_muxCh, uint8_t t_addr, char * t_out, size_t t_size );
+
+// ERR_I2C with details {code: nack | bus | timeout, addr} for a failed transaction.
+err_t cmdI2cError( proto_req_t * t_req, err_t t_err, uint8_t t_addr );

@@ -4,11 +4,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "base/json.h"
 #include "base/mem.h"
 #include "fake_i2c.h"
 #include "graph/runtime.h"
+#include "link_env.h"
 #include "test_env.h"
 
 enum { kMaxReplays = 4 };
@@ -22,8 +24,12 @@ static bool          m_lastMotEn;
 
 void harnessSetUp( void ) {
 
+  char root[64];
   m_liveAtStart = memLiveBlocks();
   m_replayCount = 0;
+  snprintf( root, sizeof root, "fs-%ld", (long)getpid() );  // ctest may run test programs in parallel
+  halHostSetFsRoot( root );
+  halFsFormat();
   graphEnvPrepare();
   simDeviceStart();
   halHostSetLogEcho( NULL != getenv( "CAZNIC_LOG" ) );
@@ -33,7 +39,9 @@ void harnessSetUp( void ) {
 
 void harnessTearDown( void ) {
 
+  linkEnvResetAll();
   simDeviceStop();
+  halHostDropFs();
   for ( int k = 0; k < m_replayCount; ++k ) {
 
     cJSON_Delete( m_files[k] );

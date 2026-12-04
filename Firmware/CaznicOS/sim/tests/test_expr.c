@@ -1,4 +1,5 @@
-// test_expr.c – Expression language (PLAN §5.5): parser, precedence, every function, error positions, NaN rules.
+// test_expr.c – Expression language (PLAN §5.5): parser, precedence, every function, error positions, NaN rules,
+// short-circuit evaluation and the parser's limits (length, nesting, stop at the first error).
 // Symbols: numbers a=1.5 b=2 c=-3 x=0x1234 nanv=NaN; buffers d (6 bytes), e (empty).
 #include <math.h>
 #include <string.h>
@@ -212,6 +213,36 @@ static void test_limits( void ) {
   expectError( src, 97, "more than 96 tokens" );
   // 17 nested values on the stack
   expectError( "1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+(1+1))))))))))))))))", 49, "16 stack entries" );
+  // the parser stops at the first error: 2000 '(' (or unary operators) do not recurse 2000 levels
+  static char deep[2100];
+  memset( deep, '(', 2000 );
+  deep[2000] = 0;
+  expectError( deep, 1, "too long" );
+  memset( deep, 0, sizeof deep );
+  memset( deep, '(', 300 );
+  expectError( deep, 41, "nested too deeply" );
+  memset( deep, '-', 300 );
+  expectError( deep, 41, "nested too deeply" );
+  memset( deep, ' ', 401 );
+  expectError( deep, 1, "more than 400 characters" );
+}
+
+static void test_short_circuit( void ) {
+
+  // the unused branch never runs, so guarded decodes do not fail
+  TEST_ASSERT_NUM( 0, eval( "len(d) > 9 ? u8(d, 9) : 0" ), 0 );
+  TEST_ASSERT_NUM( 0x66, eval( "len(d) > 0 ? u8(d, 0) : u8(d, 9)" ), 0 );
+  TEST_ASSERT_NUM( 0, eval( "len(e) > 0 && u8(e, 0) == 1" ), 0 );
+  TEST_ASSERT_NUM( 1, eval( "len(e) == 0 || u8(e, 0) == 1" ), 0 );
+  TEST_ASSERT_NUM( 1, eval( "a && b" ), 0 );  // results are 0 or 1
+  TEST_ASSERT_NUM( 1, eval( "0 || 7" ), 0 );
+  TEST_ASSERT_NUM( 0, eval( "nanv && 1" ), 0 );
+  TEST_ASSERT_NUM( 1, eval( "0 || 0 || 3" ), 0 );
+  TEST_ASSERT_NUM( 0, eval( "1 && 1 && 0" ), 0 );
+  TEST_ASSERT_NUM( 12, eval( "(1 && 0 ? 5 : 6) * 2" ), 0 );
+  TEST_ASSERT_NUM( 3, eval( "a > 1 ? b > 5 ? 1 : 3 : 4" ), 0 );  // nested in the then branch
+  double v;
+  TEST_ASSERT_EQUAL( ERR_RANGE, evalStatus( "len(d) > 0 && u8(d, 9)", &v ) );  // the deciding side still checks
 }
 
 int main( void ) {
@@ -226,5 +257,6 @@ int main( void ) {
   RUN_TEST( test_nan_rules );
   RUN_TEST( test_errors );
   RUN_TEST( test_limits );
+  RUN_TEST( test_short_circuit );
   return UNITY_END();
 }
