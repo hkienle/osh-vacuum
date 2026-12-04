@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import bundled from '../assets/catalog.json';
 import { CatalogIndex } from './catalog';
-import { armSentence, commandsSentence, configReach, driverReach, joinAnd } from './reach';
+import { armSentence, commandsSentence, configReach, driverReach, joinAnd, joinOr } from './reach';
 import { driverHeader, reachText } from '../device/drivers';
+import { sha256Hex, writeBundle } from '../device/package';
 import type { ConfigNode, NodeTypeDescriptor } from '../protocol/messages';
 
 const catalog = new CatalogIndex(bundled as unknown as NodeTypeDescriptor[]);
@@ -60,5 +61,88 @@ describe('what arming lets move', () => {
     expect(joinAnd(['a'])).toBe('a');
     expect(joinAnd(['a', 'b'])).toBe('a and b');
     expect(joinAnd(['a', 'b', 'c'])).toBe('a, b and c');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Code packages (M23): their code is opaque, so the dialogs say what it can reach, never that it is contained.
+
+const WASM = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+
+/** A package bundle with this manifest (id, name, bus objects …), its hash filled in. */
+async function bundle(manifest: Record<string, unknown>): Promise<string> {
+  const full = { driver: 1, version: '1.0.0', period_ms: 20, tests: [{ name: 't' }], ...manifest, code: { abi: 1, wasm_sha256: await sha256Hex(WASM) } };
+  return writeBundle({ manifest: JSON.stringify(full), files: { 'src/a.c': '' }, wasm: WASM });
+}
+
+describe('what a code package can reach (install dialog)', () => {
+  it('code logic only reads its inputs and sets its outputs', async () => {
+    const text = reachText(driverHeader(await bundle({ id: 'demo_counter', name: 'Demo counter', bus: 'none', category: 'logic' })));
+    expect(text).toBe('Demo counter runs its own code. It only reads its inputs and sets its outputs, within a fixed memory and time limit per step.');
+  });
+
+  it('a Qwiic package can command the module at its addresses', async () => {
+    const text = reachText(driverHeader(await bundle({ id: 'imu_fusion', name: 'IMU fusion', bus: 'i2c', category: 'sensor', i2c: { addr: ['0x68', '0x69'] } })));
+    expect(text).toBe('IMU fusion runs its own code and can command the module at I2C address 0x68 or 0x69 on Qwiic: it decides itself what it sends there.');
+  });
+
+  it('a J40 package can command the module on SPI or the UART', async () => {
+    const spi = reachText(driverHeader(await bundle({ id: 'adc_code', name: 'ADC', bus: 'spi', category: 'sensor', spi: { hz: 1000000 } })));
+    expect(spi).toBe('ADC runs its own code and can command the module on J40 (SPI): it decides itself what it sends there.');
+    const uart = reachText(driverHeader(await bundle({ id: 'vesc_code', name: 'VESC', bus: 'uart', category: 'io', uart: { baud: 115200 } })));
+    expect(uart).toBe('VESC runs its own code and can command the module on J40 (UART): it decides itself what it sends there.');
+  });
+
+  it('an actuator package: what it moves, what its code reaches, and what happens when the code fails', async () => {
+    const text = reachText(
+      driverHeader(
+        await bundle({ id: 'demo_servo', name: 'Demo servo', bus: 'i2c', category: 'actuator', i2c: { addr: ['0x40'] }, actuator: { moves: 'the demo servo', safe: ['FD 10'] } }),
+      ),
+    )!;
+    expect(text.startsWith('Demo servo moves the demo servo. The device sends its safe bytes and holds it on STOP')).toBe(true);
+    expect(text).toContain(' Demo servo runs its own code and can command the module at I2C address 0x40 on Qwiic: it decides itself what it sends there. ');
+    expect(text.endsWith('If its code fails or runs too long, the device stops its traffic and sends the safe bytes.')).toBe(true);
+  });
+
+  it('never calls a package sandboxed', async () => {
+    const texts = await Promise.all(
+      [
+        { id: 'a_logic', name: 'A', bus: 'none' },
+        { id: 'b_i2c', name: 'B', bus: 'i2c', i2c: { addr: ['0x10'] } },
+        { id: 'c_spi', name: 'C', bus: 'spi', spi: {} },
+        { id: 'd_uart', name: 'D', bus: 'uart', uart: { baud: 9600 }, actuator: { moves: 'the pump', safe: ['00'] } },
+      ].map(async (m) => reachText(driverHeader(await bundle(m)))),
+    );
+    for (const text of texts) expect(text).not.toMatch(/sandbox/i);
+  });
+
+  it('reads a package manifest like the firmware: every package with a bus commands its module', () => {
+    expect(driverReach({ id: 'x', bus: 'i2c', i2c: { addr: ['0x40'] }, code: { abi: 1 } })).toEqual({ commands: true, bus: 'i2c', code: true, addr: ['0x40'] });
+    expect(driverReach({ id: 'y', bus: 'none', code: { abi: 1 } })).toEqual({ commands: false, bus: 'none', code: true });
+  });
+
+  it('joins addresses with "or"', () => {
+    expect(joinOr(['0x40'])).toBe('0x40');
+    expect(joinOr(['0x40', '0x41', '0x42'])).toBe('0x40, 0x41 or 0x42');
+  });
+});
+
+describe('what arming does not hold: code drivers on Qwiic', () => {
+  const codeDriver: NodeTypeDescriptor = {
+    type: 'drv:imu_fusion', rev: 1, name: 'IMU fusion', category: 'device', summary: 'Fused orientation', source: 'driver',
+    driver: { id: 'imu_fusion', version: '1.0.0', kind: 'sensor', i2c: { addr: ['0x68'] }, commands: true, code: { abi: 1, backend: 'wasm', bytes: 4096, sha256: 'ab'.repeat(32), period_ms: 10 } },
+    inputs: [], outputs: [], params: [], resources: [],
+  };
+  const withCode = new CatalogIndex([...(bundled as unknown as NodeTypeDescriptor[]), codeDriver]);
+
+  it('names the bus: Qwiic for a code driver on I2C', () => {
+    const reach = configReach(nodes('drv:imu_fusion'), withCode);
+    expect(reach.commandsOn).toEqual(['Qwiic']);
+    expect(commandsSentence(reach)).toBe('IMU fusion sends commands to its module on Qwiic whether armed or not.');
+  });
+
+  it('names both buses when modules on Qwiic and J40 send commands', () => {
+    const reach = configReach(nodes('drv:imu_fusion', 'drv:mhz19'), withCode);
+    expect(commandsSentence(reach)).toBe('IMU fusion and MH-Z19 send commands to their modules on Qwiic and J40 whether armed or not.');
   });
 });

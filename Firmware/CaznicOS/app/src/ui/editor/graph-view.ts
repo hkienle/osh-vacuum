@@ -111,6 +111,7 @@ export const CATEGORY_LABEL: Record<NodeCategory, string> = {
   output: 'Output',
   device: 'Qwiic device',
   logic: 'Logic',
+  custom: 'Custom block',
   math: 'Math',
   time: 'Time',
   color_text: 'Color & Text',

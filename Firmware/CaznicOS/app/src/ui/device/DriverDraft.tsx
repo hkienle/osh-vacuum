@@ -83,7 +83,7 @@ export function DriverDraft({ file, onClose }: { file: DriverFile; onClose(): vo
         {check && <CheckReport result={check} />}
 
         <DraftStep n={2} title="Test" text="Runs it against the part on the bus: init and three polls, with a bus trace.">
-          {bus === 'i2c' ? <AddressPicker addresses={addr.options} value={addr.value} onChange={setAddr} /> : <span className={s.mono}>{busLabel(bus)}</span>}
+          {bus === 'i2c' ? <AddressPicker addresses={addr.options} value={addr.value} onChange={setAddr} /> : <span className={s.mono}>{bus === 'none' ? 'no bus' : busLabel(bus)}</span>}
           <Button size="s" disabled={busy !== null || !online || (bus === 'i2c' && !addr.value)} onClick={() => void runTest()}>
             {busy === 'test' ? 'Testing…' : 'Test on device'}
           </Button>
@@ -125,10 +125,17 @@ function useAddress(json: string): [{ options: string[]; value: string }, (addr:
   return [{ options, value: chosen ?? onBus ?? options[0] ?? '' }, setChosen];
 }
 
-/** The bus a driver file's module is on (I2C when the file says nothing readable). */
-function draftBus(json: string): ModuleBus {
+/** The driver file, or the manifest inside a code package (.czpkg); throws when it is not JSON. */
+function draftManifest(json: string): Record<string, unknown> {
+  const raw = JSON.parse(json) as Record<string, unknown>;
+  return typeof raw.czpkg === 'number' && typeof raw.manifest === 'string' ? (JSON.parse(raw.manifest) as Record<string, unknown>) : raw;
+}
+
+/** The bus a driver file's module is on (I2C when the file says nothing readable); "none" for code logic. */
+function draftBus(json: string): ModuleBus | 'none' {
   try {
-    return driverBus(JSON.parse(json) as Parameters<typeof driverBus>[0]) ?? 'i2c';
+    const manifest = draftManifest(json);
+    return driverBus(manifest as Parameters<typeof driverBus>[0]) ?? (manifest.code ? 'none' : 'i2c');
   } catch {
     return 'i2c';
   }
@@ -136,7 +143,7 @@ function draftBus(json: string): ModuleBus {
 
 function driverAddresses(json: string): string[] {
   try {
-    const addr = (JSON.parse(json) as { i2c?: { addr?: unknown } }).i2c?.addr;
+    const addr = (draftManifest(json) as { i2c?: { addr?: unknown } }).i2c?.addr;
     return Array.isArray(addr) ? addr.map((a) => formatAddr(parseAddr(a))) : [];
   } catch {
     return [];

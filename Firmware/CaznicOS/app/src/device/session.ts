@@ -7,7 +7,8 @@
  */
 import type { Platform, Transport } from '../platform';
 import { DeviceClient } from './client';
-import { downloadText, uploadText } from './transfer';
+import { downloadBytes, downloadText, dropSlot, uploadBytes, uploadText } from './transfer';
+import { sha256Hex } from './package';
 import { SerialQueue } from '../lib/serial-queue';
 import { AppError } from '../protocol/errors';
 import {
@@ -301,12 +302,44 @@ export class DeviceSession {
     });
   }
 
+  /**
+   * Uploads a code package, its manifest (`x`) and its module (`wasm`), and runs a consuming command (`drv.check`,
+   * `drv.test`, `drv.install`) with both handles. The module names its SHA-256, so a device that holds it already skips
+   * the upload. The device runs the package's code before it answers: 30 s by default (M23 contract §2.8).
+   */
+  async sendPackage<T>(cmd: string, manifest: string, wasm: Uint8Array, args: Record<string, unknown>, schema: z.ZodType<T>, timeoutMs = 30_000): Promise<T> {
+    const sha256 = await sha256Hex(wasm);
+    return this.transfers.run(async () => {
+      const module = await uploadBytes(this.client, wasm, { sha256 });
+      let x: string | number;
+      try {
+        x = await uploadText(this.client, manifest);
+      } catch (error) {
+        dropSlot(this.client, module.x);  // a staged module nobody consumes would hold a slot for 30 s
+        throw error;
+      }
+      return this.client.request(cmd, { x, wasm: module.x, ...args }, { schema, timeoutMs });
+    });
+  }
+
   /** Runs a command that stages a document (`graph.get`, `cfg.read`, `catalog.get`, `drv.read`) and downloads it. */
   async fetchDocument<H extends XferHandle>(cmd: string, args: Record<string, unknown>, schema: z.ZodType<H>): Promise<{ handle: H; text: string }> {
     return this.transfers.run(async () => {
       const handle = await this.client.request(cmd, args, { schema });
       return { handle, text: await downloadText(this.client, handle) };
     });
+  }
+
+  /** The same for bytes (`drv.read` with `part: "wasm"`): a handle that names a SHA-256 is checked against it. */
+  async fetchBytes<H extends XferHandle & { sha256?: string }>(cmd: string, args: Record<string, unknown>, schema: z.ZodType<H>): Promise<{ handle: H; bytes: Uint8Array }> {
+    const fetched = await this.transfers.run(async () => {
+      const handle = await this.client.request(cmd, args, { schema });
+      return { handle, bytes: await downloadBytes(this.client, handle) };
+    });
+    if (fetched.handle.sha256 && (await sha256Hex(fetched.bytes)) !== fetched.handle.sha256.toLowerCase()) {
+      throw new AppError('crc', 'The downloaded module does not match its SHA-256');
+    }
+    return fetched;
   }
 
   // -------------------------------------------------------------------------------------------------------------------

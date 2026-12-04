@@ -1,16 +1,18 @@
 /**
- * Chunked transfer of large documents (configurations, drivers, the catalog) — PLAN §6.3 "Transfer".
+ * Chunked transfer of large documents (configurations, drivers, the catalog) and of code modules — PLAN §6.3
+ * "Transfer", M23 contract §2.8.
  *
  * Documents never travel inline: they are staged on the device with `xfer.put` + `xfer.data` and then referenced by
- * the handle `x`, or read back chunk by chunk with `xfer.read`. Every transfer is protected by a CRC-32.
+ * the handle `x`, or read back chunk by chunk with `xfer.read`. Every transfer is protected by a CRC-32. Slots are
+ * binary-safe; a module upload names its SHA-256, and when the device already holds those bytes (`have`) nothing is
+ * sent at all.
  */
 import { z } from 'zod';
 import type { DeviceClient } from './client';
 import { crc32Hex, fromBase64, toBase64, utf8 } from '../protocol/codec';
 import { AppError } from '../protocol/errors';
-import type { XferHandle } from '../protocol/messages';
+import { PutResult, type XferHandle } from '../protocol/messages';
 
-const PutResult = z.looseObject({ x: z.union([z.number(), z.string()]), chunk: z.number().int().positive() });
 const DataResult = z.looseObject({ o: z.number().int() });
 const ReadResult = z.looseObject({ d: z.string(), o: z.number().int(), done: z.boolean() });
 
@@ -19,8 +21,17 @@ const CHUNK_RETRIES = 2;
 
 /** Uploads a text document and returns the transfer handle to pass to the consuming command. */
 export async function uploadText(client: DeviceClient, text: string): Promise<string | number> {
-  const bytes = utf8.encode(text);
-  const put = await client.request('xfer.put', { size: bytes.length, crc: crc32Hex(bytes) }, { schema: PutResult });
+  return (await uploadBytes(client, utf8.encode(text))).x;
+}
+
+/**
+ * Uploads bytes and returns the handle. With `sha256` the device may answer `have` (it holds these bytes already: the
+ * module it last checked, tested or installed, or an installed one); then nothing is sent and `skipped` is true.
+ */
+export async function uploadBytes(client: DeviceClient, bytes: Uint8Array, opts: { sha256?: string } = {}): Promise<{ x: string | number; skipped: boolean }> {
+  const args = { size: bytes.length, crc: crc32Hex(bytes), ...(opts.sha256 ? { sha256: opts.sha256 } : {}) };
+  const put = await client.request('xfer.put', args, { schema: PutResult });
+  if (put.have) return { x: put.x, skipped: true };
   try {
     let offset = 0;
     while (offset < bytes.length) {
@@ -30,14 +41,24 @@ export async function uploadText(client: DeviceClient, text: string): Promise<st
     }
   } catch (error) {
     // An unfinished upload is never evicted: free its slot now rather than after 30 s, so a retry is not "busy".
-    client.request('xfer.drop', { x: put.x }).catch(() => undefined);
+    dropSlot(client, put.x);
     throw error;
   }
-  return put.x;
+  return { x: put.x, skipped: false };
+}
+
+/** Frees a staged slot without waiting (an upload that will not be consumed). */
+export function dropSlot(client: DeviceClient, x: string | number): void {
+  client.request('xfer.drop', { x }).catch(() => undefined);
 }
 
 /** Downloads a staged document (handle from `catalog.get`, `cfg.read`, `graph.get`, `drv.read`) as text. */
 export async function downloadText(client: DeviceClient, handle: XferHandle): Promise<string> {
+  return utf8.decode(await downloadBytes(client, handle));
+}
+
+/** Downloads staged bytes (a module from `drv.read` with `part: "wasm"`), checked against size and CRC. */
+export async function downloadBytes(client: DeviceClient, handle: XferHandle): Promise<Uint8Array> {
   const parts: Uint8Array[] = [];
   let offset = 0;
   let done = handle.size === 0;
@@ -57,7 +78,7 @@ export async function downloadText(client: DeviceClient, handle: XferHandle): Pr
   if (bytes.length !== handle.size || crc32Hex(bytes) !== handle.crc.toLowerCase()) {
     throw new AppError('crc', 'The downloaded document is damaged');
   }
-  return utf8.decode(bytes);
+  return bytes;
 }
 
 /**

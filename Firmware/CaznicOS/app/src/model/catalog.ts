@@ -7,12 +7,13 @@
 import type { ConfigNode, DriverInfo, NodeCategory, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc } from '../protocol/messages';
 import { portShown } from './ports';
 
-/** Palette order and labels of the categories (PLAN §4.5). */
+/** Palette order and labels of the categories (PLAN §4.5). Custom blocks are code logic (M23), placed after Logic. */
 export const CATEGORIES: { id: NodeCategory; label: string }[] = [
   { id: 'input', label: 'Inputs' },
   { id: 'output', label: 'Outputs' },
   { id: 'device', label: 'Devices' },
   { id: 'logic', label: 'Logic' },
+  { id: 'custom', label: 'Custom blocks' },
   { id: 'math', label: 'Math' },
   { id: 'time', label: 'Time' },
   { id: 'color_text', label: 'Color & Text' },
@@ -180,6 +181,16 @@ export function driverBus(driver: Pick<DriverInfo, 'i2c' | 'spi' | 'uart'> | und
 /** "Qwiic", "J40 SPI" or "J40 UART": where a module is plugged in, for people. */
 export function busLabel(bus: ModuleBus | undefined): string {
   return bus === 'spi' ? 'J40 SPI' : bus === 'uart' ? 'J40 UART' : 'Qwiic';
+}
+
+/** A custom block: a code package (driver or logic) that runs its own code (M23). */
+export function isCodeBlock(descriptor: Pick<NodeTypeDescriptor, 'driver'> | undefined): boolean {
+  return Boolean(descriptor?.driver?.code);
+}
+
+/** Code logic: a code package without a bus, which updates one step behind its inputs. */
+export function isCodeLogic(descriptor: Pick<NodeTypeDescriptor, 'driver' | 'category'> | undefined): boolean {
+  return isCodeBlock(descriptor) && driverBus(descriptor?.driver) === undefined;
 }
 
 /** Current a module draws from 3V3_EXT, whatever its bus. */

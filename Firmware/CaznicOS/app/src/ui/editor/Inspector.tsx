@@ -3,22 +3,27 @@
  * shows its name, state, parameters (Main, then Expert) with the "show in Settings" flag, and its outputs; several
  * modules show what can be done to all of them.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Copy, Trash, X } from 'lucide-react';
 import s from './editor.module.css';
-import { act } from '../../api';
+import { act, run } from '../../api';
 import { getState, useStore } from '../../state/store';
 import { useLiveValue } from '../../state/live';
 import { findNode, isPinned, sameValue } from '../../model/graph';
-import { paramVisible, resolveParam } from '../../model/catalog';
+import { isCodeBlock, isCodeLogic, paramVisible, resolveParam } from '../../model/catalog';
 import { setValueOf } from '../../model/settings';
 import { formatValue } from '../../api/names';
-import type { ConfigNode, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc, SetValues } from '../../protocol/messages';
+import type { ConfigNode, DriverCode, DriverInfo, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc, SetValues } from '../../protocol/messages';
 import { Badge, Button, Field, IconButton, PortGlyph, Screen, Select, TextField, Toggle, useScreenRenderer, type ScreenType, type ScreenView } from '../components';
 import { ParamField } from '../params/ParamField';
 import { useExpert, useHasControl, useOnline, useProblems } from '../hooks';
 import { formatPortValue } from '../format';
-import { CategoryGlyph } from './CategoryGlyph';
+import { CODE_ERRORS, NO_SOURCE, logicTiming } from '../strings';
+import { usePlatform } from '../platform-context';
+import { libraryPackageBySha } from '../../device/drivers';
+import { formatBytes, shortSha, type PackageBundle } from '../../device/package';
+import { CategoryGlyph, CustomMark } from './CategoryGlyph';
+import { SourceDialog } from './SourceView';
 import { CATEGORY_LABEL, connectedInputs, connectedOutputs, idFollowingLabel } from './graph-view';
 import { parsePortRef, visiblePorts } from '../../model/ports';
 import { inputItems } from './NodeView';
@@ -156,10 +161,15 @@ function ModuleHead({ node, descriptor }: { node: ConfigNode; descriptor: NodeTy
         <span className={s.inspectorTitle}>
           <CategoryGlyph category={descriptor.category} />
           <h2 className="title">{title}</h2>
+          {isCodeBlock(descriptor) && <CustomMark />}
         </span>
-        {status && status.state !== 'ok' && <Badge tone={status.state === 'missing' || status.state === 'error' ? 'error' : 'warn'}>{status.state}</Badge>}
+        {status && status.state !== 'ok' && (
+          <Badge tone={status.state === 'missing' || status.state === 'error' ? 'error' : 'warn'}>{(status.err && CODE_ERRORS[status.err.code]?.label) ?? status.state}</Badge>
+        )}
       </div>
       <p className={s.summary}>{descriptor.summary}</p>
+      {status?.state === 'error' && status.err && CODE_ERRORS[status.err.code] && <p className={s.problemLine}>{CODE_ERRORS[status.err.code]!.text}</p>}
+      {isCodeLogic(descriptor) && descriptor.driver?.code?.period_ms !== undefined && <p className={s.summary}>It {logicTiming(descriptor.driver.code.period_ms)}.</p>}
       {problems.map((p, i) => (
         <p key={i} className={s.problemLine} data-severity={p.severity}>
           {p.msg}
@@ -195,7 +205,77 @@ function ModuleFacts({ node, descriptor }: { node: ConfigNode; descriptor: NodeT
       {descriptor.driver && <Fact label="Driver" value={`${descriptor.driver.id} ${descriptor.driver.version}`} />}
       {status?.period_ms !== undefined && <Fact label="Period" value={`${status.period_ms} ms`} />}
       {resources.length > 0 && <Fact label="Uses" value={resources.join(', ')} />}
+      {descriptor.driver?.code && <CodeFacts nodeId={node.id} name={descriptor.name} driver={descriptor.driver} code={descriptor.driver.code} />}
     </dl>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Code blocks (Expert)
+
+/** How often the inspector asks for limit use while a code block is shown: the device keeps the last 10 s. */
+const USE_REFRESH_MS = 3000;
+
+/**
+ * A code block's module (proposal §1.0, Expert only): where it runs, its size and build, what its polls and writes used
+ * over the last 10 s against the device's budgets, and its source when this computer has exactly that build.
+ */
+function CodeFacts({ nodeId, name, driver, code }: { nodeId: string; name: string; driver: DriverInfo; code: DriverCode }) {
+  const use = useStore((st) => st.device.nodeStatus[nodeId]?.code);
+  const budgets = useStore((st) => st.device.hello?.code?.budgets);
+  const online = useOnline();
+  useRefreshUse(online);
+  const budget = budgets?.drv_poll;
+  return (
+    <>
+      <Fact label="Code" value={code.backend === 'native' ? 'native, built into the firmware' : 'WebAssembly'} />
+      {code.backend === 'wasm' && <Fact label="Size" value={formatBytes(code.bytes)} />}
+      {code.sha256 && <Fact label="Build" value={`${driver.version} · ${shortSha(code.sha256)}`} />}
+      {use && budget && <Fact label="Limit use" value={limitUse(use, budget)} />}
+      <dt className="label">Source</dt>
+      <dd>
+        <ViewSource id={driver.id} name={name} sha256={code.sha256} />
+      </dd>
+    </>
+  );
+}
+
+/** "12 % of 2,000,000 instructions · 3 of 150 ms": the most a poll or write used, against one call's budget. */
+function limitUse(use: { insns: number; host_ms: number }, budget: readonly [number, number]): string {
+  const pct = Math.round((use.insns / budget[0]) * 100);
+  return `${pct} % of ${budget[0].toLocaleString('en')} instructions · ${use.host_ms} of ${budget[1]} ms`;
+}
+
+/** Reads the module states again every few seconds while shown, so limit use stays current. */
+function useRefreshUse(online: boolean): void {
+  useEffect(() => {
+    if (!online) return;
+    const timer = setInterval(() => void run('drivers.refresh_use', {}).catch(() => undefined), USE_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [online]);
+}
+
+/** "View source" when the app's library has this exact build, else where to get it. */
+function ViewSource({ id, name, sha256 }: { id: string; name: string; sha256: string }) {
+  const platform = usePlatform();
+  const [bundle, setBundle] = useState<PackageBundle | null | undefined>(undefined);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void libraryPackageBySha(platform, id, sha256).then((found) => current && setBundle(found));
+    return () => {
+      current = false;
+    };
+  }, [platform, id, sha256]);
+  if (bundle === undefined) return null;
+  if (!bundle) return <span className={s.summary}>{NO_SOURCE}</span>;
+  return (
+    <>
+      <Button size="s" onClick={() => setOpen(true)}>
+        View source
+      </Button>
+      {open && <SourceDialog title={`${name} · source`} files={bundle.files} manifest={bundle.manifest} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
