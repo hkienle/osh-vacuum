@@ -1,7 +1,7 @@
 // cz_ports.h – generated from driver.json by caznic-driver build; do not edit.
 #pragma once
 #define CZ_PACKAGE_ID "icm20948_fusion"
-#define CZ_PACKAGE_VERSION "1.0.0"
+#define CZ_PACKAGE_VERSION "1.1.0"
 #define CZ_PERIOD_MS 10
 #define CZ_NUM_IN 0
 #define CZ_NUM_OUT 18
