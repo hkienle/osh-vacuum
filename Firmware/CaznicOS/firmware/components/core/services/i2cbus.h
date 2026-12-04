@@ -12,6 +12,8 @@ enum {
   kI2cAddrMin  = 0x08,  // first address a scan probes
   kI2cAddrMax  = 0x77,  // last 7-bit address a scan probes
   kI2cMuxChans = 4,     // PCA9546
+  kI2cMuxFirst = 0x70,  // addresses a PCA9546 can have (A0–A2)
+  kI2cMuxLast  = 0x77,
   kI2cXferMax  = 64,    // bytes per write or read of one transaction
   kI2cInaAddr  = 0x45,  // the on-board INA237 current sensor (never a driver's address)
 };
@@ -25,7 +27,7 @@ enum {
 // Creates the lock and resets counters. Call once before any other function.
 void i2cbusInit( void );
 
-// Bus speed (10 kHz … 1 MHz) and multiplexer address (0x70–0x77, or -1 = none) of the running configuration.
+// Bus speed (50 kHz … 1 MHz) and multiplexer address (0x70–0x77, or -1 = none) of the running configuration.
 void i2cbusConfigure( uint32_t t_speedHz, int t_mux );
 int  i2cbusMux( void );  // -1 when the configuration has none
 
@@ -40,9 +42,19 @@ err_t i2cbusXfer( int t_muxCh, uint8_t t_addr, const uint8_t * t_w, size_t t_wn,
 // True if t_addr may never be written from outside the core: the on-board INA237 (0x45) and the multiplexer.
 bool i2cbusProtected( uint8_t t_addr );
 
-// Calls t_fn for every address that acknowledges, on the main segment and (with a multiplexer) on every channel.
-// Devices on the main segment are reported once with channel -1.
-void i2cbusScan( void ( *t_fn )( void * t_ctx, int t_muxCh, uint8_t t_addr ), void * t_ctx );
+// Calls t_fn for every address that acknowledges, on the main segment and on every channel of the multiplexer.
+// Devices on the main segment are reported once with channel -1. The multiplexer is the configured one or, without
+// one, a PCA9546 the scan finds on the main segment at 0x70–0x77 (i2cbusIsMux; t_mayTest says which addresses may be
+// written to find out, so a running module's device is left alone). Returns its address, -1 = none. A multiplexer
+// found that way also serves transactions on its channels (driver detect sequences) until i2cbusScanDone(); each of
+// those closes the channel again, so the running configuration's transactions never reach a device behind it.
+int  i2cbusScan( bool ( *t_mayTest )( uint8_t t_addr ), void ( *t_fn )( void * t_ctx, int t_muxCh, uint8_t t_addr ),
+                 void * t_ctx );
+void i2cbusScanDone( void );
+
+// True if a PCA9546 (or TCA9546A/9548A) answers at t_addr: it reads back the channel masks written to it. Leaves all
+// channels off.
+bool i2cbusIsMux( uint8_t t_addr );
 
 // Nine clocks + STOP.
 err_t i2cbusRecover( void );

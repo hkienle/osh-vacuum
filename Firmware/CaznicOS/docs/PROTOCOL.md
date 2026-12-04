@@ -172,11 +172,12 @@ Port values are numbers, `true` / `false`, colors as `"#RRGGBB"`, texts as strin
 
 | `cmd` | C | Arguments | Result and notes |
 |---|---|---|---|
-| `i2c.scan` | | `detect?` bool (false) | `{bus: {sda, scl}, found: [{addr, mux_ch, used_by, matches}], truncated?}`. `addr` like `"0x44"`; `mux_ch` `null` (main segment) or 0–3; `used_by` `null`, the id of the running node that owns the address, or `"system"` (INA237, multiplexer); `matches` the driver ids listing this address (empty for `system`). With `detect`, each candidate's `detect` sequence runs too (drivers without one stay listed); never on owned addresses. `sda`/`scl`: true = line high. |
+| `i2c.scan` | | `detect?` bool (false) | `{bus: {sda, scl}, mux, found: [{addr, mux_ch, used_by, matches}], truncated?}`. `mux` is `null` or `{addr, configured}`: the configuration's multiplexer, or without one a PCA9546 the scan found at 0x70–0x77 (it reads back channel masks written to it; addresses a running node owns are not tried); channels of either are scanned, and `configured: false` means a configuration that uses them must declare `i2c.mux`. `addr` like `"0x44"`; `mux_ch` `null` (main segment) or 0–3; `used_by` `null`, the id of the running node that owns the address, or `"system"` (INA237, multiplexer); `matches` the driver ids listing this address (empty for `system`). With `detect`, each candidate's `detect` sequence runs too (drivers without one stay listed); never on owned addresses. `sda`/`scl`: true = line high. |
 | `i2c.xfer` | C | `addr` (number or `"0x44"`, 0x08–0x77), `mux_ch?` 0–3, `w?` hex bytes (`"00 E3"`, ≤ 64), `r?` 0–64 (0) | `{r, ms}`: write, repeated START, read; neither `w` nor `r` probes the address. `refused` for a write to 0x45 or to the multiplexer (reads are allowed); `in_use` for an address a running node owns on this channel (a main-segment claim counts on every channel); `i2c` on bus failure. |
 | `i2c.recover` | C | – | `{sda, scl}` after nine SCL clocks and a STOP. |
 
-`mux_ch` needs a multiplexer in the running configuration (`i2c.mux`), otherwise `bad_args`.
+`mux_ch` needs a multiplexer in the running configuration (`i2c.mux`), otherwise `bad_args`. (During `i2c.scan` a
+found multiplexer serves the detect sequences; it is opened per transaction and closed right after.)
 
 ### Drivers
 
@@ -337,7 +338,7 @@ counter is cleared after 20 s of running; the next boot after that is normal.
 | `sim.get` | – | `{battery_v, ntc_c, motor: {tacho, inertia_s, rpm}, fault, devices: [{driver, addr, mux_ch?}], speed}`; `ntc_c` and `fault` may be `null`. |
 | `sim.set` | `battery_v?` 0–36, `ntc_c?` −40…150 or `null` (open probe), `motor?: {tacho?, inertia_s?}` (0.01–10, clamped), `fault?` `overcurrent` \| `rail_3v3` \| `rail_5v` \| `null` | As `sim.get`. |
 | `sim.time` | `speed` 0–100 | `{speed}`: time factor of real-time runners (1 = real time, 0 = paused). |
-| `sim.device.add` | `driver`, `addr`, `mux_ch?` 0–3 | `{}`: a fake device that answers from the driver's first test vector (and its `aux` addresses). `exists` if a device sits there, `busy` (8 devices), `not_found` (no driver or no test vector). |
+| `sim.device.add` | `driver`, `addr`, `mux_ch?` 0–3 | `{}`: a fake device that answers from the driver's first test vector (and its `aux` addresses). The first device behind a channel plugs a simulated PCA9546 in at 0x70; it goes with the last one. `exists` if a device sits there, `busy` (8 devices), `not_found` (no driver or no test vector). |
 | `sim.device.remove` | `addr`, `mux_ch?` | `{}`; `not_found`. |
 | `sim.inject` | `port`, `value` (`null` or absent clears) | `{}`: forces a port, kept as an override refreshed every 500 ms until cleared; at most 8 ports. |
 

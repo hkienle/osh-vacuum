@@ -66,8 +66,8 @@ export interface AppState {
     log: LogEntry[];
     /** Note shown once after the device reverted an unsaved preview. */
     notice: string | null;
-    /** The last I2C scan (palette "On the bus", Device panel). */
-    bus: { found: I2cScanResult['found']; at: number } | null;
+    /** The last I2C scan (palette "On the bus", Device panel); `mux` is the multiplexer it looked behind. */
+    bus: { found: I2cScanResult['found']; mux: I2cScanResult['mux']; at: number } | null;
   };
   catalog: {
     index: CatalogIndex;

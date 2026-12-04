@@ -2,8 +2,10 @@
 // every 1 s while the device does not answer, every 5 s after other failures). In IO_PHASE_RUN the poll hook runs
 // every ioEveryMs and the write hook whenever ioWritePending is set, at most once per ioWriteMinMs; three failures
 // in a row return the node to IO_PHASE_START as `missing` (or `error`). Hot plug: a node that has not talked to its
-// device for kIoProbeMs is probed (address only), so an unplugged display or a slow sensor is noticed too; after a
-// failure that may mean "unplugged" polls and writes pause and the probe repeats, and once the device answers again
+// device for kIoProbeMs is probed (address only), so an unplugged display or a slow sensor is noticed too. After a
+// bus error polls and writes pause and the device is probed kIoCheckMs later. If it answers, the error was a glitch
+// (a busy device, noise) and the node simply goes on: running init again would reset devices that keep state, such
+// as the encoder's position. If it fails again the device was gone: the probe repeats, and once the device answers
 // the start hook runs before anything else (a replugged device comes back powered up and uninitialised).
 #include "graph/iosched.h"
 
@@ -47,6 +49,7 @@ static void startNode( node_ctx_t * t_n, uint32_t t_now ) {
 
     t_n->ioPhase      = IO_PHASE_RUN;
     t_n->ioFails      = 0;
+    t_n->ioCheck      = false;
     t_n->ioReinit     = false;
     t_n->ioProbeMs    = t_now + kIoProbeMs;
     t_n->ioNextMs     = t_now;
@@ -66,10 +69,11 @@ static uint32_t recheckMs( const node_ctx_t * t_n ) {
   return t_n->ioEveryMs && t_n->ioEveryMs < kIoProbeMs ? t_n->ioEveryMs : kIoProbeMs;
 }
 
-// The device answered: the next idle probe moves on; if it had stopped answering, the start hook runs first.
+// The device answered: the next idle probe moves on; if it had been gone, the start hook runs first.
 static void seen( node_ctx_t * t_n, uint32_t t_now ) {
 
   t_n->ioProbeMs = t_now + kIoProbeMs;
+  t_n->ioCheck   = false;
   if ( t_n->ioReinit ) {
 
     t_n->ioReinit  = false;
@@ -83,8 +87,9 @@ static void runFailed( node_ctx_t * t_n, err_t t_err, uint32_t t_now, const char
   hookFailed( t_n, t_err, t_seq );
   if ( errIsBus( t_err ) ) {
 
-    t_n->ioReinit  = true;
-    t_n->ioProbeMs = t_now + recheckMs( t_n );
+    t_n->ioReinit  = t_n->ioReinit || t_n->ioCheck;  // a second error in a row: the device was gone
+    t_n->ioCheck   = true;
+    t_n->ioProbeMs = t_now + ( t_n->ioReinit ? recheckMs( t_n ) : kIoCheckMs );
   }
   if ( ++t_n->ioFails < kIoMaxFails ) {
 
@@ -156,7 +161,6 @@ static void probeNode( node_ctx_t * t_n, uint32_t t_now ) {
     return;
   }
   runFailed( t_n, err, t_now, "probe" );
-  t_n->ioProbeMs = t_now + recheckMs( t_n );
 }
 
 static void stepNode( node_ctx_t * t_n, uint32_t t_now ) {
@@ -176,13 +180,13 @@ static void stepNode( node_ctx_t * t_n, uint32_t t_now ) {
     }
     return;
   }
-  if ( io->probe && t_n->ioReinit ) {
+  if ( io->probe && t_n->ioCheck ) {
 
     if ( due( t_now, t_n->ioProbeMs ) ) {
 
       probeNode( t_n, t_now );
     }
-    return;  // polls and writes wait until the device answers again (and has been started again)
+    return;  // polls and writes wait until the device answers (and, if it was gone, has been started again)
   }
   if ( t_n->ioWritePending && io->write ) {
 
@@ -192,7 +196,7 @@ static void stepNode( node_ctx_t * t_n, uint32_t t_now ) {
 
     pollNode( t_n, t_now );
   }
-  if ( io->probe && IO_PHASE_RUN == t_n->ioPhase && !t_n->ioReinit && due( t_now, t_n->ioProbeMs ) ) {
+  if ( io->probe && IO_PHASE_RUN == t_n->ioPhase && !t_n->ioCheck && due( t_now, t_n->ioProbeMs ) ) {
 
     probeNode( t_n, t_now );
   }

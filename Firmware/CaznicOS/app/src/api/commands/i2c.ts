@@ -15,14 +15,15 @@ export const i2cCommands = {
   scan: defineCommand({
     name: 'i2c.scan',
     title: 'Scan the I2C bus',
-    description: 'Lists addresses that answer on the Qwiic bus (behind the mux too), which module uses each, and matching drivers.',
+    description:
+      'Lists addresses that answer on the Qwiic bus, which module uses each, and matching drivers. A PCA9546 multiplexer is found by itself and the devices behind its channels are listed with mux_ch; adding one of them declares the multiplexer in the configuration.',
     input: z.object({ detect: z.boolean().optional().describe('Run each candidate driver\'s detect sequence') }),
     needs: 'device',
     readOnly: true,
     run: async (_ctx, input) => {
       const result = await requireSession().client.request('i2c.scan', { detect: Boolean(input.detect) }, { schema: I2cScanResult, timeoutMs: 8000 });
       const found = result.found.map((f) => ({ ...f, addr: formatAddr(parseAddr(f.addr)) }));
-      patch('device', { bus: { found, at: Date.now() } });
+      patch('device', { bus: { found, mux: result.mux ?? null, at: Date.now() } });
       return { ...result, found };
     },
   }),

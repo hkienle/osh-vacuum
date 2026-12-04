@@ -143,4 +143,19 @@ describe('app against the simulated device', () => {
     await until(() => state(id) === 'ok', 6000);
     await until(async () => typeof (await liveValue(`${id}.temperature`)) === 'number');
   }, 15_000);
+
+  it('finds a module behind a multiplexer nobody declared and runs it once added', async () => {
+    await run('simulator.set', { add_device: { driver: 'sht40', addr: '0x44', mux_ch: 1 } });
+    const scan = await run('i2c.scan', { detect: true });
+    expect(scan.mux).toEqual({ addr: '0x70', configured: false });
+    const { busEntries } = await import('../ui/editor/Palette');
+    const [entry] = busEntries(scan.found, getState().catalog.index, getState().graph.doc);
+    expect(entry).toMatchObject({ params: { addr: '0x44', mux_ch: 1 }, where: '0x44 · ch 1' });
+    const { id, ok } = await run('graph.add_node', { type: entry!.descriptor.type, params: entry!.params });
+    expect(ok).toBe(true);
+    expect(getState().graph.doc.i2c?.mux).toBe('0x70');
+    await until(() => getState().device.nodeStatus[id]?.state === 'ok', 4000);
+    await until(async () => typeof (await liveValue(`${id}.temperature`)) === 'number');
+    expect((await run('i2c.scan', {})).mux).toEqual({ addr: '0x70', configured: true });
+  }, 15_000);
 });

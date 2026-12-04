@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "seesaw_encoder", "version": "1.0.1",
+  "driver": 1, "id": "seesaw_encoder", "version": "1.0.2",
   "name": "Rotary encoder", "summary": "Rotary encoder with push button and RGB pixel", "category": "input",
   "vendor": "Adafruit", "links": { "product": "https://www.adafruit.com/product/4991" },
   "i2c": { "addr": ["0x36", "0x37", "0x38", "0x39", "0x3A", "0x3B", "0x3C", "0x3D"], "current_ma": 15 },
@@ -17,7 +17,9 @@
   },
   "detect": [
     { "w": "00 01" }, { "wait": 0.5 }, { "r": 1, "to": "id" },
-    { "check": "u8(id,0) == 0x55 || u8(id,0) == 0x46 || (u8(id,0) >= 0x84 && u8(id,0) <= 0x89) || (u8(id,0) >= 0x90 && u8(id,0) <= 0x93)" }
+    { "check": "u8(id,0) == 0x55 || u8(id,0) == 0x46 || (u8(id,0) >= 0x84 && u8(id,0) <= 0x89) || (u8(id,0) >= 0x90 && u8(id,0) <= 0x93)" },
+    { "w": "00 02" }, { "wait": 0.5 }, { "r": 4, "to": "v" },
+    { "check": "u16be(v,0) == 4991" }
   ],
   "init": [
     { "w": "00 7F FF" }, { "wait": 50 },

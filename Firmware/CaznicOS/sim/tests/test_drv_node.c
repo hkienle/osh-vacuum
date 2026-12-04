@@ -169,7 +169,7 @@ static void test_missing_after_three_failed_polls_and_back( void ) {
   runMs( 60 );
   GRAPH_EXPECT( "s.val", "42" );
   fakeI2cSetPresent( -1, 0x44, false );
-  runMs( 30 );  // one or two failures: last value kept
+  runMs( 25 );  // the failed poll and the check probe 10 ms later: last value kept
   TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "s" )->status );
   GRAPH_EXPECT( "s.val", "42" );
   runMs( 50 );
@@ -352,14 +352,38 @@ static const fake_xfer_t * firstData( size_t t_from ) {
   return NULL;
 }
 
+static void test_single_glitch_does_not_run_init_again( void ) {
+
+  load( HEAD "'nodes':[{'id':'s','type':'drv:tn','params':{'mode':3}}],'links':[]}" );
+  runMs( 60 );
+  s_dev.regs[0x01] = 0xEE;  // state the device keeps (an encoder's position, say); init would overwrite it
+  fakeI2cFailNext( 0x44, ERR_NACK );
+  fakeI2cLogClear();
+  runMs( 100 );
+  TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "s" )->status );
+  TEST_ASSERT_EQUAL_HEX8( 0xEE, s_dev.regs[0x01] );  // the probe answered: no init
+  for ( size_t k = 0; k < fakeI2cLogCount(); ++k ) {
+
+    const fake_xfer_t * x = fakeI2cLogAt( k );
+    TEST_ASSERT_FALSE_MESSAGE( x->wn && 0x01 == x->w[0], "init ran again" );
+  }
+  s_dev.regs[0x10] = 43;
+  runMs( 40 );
+  GRAPH_EXPECT( "s.val", "43" );  // polls go on
+}
+
 static void test_quick_replug_runs_init_again( void ) {
 
   load( HEAD "'nodes':[{'id':'s','type':'drv:tn','params':{'mode':3}}],'links':[]}" );
   runMs( 60 );
   TEST_ASSERT_EQUAL_HEX8( 3, s_dev.regs[0x01] );
-  // unplugged for one poll only, then back with power-on register values
+  // a loose cable: gone until the check probe has failed as well, then back with power-on register values
   fakeI2cSetPresent( -1, 0x44, false );
-  runMs( 25 );
+  for ( int k = 0; k < 40 && !node( "s" )->ioReinit; ++k ) {
+
+    runMs( 1 );
+  }
+  TEST_ASSERT_TRUE( node( "s" )->ioReinit );
   TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "s" )->status );
   s_dev.regs[0x01] = 0;
   fakeI2cSetPresent( -1, 0x44, true );
@@ -383,11 +407,12 @@ static void test_unplugged_display_is_noticed_and_comes_back( void ) {
   graphEnvSet( "d.line1", "'Hello'" );
   runMs( 100 );
   TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "d" )->status );
-  // nothing to draw, but the probe notices the unplug: three failed probes, 0.5 s apart
+  // nothing to draw, but the idle probe notices the unplug: it fails, the check probe 10 ms later too, and the
+  // re-check 0.5 s after that, so the display is missing within about a second
   fakeI2cSetPresent( -1, 0x3C, false );
-  runMs( 1000 );
+  runMs( 400 );
   TEST_ASSERT_EQUAL_UINT8( NODE_OK, node( "d" )->status );
-  runMs( 1000 );
+  runMs( 700 );
   TEST_ASSERT_EQUAL_UINT8( NODE_MISSING, node( "d" )->status );
   TEST_ASSERT_EQUAL_STRING( "no answer from 0x3C", node( "d" )->err.msg );
   // replugged: init and a full flush of the current content within the 1 s retry
@@ -452,6 +477,7 @@ int main( void ) {
   RUN_TEST( test_display_flushes_only_changes );
   RUN_TEST( test_multiplexer_channel );
   RUN_TEST( test_bus_speed_warning );
+  RUN_TEST( test_single_glitch_does_not_run_init_again );
   RUN_TEST( test_quick_replug_runs_init_again );
   RUN_TEST( test_unplugged_display_is_noticed_and_comes_back );
   RUN_TEST( test_multiplexer_replug_and_power_cycle );

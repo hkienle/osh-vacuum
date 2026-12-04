@@ -131,6 +131,8 @@ void fakeI2cSetMux( uint8_t t_addr ) {
   m_muxMask = 0;
 }
 
+uint8_t fakeI2cMux( void ) { return m_muxAddr; }
+
 bool fakeI2cAdd( int t_muxCh, uint8_t t_addr, fake_dev_fn t_fn, void * t_ctx ) {
 
   fake_dev_t * d = find( t_muxCh, t_addr );

@@ -18,7 +18,7 @@
 #include "plant.h"
 #include "services/storage.h"
 
-enum { kSimDevices = 8, kSimInjects = 8, kInjectRefreshMs = 500, kInjectTtlMs = 1000, kPortMax = 40 };
+enum { kSimDevices = 8, kSimInjects = 8, kInjectRefreshMs = 500, kInjectTtlMs = 1000, kPortMax = 40, kSimMuxAddr = 0x70 };
 
 typedef struct {
   bool          used;
@@ -41,6 +41,21 @@ static inject_t  m_injects[kSimInjects];
 static double    m_speed = 1.0;
 static uint32_t  m_lastRefreshMs;
 
+// Devices behind a channel need the multiplexer: the simulator plugs a PCA9546 in at 0x70 with the first of them
+// and takes it away with the last one, as someone testing on the bench would.
+static void plugMux( void ) {
+
+  bool behind = false;
+  for ( int k = 0; k < kSimDevices; ++k ) {
+
+    behind = behind || ( m_devs[k].used && m_devs[k].muxCh >= 0 );
+  }
+  if ( behind != ( 0 != fakeI2cMux() ) ) {
+
+    fakeI2cSetMux( behind ? kSimMuxAddr : 0 );
+  }
+}
+
 static void devFree( sim_dev_t * t_d ) {
 
   if ( t_d->used ) {
@@ -53,6 +68,7 @@ static void devFree( sim_dev_t * t_d ) {
   }
   cJSON_Delete( t_d->doc );
   memset( t_d, 0, sizeof *t_d );
+  plugMux();
 }
 
 void simCmdsReset( void ) {
@@ -315,6 +331,7 @@ static err_t cmdDevAdd( proto_req_t * t_req ) {
 
     devFree( d );
   }
+  plugMux();
   return err;
 }
 

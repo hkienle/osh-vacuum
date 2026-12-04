@@ -11,6 +11,7 @@ enum {
   kIoRetryErrorMs   = 5000,  // retry period after any other start failure
   kIoMaxFails       = 3,     // consecutive failed polls, writes or probes before the node counts as missing
   kIoProbeMs        = 500,   // a running node silent this long is probed; also the re-check after a lost device
+  kIoCheckMs        = 10,    // after a bus error: the probe that tells a glitch from a lost device
 };
 
 // One pass of the io task: runs the stop hooks of nodes that left with the last swap, applies the bus settings

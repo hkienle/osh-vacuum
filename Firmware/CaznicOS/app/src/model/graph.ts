@@ -306,6 +306,28 @@ export function insertFragment(
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// I2C multiplexer
+
+/** The PCA9546's default address (A0–A2 open), used when no scan has reported where the multiplexer is. */
+export const DEFAULT_MUX_ADDR = 0x70;
+
+/**
+ * Declares the multiplexer (`i2c.mux`) when a module sits behind one of its channels (`mux_ch` 0–3) and the
+ * configuration has none yet, so adding a module found behind a multiplexer just works. `found` is the address the
+ * last scan reported. An existing declaration is kept, also when no module uses a channel any more: an unused
+ * multiplexer costs one byte per transaction and nothing else.
+ */
+export function declareMux(doc: ConfigDoc, catalog: CatalogIndex, found?: string | number | null): ConfigDoc {
+  if (doc.i2c?.mux != null) return doc;
+  const behind = doc.nodes.some((node) => Number(catalog.effectiveParams(node)['mux_ch'] ?? -1) >= 0);
+  if (!behind) return doc;
+  const addr = found == null ? DEFAULT_MUX_ADDR : typeof found === 'number' ? found : parseInt(found, 16);
+  return produce(doc, (draft) => {
+    draft.i2c = { ...(draft.i2c ?? {}), mux: `0x${addr.toString(16).toUpperCase().padStart(2, '0')}` };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Settings pins
 
 export function setSettingPins(doc: ConfigDoc, pins: SettingPin[]): ConfigDoc {

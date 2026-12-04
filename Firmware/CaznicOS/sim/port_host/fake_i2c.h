@@ -28,7 +28,8 @@ typedef struct {
 void fakeI2cReset( void );
 
 // Emulates a PCA9546 at t_addr (0x70–0x77); 0 removes it.
-void fakeI2cSetMux( uint8_t t_addr );
+void    fakeI2cSetMux( uint8_t t_addr );
+uint8_t fakeI2cMux( void );  // its address, 0 = none
 
 // Adds a device on the main segment (t_muxCh -1) or behind a multiplexer channel. False if the table is full.
 bool fakeI2cAdd( int t_muxCh, uint8_t t_addr, fake_dev_fn t_fn, void * t_ctx );

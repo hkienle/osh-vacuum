@@ -160,6 +160,29 @@ static cJSON * foundEntry( int t_ch, uint8_t t_addr, bool t_detect ) {
   return e;
 }
 
+// The scan may write to an address to find out whether it is a multiplexer unless a running module owns it.
+static bool mayTestMux( uint8_t t_addr ) {
+
+  char owner[kIdMax + 1];
+  return !cmdI2cOwner( -1, t_addr, owner, sizeof owner );
+}
+
+// `mux`: the multiplexer the scan looked behind, and whether the running configuration declares it (if not, a
+// configuration that uses its channels must add `i2c.mux`).
+static void addMux( cJSON * t_r, int t_mux ) {
+
+  char addr[8];
+  if ( t_mux < 0 ) {
+
+    cJSON_AddNullToObject( t_r, "mux" );
+    return;
+  }
+  snprintf( addr, sizeof addr, "0x%02X", (unsigned)t_mux );
+  cJSON * m = cJSON_AddObjectToObject( t_r, "mux" );
+  cJSON_AddStringToObject( m, "addr", addr );
+  cJSON_AddBoolToObject( m, "configured", t_mux == i2cbusMux() );
+}
+
 static err_t cmdScan( proto_req_t * t_req ) {
 
   static scan_t s;  // link task only
@@ -169,12 +192,13 @@ static err_t cmdScan( proto_req_t * t_req ) {
 
     return ERR_BAD_ARGS;
   }
-  s.n = 0;
-  i2cbusScan( onFound, &s );
+  s.n     = 0;
+  int mux = i2cbusScan( mayTestMux, onFound, &s );
   i2cbusLines( &sda, &scl );
   cJSON * bus = cJSON_AddObjectToObject( t_req->r, "bus" );
   cJSON_AddBoolToObject( bus, "sda", sda );
   cJSON_AddBoolToObject( bus, "scl", scl );
+  addMux( t_req->r, mux );
   cJSON * found = cJSON_AddArrayToObject( t_req->r, "found" );
   for ( int k = 0; k < s.n; ++k ) {
 
@@ -184,6 +208,7 @@ static err_t cmdScan( proto_req_t * t_req ) {
       break;
     }
   }
+  i2cbusScanDone();  // detect sequences behind a found multiplexer are over
   return ERR_OK;
 }
 

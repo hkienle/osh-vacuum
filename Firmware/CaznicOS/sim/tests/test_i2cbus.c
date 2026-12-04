@@ -166,22 +166,31 @@ static void onFound( void * t_ctx, int t_ch, uint8_t t_addr ) {
   }
 }
 
+static bool anyAddr( uint8_t t_addr ) {
+
+  (void)t_addr;
+  return true;
+}
+
+static bool notMux( uint8_t t_addr ) { return 0x70 != t_addr; }
+
 static void test_scan( void ) {
 
   scan_t s = { 0 };
   TEST_ASSERT_TRUE( fakeI2cAdd( -1, 0x44, fakeRegsXfer, &s_main ) );
   TEST_ASSERT_TRUE( fakeI2cAdd( 1, 0x29, fakeRegsXfer, &s_ch1 ) );
   TEST_ASSERT_TRUE( fakeI2cAdd( 3, 0x29, fakeRegsXfer, &s_ch3 ) );
-  // without a multiplexer configured only the main segment is scanned
+  // no multiplexer plugged in or configured: only the main segment
   i2cbusConfigure( 400000, -1 );
-  i2cbusScan( onFound, &s );
+  TEST_ASSERT_EQUAL_INT( -1, i2cbusScan( anyAddr, onFound, &s ) );
   TEST_ASSERT_EQUAL_INT( 1, s.n );
   TEST_ASSERT_EQUAL_HEX8( 0x44, s.addr[0] );
   // with a multiplexer: the main segment once (channel -1, the multiplexer included), then each channel
   memset( &s, 0, sizeof s );
   fakeI2cSetMux( 0x70 );
   i2cbusConfigure( 400000, 0x70 );
-  i2cbusScan( onFound, &s );
+  TEST_ASSERT_EQUAL_INT( 0x70, i2cbusScan( anyAddr, onFound, &s ) );
+  i2cbusScanDone();
   TEST_ASSERT_EQUAL_INT( 4, s.n );
   TEST_ASSERT_EQUAL_INT( -1, s.ch[0] );
   TEST_ASSERT_EQUAL_HEX8( 0x44, s.addr[0] );
@@ -193,7 +202,34 @@ static void test_scan( void ) {
   // a device unplugged no longer answers
   fakeI2cSetPresent( 1, 0x29, false );
   memset( &s, 0, sizeof s );
-  i2cbusScan( onFound, &s );
+  i2cbusScan( anyAddr, onFound, &s );
+  i2cbusScanDone();
+  TEST_ASSERT_EQUAL_INT( 3, s.n );
+}
+
+static void test_scan_finds_an_undeclared_multiplexer( void ) {
+
+  scan_t s = { 0 };
+  TEST_ASSERT_TRUE( fakeI2cAdd( -1, 0x44, fakeRegsXfer, &s_main ) );
+  TEST_ASSERT_TRUE( fakeI2cAdd( 1, 0x29, fakeRegsXfer, &s_ch1 ) );
+  TEST_ASSERT_TRUE( fakeI2cAdd( -1, 0x71, fakeRegsXfer, &s_ch3 ) );  // something else that answers at 0x71
+  fakeI2cSetMux( 0x70 );
+  i2cbusConfigure( 400000, -1 );
+  TEST_ASSERT_FALSE( i2cbusIsMux( 0x71 ) );
+  TEST_ASSERT_EQUAL_INT( 0x70, i2cbusScan( anyAddr, onFound, &s ) );
+  TEST_ASSERT_EQUAL_INT( 4, s.n );  // 0x44, 0x70, 0x71, then 0x29 behind channel 1
+  TEST_ASSERT_EQUAL_INT( 1, s.ch[3] );
+  TEST_ASSERT_EQUAL_HEX8( 0x29, s.addr[3] );
+  // until the scan is done its channels serve detect sequences, and every transaction closes the channel again
+  uint8_t r = 0;
+  TEST_ASSERT_EQUAL( ERR_OK, i2cbusXfer( 1, 0x29, NULL, 0, &r, 1 ) );
+  TEST_ASSERT_EQUAL( ERR_NACK, i2cbusXfer( -1, 0x29, NULL, 0, NULL, 0 ) );
+  i2cbusScanDone();
+  TEST_ASSERT_EQUAL( ERR_BAD_ARGS, i2cbusXfer( 1, 0x29, NULL, 0, NULL, 0 ) );
+  // an address the caller protects (a running module's device) is never written to find out
+  memset( &s, 0, sizeof s );
+  TEST_ASSERT_EQUAL_INT( -1, i2cbusScan( notMux, onFound, &s ) );
+  i2cbusScanDone();
   TEST_ASSERT_EQUAL_INT( 3, s.n );
 }
 
@@ -216,6 +252,7 @@ int main( void ) {
   RUN_TEST( test_failed_channel_off_fails_the_transaction );
   RUN_TEST( test_stuck_bus_recovers );
   RUN_TEST( test_scan );
+  RUN_TEST( test_scan_finds_an_undeclared_multiplexer );
   RUN_TEST( test_timing );
   return UNITY_END();
 }

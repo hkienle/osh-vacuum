@@ -143,7 +143,8 @@ struct node_ctx {
   node_err_t              ioErr;           // filled by a failing I/O hook (sequence, op, code, message)
   uint8_t                 ioPhase;       // iosched_phase_t
   uint8_t                 ioFails;
-  bool                    ioReinit;      // the device stopped answering (unplugged?): start again once it answers
+  bool                    ioCheck;       // a bus error: polls and writes wait for the next probe
+  bool                    ioReinit;      // the device was gone (unplugged?): start again once it answers
   uint32_t                ioNextMs;
   uint32_t                ioProbeMs;     // next presence probe
   uint32_t                ioLastWriteMs;

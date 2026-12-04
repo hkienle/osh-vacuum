@@ -248,6 +248,8 @@ export type SysGetResult = z.infer<typeof SysGetResult>;
 
 export const I2cScanResult = z.looseObject({
   bus: z.looseObject({ sda: z.boolean(), scl: z.boolean() }).optional(),
+  /** The multiplexer the scan looked behind: the configured one, or one it found (`configured: false`). */
+  mux: z.looseObject({ addr: z.union([z.string(), z.number()]), configured: z.boolean() }).nullish(),
   found: z.array(
     z.looseObject({
       addr: z.union([z.string(), z.number()]),

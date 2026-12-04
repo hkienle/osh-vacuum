@@ -5,7 +5,7 @@
  */
 import type { ConfigDoc, ParamValue } from '../protocol/messages';
 import { validateConfig } from '../model/validate';
-import { changedNodeIds } from '../model/graph';
+import { changedNodeIds, declareMux } from '../model/graph';
 import { History } from '../state/history';
 import { getState, patch } from '../state/store';
 import { preview } from '../device/preview';
@@ -26,12 +26,18 @@ export type EditKind =
   /** Only canvas positions or labels changed: nothing to send. */
   | { kind: 'layout' };
 
-/** Applies a new working document. Returns the problems found by local validation. */
+/**
+ * Applies a new working document. Returns the problems found by local validation. A module behind a multiplexer
+ * channel brings the multiplexer's declaration with it (see `declareMux`); that changes the bus setup, so the device
+ * reloads the graph instead of taking a live parameter.
+ */
 export function commitEdit(next: ConfigDoc, edit: EditKind, opts: { recordHistory?: boolean } = {}) {
-  const before = getState().graph.doc;
-  if (next === before) return getState().graph.problems;
+  const state = getState();
+  const before = state.graph.doc;
+  if (next === before) return state.graph.problems;
+  const declared = declareMux(next, state.catalog.index, state.device.bus?.mux?.addr);
   if (opts.recordHistory !== false && !continuesLastEdit(edit)) history.record(before);
-  return applyDoc(next, edit);
+  return applyDoc(declared, declared === next ? edit : { kind: 'structure' });
 }
 
 /** True when `edit` changes the same parameter as the previous edit, shortly after it. */

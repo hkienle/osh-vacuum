@@ -126,9 +126,10 @@ function OnTheBus() {
   const [scanning, setScanning] = useState(false);
   const entries = useMemo(() => (bus ? busEntries(bus.found, catalog, doc) : []), [bus, catalog, doc]);
 
+  // detect: each candidate driver checks the chip's id, so a NeoSlider and an encoder at 0x36 are told apart
   const scan = async () => {
     setScanning(true);
-    await act('i2c.scan', {});
+    await act('i2c.scan', { detect: true });
     setScanning(false);
   };
 
@@ -142,11 +143,12 @@ function OnTheBus() {
         <PaletteItem key={`${e.descriptor.type}@${e.where}`} descriptor={e.descriptor} addr={e.where} params={e.params} />
       ))}
       {entries.length === 0 && <p className={s.paletteNote}>{busNote(bus, scanning)}</p>}
+      {bus?.mux && !scanning && <p className={s.paletteNote}>Multiplexer found: modules behind it show their channel (ch 0–3).</p>}
     </section>
   );
 }
 
-function busNote(bus: { found: unknown[] } | null, scanning: boolean): string {
+function busNote(bus: { found: readonly unknown[] } | null, scanning: boolean): string {
   if (scanning) return 'Scanning…';
   if (!bus) return 'Plug in a Qwiic sensor and scan.';
   return bus.found.length ? 'All found devices are in use.' : 'No device answered.';

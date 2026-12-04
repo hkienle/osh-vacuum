@@ -91,6 +91,27 @@ static void test_scan( void ) {
   cJSON_Delete( r );
 }
 
+static void test_scan_finds_a_multiplexer( void ) {
+
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'sim.device.add','driver':'sht40','addr':'0x44','mux_ch':2}" ) );
+  cJSON *       r     = linkEnvOk( USB, "{'cmd':'i2c.scan'}" );
+  const cJSON * mux   = cJSON_GetObjectItem( r, "mux" );
+  const cJSON * found = cJSON_GetObjectItem( r, "found" );
+  TEST_ASSERT_EQUAL_STRING( "0x70", str( mux, "addr" ) );
+  TEST_ASSERT_TRUE( cJSON_IsFalse( cJSON_GetObjectItem( mux, "configured" ) ) );  // the configuration has none
+  const cJSON * sht = cJSON_GetArrayItem( found, cJSON_GetArraySize( found ) - 1 );
+  TEST_ASSERT_EQUAL_STRING( "0x44", str( sht, "addr" ) );
+  TEST_ASSERT_EQUAL_INT( 2, cJSON_GetObjectItem( sht, "mux_ch" )->valueint );
+  TEST_ASSERT_TRUE( hasString( cJSON_GetObjectItem( sht, "matches" ), "sht40" ) );
+  cJSON_Delete( r );
+  // the last device behind a channel takes the simulated multiplexer with it
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'sim.device.remove','addr':'0x44','mux_ch':2}" ) );
+  r = linkEnvOk( USB, "{'cmd':'i2c.scan'}" );
+  TEST_ASSERT_TRUE( cJSON_IsNull( cJSON_GetObjectItem( r, "mux" ) ) );
+  TEST_ASSERT_EQUAL( 1, cJSON_GetArraySize( cJSON_GetObjectItem( r, "found" ) ) );  // the INA237
+  cJSON_Delete( r );
+}
+
 static void test_xfer_and_refusals( void ) {
 
   addSht40();
@@ -308,6 +329,7 @@ int main( void ) {
 
   UNITY_BEGIN();
   RUN_TEST( test_scan );
+  RUN_TEST( test_scan_finds_a_multiplexer );
   RUN_TEST( test_xfer_and_refusals );
   RUN_TEST( test_list_and_read );
   RUN_TEST( test_check );
