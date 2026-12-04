@@ -113,7 +113,7 @@
 }
 
 .step[data-state='todo'] {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .devices {
@@ -304,5 +304,5 @@
 }
 
 .flashError {
-  color: var(--error);
+  color: var(--error-text);
 }

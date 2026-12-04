@@ -96,7 +96,7 @@ function Devices({ devices, set }: { devices: SimState['devices']; set(input: Si
   return (
     <section className={s.section}>
       <h3 className="label">Qwiic devices</h3>
-      <p className={s.note}>Fake parts answer from their driver's test vectors. Scan the bus to find them.</p>
+      <p className={s.note}>Fake parts answer from their driver's test vectors. Scan the bus to find them. A part on a channel brings a PCA9546 multiplexer at 0x70 with it.</p>
       {devices.length === 0 ? (
         <EmptyState text="No devices attached." />
       ) : (
@@ -126,16 +126,20 @@ function Devices({ devices, set }: { devices: SimState['devices']; set(input: Si
   );
 }
 
-function AttachDevice({ onAttach }: { onAttach(device: { driver: string; addr: string }): Promise<void> }) {
+/** Where a fake part is plugged in: the main bus, or a multiplexer channel (the simulator then adds a PCA9546). */
+const CHANNELS = [{ value: 'none', label: 'Direct' }, ...[0, 1, 2, 3].map((ch) => ({ value: String(ch), label: `Channel ${ch}` }))];
+
+function AttachDevice({ onAttach }: { onAttach(device: { driver: string; addr: string; mux_ch?: number }): Promise<void> }) {
   const drivers = useStore((st) => st.catalog.drivers);
   const catalog = useStore((st) => st.catalog.index);
   const [driver, setDriver] = useState<string | undefined>(undefined);
   const [addr, setAddr] = useState<string | undefined>(undefined);
+  const [channel, setChannel] = useState('none');
   const addresses = (driver ? catalog.get(`drv:${driver}`)?.driver?.i2c.addr ?? [] : []).map((a) => formatAddr(parseAddr(a)));
   const chosenAddr = addr && addresses.includes(addr) ? addr : addresses[0];
 
   return (
-    <div className={s.form} data-cols="2">
+    <div className={s.form} data-cols="3">
       <label className={s.formField}>
         <span className="label">Driver</span>
         <Select value={driver} options={drivers.map((d) => ({ value: d.id, label: d.name }))} onChange={setDriver} size="s" placeholder="Choose" aria-label="Driver" />
@@ -144,7 +148,15 @@ function AttachDevice({ onAttach }: { onAttach(device: { driver: string; addr: s
         <span className="label">Address</span>
         <Select value={chosenAddr} options={addresses.map((a) => ({ value: a, label: a }))} onChange={setAddr} size="s" disabled={!driver} keepCase aria-label="Address" />
       </label>
-      <Button size="s" disabled={!driver || !chosenAddr} onClick={() => driver && chosenAddr && void onAttach({ driver, addr: chosenAddr })}>
+      <label className={s.formField}>
+        <span className="label">Plugged into</span>
+        <Select value={channel} options={CHANNELS} onChange={setChannel} size="s" aria-label="Plugged into" />
+      </label>
+      <Button
+        size="s"
+        disabled={!driver || !chosenAddr}
+        onClick={() => driver && chosenAddr && void onAttach({ driver, addr: chosenAddr, ...(channel === 'none' ? {} : { mux_ch: Number(channel) }) })}
+      >
         <Plus size={14} strokeWidth={1.5} /> Attach
       </Button>
     </div>

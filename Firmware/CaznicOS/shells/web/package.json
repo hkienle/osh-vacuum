@@ -10,7 +10,8 @@
     "build": "node ../../tools/ensure-sim.mjs && tsc --noEmit -p tsconfig.json && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@caznic/app": "*",
@@ -20,6 +21,8 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.20.7",
     "@types/w3c-web-serial": "^1.0.9",
     "@types/web-bluetooth": "^0.0.22",

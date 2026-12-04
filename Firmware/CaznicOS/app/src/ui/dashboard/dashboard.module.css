@@ -102,13 +102,13 @@
 }
 
 .stateWord[data-tone='warn'] {
-  color: var(--warn);
+  color: var(--warn-text);
   font-size: var(--fs-title);
 }
 
 .stateWord[data-tone='error'],
 .stateWord[data-tone='solid-error'] {
-  color: var(--error);
+  color: var(--error-text);
 }
 
 .fault {
@@ -123,7 +123,7 @@
 }
 
 .fault > :first-child {
-  color: var(--error);
+  color: var(--error-text);
   font-weight: 500;
 }
 

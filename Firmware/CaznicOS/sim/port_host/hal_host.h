@@ -80,5 +80,8 @@ void halHostSetLogEcho( bool t_on );
 // Root directory of the host file system; created if missing. Must be set before any halFs call.
 void halHostSetFsRoot( const char * t_dir );
 
+// Counts the stored changes (writes and removes) since start; the WebAssembly worker persists when it moves.
+uint32_t halHostFsChanges( void );
+
 // Erases the host file system, removes its directories and forgets the root (test teardown).
 void halHostDropFs( void );

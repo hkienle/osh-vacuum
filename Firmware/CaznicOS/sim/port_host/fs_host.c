@@ -11,7 +11,10 @@
 
 enum { kPathMax = 512, kCapacity = 4 * 1024 * 1024 };  // the storage partition is 4 MB (PLAN §3.6)
 
-static char m_root[kPathMax] = "";
+static char     m_root[kPathMax] = "";
+static uint32_t m_changes;  // successful writes and removes, for halHostFsChanges
+
+uint32_t halHostFsChanges( void ) { return m_changes; }
 
 static void makeDirs( const char * t_path ) {
 
@@ -91,6 +94,7 @@ err_t halFsWrite( const char * t_path, const void * t_buf, size_t t_n ) {
     remove( tmp );
     return ERR_STORAGE;
   }
+  m_changes++;
   return ERR_OK;
 }
 
@@ -105,6 +109,7 @@ err_t halFsRemove( const char * t_path ) {
 
     return ENOENT == errno ? ERR_NOT_FOUND : ERR_STORAGE;
   }
+  m_changes++;
   return ERR_OK;
 }
 

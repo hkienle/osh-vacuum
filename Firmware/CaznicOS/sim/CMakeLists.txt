@@ -67,7 +67,7 @@ if(EMSCRIPTEN)
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=16MB -sSTACK_SIZE=1MB
     -sFORCE_FILESYSTEM=1 -lidbfs.js
     -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,HEAPU8,UTF8ToString,stringToUTF8,lengthBytesUTF8
-    -sEXPORTED_FUNCTIONS=_sim_init,_sim_step,_sim_rx,_sim_rx_buffer,_sim_rx_buffer_size,_sim_speed,_sim_slot_ms,_sim_stop,_malloc,_free
+    -sEXPORTED_FUNCTIONS=_sim_init,_sim_step,_sim_rx,_sim_rx_buffer,_sim_rx_buffer_size,_sim_speed,_sim_slot_ms,_sim_fs_changes,_sim_stop,_malloc,_free
     -sINCOMING_MODULE_JS_API=wasmBinary,print,printErr
     -sEXIT_RUNTIME=0 -sINVOKE_RUN=0)
   return()

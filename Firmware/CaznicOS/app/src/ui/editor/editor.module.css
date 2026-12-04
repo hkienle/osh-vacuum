@@ -297,7 +297,7 @@
   overflow: hidden;
   font-family: var(--font-mono);
   font-size: var(--fs-label);
-  color: var(--text-faint);
+  color: var(--text-muted);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -346,7 +346,7 @@
   flex: none;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .value {
@@ -358,7 +358,7 @@
 }
 
 .value[data-invalid] {
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 .swatch {
@@ -468,7 +468,7 @@
 .unknown {
   margin: 0;
   padding: var(--s2);
-  color: var(--error);
+  color: var(--error-text);
 }
 
 /* Wires -------------------------------------------------------------------------------------------------------------- */
@@ -566,7 +566,7 @@
   border: 1px solid var(--warn);
   border-radius: var(--radius);
   background: var(--raised);
-  color: var(--warn);
+  color: var(--warn-text);
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1;
@@ -651,7 +651,7 @@
   font-size: var(--fs-label);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .addEmpty {
@@ -767,11 +767,11 @@
   margin: 0;
   font-size: 12px;
   line-height: 16px;
-  color: var(--error);
+  color: var(--error-text);
 }
 
 .problemLine[data-severity='warning'] {
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 /* Problems bar ------------------------------------------------------------------------------------------------------- */
@@ -816,11 +816,11 @@
 }
 
 .problem[data-severity='error'] {
-  color: var(--error);
+  color: var(--error-text);
 }
 
 .problem[data-severity='warning'] {
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 .problem:enabled:hover .problemText {
@@ -840,7 +840,7 @@
   gap: var(--s2);
   font-size: 12px;
   line-height: 18px;
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 .problemsNone {

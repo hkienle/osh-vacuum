@@ -267,12 +267,12 @@
 
 .link[data-state='reconnecting'] {
   border-color: var(--warn);
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 .link[data-state='lost'] {
   border-color: var(--error);
-  color: var(--error);
+  color: var(--error-text);
 }
 
 .linkName {
@@ -290,7 +290,7 @@
 
 .link[data-state='viewonly'] {
   border-color: var(--warn);
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 .link[data-state='viewonly'] .linkDot {
@@ -333,7 +333,7 @@
   border: 2px solid var(--error);
   border-radius: var(--radius);
   background: transparent;
-  color: var(--error);
+  color: var(--error-text);
   font-family: var(--font-mono);
   font-weight: 500;
   font-size: 13px;
@@ -355,7 +355,7 @@
   font-family: var(--font-mono);
   font-size: var(--fs-label);
   letter-spacing: var(--tracking-label);
-  color: var(--error);
+  color: var(--error-text);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -421,17 +421,17 @@
 }
 
 .result[data-ok='false'] {
-  color: var(--error);
+  color: var(--error-text);
 }
 
 .result[data-ok='true'] {
-  color: var(--ok);
+  color: var(--ok-text);
 }
 
 .version {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .activityPanel {
@@ -457,7 +457,7 @@
 .time {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 @keyframes blink {

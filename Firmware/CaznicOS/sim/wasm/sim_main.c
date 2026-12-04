@@ -71,6 +71,9 @@ EMSCRIPTEN_KEEPALIVE double sim_speed( void ) { return simCmdsSpeed(); }
 // The slot length the step size should be a multiple of.
 EMSCRIPTEN_KEEPALIVE uint32_t sim_slot_ms( void ) { return kIoStepMs; }
 
+// Changes to storage so far; the worker mirrors them to IndexedDB before it passes the device's answer on.
+EMSCRIPTEN_KEEPALIVE uint32_t sim_fs_changes( void ) { return halHostFsChanges(); }
+
 // Shuts the core down (the app disconnected). Storage stays where it is.
 EMSCRIPTEN_KEEPALIVE void sim_stop( void ) {
 

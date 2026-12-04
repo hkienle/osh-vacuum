@@ -4,7 +4,8 @@
  * `SimCore` owns one instance of the module. Time only moves when `step()` is called; bytes go in with `receive()` and
  * come out through the `onTx` callback given to `load()`. Storage lives below `/device` in Emscripten's file system:
  * plain memory, or memory mirrored to IndexedDB (`persist`) so a simulated device keeps its configurations and
- * drivers across page reloads, like a real one keeps them in flash.
+ * drivers across page reloads, like a real one keeps them in flash. `unsaved` tells when storage changed since the
+ * last `save()`; the worker saves before it passes the device's answer on, so "stored" means stored.
  */
 
 /** The parts of Emscripten's FS object the simulator uses. */
@@ -27,6 +28,7 @@ interface CaznicSimModule {
   _sim_rx_buffer_size(): number;
   _sim_speed(): number;
   _sim_slot_ms(): number;
+  _sim_fs_changes(): number;
   _sim_stop(): void;
   _malloc(size: number): number;
   _free(ptr: number): void;
@@ -71,6 +73,8 @@ async function loadFactory(): Promise<ModuleFactory> {
 
 export class SimCore {
   private running = true;
+  /** `_sim_fs_changes()` at the last save. */
+  private saved = 0;
 
   private constructor(private readonly module: CaznicSimModule, private readonly persisted: boolean) {}
 
@@ -86,7 +90,7 @@ export class SimCore {
     const persisted = Boolean(options.persist) && typeof indexedDB !== 'undefined';
     module.FS.mkdir(MOUNT);
     if (persisted) {
-      module.FS.mount(module.IDBFS, { autoPersist: true }, MOUNT);
+      module.FS.mount(module.IDBFS, {}, MOUNT);
       await syncfs(module, true);
     }
     const core = new SimCore(module, persisted);
@@ -120,9 +124,16 @@ export class SimCore {
     }
   }
 
+  /** Storage changed since the last `save()` (always false without persistence). */
+  get unsaved(): boolean {
+    return this.persisted && this.running && this.module._sim_fs_changes() !== this.saved;
+  }
+
   /** Writes everything stored so far to IndexedDB (a no-op without persistence). */
   async save(): Promise<void> {
-    if (this.persisted) await syncfs(this.module, false);
+    if (!this.persisted) return;
+    if (this.running) this.saved = this.module._sim_fs_changes();
+    await syncfs(this.module, false);
   }
 
   /** Shuts the core down; storage is kept. The instance cannot be used afterwards. */

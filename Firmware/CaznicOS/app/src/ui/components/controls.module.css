@@ -64,7 +64,7 @@
 }
 
 .danger {
-  color: var(--error);
+  color: var(--error-text);
   border-color: var(--error);
   background: transparent;
 }
@@ -430,12 +430,12 @@
   height: var(--control-h);
   border: none;
   background: transparent;
-  color: var(--text-faint);
+  color: var(--text-muted);
   padding: 0;
 }
 
 .chipRemove:hover {
-  color: var(--error);
+  color: var(--error-text);
 }
 
 /* ---------------------------------------------------------------- Field */
@@ -475,7 +475,7 @@
 
 .fieldError {
   grid-column: 2;
-  color: var(--error);
+  color: var(--error-text);
   font-size: 12px;
 }
 
@@ -488,7 +488,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-faint);
+  color: var(--text-muted);
   opacity: 0;
   transition: opacity var(--t-fast), color var(--t-fast);
 }

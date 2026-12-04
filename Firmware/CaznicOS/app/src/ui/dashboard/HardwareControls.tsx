@@ -163,7 +163,7 @@ function BrushLamp({ inConfig }: { inConfig: boolean }) {
   return (
     <span className={s.controlGroup} data-off={!inConfig || undefined}>
       <span className="label">Brush</span>
-      {inConfig ? <span className={s.lamp} data-on={on} aria-label={on ? 'Brush on' : 'Brush off'} /> : <span className="muted">not used</span>}
+      {inConfig ? <span className={s.lamp} data-on={on} role="img" aria-label={on ? 'Brush on' : 'Brush off'} /> : <span className="muted">not used</span>}
     </span>
   );
 }

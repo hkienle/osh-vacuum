@@ -40,7 +40,7 @@ function ActivityStrip() {
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <button className={s.activity} aria-label="Activity" disabled={!last}>
+        <button className={s.activity} disabled={!last}>
           <span className="label">Activity</span>
           {last ? <ActivityLine entry={last} /> : <span className="muted">–</span>}
         </button>

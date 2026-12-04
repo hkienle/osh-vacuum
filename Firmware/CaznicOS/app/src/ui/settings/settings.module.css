@@ -29,7 +29,7 @@
 }
 
 .status[data-unsaved='true'] {
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 .group {

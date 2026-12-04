@@ -111,7 +111,7 @@
   margin: 0;
   font-size: 12px;
   line-height: 16px;
-  color: var(--error);
+  color: var(--error-text);
 }
 
 /* Rows --------------------------------------------------------------------------------------------------------------- */
@@ -227,11 +227,11 @@
 }
 
 .pass {
-  color: var(--ok);
+  color: var(--ok-text);
 }
 
 .fail {
-  color: var(--error);
+  color: var(--error-text);
 }
 
 /* Forms -------------------------------------------------------------------------------------------------------------- */
@@ -245,6 +245,10 @@
 
 .form[data-cols='2'] {
   grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+}
+
+.form[data-cols='3'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
 }
 
 .formField {
@@ -305,7 +309,7 @@
   padding-top: 2px;
   font-family: var(--font-mono);
   font-size: var(--fs-label);
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .report {
@@ -325,7 +329,7 @@
   list-style: none;
   font-size: 12px;
   line-height: 16px;
-  color: var(--error);
+  color: var(--error-text);
 }
 
 /* Log ---------------------------------------------------------------------------------------------------------------- */
@@ -346,7 +350,7 @@
 }
 
 .logTime {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .logLevel {
@@ -356,12 +360,12 @@
 
 .logLine[data-level='warn'] .logLevel,
 .logLine[data-level='warning'] .logLevel {
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 .logLine[data-level='error'] .logLevel,
 .logLine[data-level='error'] .logMsg {
-  color: var(--error);
+  color: var(--error-text);
 }
 
 .logMsg {

@@ -19,8 +19,8 @@ build-*/
 /shells/desktop/src-tauri/resources/firmware/
 
 # Test output
-/test-results/
-/playwright-report/
+test-results/
+playwright-report/
 coverage/
 
 # Editors and OS

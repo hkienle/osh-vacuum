@@ -20,7 +20,7 @@ export function ConfigSwitcher() {
     <>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild disabled={!online}>
-          <button className={s.switcher} aria-label="Configuration">
+          <button className={s.switcher} aria-label={`Configuration: ${working.name}`}>
             <span className={s.switcherName}>{working.name}</span>
             <ChevronDown size={14} strokeWidth={1.5} />
           </button>

@@ -207,5 +207,5 @@
   right: 0;
   bottom: calc(-1 * var(--s6));
   text-align: center;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }

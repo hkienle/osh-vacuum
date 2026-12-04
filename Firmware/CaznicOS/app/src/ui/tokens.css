@@ -13,8 +13,8 @@
 
   /* Text */
   --text: #111111;
-  --text-muted: #6e6e68;
-  --text-faint: #a3a39c;
+  --text-muted: #686862; /* ≥ 4.5:1 on every surface: the lightest colour for text that carries information */
+  --text-faint: #a3a39c; /* disabled controls and decoration only, never for information */
 
   /* The one loud colour, and status colours (never decorative) */
   --accent: #ff4f00;
@@ -23,6 +23,10 @@
   --ok: #1f9d55;
   --warn: #d99a00;
   --error: #e0261c;
+  /* The status colours as text (small text needs 4.5:1; the fills above stay bright) */
+  --ok-text: #147a42;
+  --warn-text: #8a5f00;
+  --error-text: #c41f16;
   --error-soft: rgb(224 38 28 / 0.1);
   --warn-soft: rgb(217 154 0 / 0.14);
 
@@ -91,6 +95,9 @@
   --ok: #35c46f;
   --warn: #f0b429;
   --error: #ff5247;
+  --ok-text: #35c46f;
+  --warn-text: #f0b429;
+  --error-text: #ff5247;
   --error-soft: rgb(255 82 71 / 0.14);
   --warn-soft: rgb(240 180 41 / 0.16);
 

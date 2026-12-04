@@ -21,17 +21,17 @@
 }
 
 .badge[data-tone='warn'] {
-  color: var(--warn);
+  color: var(--warn-text);
   background: var(--warn-soft);
 }
 
 .badge[data-tone='error'] {
-  color: var(--error);
+  color: var(--error-text);
   background: var(--error-soft);
 }
 
 .badge[data-tone='ok'] {
-  color: var(--ok);
+  color: var(--ok-text);
 }
 
 .badge[data-tone='solid-error'] {
@@ -83,7 +83,7 @@
 }
 
 .readoutValue[data-invalid='true'] {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .readoutUnit {
