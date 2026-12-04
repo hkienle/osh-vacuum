@@ -23,6 +23,7 @@ enum { kTrendTicks = ( 30000 / kScrTrend + kTickMs / 2 ) / kTickMs };
 typedef struct {
   uint8_t       addr;
   int8_t        muxCh;
+  uint8_t       cs;           // SPI: 0 = IO10, 1 = IO2
   volatile bool inputsDirty;  // control → io: an input changed (write sequence, or new display content)
   volatile bool paramsDirty;  // link → io: a live parameter changed (write sequence)
   float         in[kDrvMaxPorts];   // captured inputs (NaN = invalid); a display's texts live in view
@@ -267,8 +268,9 @@ static err_t init( node_ctx_t * t_n ) {
   const drv_model_t * m = drvNodeModel( t_n );
   drv_state_t *       s = t_n->state;
   drv_inst_t          inst;
-  s->addr  = (uint8_t)paramNum( t_n, "addr" );
-  s->muxCh = (int8_t)paramNum( t_n, "mux_ch" );
+  s->addr  = DRV_BUS_I2C == m->bus ? (uint8_t)paramNum( t_n, "addr" ) : 0;
+  s->muxCh = DRV_BUS_I2C == m->bus ? (int8_t)paramNum( t_n, "mux_ch" ) : -1;
+  s->cs    = DRV_BUS_SPI == m->bus && !m->spi.dc && 0 == strcmp( paramStr( t_n, "cs" ), "io2" );
   for ( uint8_t k = 0; k < kDrvMaxPorts; ++k ) {
 
     s->in[k]  = k < m->inCount ? (float)m->inputs[k].def : NAN;
@@ -355,8 +357,9 @@ static void publish( node_ctx_t * t_n, const drv_inst_t * t_inst ) {
 
 static err_t run( node_ctx_t * t_n, const drv_inst_t * t_inst, uint16_t t_seq ) {
 
-  drv_bus_t bus;
-  drvBusI2c( &bus, ( (drv_state_t *)t_n->state )->muxCh );
+  const drv_state_t * s = t_n->state;
+  drv_bus_t           bus;
+  drvBusFor( &bus, t_inst->m, s->muxCh, s->cs );
   err_t err = drvExecRun( t_inst, t_seq, &bus, &t_n->ioErr );
   if ( ERR_OK == err ) {
 
@@ -398,8 +401,32 @@ static err_t ioStart( node_ctx_t * t_n ) {
   drvNodeInst( t_n, &inst );
   drvInstReset( &inst );
   sync_t in  = sync( t_n, &inst, true );
-  err_t  err = run( t_n, &inst, DRV_SEQ_INIT );
+  err_t  err = drvUartOpen( inst.m );  // the J40 UART stays open while the configuration uses it (iosched closes it)
+  if ( ERR_OK != err ) {
+
+    node_err_t * e = &t_n->ioErr;
+    memset( e, 0, sizeof *e );
+    strCopy( e->seq, sizeof e->seq, "init" );
+    strCopy( e->code, sizeof e->code, errName( err ) );
+    strCopy( e->msg, sizeof e->msg, "the J40 UART could not be opened" );
+    return err;
+  }
+  // SPI and UART have no acknowledge, so init alone does not show that the module is there: its detect sequence
+  // runs first and its first poll belongs to the start. A module that is not plugged in stays `missing`.
+  bool confirm = DRV_BUS_I2C != inst.m->bus;
+  if ( confirm && inst.m->hasSeq[DRV_SEQ_DETECT] ) {
+
+    err = run( t_n, &inst, DRV_SEQ_DETECT );
+  }
+  if ( ERR_OK == err ) {
+
+    err = run( t_n, &inst, DRV_SEQ_INIT );
+  }
   ( (drv_state_t *)t_n->state )->shownValid = false;
+  if ( ERR_OK == err && confirm && inst.m->hasSeq[DRV_SEQ_POLL] ) {
+
+    err = run( t_n, &inst, DRV_SEQ_POLL );
+  }
   if ( ERR_OK == err && inst.m->isDisplay ) {
 
     err = flush( t_n, &inst );
@@ -449,11 +476,16 @@ static void ioStop( node_ctx_t * t_n ) {
   run( t_n, &inst, DRV_SEQ_DEINIT );
 }
 
-// Presence check between polls (hot plug): the address alone, on the node's segment, no data.
+// Presence check between polls (hot plug): the address alone, on the node's segment, no data. SPI and UART have
+// no acknowledge to probe: a missing module shows as failing polls (a check, a timeout).
 static err_t ioProbe( node_ctx_t * t_n ) {
 
-  const drv_state_t * s   = t_n->state;
-  err_t               err = i2cbusXfer( s->muxCh, s->addr, NULL, 0, NULL, 0 );
+  const drv_state_t * s = t_n->state;
+  if ( DRV_BUS_I2C != drvNodeModel( t_n )->bus ) {
+
+    return ERR_OK;
+  }
+  err_t err = i2cbusXfer( s->muxCh, s->addr, NULL, 0, NULL, 0 );
   if ( ERR_OK != err ) {
 
     node_err_t * e = &t_n->ioErr;

@@ -99,11 +99,32 @@ export const DriverInfo = z.looseObject({
   kind: z.string(),
   vendor: z.string().optional(),
   links: z.looseObject({ product: z.string().optional(), datasheet: z.string().optional() }).optional(),
-  i2c: z.looseObject({
-    addr: z.array(z.string()),
-    aux: z.array(z.string()).optional(),
-    current_ma: z.number().optional(),
-  }),
+  /** Exactly one of i2c (a Qwiic module), spi or uart (a module on J40). */
+  i2c: z
+    .looseObject({
+      addr: z.array(z.string()),
+      aux: z.array(z.string()).optional(),
+      current_ma: z.number().optional(),
+    })
+    .optional(),
+  spi: z
+    .looseObject({
+      hz: z.number().optional(),
+      mode: z.number().optional(),
+      cs: z.enum(['io10', 'io2']).optional(),
+      /** "io2": IO2 is the D/C line (displays); the chip select is IO10. */
+      dc: z.string().optional(),
+      current_ma: z.number().optional(),
+    })
+    .optional(),
+  uart: z
+    .looseObject({
+      baud: z.number(),
+      format: z.string().optional(),
+      rs485: z.boolean().optional(),
+      current_ma: z.number().optional(),
+    })
+    .optional(),
   display: z.object({ width: z.number(), height: z.number() }).optional(),
 });
 export type DriverInfo = z.infer<typeof DriverInfo>;
@@ -338,8 +359,16 @@ export const BusTrace = z.looseObject({
   poll: z.number().int().optional(),
   /** Aux address, only when not the driver's main address. */
   at: z.string().optional(),
+  /** SPI with a D/C line: its level (0 command, 1 data). */
+  dc: z.number().optional(),
   w: z.string().optional(),
+  /** SPI full duplex: sent while r came in. */
+  x: z.string().optional(),
   r: z.string().optional(),
+  /** UART: bytes sent, bytes received (fewer than asked on a timeout), stale bytes dropped. */
+  tx: z.string().optional(),
+  rx: z.string().optional(),
+  flush: z.boolean().optional(),
   ms: z.number().optional(),
   err: z.string().optional(),
 });

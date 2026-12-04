@@ -9,6 +9,10 @@
 static host_board_t m_board;
 static uint64_t     m_nowUs = 0;
 static host_i2c_fn  m_i2c   = NULL;
+static host_spi_fn  m_spi   = NULL;
+static host_uart_fn m_uart  = NULL;
+static uint8_t      m_j40Rx[1024];  // J40 UART RX buffer (ring)
+static size_t       m_j40RxHead, m_j40RxCount;
 static int32_t      m_allocsLeft = -1;  // halHostFailAllocAfter
 static host_link_fn m_linkFn[LINK_COUNT];
 static bool         m_linkUp[LINK_COUNT];
@@ -43,11 +47,24 @@ void halHostReset( bool t_coldBoot ) {
   }
   m_nowUs        = 0;
   m_faultHandler = NULL;
+  m_j40RxHead = m_j40RxCount = 0;
 }
 
 void halHostAdvanceUs( uint64_t t_us ) { m_nowUs += t_us; }
 
 void halHostSetI2c( host_i2c_fn t_fn ) { m_i2c = t_fn; }
+
+void halHostSetSpi( host_spi_fn t_fn ) { m_spi = t_fn; }
+
+void halHostSetUart( host_uart_fn t_fn ) { m_uart = t_fn; }
+
+void halHostUartFeed( const uint8_t * t_buf, size_t t_n ) {
+
+  for ( size_t k = 0; m_board.j40UartOpen && k < t_n && m_j40RxCount < sizeof m_j40Rx; ++k ) {
+
+    m_j40Rx[( m_j40RxHead + m_j40RxCount++ ) % sizeof m_j40Rx] = t_buf[k];
+  }
+}
 
 void halHostSetLink( hal_link_t t_link, host_link_fn t_fn, bool t_connected ) {
 
@@ -236,6 +253,76 @@ void halI2cLineLevels( bool * t_sda, bool * t_scl ) {
   *t_sda = m_board.rails[RAIL_3V3_EXT] && !m_board.i2cSdaStuck;
   *t_scl = m_board.rails[RAIL_3V3_EXT];
 }
+
+// ---------------------------------------------------------------- J40: SPI and UART
+
+err_t halSpiXfer( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n ) {
+
+  if ( !t_dev || t_dev->cs >= HAL_SPI_CS_COUNT || t_dev->mode > 3 || 0 == t_dev->hz ||
+       ( t_dev->dc >= 0 && HAL_SPI_CS_IO2 == t_dev->cs ) ) {
+
+    return ERR_BAD_ARGS;
+  }
+  m_board.spiXfers++;
+  m_nowUs += 20 + ( (uint64_t)t_n * 8u * 1000000u + t_dev->hz - 1 ) / t_dev->hz;
+  if ( t_rx ) {
+
+    memset( t_rx, 0xFF, t_n );
+  }
+  return m_spi ? m_spi( t_dev, t_tx, t_rx, t_n ) : ERR_OK;
+}
+
+void halSpiRelease( void ) { m_board.spiReleases++; }
+
+static unsigned uartBits( const hal_uart_cfg_t * t_c ) { return 1u + t_c->dataBits + ( 'N' != t_c->parity ) + t_c->stopBits; }
+
+err_t halUartOpen( const hal_uart_cfg_t * t_cfg ) {
+
+  if ( !t_cfg || t_cfg->baud < 300 || t_cfg->baud > 1000000 || t_cfg->dataBits < 7 || t_cfg->dataBits > 8 ||
+       !strchr( "NEO", t_cfg->parity ) || !t_cfg->parity || t_cfg->stopBits < 1 || t_cfg->stopBits > 2 ) {
+
+    return ERR_BAD_ARGS;
+  }
+  m_board.j40Uart     = *t_cfg;
+  m_board.j40UartOpen = true;
+  m_board.j40UartOpens++;
+  m_j40RxHead = m_j40RxCount = 0;
+  return ERR_OK;
+}
+
+void halUartClose( void ) {
+
+  m_board.j40UartOpen = false;
+  m_j40RxHead = m_j40RxCount = 0;
+}
+
+size_t halUartWrite( const uint8_t * t_buf, size_t t_n ) {
+
+  if ( !m_board.j40UartOpen ) {
+
+    return 0;
+  }
+  m_nowUs += ( (uint64_t)t_n * uartBits( &m_board.j40Uart ) * 1000000u + m_board.j40Uart.baud - 1 ) / m_board.j40Uart.baud;
+  if ( m_uart ) {
+
+    m_uart( t_buf, t_n );
+  }
+  return t_n;
+}
+
+size_t halUartRead( uint8_t * t_buf, size_t t_max ) {
+
+  size_t n = 0;
+  while ( n < t_max && m_j40RxCount ) {
+
+    t_buf[n++]  = m_j40Rx[m_j40RxHead];
+    m_j40RxHead = ( m_j40RxHead + 1 ) % sizeof m_j40Rx;
+    m_j40RxCount--;
+  }
+  return n;
+}
+
+void halUartFlushRx( void ) { m_j40RxHead = m_j40RxCount = 0; }
 
 // ---------------------------------------------------------------- link
 

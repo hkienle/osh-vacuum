@@ -228,7 +228,7 @@ function ModuleParams({ node, descriptor }: { node: ConfigNode; descriptor: Node
         value={values[param.id]}
         stacked={param.type === 'expr' || param.type === 'num_list'}
         disabled={wired.has(param.id)}
-        addresses={descriptor.driver?.i2c.addr}
+        addresses={descriptor.driver?.i2c?.addr}
         pin={param.type === 'expr' ? undefined : { pinned: isPinned(doc, node.id, param.id), onToggle: () => void act('graph.toggle_pin', { node: node.id, param: param.id }) }}
         onChange={(value) => void setNodeParams(node.id, { [param.id]: value })}
         {...setValueProps(node.id, param, values[param.id], isPinned(doc, node.id, param.id) ? setValues : undefined, canReset)}

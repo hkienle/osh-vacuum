@@ -72,6 +72,36 @@ void  halI2cSetSpeed( uint32_t t_hz );
 err_t halI2cRecover( void );                       // nine clocks + STOP
 void  halI2cLineLevels( bool * t_sda, bool * t_scl );
 
+// ---------------------------------------------------------------- SPI on J40 (IO12 SCK, IO11 MOSI, IO13 MISO)
+// Chip select IO10 or IO2; IO2 may instead be a display's D/C line. 3V3_EXT need not be on (J40 is plain 3.3 V logic).
+typedef enum { HAL_SPI_CS_IO10 = 0, HAL_SPI_CS_IO2, HAL_SPI_CS_COUNT } hal_spi_cs_t;
+typedef struct {
+  uint32_t hz;    // clock, 100 kHz – 40 MHz (rounded down to what the peripheral can make)
+  uint8_t  mode;  // 0–3: CPOL << 1 | CPHA
+  uint8_t  cs;    // hal_spi_cs_t
+  int8_t   dc;    // level of IO2 as D/C during the transaction; -1: IO2 is not a D/C line
+} hal_spi_dev_t;
+// One transaction with CS low: clocks out t_n bytes of t_tx (zeros when NULL) and stores the t_n bytes clocked in at
+// t_rx (dropped when NULL). Any length; the port splits it for DMA. Returns ERR_OK, ERR_BUS or ERR_TIMEOUT.
+err_t halSpiXfer( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n );
+void  halSpiRelease( void );  // frees the bus; its pins and IO2 float again
+
+// ---------------------------------------------------------------- UART on J40 (TXD0 / RXD0 pads, IO2 RS-485 DE)
+// Opening routes the pads from the debug console (UART0) to this UART; closing gives them back. The device log
+// still reaches the app over the link.
+typedef struct {
+  uint32_t baud;      // 300 – 1 000 000
+  uint8_t  dataBits;  // 7 or 8
+  char     parity;    // 'N', 'E' or 'O'
+  uint8_t  stopBits;  // 1 or 2
+  bool     rs485;     // IO2 drives the transceiver's DE / RE (high while sending)
+} hal_uart_cfg_t;
+err_t  halUartOpen( const hal_uart_cfg_t * t_cfg );     // reconfigures when already open; ERR_BUS on failure
+void   halUartClose( void );
+size_t halUartWrite( const uint8_t * t_buf, size_t t_n );  // returns once the bytes are sent (bounded wait)
+size_t halUartRead( uint8_t * t_buf, size_t t_max );       // never blocks
+void   halUartFlushRx( void );                              // drops received bytes not read yet
+
 // ---------------------------------------------------------------- files (LittleFS on the device)
 typedef void ( *hal_fs_list_fn )( void * t_ctx, const char * t_name, size_t t_size );
 err_t halFsRead( const char * t_path, void * t_buf, size_t t_max, size_t * t_n );   // ERR_NOT_FOUND, ERR_TOO_LARGE

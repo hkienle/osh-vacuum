@@ -5,8 +5,9 @@ import { deriveSettings } from './settings';
 import { tidyLayout } from './layout';
 import { migrateConfig } from './migrate';
 import { firstFitting, visiblePorts } from './ports';
-import { defaultConfig, fixtureCatalog } from '../test/catalog-fixture';
-import type { ConfigDoc } from '../protocol/messages';
+import { FIXTURE_DESCRIPTORS, defaultConfig, fixtureCatalog } from '../test/catalog-fixture';
+import { CatalogIndex, driverBus, moduleCurrentMa } from './catalog';
+import type { ConfigDoc, NodeTypeDescriptor } from '../protocol/messages';
 
 const catalog = fixtureCatalog();
 const rules = (doc: ConfigDoc) => validateConfig(doc, catalog).map((p) => p.rule);
@@ -83,6 +84,59 @@ describe('validation', () => {
     let doc = graph.addNode(defaultConfig(), catalog, { type: 'button', id: 'trig2', params: { button: 'trig' }, x: 0, y: 0 }).doc;
     doc = graph.addNode(doc, catalog, { type: 'led_strip', id: 'leds2', params: { first: 5, count: 4 }, x: 0, y: 0 }).doc;
     expect(rules(doc).filter((r) => r === 'resource')).toHaveLength(2);
+  });
+});
+
+describe('J40 modules', () => {
+  const j40 = (type: string, driver: Partial<NonNullable<NodeTypeDescriptor['driver']>>, extra: Partial<NodeTypeDescriptor>) =>
+    ({
+      type,
+      rev: 1,
+      name: type,
+      category: 'device',
+      summary: '',
+      source: 'driver',
+      inputs: [],
+      outputs: [],
+      params: [],
+      resources: [],
+      driver: { id: type.slice(4), version: '1.0.0', kind: 'sensor', ...driver },
+      ...extra,
+    }) as NodeTypeDescriptor;
+  const THERMO = j40('drv:tc', { spi: { hz: 1000000, cs: 'io10', current_ma: 2 } }, {
+    params: [{ id: 'cs', name: 'Chip select', type: 'enum', default: 'io10', options: [{ v: 'io10', label: 'IO10' }, { v: 'io2', label: 'IO2' }] }],
+    resources: ['spi:cs:{cs}'],
+  });
+  const TFT = j40('drv:tft', { spi: { hz: 12000000, dc: 'io2', current_ma: 50 } }, { resources: ['spi:cs:io10', 'pin:io2'] });
+  const CO2 = j40('drv:co2', { uart: { baud: 9600, current_ma: 60 } }, { resources: ['uart:j40'] });
+  const cat = new CatalogIndex([...FIXTURE_DESCRIPTORS, THERMO, TFT, CO2]);
+  const problems = (nodes: ConfigDoc['nodes']) => validateConfig({ ...defaultConfig(), nodes: [...defaultConfig().nodes, ...nodes] }, cat);
+
+  it('knows the bus and the current of a module', () => {
+    expect([THERMO, TFT, CO2].map((d) => driverBus(d.driver))).toEqual(['spi', 'spi', 'uart']);
+    expect(moduleCurrentMa(CO2.driver)).toBe(60);
+  });
+
+  it('lets two SPI modules share the bus on their own chip selects', () => {
+    const found = problems([
+      { id: 'a', type: 'drv:tc' },
+      { id: 'b', type: 'drv:tc', params: { cs: 'io2' } },
+      { id: 'air', type: 'drv:co2' },
+    ]);
+    expect(found.filter((p) => p.rule === 'resource')).toEqual([]);
+  });
+
+  it('reports IO2 taken twice, as a chip select and as a display\'s D/C line, and the UART taken twice', () => {
+    const found = problems([
+      { id: 'tft', type: 'drv:tft' },
+      { id: 'b', type: 'drv:tc', params: { cs: 'io2' } },
+      { id: 'air', type: 'drv:co2' },
+      { id: 'air2', type: 'drv:co2' },
+    ]).filter((p) => p.rule === 'resource');
+    expect(found.map((p) => p.msg)).toEqual([
+      'J40 pin IO2 (as chip select) is already used by "tft"',
+      'The J40 UART is already used by "air"',
+    ]);
   });
 });
 

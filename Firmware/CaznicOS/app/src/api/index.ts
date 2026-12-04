@@ -16,6 +16,7 @@ import { graphCommands } from './commands/graph';
 import { settingsCommands } from './commands/settings';
 import { liveCommands } from './commands/live';
 import { i2cCommands } from './commands/i2c';
+import { j40Commands } from './commands/j40';
 import { driverCommands } from './commands/drivers';
 import { firmwareCommands } from './commands/firmware';
 import { simulatorCommands } from './commands/simulator';
@@ -34,6 +35,7 @@ const GROUPS = [
   settingsCommands,
   liveCommands,
   i2cCommands,
+  j40Commands,
   driverCommands,
   firmwareCommands,
   simulatorCommands,

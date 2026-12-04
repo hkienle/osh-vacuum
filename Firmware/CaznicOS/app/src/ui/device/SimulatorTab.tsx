@@ -1,6 +1,6 @@
 /**
  * Simulator controls (PLAN §7.9), shown only when connected to the simulator: battery and temperature, the motor
- * model, faults, time speed, and fake Qwiic devices that answer from their driver's test vectors.
+ * model, faults, time speed, and fake modules on Qwiic and J40 that answer from their driver's test vectors.
  */
 import { useState } from 'react';
 import { z } from 'zod';
@@ -8,7 +8,7 @@ import { Plus, X } from 'lucide-react';
 import s from './device.module.css';
 import { act, type InputOf } from '../../api';
 import { useStore } from '../../state/store';
-import { formatAddr, parseAddr } from '../../model/catalog';
+import { busLabel, driverBus, formatAddr, parseAddr } from '../../model/catalog';
 import { useExpert, useQuery } from '../hooks';
 import { Button, EmptyState, Field, IconButton, NumberField, Segmented, Select, Toggle, type SegmentedOption } from '../components';
 
@@ -19,7 +19,18 @@ const SimState = z.looseObject({
   motor: z.looseObject({ tacho: z.boolean().optional(), inertia_s: z.number().optional() }).optional(),
   fault: z.string().nullish(),
   speed: z.number().optional(),
-  devices: z.array(z.looseObject({ driver: z.string(), addr: z.union([z.string(), z.number()]), mux_ch: z.number().nullish() })).default([]),
+  devices: z
+    .array(
+      z.looseObject({
+        driver: z.string(),
+        /** Qwiic modules: address and channel. J40 modules: bus "spi" with its chip select, or "uart". */
+        addr: z.union([z.string(), z.number()]).optional(),
+        mux_ch: z.number().nullish(),
+        bus: z.enum(['spi', 'uart']).optional(),
+        cs: z.enum(['io10', 'io2']).optional(),
+      }),
+    )
+    .default([]),
 });
 type SimState = z.infer<typeof SimState>;
 type SimInput = InputOf<'simulator.set'>;
@@ -88,7 +99,24 @@ function Plant({ state, set }: { state: SimState; set(input: SimInput): Promise<
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Fake Qwiic devices
+// Fake modules
+
+type SimDevice = SimState['devices'][number];
+
+/** Where a fake module sits, for people ("Qwiic, channel 2", "J40 SPI, CS IO2") and in expert detail. */
+function placeOf(d: SimDevice, expert: boolean): string {
+  if (d.bus === 'uart') return 'J40 UART';
+  if (d.bus === 'spi') return `J40 SPI${expert || d.cs === 'io2' ? `, CS ${(d.cs ?? 'io10').toUpperCase()}` : ''}`;
+  const channel = d.mux_ch !== null && d.mux_ch !== undefined ? d.mux_ch : null;
+  if (expert) return `${formatAddr(parseAddr(d.addr))}${channel !== null ? ` · mux ${channel}` : ''}`;
+  return channel !== null ? `Channel ${channel}` : 'Plugged in directly';
+}
+
+function removeInput(d: SimDevice): NonNullable<SimInput['remove_device']> {
+  if (d.bus === 'uart') return { uart: true };
+  if (d.bus === 'spi') return { cs: d.cs ?? 'io10' };
+  return { addr: formatAddr(parseAddr(d.addr)), ...(d.mux_ch !== null && d.mux_ch !== undefined ? { mux_ch: d.mux_ch } : {}) };
+}
 
 function Devices({ devices, set }: { devices: SimState['devices']; set(input: SimInput): Promise<void> }) {
   const catalog = useStore((st) => st.catalog.index);
@@ -96,38 +124,30 @@ function Devices({ devices, set }: { devices: SimState['devices']; set(input: Si
   const nameOf = (id: string) => catalog.driver(id)?.name ?? id;
   return (
     <section className={s.section}>
-      <h3 className="label">Qwiic devices</h3>
+      <h3 className="label">Devices</h3>
       <p className={s.note}>
         {expert
-          ? "Fake parts answer from their driver's test vectors (the RGB matrix is a modelled chip). Scan the bus to find them. A part on a channel brings a PCA9546 multiplexer at 0x70 with it."
-          : 'Fake parts answer like the real ones. Scan the bus to find them. A part on a channel comes with a Qwiic hub.'}
+          ? "Fake parts answer from their driver's test vectors (the RGB matrix is a modelled chip). Scan the bus to find Qwiic parts. A part on a channel brings a PCA9546 multiplexer at 0x70 with it. J40 parts sit on the SPI bus or the UART."
+          : 'Fake parts answer like the real ones. Scan the bus to find Qwiic parts. A part on a channel comes with a Qwiic hub.'}
       </p>
       {devices.length === 0 ? (
         <EmptyState text="No devices attached." />
       ) : (
         <ul className={s.list}>
-          {devices.map((d) => {
-            const addr = formatAddr(parseAddr(d.addr));
-            const route = d.mux_ch !== null && d.mux_ch !== undefined ? { mux_ch: d.mux_ch } : {};
-            return (
-              <li key={`${addr}/${d.mux_ch ?? '-'}`} className={s.row}>
-                <div className={s.rowMain}>
-                  <span className={s.rowName}>{nameOf(d.driver)}</span>
-                  {expert ? (
-                    <span className={`${s.rowDetail} ${s.mono}`}>
-                      drv:{d.driver} · {addr}
-                      {d.mux_ch !== null && d.mux_ch !== undefined ? ` · mux ${d.mux_ch}` : ''}
-                    </span>
-                  ) : (
-                    <span className={s.rowDetail}>{d.mux_ch !== null && d.mux_ch !== undefined ? `Channel ${d.mux_ch}` : 'Plugged in directly'}</span>
-                  )}
-                </div>
-                <div className={s.rowActions}>
-                  <IconButton label="Detach" icon={<X size={14} strokeWidth={1.5} />} onClick={() => void set({ remove_device: { addr, ...route } })} />
-                </div>
-              </li>
-            );
-          })}
+          {devices.map((d) => (
+            <li key={`${d.bus ?? 'i2c'}/${String(d.addr ?? d.cs ?? '')}/${d.mux_ch ?? '-'}`} className={s.row}>
+              <div className={s.rowMain}>
+                <span className={s.rowName}>{nameOf(d.driver)}</span>
+                <span className={`${s.rowDetail} ${expert ? s.mono : ''}`}>
+                  {expert ? `drv:${d.driver} · ` : ''}
+                  {placeOf(d, expert)}
+                </span>
+              </div>
+              <div className={s.rowActions}>
+                <IconButton label="Detach" icon={<X size={14} strokeWidth={1.5} />} onClick={() => void set({ remove_device: removeInput(d) })} />
+              </div>
+            </li>
+          ))}
         </ul>
       )}
       <AttachDevice onAttach={(device) => set({ add_device: device })} />
@@ -137,17 +157,38 @@ function Devices({ devices, set }: { devices: SimState['devices']; set(input: Si
 
 /** Where a fake part is plugged in: the main bus, or a multiplexer channel (the simulator then adds a PCA9546). */
 const CHANNELS = [{ value: 'none', label: 'Direct' }, ...[0, 1, 2, 3].map((ch) => ({ value: String(ch), label: `Channel ${ch}` }))];
+const CHIP_SELECTS = [
+  { value: 'io10', label: 'CS IO10' },
+  { value: 'io2', label: 'CS IO2' },
+];
 
-/** Simple mode attaches a part at its first address; Expert mode can pick another one (two equal parts, one bus). */
-function AttachDevice({ onAttach }: { onAttach(device: { driver: string; addr: string; mux_ch?: number }): Promise<void> }) {
+/**
+ * Simple mode attaches a part at its first address (or its driver's chip select); Expert mode can pick another
+ * address or chip select (two equal parts). J40 parts have no channel.
+ */
+function AttachDevice({ onAttach }: { onAttach(device: NonNullable<SimInput['add_device']>): Promise<void> }) {
   const catalog = useStore((st) => st.catalog.index);
   const expert = useExpert();
-  const parts = catalog.qwiicTypes.flatMap((d) => (d.driver ? [{ value: d.driver.id, label: d.name }] : []));
+  const parts = catalog.moduleTypes.flatMap((d) =>
+    d.driver ? [{ value: d.driver.id, label: driverBus(d.driver) === 'i2c' ? d.name : `${d.name} (${busLabel(driverBus(d.driver))})` }] : [],
+  );
   const [driver, setDriver] = useState<string | undefined>(undefined);
   const [addr, setAddr] = useState<string | undefined>(undefined);
+  const [cs, setCs] = useState<string | undefined>(undefined);
   const [channel, setChannel] = useState('none');
-  const addresses = (driver ? catalog.driver(driver)?.driver?.i2c.addr ?? [] : []).map((a) => formatAddr(parseAddr(a)));
+  const info = driver ? catalog.driver(driver)?.driver : undefined;
+  const bus = driverBus(info);
+  const addresses = (info?.i2c?.addr ?? []).map((a) => formatAddr(parseAddr(a)));
   const chosenAddr = addr && addresses.includes(addr) ? addr : addresses[0];
+  const ownCs = info?.spi?.dc ? undefined : (info?.spi?.cs ?? 'io10');  // with D/C on IO2 the chip select is fixed
+  const chosenCs = (cs ?? ownCs) as 'io10' | 'io2' | undefined;
+  const ready = Boolean(driver) && (bus !== 'i2c' || Boolean(chosenAddr));
+  const device = (): NonNullable<SimInput['add_device']> | null => {
+    if (!driver) return null;
+    if (bus === 'uart') return { driver };
+    if (bus === 'spi') return { driver, ...(chosenCs ? { cs: chosenCs } : {}) };
+    return chosenAddr ? { driver, addr: chosenAddr, ...(channel === 'none' ? {} : { mux_ch: Number(channel) }) } : null;
+  };
 
   return (
     <div className={s.form} data-cols={expert ? '3' : '2'}>
@@ -155,20 +196,42 @@ function AttachDevice({ onAttach }: { onAttach(device: { driver: string; addr: s
         <span className="label">Part</span>
         <Select value={driver} options={parts} onChange={setDriver} size="s" placeholder="Choose" aria-label="Part" />
       </label>
-      {expert && (
+      {expert && bus === 'spi' && ownCs && (
         <label className={s.formField}>
-          <span className="label">Address</span>
-          <Select value={chosenAddr} options={addresses.map((a) => ({ value: a, label: a }))} onChange={setAddr} size="s" disabled={!driver} keepCase aria-label="Address" />
+          <span className="label">Chip select</span>
+          <Select value={chosenCs} options={CHIP_SELECTS} onChange={setCs} size="s" keepCase aria-label="Chip select" />
         </label>
       )}
+      {expert && (bus === 'i2c' || !bus) && (
+        <label className={s.formField}>
+          <span className="label">Address</span>
+          <Select
+            value={chosenAddr}
+            options={addresses.map((a) => ({ value: a, label: a }))}
+            onChange={setAddr}
+            size="s"
+            disabled={!driver}
+            keepCase
+            aria-label="Address"
+          />
+        </label>
+      )}
+      {expert && bus === 'spi' && !ownCs && <span className={s.note}>Display on CS IO10, D/C on IO2</span>}
       <label className={s.formField}>
         <span className="label">Plugged into</span>
-        <Select value={channel} options={CHANNELS} onChange={setChannel} size="s" aria-label="Plugged into" />
+        {bus === 'spi' || bus === 'uart' ? (
+          <span className={s.note}>{busLabel(bus)}</span>
+        ) : (
+          <Select value={channel} options={CHANNELS} onChange={setChannel} size="s" aria-label="Plugged into" />
+        )}
       </label>
       <Button
         size="s"
-        disabled={!driver || !chosenAddr}
-        onClick={() => driver && chosenAddr && void onAttach({ driver, addr: chosenAddr, ...(channel === 'none' ? {} : { mux_ch: Number(channel) }) })}
+        disabled={!ready}
+        onClick={() => {
+          const d = device();
+          if (d) void onAttach(d);
+        }}
       >
         <Plus size={14} strokeWidth={1.5} /> Attach
       </Button>

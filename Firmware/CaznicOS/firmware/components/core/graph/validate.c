@@ -129,7 +129,7 @@ static void checkNodes( validator_t * t_v ) {
   }
   if ( t_v->drivers > kMaxDriverNodes ) {
 
-    report( t_v, SEV_ERROR, "limits", NULL, "More than %d Qwiic devices (%u)", kMaxDriverNodes, t_v->drivers );
+    report( t_v, SEV_ERROR, "limits", NULL, "More than %d devices on Qwiic and J40 (%u)", kMaxDriverNodes, t_v->drivers );
   }
 }
 
@@ -448,10 +448,14 @@ static void addWarnings( validator_t * t_v ) {
 
       report( t_v, SEV_WARNING, "unused_output", c->nodes[k].id, "\"%s\" has no outgoing links", c->nodes[k].id );
     }
-    if ( e ) {  // every type with an I2C device: drivers and native Qwiic types (their "driver" block)
+    if ( e ) {  // every type with a module on Qwiic or J40: drivers and native Qwiic types (their "driver" block)
 
-      railMa += jsonNum( cJSON_GetObjectItemCaseSensitive( cJSON_GetObjectItemCaseSensitive( e->json, "driver" ), "i2c" ),
-                         "current_ma", 0 );
+      static const char * const kBuses[] = { "i2c", "spi", "uart" };
+      const cJSON *             drv       = cJSON_GetObjectItemCaseSensitive( e->json, "driver" );
+      for ( size_t b = 0; b < sizeof kBuses / sizeof kBuses[0]; ++b ) {
+
+        railMa += jsonNum( cJSON_GetObjectItemCaseSensitive( drv, kBuses[b] ), "current_ma", 0 );
+      }
     }
   }
   warnMotor( t_v );
@@ -459,7 +463,7 @@ static void addWarnings( validator_t * t_v ) {
   warnMenu( t_v );
   if ( railMa > kRailBudgetMa ) {
 
-    report( t_v, SEV_WARNING, "rail_budget", NULL, "Qwiic devices draw about %.0f mA (3V3_EXT budget %d mA)", railMa,
+    report( t_v, SEV_WARNING, "rail_budget", NULL, "Modules on Qwiic and J40 draw about %.0f mA (3V3_EXT budget %d mA)", railMa,
             kRailBudgetMa );
   }
 }

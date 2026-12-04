@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { defineCommand, type CommandContext } from '../registry';
+import { confirmJ40Uart } from './j40';
 import { applyDoc, commitEdit, history } from '../edit';
 import { ConfigIdText, Empty, follow } from './common';
 import { isUnsaved } from './graph';
@@ -175,6 +176,7 @@ export const configCommands = {
       await preview.flush();
       const working = getState().graph.doc;
       const doc = ConfigDoc.parse({ ...working, ...(input.id ? { id: input.id } : {}), ...(input.name ? { name: input.name } : {}) });
+      await confirmJ40Uart(ctx, doc.nodes);
       const dropped = await writeConfig(doc, true);
       // The device moves hardware values into My vacuum (proposal §5.4): the editor takes the document as stored.
       const stored = carriesHardware(doc) ? await requireSession().readConfig(doc.id) : doc;

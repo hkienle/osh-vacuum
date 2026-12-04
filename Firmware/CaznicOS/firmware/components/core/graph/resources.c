@@ -1,6 +1,7 @@
-// resources.c – Resource templates and conflict rules. Kinds: plain names ("motor"), LED ranges "led:<first>+<count>"
-// (overlap = conflict) and I2C addresses "i2c:<mux channel or -1>:<addr>" (the main bus segment is visible on every
-// multiplexer channel, so a -1 claim conflicts with the same address on any channel).
+// resources.c – Resource templates and conflict rules. Kinds: plain names ("motor", "uart:j40", "pin:io2"), LED
+// ranges "led:<first>+<count>" (overlap = conflict), I2C addresses "i2c:<mux channel or -1>:<addr>" (the main bus
+// segment is visible on every multiplexer channel, so a -1 claim conflicts with the same address on any channel) and
+// SPI chip selects "spi:cs:io10" / "spi:cs:io2" (IO2 as chip select is also IO2 as a pin).
 #include "graph/resources.h"
 
 #include <ctype.h>
@@ -64,10 +65,17 @@ static bool parseLed( const char * t_s, int * t_first, int * t_count ) { return 
 
 static bool parseI2c( const char * t_s, int * t_ch, unsigned * t_addr ) { return 2 == sscanf( t_s, "i2c:%d:%x", t_ch, t_addr ); }
 
-static bool conflict( const char * t_a, const char * t_b ) {
+// IO2 under either of its names.
+static bool isIo2( const char * t_s ) { return 0 == strcmp( t_s, "pin:io2" ) || 0 == strcmp( t_s, "spi:cs:io2" ); }
+
+bool resourceConflict( const char * t_a, const char * t_b ) {
 
   int      fa, ca, fb, cb, cha, chb;
   unsigned aa, ab;
+  if ( isIo2( t_a ) && isIo2( t_b ) ) {
+
+    return true;
+  }
   if ( parseLed( t_a, &fa, &ca ) && parseLed( t_b, &fb, &cb ) ) {
 
     return fa < fb + cb && fb < fa + ca;
@@ -84,6 +92,10 @@ static void describe( const char * t_res, char * t_out, size_t t_size ) {
 
   static const char * const kNames[][2] = { { "motor", "The motor" },
                                             { "brush", "The brush" },
+                                            { "uart:j40", "The J40 UART" },
+                                            { "pin:io2", "J40 pin IO2" },
+                                            { "spi:cs:io10", "The J40 chip select IO10" },
+                                            { "spi:cs:io2", "J40 pin IO2 (as chip select)" },
                                             { "statled", "The status LED" },
                                             { "battery", "The battery sensor" },
                                             { "ntc", "The temperature probe" } };
@@ -156,7 +168,7 @@ void resourcesCheck( const resource_t * t_list, uint16_t t_count, int t_mux, pro
     }
     for ( uint16_t b = 0; b < a; ++b ) {
 
-      if ( conflict( t_list[a].name, t_list[b].name ) ) {
+      if ( resourceConflict( t_list[a].name, t_list[b].name ) ) {
 
         char what[48], msg[96];
         describe( t_list[a].name, what, sizeof what );

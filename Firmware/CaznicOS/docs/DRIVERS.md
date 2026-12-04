@@ -1,6 +1,7 @@
 # CaznicOS drivers
 
-A driver teaches CaznicOS one I2C device. It is a single JSON file in `drivers/`; the device loads it, checks it,
+A driver teaches CaznicOS one device: an I2C module on the Qwiic bus, or a module on the SPI bus or the UART of the
+J40 expansion header. It is a single JSON file in `drivers/`; the device loads it, checks it,
 compiles it and offers it as the node type `drv:<id>` in the editor. No firmware build is needed: drivers can be
 installed at runtime from the app (Device panel → Drivers) and the bundled ones are compiled into the firmware image.
 
@@ -11,7 +12,7 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 [Expressions](#expressions) · [Runtime behaviour](#runtime-behaviour) · [Displays](#displays) ·
 [Test vectors](#test-vectors) · [The node type a driver becomes](#the-node-type-a-driver-becomes) ·
 [Limits](#limits) · [Checking](#checking) · [Contributing a driver](#contributing-a-driver) ·
-[Bundled drivers](#bundled-drivers)
+[Bundled drivers](#bundled-drivers) · [SPI and UART on J40](#spi-and-uart-on-j40)
 
 ## File layout
 
@@ -46,7 +47,7 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 | `search` | | Up to 16 more words the block search finds the driver by, English and German (`["co2", "air quality", "luftqualität"]`), each ≤ 32 characters. |
 | `category` | yes | `sensor`, `input`, `display`, `light` or `io` (the palette groups all drivers under "Devices"). |
 | `vendor` · `links` | | Free text; `links: { "product": url, "datasheet": url }`. |
-| `i2c` | yes | `addr`: selectable addresses as strings (`"0x44"`), the first is the default, at most 8. `aux`: further fixed addresses the device occupies (at most 4, claimed as resources). `speed`: highest bus clock the device supports (100 000 – 1 000 000 Hz, default 400 000; the bus runs at the slowest device of the graph). `current_ma`: typical supply current for the rail budget. `0x45` (the on-board current sensor) is never allowed. |
+| `i2c` · `spi` · `uart` | one of them | The module's bus, see below and [SPI and UART on J40](#spi-and-uart-on-j40). `i2c`: `addr`: selectable addresses as strings (`"0x44"`), the first is the default, at most 8. `aux`: further fixed addresses the device occupies (at most 4, claimed as resources). `speed`: highest bus clock the device supports (100 000 – 1 000 000 Hz, default 400 000; the bus runs at the slowest device of the graph). `current_ma`: typical supply current for the rail budget. `0x45` (the on-board current sensor) is never allowed. |
 | `params` | | Parameters of the node: `num`, `bool`, `enum` (numeric `options`) or `color`, with the usual keys (`default`, `min`, `max`, `step`, `unit`, `options`, `info`, `setting`, `expert`, `hardware`, `show_if`). `"hardware": true` marks a fact about the vacuum that the device keeps in its hardware profile (CONFIG-FORMAT.md "Hardware values"). `"live": true` means a change runs `write` instead of re-running `init`. |
 | `outputs` | | Output ports: `id`, `name`, `type` (`num`, `bool`, `color`), `unit`, `range`, `decimals`, `widget`, `info`, `expert`. |
 | `inputs` | | Input ports: `id`, `name`, `type`, `default`, `expert`. Not allowed with `display`. |
@@ -63,7 +64,7 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 | `tests` | bundled: yes | Test vectors, see [Test vectors](#test-vectors). |
 
 Names (parameter, port, var, local and buffer ids) follow `[a-z][a-z0-9_]{0,15}` and share one namespace per driver.
-`addr`, `mux_ch` and `text_size` are reserved.
+`addr`, `mux_ch`, `cs` and `text_size` are reserved.
 
 ## Ops
 
@@ -71,11 +72,17 @@ A sequence is a list of ops. Each op is an object whose first key is the verb. U
 
 | Op | Example | Meaning |
 |---|---|---|
-| write | `{ "w": "F6" }` | One write transaction (START, bytes, STOP). |
+| write | `{ "w": "F6" }` | One write transaction (I2C: START, bytes, STOP; SPI: chip select low, bytes). |
 | read | `{ "r": 6, "to": "d" }` | Read 1–64 bytes into buffer `d`. |
-| write-read | `{ "w": "2D", "r": 14, "to": "d" }` | Write, repeated START, read (a register read). |
-| aux address | `{ "w": "31 08", "at": "0x0C" }` | Any bus op can address one of the declared `aux` addresses. |
+| write-read | `{ "w": "2D", "r": 14, "to": "d" }` | Write, then read (I2C: repeated START; SPI: one transaction, zeros go out while reading). |
+| aux address | `{ "w": "31 08", "at": "0x0C" }` | I2C: any bus op can address one of the declared `aux` addresses. |
 | writes | `{ "writes": ["02 07 01", "02 08 01"] }` | Several write transactions (init tables). |
+| D/C level | `{ "w": "2A", "dc": 0 }` · `{ "w": "00 00 00 9F", "dc": 1 }` | SPI with a D/C line: 0 command (default), 1 data; on `w`, `r`, `writes` and `x`. |
+| full duplex | `{ "x": "9F 00 00 00", "to": "id" }` | SPI: one transaction, the bytes that came in while these went out land in `id`. |
+| send | `{ "tx": "FF 01 86 00 00 00 00 00 79" }` | UART: send bytes; returns once they left the wire. |
+| receive | `{ "rx": 9, "to": "r", "timeout_ms": 100 }` | UART: wait for 1–128 bytes, at most `timeout_ms` (default 100, ≤ 2000); fewer stops the sequence (code `timeout`, "no answer within 100 ms (2 of 9 bytes came)"). |
+| receive a line | `{ "rx_until": "0A", "max": 64, "to": "line", "timeout_ms": 500 }` | UART: up to and with the end byte, or `max` bytes; without the end byte in time the sequence stops (code `timeout`). |
+| drop | `{ "rx_flush": true }` | UART: drop bytes that came unasked (before a request). |
 | wait | `{ "wait": 10 }` | Milliseconds (> 0, ≤ 2000), fractions allowed. |
 | set | `{ "set": { "t": "u16be(d,0) / 100" } }` | Evaluate and assign, in the order written. A target is an output, a var, or else a local of this run. `nan` marks an output invalid. |
 | check | `{ "check": "u8(id,0) == 0xB4", "else": "wrong chip id" }` | Stop the sequence with this message (code `check`) if false. |
@@ -83,10 +90,11 @@ A sequence is a list of ops. Each op is an object whose first key is the verb. U
 | until | `{ "until": "u8(s,0) & 4", "do": [...], "timeout": 50, "every": 2 }` | Run `do`, test, wait `every` ms (default 1), repeat until true. `timeout` (≤ 2000 ms) is mandatory; reaching it stops the sequence (code `timeout`). `every` must not be longer than `timeout`; the sequence's time budget counts `timeout` + `every`. |
 | repeat | `{ "repeat": 12, "as": "k", "do": [...] }` | 1–64 times; the counter (0, 1, …) is the local `k` (a new local name, not an output or var). |
 | call | `{ "call": "pixels" }` | Run a named sequence. It shares the caller's locals. No recursion. |
-| fb | `{ "fb": { "prefix": "40", "chunk": 32 } }` | Displays: the whole framebuffer in chunks, each preceded by `prefix`. |
-| fb_pages | `{ "fb_pages": { "cmd": "00 {0xB0 + page} 10 00", "prefix": "40", "chunk": 32 } }` | Displays: per 8-pixel page, `cmd` (with the local `page`), then that page's bytes in chunks. |
+| fb | `{ "fb": { "prefix": "40", "chunk": 32 } }` | Displays: the whole framebuffer in chunks, each preceded by `prefix` (I2C). On SPI `{ "fb": {} }`: pixel data with D/C high, no prefix, `chunk` optional. |
+| fb_pages | `{ "fb_pages": { "cmd": "00 {0xB0 + page} 10 00", "prefix": "40", "chunk": 32 } }` | Displays: per 8-pixel page, `cmd` (with the local `page`), then that page's bytes in chunks. On SPI `cmd` goes with D/C low and the page with D/C high. |
 
-A NACK, a bus error or a bus timeout in any bus op stops the sequence. Nesting of `if`, `until`, `repeat` and `call`
+Which ops a driver may use depends on its bus: I2C `w`, `r`, `writes`, `at`; SPI `w`, `r`, `writes`, `x`, `dc`; UART
+`tx`, `rx`, `rx_until`, `rx_flush`. A NACK, a bus error or a bus timeout in any bus op stops the sequence. Nesting of `if`, `until`, `repeat` and `call`
 is limited to four levels (a call counts as one level plus the depth of the called sequence).
 
 On the ESP32 the whole milliseconds of a `wait` currently run on the 1 ms FreeRTOS tick and can end up to 1 ms early
@@ -131,6 +139,8 @@ The io task schedules every driver node (PLAN §3.8, §5.4):
 - **Start**: `init` runs when the node starts. If the device does not answer (NACK) the node is `missing` and `init`
   is retried every second; any other failure (`check`, `timeout`, `range`, …) makes it `error`, retried every 5 s.
   After a successful `init` the node is `ok`, `poll` runs at once and `write` runs once with the current inputs.
+  SPI and UART have no acknowledge, so a J40 module's start runs `detect` (when there is one) before `init` and its
+  first `poll` after it: a module that is not plugged in times out and stays `missing`.
 - **Poll**: every `every_ms`. Outputs reach the graph after each successful run. One or two failures in a row keep
   the last values; the third makes the node `missing` (outputs invalid) and it starts over from `init` once the
   device answers again.
@@ -143,11 +153,12 @@ The io task schedules every driver node (PLAN §3.8, §5.4):
 - **Errors** are reported per node as `{seq, op, code, msg}`, e.g. `poll`, `poll/4`, `nack`,
   `no answer from 0x44`. `code` is one of `nack`, `bus`, `timeout`, `check`, `range`, `budget`.
 - **Sandbox**: a driver reaches only its own address and its `aux` addresses (through its multiplexer channel); never
-  0x45 or the multiplexer. Each run executes at most 2000 ops (code `budget`).
+  0x45 or the multiplexer. A J40 driver reaches only its chip select (and IO2 as D/C) or the J40 UART. Each run
+  executes at most 2000 ops (code `budget`).
 
 ## Displays
 
-A driver with a `display` block drives a monochrome display:
+A driver with a `display` block drives a display, on I2C or on SPI with a D/C line:
 
 ```json
 "display": {
@@ -158,6 +169,10 @@ A driver with a `display` block drives a monochrome display:
 
 - `width` 8–256, `height` 8–128 (a multiple of 8), `layout` `"pages"`: the framebuffer has `width × height / 8` bytes,
   page-major, one byte = 8 vertical pixels with the LSB on top (SSD1306, SH1106, SH1107). `max_fps` 1–30 (default 10).
+- `layout` `"rgb565"` (SPI with D/C only) drives a colour panel (ST7735, ILI9341) from the same monochrome picture:
+  `fb` sends it row by row, top to bottom, two bytes per pixel (RGB565, high byte first), lit pixels in `fg`, the
+  rest in `bg` (`"#FFFFFF"` and `"#000000"` by default). The flush sets the panel's window and starts its memory
+  write first (`2A`, `2B`, `2C` on ST77xx); `fb` takes no `chunk`.
 - `flush` sends the framebuffer, usually with `fb` or `fb_pages`. It runs only when the content changed, at most
   `max_fps` times per second, and once after `init`.
 - The node shows up to four **screens** (proposal §3), drawn by the native screens service: `screen1`…`screen4`
@@ -213,6 +228,11 @@ real interpreter against a strict fake bus, and the simulator replays the first 
 - `w <bytes>`: the driver must write exactly these bytes (`??` matches any byte). `r <bytes>`: the device answers
   the next read with these bytes (the count must match the op). `w@0C …` / `r@0C …` address an aux address.
 - A write-read is two lines: `w 2D` then `r …`. Waits do not appear; they run on a virtual clock.
+- SPI: `c …` and `d …` are writes with D/C low and high (a driver with a D/C line must use them instead of `w`);
+  `x …` is a full-duplex transaction, followed by `r …` with as many bytes, what came back.
+- UART: `tx …` is what the driver sends, `rx …` what the device answers. An `rx` line with fewer bytes than the op
+  waits for (or without its end byte) is a device that stops talking: the op times out. Dropping stale bytes has no
+  line.
 - Every line must be used and nothing may be left over. A mismatch reports the phase and line, for example
   `poll: line 2: expected "w FD", driver wrote FE`.
 - `expect`: `[value, tolerance]` or a plain number (exact), `true`/`false`, or `null` (invalid). Outputs not listed
@@ -226,12 +246,17 @@ real interpreter against a strict fake bus, and the simulator replays the first 
 The loader generates the node type descriptor (`catalog.get`) from the file:
 
 - `type` `drv:<id>`, `category` `device`, `source` `driver`, and a `driver` block with `id`, `version`, `kind` (the
-  file's `category`), `vendor`, `links`, `i2c` (`addr`, `aux`, `current_ma`) and, for displays, `display`.
+  file's `category`), `vendor`, `links`, the bus as in the file (`i2c` with `addr`, `aux`, `current_ma`; or `spi`;
+  or `uart`) and, for displays, `display`.
 - Parameters: the driver's own, then `addr` (type `addr`, the file's addresses as options), `mux_ch` (enum −1 None,
   0–3 "Channel n"; only meaningful with a multiplexer in the configuration) and, for displays, the screen
   parameters (`screen1`…`screen4`, `labels1`…`labels4`, `icon1`…`icon4`, `decimals`, `text_size`).
   `addr` and `mux_ch` rebuild the node when changed; both are marked expert (the app's *On the bus* list fills them).
+- J40 drivers have no `addr` or `mux_ch`. An SPI driver without D/C gets `cs` (enum `io10` / `io2`, the file's `cs`
+  as default, expert, rebuilds the node): the J40 pin its chip select is wired to.
 - Resources: `i2c:{mux_ch}:{addr}` and `i2c:{mux_ch}:0xNN` per aux address, so two nodes can never share a device.
+  SPI: `spi:cs:{cs}`; with D/C `spi:cs:io10` and `pin:io2`. UART: `uart:j40`, and `pin:io2` with RS-485. IO2 as a chip
+  select and IO2 as a pin exclude each other.
 - `dashboard` as given; displays get `{ "widget": "display" }`.
 
 ## Limits
@@ -241,7 +266,7 @@ The loader generates the node type descriptor (`catalog.get`) from the file:
 | File size | 16 KB |
 | Addresses · aux addresses | 8 · 4 |
 | Parameters · ports (inputs + outputs) · vars · locals | 16 · 24 · 16 · 16 |
-| Buffers | 8, 256 bytes together, a read ≤ 64 bytes |
+| Buffers | 8, 256 bytes together, a read ≤ 64 bytes (a UART receive ≤ 128) |
 | Ops (all sequences) · named sequences | 512 · 16 |
 | Nesting (if, until, repeat, call) | 4 levels |
 | `repeat` | 1–64 |
@@ -253,9 +278,12 @@ The loader generates the node type descriptor (`catalog.get`) from the file:
 The duration budget is checked when the file loads: waits, `until` timeouts (plus their body once), `repeat` counts
 and every bus transaction, through calls. A transaction costs nine clocks per byte (8 bits and the ACK, address bytes
 included) at the driver's `i2c.speed`, plus 100 µs for START, STOP and the driver call; framebuffer ops count every
-chunk. A driver that could exceed a budget at its own speed is refused.
+chunk. An SPI transaction costs 30 µs plus 8 clocks per byte at `spi.hz` (an RGB565 frame: one transaction per
+row). A UART send costs 50 µs plus the bytes at the baud rate (start, data, parity and stop bits); a receive costs
+its whole `timeout_ms`, since a silent device makes it wait that long. A driver that could exceed a budget at its own
+speed is refused.
 
-The loader also works out how slow the bus may run before a budget breaks (1 MHz, 400 kHz, 100 kHz, 50 kHz). When
+For I2C drivers the loader also works out how slow the bus may run before a budget breaks (1 MHz, 400 kHz, 100 kHz, 50 kHz). When
 another device in the graph slows the bus below that, the configuration gets the warning `i2c_speed` (it still runs;
 the sequence just takes longer than its budget).
 
@@ -288,7 +316,8 @@ vectors present and, for non-display drivers, at least one with a non-empty `exp
 ## Contributing a driver
 
 1. Copy the closest bundled driver (sensor: `sht40`, registers with banks: `icm20948`, ready polling: `lps33hw`,
-   measurement across polls: `vl6180x`, inputs and outputs: `seesaw_neoslider`, display: `ssd1306_128x64`).
+   measurement across polls: `vl6180x`, inputs and outputs: `seesaw_neoslider`, display: `ssd1306_128x64`; on J40:
+   SPI sensor `max31855`, UART request/response `mhz19`, SPI displays `ssd1306_spi_128x64` and `st7735_160x128`).
 2. Edit it with the datasheet at hand; the `$schema` line gives completion in editors.
 3. Validate in the app (Device panel → Drivers → "Load file"; works with the simulator) or with `check-driver`.
 4. Test on the real part with `drv.test` (Drivers → Test). Copy the recorded transcript as a test vector and add
@@ -312,6 +341,44 @@ vectors present and, for non-display drivers, at least one with a non-empty `exp
 | `ssd1306_128x64` | 1.3" OLED 128×64 | display | Live `contrast`, `flip`. |
 | `ssd1306_128x32` | 0.91" OLED 128×32 | display | Live `contrast`, `flip`. |
 | `sh1107_128x128` | 1.12" OLED 128×128 | display | Paged flush (`fb_pages`), max 5 frames per second. Waits 100 ms before display-on (power-on sequence). |
+| `max31855` | Analog Devices MAX31855 (J40 SPI) | temperature, cold_junction, fault | K-type thermocouple, read-only 32-bit frame at 1 MHz. `detect` checks the reserved bits (an empty bus reads FF). On a probe fault (open, short to GND or 3.3 V) the temperature is invalid and `fault` is true. |
+| `mhz19` | Winsen MH-Z19B (J40 UART, 9600 8N1) | co2 (ppm) | Request "read CO₂" every 2 s, checksum-checked 9-byte answer. `abc` switches the automatic baseline correction (sent in `init`). Needs 3 minutes to warm up after power-on; 5 V supply, 3.3 V logic. |
+| `ssd1306_spi_128x64` | 1.3" OLED 128×64 (J40 SPI, D/C on IO2) | display | As `ssd1306_128x64`, pixel data with D/C high at 8 MHz. J40 has no reset line: RST needs an RC reset (10 kΩ to 3.3 V, 1 µF to GND). |
+| `st7735_160x128` | 1.8" colour TFT 160×128 (ST7735R, J40 SPI, D/C on IO2) | display | `rgb565` layout at 12 MHz, white on black, max 5 frames per second (a frame is 40 KB, about 30 ms). Software reset, sleep out, 16-bit colour, landscape (`flip` turns it). RST as above; LITE to 3.3 V. |
+
+## SPI and UART on J40
+
+J40 is a 2×7 pin header next to the Qwiic ports (not fitted: solder one on). It carries 5V_EXT, 3V3_EXT, the SPI bus
+(CS IO10 pin 5, SCK IO12 pin 6, MOSI IO11 pin 7, MISO IO13 pin 8), the Qwiic I2C lines, TX0 / RX0 (pins 11 and 12)
+and IO2 (pin 13). All signals are unprotected 3.3 V logic.
+
+```jsonc
+"spi":  { "hz": 1000000, "mode": 0, "cs": "io10", "current_ma": 2 },    // a sensor; or "dc": "io2" for a display
+"uart": { "baud": 9600, "format": "8N1", "port": "j40", "rs485": false, "current_ma": 60 }
+```
+
+| Key | Content |
+|---|---|
+| `spi.hz` | Clock, 100 kHz – 20 MHz (default 1 MHz). Flying leads rarely work above 10 MHz. |
+| `spi.mode` | 0–3 (CPOL × 2 + CPHA), default 0. |
+| `spi.cs` | Default chip select: `io10` or `io2` (the node's `cs` parameter can choose the other one). |
+| `spi.dc` | `"io2"`: IO2 is the display's D/C line. The chip select is then IO10 and the display the only SPI device. |
+| `uart.baud` | 1200 – 1 000 000. |
+| `uart.format` | Data bits, parity, stop bits: `8N1` (default), `8E1`, `7E1`, `8N2` … |
+| `uart.port` | `j40` (the only one: the motor owns J61's UART). |
+| `uart.rs485` | IO2 drives an RS-485 transceiver's DE/RE, high while sending. IO2 floats at reset: give DE a pull-down. |
+| `current_ma` | Typical current from 3V3_EXT, counted in the `rail_budget` warning with the Qwiic modules. |
+
+- **The J40 UART and the debug console share the pads.** While a configuration runs a UART module (or `drv.test`
+  or a raw `uart.xfer` uses the port) the pads belong to UART1 and the log console is off them; the device log still
+  reaches the app (Device → Log). The app asks once before a configuration first takes the UART. The bootloader is
+  silent, but the ROM prints a few lines at every reset (and a wake from sleep is a reset): a module on the UART must
+  tolerate them.
+- Several SPI sensors share the bus on their own chip selects (IO10 and IO2); an SPI display takes IO2 for D/C and
+  is the only SPI device.
+- J40 has no reset or backlight pin: tie a display's RST to an RC reset and its backlight to 3.3 V.
+- Raw access for exploring a module before its driver exists: `spi.xfer` and `uart.xfer` (PROTOCOL.md), in the app
+  `spi_transfer` and `uart_transfer` (MCP). Both refuse a chip select, IO2 or the UART that a running module owns.
 
 ## Native Qwiic drivers
 

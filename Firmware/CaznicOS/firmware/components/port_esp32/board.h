@@ -26,3 +26,13 @@
 #define PIN_NTC_ADC     4   // ADC1 channel 3, 10k pull-up to 3V3_EXT, 1k series
 #define PIN_I2C_SDA     8   // 2k2 pull-up to 3V3_EXT
 #define PIN_I2C_SCL     9   // 2k2 pull-up to 3V3_EXT
+
+// ---------------------------------------------------------------- J40 expansion header (2×7, not populated)
+// Unprotected 3.3 V logic. SCL/SDA on J40 are the I2C bus above.
+#define PIN_J40_CS     10   // SPI chip select
+#define PIN_J40_MOSI   11
+#define PIN_J40_SCK    12
+#define PIN_J40_MISO   13
+#define PIN_J40_IO2     2   // second chip select, a display's D/C, or the RS-485 direction; floats at reset
+#define PIN_J40_TXD    43   // TXD0 pad: the debug console, or UART1 TX while a module uses the J40 UART
+#define PIN_J40_RXD    44   // RXD0 pad

@@ -28,6 +28,8 @@
 #include "services/brush.h"
 #include "services/buttons.h"
 #include "services/i2cbus.h"
+#include "services/spibus.h"
+#include "services/uartport.h"
 #include "services/leds.h"
 #include "services/motor.h"
 #include "services/ntc.h"
@@ -64,6 +66,8 @@ static void initServices( void ) {
   railsInit();
   safetyInit();
   i2cbusInit();
+  spibusInit();
+  uartportInit();
   batteryInit();
   ntcInit();
   buttonsInit();

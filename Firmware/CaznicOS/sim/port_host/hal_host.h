@@ -42,6 +42,12 @@ typedef struct {
   bool         ntcAdcOk;
   float        chipC;
   bool         i2cSdaStuck;              // a device holds SDA low: transactions fail with ERR_BUS until a recovery
+  // J40 (SPI and the J40 UART)
+  uint32_t       spiXfers;               // halSpiXfer calls
+  uint32_t       spiReleases;            // halSpiRelease calls
+  bool           j40UartOpen;            // halUartOpen took the J40 pads (the console is off them)
+  hal_uart_cfg_t j40Uart;                // its settings
+  uint32_t       j40UartOpens;           // halUartOpen calls
   // system
   uint32_t     bootCounter;
   hal_wake_t   wake;
@@ -56,6 +62,11 @@ typedef struct {
 
 typedef err_t ( *host_i2c_fn )( uint8_t t_addr, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn );
 typedef void ( *host_link_fn )( hal_link_t t_link, const uint8_t * t_buf, size_t t_n );
+// One SPI transfer on J40 as the device on t_dev->cs sees it: t_n bytes out of t_tx, t_n bytes into t_rx (NULL when
+// the core ignores them; preset to FF, the level of an idle MISO).
+typedef err_t ( *host_spi_fn )( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n );
+// Bytes the core sent on the J40 UART; a device answers with halHostUartFeed.
+typedef void ( *host_uart_fn )( const uint8_t * t_buf, size_t t_n );
 
 // The board state (single instance).
 host_board_t * halHostBoard( void );
@@ -73,6 +84,13 @@ void halHostFailAllocAfter( int32_t t_n );
 
 // Routes I2C transactions (fake bus); NULL = every address NACKs.
 void halHostSetI2c( host_i2c_fn t_fn );
+
+// Routes SPI transfers and J40 UART bytes to fake devices; NULL = nothing attached.
+void halHostSetSpi( host_spi_fn t_fn );
+void halHostSetUart( host_uart_fn t_fn );
+
+// Bytes arriving at the J40 UART's RX while it is open (dropped otherwise, and when its 1 kB buffer is full).
+void halHostUartFeed( const uint8_t * t_buf, size_t t_n );
 
 // Routes TX bytes of a link; NULL drops them. t_connected sets what halLinkConnected reports.
 void halHostSetLink( hal_link_t t_link, host_link_fn t_fn, bool t_connected );

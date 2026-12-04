@@ -1,7 +1,8 @@
 # Proposal: custom blocks, SPI and UART, display screens, logic blocks, settings, editor handling
 
 **Status:** v2 approved 2026-12-04; built milestone by milestone (§6). Done: M17 set values and settings, M18 screens
-and the device menu, M19 logic blocks and search words, M20 the node editor (§9).
+and the device menu, M19 logic blocks and search words, M20 the node editor (§9), M21 SPI and UART on J40 (the
+Modbus relay board example moved to M22, where writing to an actuator is allowed).
 
 **What v2 changes:**
 - It folds in Fable's review of v1: blockers B1–B3, important I1–I7, and the proposed cuts.
@@ -547,8 +548,8 @@ Actuators are split out. Each milestone is one commit, reviewed.
 | M18 | Screens and the device menu | Port `show_if`, the screen types per display, up to 4 screens with *Show screen*, the renderer with fonts and icons, the mirror and preview, chord recognition, the menu, button ownership, the motor inhibit with its display note |
 | M19 | Logic blocks | §4.2 and the search words |
 | M20 | Node editor | §9 completed, with e2e tests for every interaction |
-| M21 | Buses | SPI/UART HAL, the UART1 hand-over, RS-485, resources, declarative ops, fakes, raw MCP tools, example drivers (MH-Z19, a Modbus relay board, an SPI display) |
-| M22 | Actuators | §2.5: safe bytes, TX gating, the arm dialog, examples |
+| M21 | Buses | SPI/UART HAL, the UART1 hand-over, RS-485, resources, declarative ops, fakes, raw MCP tools, example drivers (MH-Z19, MAX31855, SSD1306 and ST7735 on SPI) |
+| M22 | Actuators | §2.5: safe bytes, TX gating, the arm dialog, examples (a Modbus relay board) |
 | M23 | Custom blocks: runtime | Spike (clang in the WebView, WAMR in Emscripten) first, then WAMR with metering, `drvvm` + `iosched` hand-off, package transfer with hash, the native back end, `caznic-tool driver` |
 | M24 | Custom blocks: AI and examples | `drivers_build`, the guide's code section, `icm20948_fusion`, `bno085`, `pid` |
 | M25 | Review pass | As M16, in both designs, in Simple and Expert |

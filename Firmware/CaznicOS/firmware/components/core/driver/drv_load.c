@@ -17,10 +17,12 @@
 #include "graph/node.h"
 #include "graph/params.h"
 #include "services/i2cbus.h"
+#include "services/spibus.h"
+#include "services/uartport.h"
 
 static const char * const kKinds[]     = { "sensor", "input", "display", "light", "io" };
 // Instance parameters, and those the loader adds to display drivers (drv_display.h).
-static const char * const kReserved[]  = { "addr",    "mux_ch",  "text_size", "decimals", "screen1", "screen2",
+static const char * const kReserved[]  = { "addr",    "mux_ch",  "cs",        "text_size", "decimals", "screen1", "screen2",
                                            "screen3", "screen4", "labels1",   "labels2",  "labels3", "labels4",
                                            "icon1",   "icon2",   "icon3",     "icon4" };
 static const char * const kFixedSeqs[] = { "detect", "init", "poll", "write", "deinit", "flush" };
@@ -244,6 +246,102 @@ static uint8_t readAddrs( drv_build_t * t_b, const cJSON * t_arr, const char * t
   return n;
 }
 
+// Unknown members of a bus object are refused (a misspelt "hz" must not fall back to the default silently).
+static void onlyKeys( drv_build_t * t_b, const cJSON * t_o, const char * t_path, const char * t_keys ) {
+
+  const cJSON * it;
+  cJSON_ArrayForEach( it, t_o ) {
+
+    char word[24];
+    snprintf( word, sizeof word, " %.20s ", it->string );
+    if ( !strstr( t_keys, word ) ) {
+
+      drvFail( t_b, t_path, 0, "unknown key \"%.20s\" (allowed:%s)", it->string, t_keys );
+    }
+  }
+}
+
+static double currentMa( drv_build_t * t_b, const cJSON * t_bus, const char * t_path ) {
+
+  double ma = jsonNum( t_bus, "current_ma", 0 );
+  if ( ma < 0 || ma > 250 ) {
+
+    drvFail( t_b, t_path, 0, "current_ma must be between 0 and 250" );
+  }
+  return ma;
+}
+
+// "io10" → 0, "io2" → 1, else -1.
+static int pinIndex( const char * t_s ) { return !t_s ? -1 : 0 == strcmp( t_s, "io10" ) ? 0 : 0 == strcmp( t_s, "io2" ) ? 1 : -1; }
+
+static void checkSpi( drv_build_t * t_b, const cJSON * t_spi ) {
+
+  drv_spi_t *   s    = &t_b->m->spi;
+  const cJSON * mode = jsonGet( t_spi, "mode" );
+  const cJSON * dc   = jsonGet( t_spi, "dc" );
+  double        hz   = jsonNum( t_spi, "hz", 1000000 );
+  int           cs   = pinIndex( jsonStr( t_spi, "cs", "io10" ) );
+  onlyKeys( t_b, t_spi, "/spi", " hz mode cs dc current_ma " );
+  if ( hz < kSpiMinHz || hz > kSpiMaxHz ) {
+
+    drvFail( t_b, "/spi/hz", 0, "hz must be between %d and %d", kSpiMinHz, kSpiMaxHz );
+  }
+  if ( mode && ( !jsonIsInt( mode ) || mode->valueint < 0 || mode->valueint > 3 ) ) {
+
+    drvFail( t_b, "/spi/mode", 0, "mode is 0, 1, 2 or 3" );
+  }
+  if ( cs < 0 ) {
+
+    drvFail( t_b, "/spi/cs", 0, "cs is \"io10\" or \"io2\"" );
+  }
+  if ( dc && !( cJSON_IsString( dc ) && 0 == strcmp( dc->valuestring, "io2" ) ) ) {
+
+    drvFail( t_b, "/spi/dc", 0, "dc is \"io2\" (the only free pin for it)" );
+  }
+  if ( dc && 1 == cs ) {
+
+    drvFail( t_b, "/spi", 0, "IO2 cannot be both the chip select and D/C" );
+  }
+  currentMa( t_b, t_spi, "/spi/current_ma" );
+  t_b->m->bus = DRV_BUS_SPI;
+  s->hz       = hz >= kSpiMinHz && hz <= kSpiMaxHz ? (uint32_t)hz : 1000000u;
+  s->mode     = jsonIsInt( mode ) && mode->valueint >= 0 && mode->valueint <= 3 ? (uint8_t)mode->valueint : 0;
+  s->cs       = cs > 0 ? 1 : 0;
+  s->dc       = NULL != dc;
+}
+
+static void checkUart( drv_build_t * t_b, const cJSON * t_uart ) {
+
+  drv_uart_t *   u    = &t_b->m->uart;
+  uartport_cfg_t c    = { 0 };
+  const cJSON *  baud = jsonGet( t_uart, "baud" );
+  const cJSON *  rs   = jsonGet( t_uart, "rs485" );
+  onlyKeys( t_b, t_uart, "/uart", " baud format port rs485 current_ma " );
+  if ( !jsonIsInt( baud ) || baud->valuedouble < kUartMinBaud || baud->valuedouble > kUartMaxBaud ) {
+
+    drvFail( t_b, "/uart/baud", 0, "baud is required, %d to %d", kUartMinBaud, kUartMaxBaud );
+  }
+  if ( !uartportParseFormat( jsonStr( t_uart, "format", "8N1" ), &c ) ) {
+
+    drvFail( t_b, "/uart/format", 0, "format is data bits, parity, stop bits: \"8N1\", \"8E1\", \"7E1\", \"8N2\" …" );
+  }
+  if ( 0 != strcmp( jsonStr( t_uart, "port", "j40" ), "j40" ) ) {
+
+    drvFail( t_b, "/uart/port", 0, "port is \"j40\" (the motor owns J61)" );
+  }
+  if ( rs && !cJSON_IsBool( rs ) ) {
+
+    drvFail( t_b, "/uart/rs485", 0, "rs485 is true or false" );
+  }
+  currentMa( t_b, t_uart, "/uart/current_ma" );
+  t_b->m->bus = DRV_BUS_UART;
+  u->baud     = jsonIsInt( baud ) && baud->valuedouble >= kUartMinBaud && baud->valuedouble <= kUartMaxBaud ? (uint32_t)baud->valuedouble : 9600u;
+  u->dataBits = c.dataBits ? c.dataBits : 8;
+  u->parity   = c.parity ? c.parity : 'N';
+  u->stopBits = c.stopBits ? c.stopBits : 1;
+  u->rs485    = cJSON_IsTrue( rs );
+}
+
 static void checkI2c( drv_build_t * t_b ) {
 
   const cJSON * i2c  = jsonGet( t_b->root, "i2c" );
@@ -259,16 +357,44 @@ static void checkI2c( drv_build_t * t_b ) {
     t_b->m->auxCount = readAddrs( t_b, jsonGet( i2c, "aux" ), "aux", t_b->m->aux, kDrvMaxAux );
   }
   double speed = jsonNum( i2c, "speed", 400000 );
-  double ma    = jsonNum( i2c, "current_ma", 0 );
   if ( speed < kI2cDevMinHz || speed > kI2cBusMaxHz ) {
 
     drvFail( t_b, "/i2c/speed", 0, "speed must be between %d and %d Hz", kI2cDevMinHz, kI2cBusMaxHz );
   }
-  if ( ma < 0 || ma > 250 ) {
-
-    drvFail( t_b, "/i2c/current_ma", 0, "current_ma must be between 0 and 250" );
-  }
+  currentMa( t_b, i2c, "/i2c/current_ma" );
   t_b->m->speedHz = speed >= kI2cDevMinHz && speed <= kI2cBusMaxHz ? (uint32_t)speed : 400000u;
+}
+
+// Exactly one bus: "i2c" (Qwiic), "spi" or "uart" (J40).
+static void checkBus( drv_build_t * t_b ) {
+
+  const cJSON * spi  = jsonGet( t_b->root, "spi" );
+  const cJSON * uart = jsonGet( t_b->root, "uart" );
+  int           n    = ( NULL != jsonGet( t_b->root, "i2c" ) ) + ( NULL != spi ) + ( NULL != uart );
+  if ( n > 1 ) {
+
+    drvFail( t_b, "", 0, "a driver talks over one bus: \"i2c\", \"spi\" or \"uart\", not several" );
+  }
+  if ( spi && cJSON_IsObject( spi ) ) {
+
+    checkSpi( t_b, spi );
+  }
+  else if ( uart && cJSON_IsObject( uart ) ) {
+
+    checkUart( t_b, uart );
+  }
+  else if ( spi || uart ) {
+
+    drvFail( t_b, spi ? "/spi" : "/uart", 0, "must be an object of bus settings" );
+  }
+  else if ( jsonGet( t_b->root, "i2c" ) ) {
+
+    checkI2c( t_b );
+  }
+  else {
+
+    drvFail( t_b, "/i2c", 0, "a driver needs its bus: \"i2c\" with \"addr\" (Qwiic), or \"spi\" or \"uart\" (J40)" );
+  }
 }
 
 // ---------------------------------------------------------------- names
@@ -510,9 +636,38 @@ static void readDisplay( drv_build_t * t_b ) {
 
     drvFail( t_b, "/display", 0, "width 8–256 and height 8–128 (a multiple of 8) are required" );
   }
-  if ( 0 != strcmp( jsonStr( d, "layout", "pages" ), "pages" ) || fps < 1 || fps > 30 ) {
+  const char * layout = jsonStr( d, "layout", "pages" );
+  bool         rgb    = 0 == strcmp( layout, "rgb565" );
+  if ( ( !rgb && 0 != strcmp( layout, "pages" ) ) || fps < 1 || fps > 30 ) {
 
-    drvFail( t_b, "/display", 0, "layout must be \"pages\" and max_fps 1–30" );
+    drvFail( t_b, "/display", 0, "layout must be \"pages\" or \"rgb565\", and max_fps 1–30" );
+  }
+  if ( rgb && ( DRV_BUS_SPI != m->bus || !m->spi.dc ) ) {
+
+    drvFail( t_b, "/display/layout", 0, "rgb565 is for SPI displays with a D/C line (\"spi\": { \"dc\": \"io2\" })" );
+  }
+  if ( !rgb && ( jsonGet( d, "fg" ) || jsonGet( d, "bg" ) ) ) {
+
+    drvFail( t_b, "/display", 0, "fg and bg are colours of the rgb565 layout" );
+  }
+  m->display.layout = rgb ? DRV_LAYOUT_RGB565 : DRV_LAYOUT_PAGES;
+  m->display.fg565  = 0xFFFF;
+  m->display.bg565  = 0x0000;
+  for ( int k = 0; k < 2 && rgb; ++k ) {
+
+    const char * key = k ? "bg" : "fg";
+    uint32_t     rgb888;
+    if ( !jsonGet( d, key ) ) {
+
+      continue;
+    }
+    if ( !cJSON_IsString( jsonGet( d, key ) ) || !valueColorParse( jsonStr( d, key, "" ), &rgb888 ) ) {
+
+      drvFail( t_b, k ? "/display/bg" : "/display/fg", 0, "a colour such as \"#FFB000\"" );
+      continue;
+    }
+    uint16_t c = (uint16_t)( ( ( rgb888 >> 8 ) & 0xF800 ) | ( ( rgb888 >> 5 ) & 0x07E0 ) | ( ( rgb888 >> 3 ) & 0x001F ) );
+    *( k ? &m->display.bg565 : &m->display.fg565 ) = c;
   }
   if ( !cJSON_IsArray( jsonGet( d, "flush" ) ) ) {
 
@@ -590,7 +745,7 @@ static void layoutSlots( drv_model_t * t_m ) {
 static void loadAll( drv_build_t * t_b, bool t_keepTests ) {
 
   checkHeader( t_b );
-  checkI2c( t_b );
+  checkBus( t_b );
   readParams( t_b );
   readDisplay( t_b );
   readPorts( t_b );

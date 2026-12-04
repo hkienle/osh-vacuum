@@ -1,6 +1,7 @@
 // fake_i2c.h – Devices on the simulated Qwiic bus: a PCA9546 multiplexer, register-file devices, scripted callbacks
 // and replay devices that answer from a driver's test vector (PLAN §5.1: "the simulator replays them as a fake
-// device"). fakeI2cReset installs the bus with halHostSetI2c.
+// device"). fakeI2cReset installs the bus with halHostSetI2c. The replay also serves SPI and UART devices on J40
+// (fake_j40.h).
 #pragma once
 
 #include <stdbool.h>
@@ -82,3 +83,12 @@ typedef struct {
 void fakeReplayInit( fake_replay_t * t_out, const cJSON * t_vector, int t_aux );
 
 err_t fakeReplayXfer( void * t_ctx, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn );
+
+// The read line at the cursor ("r" or "rx"), if that is where the cursor is: its bytes (at most t_max) into t_out and
+// the cursor past it. 0 when the next line is not a read.
+size_t fakeReplayRead( fake_replay_t * t_r, uint8_t * t_out, size_t t_max );
+
+// One SPI transfer (t_n bytes out of t_tx, in at t_rx) against the vector: split into the write line the vector holds
+// ("w", "c", "d"; an "x" line for full duplex) and the read line after it, then served like fakeReplayXfer. Transfers
+// the vector does not hold (pixel data) are taken without an answer.
+err_t fakeReplaySpi( void * t_ctx, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n );

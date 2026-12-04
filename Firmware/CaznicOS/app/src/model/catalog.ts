@@ -4,14 +4,14 @@
  * The device is the source of truth for which node types exist and what their ports and parameters are. This module
  * only indexes that list and answers questions about it; it never invents node types.
  */
-import type { ConfigNode, NodeCategory, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc } from '../protocol/messages';
+import type { ConfigNode, DriverInfo, NodeCategory, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc } from '../protocol/messages';
 import { portShown } from './ports';
 
 /** Palette order and labels of the categories (PLAN §4.5). */
 export const CATEGORIES: { id: NodeCategory; label: string }[] = [
   { id: 'input', label: 'Inputs' },
   { id: 'output', label: 'Outputs' },
-  { id: 'device', label: 'Qwiic devices' },
+  { id: 'device', label: 'Devices' },
   { id: 'logic', label: 'Logic' },
   { id: 'math', label: 'Math' },
   { id: 'time', label: 'Time' },
@@ -77,8 +77,8 @@ export class CatalogIndex {
     return this.get(`drv:${id}`) ?? (native?.driver ? native : undefined);
   }
 
-  /** Every type that talks to a Qwiic device (driver files and native types), in catalog order. */
-  get qwiicTypes(): NodeTypeDescriptor[] {
+  /** Every type that talks to a module on Qwiic or J40 (driver files and native types), in catalog order. */
+  get moduleTypes(): NodeTypeDescriptor[] {
     return this.descriptors.filter((d) => d.driver);
   }
 
@@ -128,7 +128,7 @@ export class CatalogIndex {
 
   /** Driver node types whose I2C address list contains `addr` (for "On the bus"). */
   driversForAddress(addr: number): NodeTypeDescriptor[] {
-    return this.descriptors.filter((d) => d.driver?.i2c.addr.some((a) => parseAddr(a) === addr));
+    return this.descriptors.filter((d) => d.driver?.i2c?.addr.some((a) => parseAddr(a) === addr));
   }
 }
 
@@ -166,6 +166,25 @@ export function parseAddr(value: unknown): number {
 /** 0x44 → "0x44". */
 export function formatAddr(addr: number): string {
   return '0x' + addr.toString(16).toUpperCase().padStart(2, '0');
+}
+
+export type ModuleBus = 'i2c' | 'spi' | 'uart';
+
+/** The bus a driver's module is on: Qwiic I2C, or SPI or the UART on J40. */
+export function driverBus(driver: Pick<DriverInfo, 'i2c' | 'spi' | 'uart'> | undefined): ModuleBus | undefined {
+  if (driver?.spi) return 'spi';
+  if (driver?.uart) return 'uart';
+  return driver?.i2c ? 'i2c' : undefined;
+}
+
+/** "Qwiic", "J40 SPI" or "J40 UART": where a module is plugged in, for people. */
+export function busLabel(bus: ModuleBus | undefined): string {
+  return bus === 'spi' ? 'J40 SPI' : bus === 'uart' ? 'J40 UART' : 'Qwiic';
+}
+
+/** Current a module draws from 3V3_EXT, whatever its bus. */
+export function moduleCurrentMa(driver: DriverInfo | undefined): number {
+  return driver?.i2c?.current_ma ?? driver?.spi?.current_ma ?? driver?.uart?.current_ma ?? 0;
 }
 
 /** Whether a parameter is visible given the node's other parameter values (`show_if`). */

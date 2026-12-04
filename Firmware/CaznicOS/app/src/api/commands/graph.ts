@@ -14,6 +14,7 @@ import { typesCompatible } from '../../model/ports';
 import { linksHiddenBy } from '../../model/wiring';
 import { getSession } from '../../device/session';
 import { preview } from '../../device/preview';
+import { confirmJ40Uart } from './j40';
 
 const doc = () => getState().graph.doc;
 const catalog = () => getState().catalog.index;
@@ -98,6 +99,7 @@ export const graphCommands = {
       const id = added.id;
       const links = { linkFrom: input.link_from ? ref(input.link_from) : undefined, linkTo: input.link_to ? ref(input.link_to) : undefined };
       const next = graph.wireNewNode(added.doc, catalog(), id, links);
+      await confirmJ40Uart(ctx, next.nodes.filter((n) => n.id === id));
       follow(ctx, 'configuration', id);
       const problems = commitEdit(next, { kind: 'structure' });
       patch('graph', { selection: [id] });

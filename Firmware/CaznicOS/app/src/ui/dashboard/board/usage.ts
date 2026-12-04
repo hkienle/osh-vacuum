@@ -1,8 +1,8 @@
 /**
  * Which connectors the active configuration uses, and in what state they are (PLAN §7.7, §9.5 "Dashboard").
  *
- * Nodes declare hardware resources ("motor", "btn:trig", "led:0+10", "i2c:none:68"); this module maps them to places
- * on the board. The state of a connector drives its ring: used by the configuration (ink), active right now (accent),
+ * Nodes declare hardware resources ("motor", "btn:trig", "led:0+10", "i2c:none:68", "spi:cs:io10", "uart:j40"); this
+ * module maps them to places on the board. The state of a connector drives its ring: used by the configuration (ink), active right now (accent),
  * or in trouble (red).
  */
 import type { ConfigDoc, NodeStatus, SysFrame } from '../../../protocol/messages';
@@ -13,7 +13,8 @@ export interface NodeUse {
   node: string;
   title: string;
   type: string;
-  resource: string;
+  /** The node's resources on this place (a J40 display claims its chip select and IO2). */
+  resources: string[];
 }
 
 export type RingState = 'none' | 'used' | 'active' | 'fault';
@@ -31,6 +32,7 @@ export function placesForResource(resource: string): string[] {
   if (resource.startsWith('led:')) return ['J60'];
   if (resource.startsWith('btn:')) return BUTTON_CONNECTORS[resource.slice(4)] ?? [];
   if (resource.startsWith('i2c:')) return [...QWIIC_PORTS];
+  if (resource.startsWith('spi:') || resource === 'uart:j40' || resource === 'pin:io2') return ['J40'];
   return [];
 }
 
@@ -41,7 +43,9 @@ export function boardUsage(doc: ConfigDoc, catalog: CatalogIndex): Map<string, N
     for (const resource of catalog.resources(node)) {
       for (const place of placesForResource(resource)) {
         const list = usage.get(place) ?? [];
-        list.push({ node: node.id, title: catalog.title(node), type: node.type, resource });
+        const use = list.find((u) => u.node === node.id);
+        if (use) use.resources.push(resource);
+        else list.push({ node: node.id, title: catalog.title(node), type: node.type, resources: [resource] });
         usage.set(place, list);
       }
     }
@@ -55,7 +59,7 @@ const FAULT_PLACES: Record<string, string[]> = {
   power_fault: ['J20', 'J22'],
   undervoltage: ['J10'],
   overtemp: ['J53'],
-  rail_3v3: [...QWIIC_PORTS],
+  rail_3v3: [...QWIIC_PORTS, 'J40'],
   rail_5v: ['J60'],
   tacho_lost: ['J61'],
 };

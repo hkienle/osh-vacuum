@@ -85,7 +85,7 @@ fit are lost.
 | `busy` | Another link has control; both transfer slots hold unfinished uploads; `graph.param` while a new graph waits for its first tick; more than 16 overrides; simulator tables full. |
 | `not_found` | No such configuration, driver, node, port, parameter or transfer handle; no graph running. |
 | `exists` | `cfg.rename` to an id in use; `drv.install` of a version not newer than the registered one without `force`. |
-| `in_use` | `cfg.delete` of the active configuration; `drv.remove` of a driver the running graph uses; `i2c.xfer` / `drv.test` on an address a running node owns. |
+| `in_use` | `cfg.delete` of the active configuration; `drv.remove` of a driver the running graph uses; `i2c.xfer` / `drv.test` on an address a running node owns; `spi.xfer`, `uart.xfer` / `drv.test` on a chip select, IO2 or the J40 UART a running node owns. |
 | `too_large` | A request line over 2048 bytes; a result that does not fit one line; `xfer.data` beyond the announced size; a download over 256 kB. |
 | `crc` | A staged upload does not match its CRC (the slot is freed; send it again). |
 | `expired` | A transfer handle that existed but is gone: 30 s without access, consumed, dropped or evicted. |
@@ -205,6 +205,16 @@ Port values are numbers, `true` / `false`, colors as `"#RRGGBB"`, texts as strin
 `mux_ch` needs a multiplexer in the running configuration (`i2c.mux`), otherwise `bad_args`. (During `i2c.scan` a
 found multiplexer serves the detect sequences; it is opened per transaction and closed right after.)
 
+### SPI and UART on J40
+
+Raw access to a module on the J40 header before its driver exists (DRIVERS.md, "SPI and UART on J40"). Both refuse
+with `in_use` what a running node owns: its chip select, IO2 (as chip select, D/C or RS-485 direction) or the UART.
+
+| `cmd` | C | Arguments | Result and notes |
+|---|---|---|---|
+| `spi.xfer` | C | `cs?` `"io10"` (default) \| `"io2"`, `hz?` 100 000–20 000 000 (1 000 000), `mode?` 0–3 (0), `dc?` 0 \| 1, `w?` hex bytes (≤ 128), `r?` 0–128 (0), `duplex?` bool (false) | `{r, ms}`: one transaction with the chip select low: `w` goes out, then `r` bytes are read while zeros go out. With `duplex` `r` is what came in while `w` went out (as many bytes; `r` must be left out). `dc` drives IO2 as a display's D/C line during the transaction (`bad_args` with `cs` `"io2"`). `bus` or `timeout` on failure. |
+| `uart.xfer` | C | `baud` 1200–1 000 000, `format?` (`"8N1"`), `rs485?` bool, `flush?` bool (true), `tx?` hex bytes (≤ 128), `rx?` 0–128 (0), `until?` one hex byte, `timeout_ms?` 1–2000 (100) | `{rx, got, timeout}`: opens the UART with these settings, drops bytes that came unasked (unless `flush` is false), sends `tx`, then receives `rx` bytes, or up to and with the byte `until` (at most 128 when `rx` is absent), within `timeout_ms`. A device that does not answer in time is a result: `timeout` true with what came. The port is closed afterwards, so the console gets its pads back (unless a running node holds it). `bus` if the port fails. The link waits for the answer: allow `timeout_ms` plus a second. |
+
 ### Drivers
 
 | `cmd` | C | Arguments | Result and notes |
@@ -212,7 +222,7 @@ found multiplexer serves the detect sequences; it is opened per transaction and 
 | `drv.list` | | `from?` 0–1000 (0) | An **array** `[{id, version, name, category, source: "bundled" \| "installed", in_use}]` starting at index `from`, as many as fit one line (about 1900 bytes). There is no `truncated` flag: ask again with `from` + the count received until an empty array comes back. |
 | `drv.read` | | `id` | `{x, size, crc}` of the driver file (the installed copy, else the bundled one). |
 | `drv.check` | | `x` | `{ok, problems: [{rule, severity, path, col?, msg}], tests: [{name, pass, msg}], truncated?}`. Loads the file without registering it and runs its test vectors; the response is `ok: true` even for a bad file, `r.ok` says whether it passed. |
-| `drv.test` | C | `x` or `id`, `addr`, `mux_ch?`, `params?` object, `inputs?` object, `polls?` 1–20 (3), `trace?` bool (false) | `{detect, init, write?, polls, trace, truncated?}`, see below. A failing device is a result, not an error. `refused` for 0x45 or the multiplexer, `in_use` if a running node owns the address or one of the driver's `aux` addresses, `not_found`, `invalid_driver`, `bad_args` (params or inputs). |
+| `drv.test` | C | `x` or `id`, `addr` (I2C drivers), `mux_ch?`, `cs?` (SPI drivers without D/C: `"io10"` \| `"io2"`, the driver's default), `params?` object, `inputs?` object, `polls?` 1–20 (3), `trace?` bool (false) | `{detect, init, write?, polls, trace, truncated?}`, see below. A failing device is a result, not an error. `refused` for 0x45 or the multiplexer, `in_use` if a running node owns the address or one of the driver's `aux` addresses (J40: the chip select, IO2 or the UART), `not_found`, `invalid_driver`, `bad_args` (params or inputs). |
 | `drv.install` | C | `x`, `force?` bool (false) | `{id, version, replaced, reloaded?}`. Stored in `/drv`; posts `catalog.changed`. If the running graph used the driver, it is recompiled with the new version (`graph.changed` with `by: "driver"`) and `reloaded` says whether that worked. `exists` without `force` if the registered version is equal or newer; `storage` if 48 drivers are installed, or if the file could not be stored (the driver then runs until the next reboot). |
 | `drv.remove` | C | `id` | `{}`; a bundled version of the same id becomes active again; posts `catalog.changed`. `refused` for bundled drivers, `in_use`. |
 
@@ -222,7 +232,10 @@ is `{ok, err?}`; `write` (`{ok, err?}`) appears when init succeeded and the driv
 display; `polls` (empty when init or write failed) is `[{ok, err?, ms, outputs: {port: value}}]`. Sequence errors
 are objects `{seq, op, code, msg}`. `trace` (empty unless `trace` is true) lists every transaction as
 `{phase, poll?, at?, w?, r?, ms, err?}`: `phase` is `detect`, `init`, `write` or `poll`, `at` an aux address, `err` a
-bus code. The deinit sequence runs at the end, untraced. The trace is cut to fit one line (`truncated`).
+bus code. SPI entries add `dc` (0 or 1, with a D/C line) and give a full-duplex transaction as `x` (sent) and `r`
+(received); UART entries are `tx`, `rx` (what came, possibly fewer bytes than asked: then `err` is `timeout`) or
+`flush: true`. A J40 driver's UART is opened for the test and closed afterwards. The deinit sequence runs at the
+end, untraced. The trace is cut to fit one line (`truncated`).
 
 ## Transfers
 
@@ -369,11 +382,11 @@ counter is cleared after 20 s of running; the next boot after that is normal.
 
 | `cmd` | Arguments | Result and notes |
 |---|---|---|
-| `sim.get` | – | `{battery_v, ntc_c, motor: {tacho, inertia_s, rpm}, fault, devices: [{driver, addr, mux_ch?}], speed}`; `ntc_c` and `fault` may be `null`. |
+| `sim.get` | – | `{battery_v, ntc_c, motor: {tacho, inertia_s, rpm}, fault, devices: [{driver, addr, mux_ch?} \| {driver, bus: "spi", cs} \| {driver, bus: "uart"}], speed}`; `ntc_c` and `fault` may be `null`. |
 | `sim.set` | `battery_v?` 0–36, `ntc_c?` −40…150 or `null` (open probe), `motor?: {tacho?, inertia_s?}` (0.01–10, clamped), `fault?` `overcurrent` \| `rail_3v3` \| `rail_5v` \| `null` | As `sim.get`. |
 | `sim.time` | `speed` 0–100 | `{speed}`: time factor of real-time runners (1 = real time, 0 = paused). |
-| `sim.device.add` | `driver`, `addr`, `mux_ch?` 0–3 | `{}`: a fake device that answers from the driver's first test vector (and its `aux` addresses); `driver` `"is31fl3741"` (a native type, no driver file) plugs a register model of the RGB matrix chip instead. The first device behind a channel plugs a simulated PCA9546 in at 0x70; it goes with the last one. `exists` if a device sits there, `busy` (8 devices), `not_found` (no driver or no test vector). |
-| `sim.device.remove` | `addr`, `mux_ch?` | `{}`; `not_found`. |
+| `sim.device.add` | `driver`, `addr` (I2C drivers), `mux_ch?` 0–3, `cs?` (SPI drivers: the driver's chip select by default) | `{}`: a fake device that answers from the driver's first test vector (and its `aux` addresses); `driver` `"is31fl3741"` (a native type, no driver file) plugs a register model of the RGB matrix chip instead. The first device behind a channel plugs a simulated PCA9546 in at 0x70; it goes with the last one. A J40 driver's device sits on its chip select or on the UART instead of an address. `exists` if a device sits there, `busy` (8 devices), `not_found` (no driver or no test vector). |
+| `sim.device.remove` | `addr` and `mux_ch?`, or `cs` (a J40 SPI device), or `uart: true` | `{}`; `not_found`. |
 | `sim.inject` | `port`, `value` (`null` or absent clears) | `{}`: forces a port, kept as an override refreshed every 500 ms until cleared; at most 8 ports. |
 
 `caznic-tool run [--tcp <port>] [--fs <dir>] [--fast]` runs the simulated device as a process (build it with
@@ -443,6 +456,10 @@ the port's own business.
 | Analog | `halNtcMillivolts`, `halChipTempC` | False when the reading failed. |
 | I2C | `halI2cXfer` | One transaction: write, repeated START, read; no data = address probe. Returns `ERR_OK`, `ERR_NACK`, `ERR_BUS` or `ERR_TIMEOUT`, and must time out rather than hang. Called only under the core's bus lock. |
 | | `halI2cSetSpeed`, `halI2cRecover`, `halI2cLineLevels` | Clock in Hz; nine clocks + STOP; line levels (true = high). |
+| SPI (J40) | `halSpiXfer` | One transaction with the chip select (IO10 or IO2) low and IO2 as D/C when asked: any length (the port splits it for DMA, CS stays low), zeros out when there is no send buffer. `ERR_OK`, `ERR_BUS` or `ERR_TIMEOUT`. Called only under the core's SPI lock. |
+| | `halSpiRelease` | Frees the bus; its pins and IO2 float again (the core calls it when no running node uses SPI). |
+| UART (J40) | `halUartOpen`, `halUartClose` | Opening routes the TXD0 / RXD0 pads from the debug console to this UART (baud, data bits, parity, stop bits, RS-485 direction on IO2, high while sending); closing gives them back. Open again = reconfigure. |
+| | `halUartWrite`, `halUartRead`, `halUartFlushRx` | Write returns once the bytes are out (bounded wait); read never blocks; flush drops what came. |
 | Files | `halFsRead` | `ERR_NOT_FOUND`; `ERR_TOO_LARGE` if the file is longer than the buffer. |
 | | `halFsWrite` | Atomic (temp file + rename). Paths: `/cfg/<id>.json`, `/cfg/active`, `/drv/<id>.json`, `/sys/settings.json`. |
 | | `halFsRemove`, `halFsList`, `halFsFree`, `halFsFormat` | Remove; list file names (without directory) with sizes; total and used bytes; erase everything. |

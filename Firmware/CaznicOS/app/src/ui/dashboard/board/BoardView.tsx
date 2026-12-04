@@ -17,9 +17,13 @@ import { act } from '../../../api';
 
 const HIDE_DELAY_MS = 160;
 
-/** Interactive places: connectors and the on-board buttons. The unpopulated header J40 only in Expert mode. */
-function interactiveParts(expert: boolean): Part[] {
-  return PARTS.filter((p) => (p.ref in CONNECTORS || p.ref in ONBOARD_BUTTONS) && (expert || p.ref !== 'J40'));
+/**
+ * Interactive places: connectors and the on-board buttons. The unpopulated header J40 only in Expert mode, or when a
+ * module of the configuration is on it.
+ */
+export function interactiveParts(expert: boolean, usage: ReadonlyMap<string, readonly NodeUse[]>): Part[] {
+  const j40 = expert || (usage.get('J40')?.length ?? 0) > 0;
+  return PARTS.filter((p) => (p.ref in CONNECTORS || p.ref in ONBOARD_BUTTONS) && (j40 || p.ref !== 'J40'));
 }
 
 export function BoardView() {
@@ -30,7 +34,7 @@ export function BoardView() {
   const motorNode = doc.nodes.find((n) => n.type === 'motor')?.id ?? null;
   const rings = useRings(usage);
   const { open, pinned, hover, leave, keepOpen, togglePin, close } = useCardState();
-  const parts = interactiveParts(expert);
+  const parts = interactiveParts(expert, usage);
   const openPart = open ? PARTS.find((p) => p.ref === open) : undefined;
 
   const onClick = (part: Part) => {

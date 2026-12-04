@@ -22,48 +22,70 @@ typedef struct {
   char          msg[128];
 } script_t;
 
+// Transcript lines: I2C "w 00 4D", "w@0C 10", "r 66 66 93", "r@0C 01"; SPI "w …" (no D/C line), "c …" / "d …" (D/C low / high),
+// "x …" (full duplex, followed by the "r" line clocked in), "r …"; UART "tx …", "rx …" (what the device sends).
+typedef enum { LINE_W = 0, LINE_R, LINE_C, LINE_D, LINE_X, LINE_TX, LINE_RX } line_kind_t;
+
+static const char * const kLineNames[] = { "w", "r", "c", "d", "x", "tx", "rx" };
+
+enum { kScriptLineMax = 128 };
+
 typedef struct {
-  bool    write;
-  int     at;  // -1 = the node's address
-  uint8_t bytes[kI2cXferMax];
-  uint8_t mask[kI2cXferMax];
+  uint8_t kind;  // line_kind_t
+  int     at;    // -1 = the node's address
+  uint8_t bytes[kScriptLineMax];
+  uint8_t mask[kScriptLineMax];
   size_t  n;
 } line_t;
 
+static bool isWrite( uint8_t t_kind ) { return LINE_R != t_kind && LINE_RX != t_kind; }
+
 static void scriptFail( script_t * t_s, const char * t_what, const uint8_t * t_b, size_t t_n ) {
 
-  char hex[3 * kI2cXferMax + 1] = "";
-  hexFormat( t_b, t_n, hex, sizeof hex );
-  snprintf( t_s->msg, sizeof t_s->msg, "%s: line %d: %s%s%.48s", t_s->phase, t_s->line, t_what, t_n ? " " : "", hex );
+  char hex[3 * 16 + 1] = "";
+  hexFormat( t_b, t_n < 16 ? t_n : 16, hex, sizeof hex );
+  snprintf( t_s->msg, sizeof t_s->msg, "%s: line %d: %s%s%.48s%s", t_s->phase, t_s->line, t_what, t_n ? " " : "", hex,
+            t_n > 16 ? " …" : "" );
   t_s->failed = true;
 }
 
-// Parses "w 00 4D", "w@0C 10", "r 66 66 93". False if malformed.
 static bool parseLine( const char * t_s, line_t * t_out ) {
 
-  unsigned at = 0;
-  t_out->write = 'w' == t_s[0];
-  t_out->at    = -1;
-  if ( ( 'w' != t_s[0] && 'r' != t_s[0] ) ) {
+  unsigned     at = 0;
+  const char * rest;
+  t_out->at = -1;
+  if ( 0 == strncmp( t_s, "tx", 2 ) || 0 == strncmp( t_s, "rx", 2 ) ) {
 
-    return false;
+    t_out->kind = 't' == t_s[0] ? LINE_TX : LINE_RX;
+    rest        = t_s + 2;
   }
-  const char * rest = t_s + 1;
-  if ( '@' == *rest ) {
+  else {
+
+    const char * k = strchr( "wrcdx", t_s[0] );
+    if ( !t_s[0] || !k ) {
+
+      return false;
+    }
+    t_out->kind = (uint8_t)( k - "wrcdx" );
+    rest        = t_s + 1;
+  }
+  if ( ( LINE_W == t_out->kind || LINE_R == t_out->kind ) && '@' == *rest ) {
 
     if ( 1 != sscanf( rest + 1, "%x", &at ) ) return false;
     t_out->at = (int)at;
     rest += 1 + strspn( rest + 1, "0123456789abcdefABCDEFx" );
   }
-  return hexParse( rest, t_out->bytes, t_out->write ? t_out->mask : NULL, kI2cXferMax, &t_out->n );
+  return ( !*rest || ' ' == *rest ) && hexParse( rest, t_out->bytes, isWrite( t_out->kind ) ? t_out->mask : NULL, kScriptLineMax, &t_out->n );
 }
 
-// Takes the next transcript line, which must be of the given direction and address.
-static bool takeLine( script_t * t_s, bool t_write, uint8_t t_addr, line_t * t_out, const uint8_t * t_w, size_t t_wn ) {
+// Takes the next transcript line, which must be of kind t_kind (and, on I2C, of address t_addr).
+static bool takeLine( script_t * t_s, uint8_t t_kind, int t_addr, line_t * t_out, const uint8_t * t_w, size_t t_wn ) {
 
   if ( !t_s->next ) {
 
-    scriptFail( t_s, t_write ? "transcript ended, driver wrote" : "transcript ended, driver reads", t_w, t_wn );
+    char what[64];
+    snprintf( what, sizeof what, "transcript ended, driver %s", isWrite( t_kind ) ? "wrote" : "reads" );
+    scriptFail( t_s, what, t_w, t_wn );
     return false;
   }
   if ( !cJSON_IsString( t_s->next ) || !parseLine( t_s->next->valuestring, t_out ) ) {
@@ -72,11 +94,18 @@ static bool takeLine( script_t * t_s, bool t_write, uint8_t t_addr, line_t * t_o
     return false;
   }
   int addr = t_out->at < 0 ? t_s->mainAddr : t_out->at;
-  if ( t_out->write != t_write || addr != t_addr ) {
+  if ( t_out->kind != t_kind || ( t_addr >= 0 && addr != t_addr ) ) {
 
-    char what[80];
-    snprintf( what, sizeof what, "expected \"%.40s\", driver %s 0x%02X", t_s->next->valuestring,
-              t_write ? "wrote to" : "reads from", t_addr );
+    char what[96];
+    if ( t_addr >= 0 ) {
+
+      snprintf( what, sizeof what, "expected \"%.40s\", driver %s 0x%02X", t_s->next->valuestring,
+                isWrite( t_kind ) ? "wrote to" : "reads from", t_addr );
+    }
+    else {
+
+      snprintf( what, sizeof what, "expected \"%.40s\", driver: %s", t_s->next->valuestring, kLineNames[t_kind] );
+    }
     scriptFail( t_s, what, t_w, t_wn );
     return false;
   }
@@ -102,37 +131,107 @@ static bool matches( const line_t * t_l, const uint8_t * t_w, size_t t_wn ) {
   return true;
 }
 
+// A write line of kind t_kind that must carry exactly t_w.
+static bool takeWrite( script_t * t_s, uint8_t t_kind, int t_addr, const uint8_t * t_w, size_t t_wn ) {
+
+  line_t l;
+  char   what[96];
+  if ( !takeLine( t_s, t_kind, t_addr, &l, t_w, t_wn ) ) {
+
+    return false;
+  }
+  if ( !matches( &l, t_w, t_wn ) ) {
+
+    t_s->line--;  // report the line that did not match
+    snprintf( what, sizeof what, "expected \"%.40s\", driver %s", t_s->last->valuestring, t_addr >= 0 ? "wrote" : "sent" );
+    scriptFail( t_s, what, t_w, t_wn );
+    return false;
+  }
+  return true;
+}
+
+// A read line of exactly t_rn bytes into t_r.
+static bool takeRead( script_t * t_s, int t_addr, uint8_t * t_r, size_t t_rn ) {
+
+  line_t l;
+  char   what[96];
+  if ( !takeLine( t_s, LINE_R, t_addr, &l, NULL, 0 ) ) {
+
+    return false;
+  }
+  if ( l.n != t_rn ) {
+
+    t_s->line--;
+    snprintf( what, sizeof what, "driver reads %u bytes, the transcript line has %u", (unsigned)t_rn, (unsigned)l.n );
+    scriptFail( t_s, what, NULL, 0 );
+    return false;
+  }
+  memcpy( t_r, l.bytes, t_rn );
+  return true;
+}
+
 static err_t scriptXfer( drv_bus_t * t_bus, uint8_t t_addr, bool t_aux, const uint8_t * t_w, size_t t_wn, uint8_t * t_r,
                          size_t t_rn ) {
 
   script_t * s = t_bus->ctx;
-  line_t     l;
-  char       what[96];
   (void)t_aux;
-  if ( t_wn || !t_rn ) {
+  if ( ( t_wn || !t_rn ) && !takeWrite( s, LINE_W, t_addr, t_w, t_wn ) ) {
 
-    if ( !takeLine( s, true, t_addr, &l, t_w, t_wn ) ) return ERR_NACK;
-    if ( !matches( &l, t_w, t_wn ) ) {
-
-      s->line--;  // report the line that did not match
-      snprintf( what, sizeof what, "expected \"%.40s\", driver wrote", s->last->valuestring );
-      scriptFail( s, what, t_w, t_wn );
-      return ERR_NACK;
-    }
+    return ERR_NACK;
   }
-  if ( t_rn ) {
+  return !t_rn || takeRead( s, t_addr, t_r, t_rn ) ? ERR_OK : ERR_NACK;
+}
 
-    if ( !takeLine( s, false, t_addr, &l, NULL, 0 ) ) return ERR_NACK;
-    if ( l.n != t_rn ) {
+// UART receive: the "rx" line is what the device sends. Fewer bytes than the driver waits for (and no end byte) is
+// a timeout, which the virtual clock passes in full; bytes beyond what the driver takes are a mismatch.
+static err_t scriptRx( script_t * t_s, drv_bus_t * t_bus, drv_io_t * t_io ) {
 
-      s->line--;
-      snprintf( what, sizeof what, "driver reads %u bytes, the transcript line has %u", (unsigned)t_rn, (unsigned)l.n );
-      scriptFail( s, what, NULL, 0 );
-      return ERR_NACK;
-    }
-    memcpy( t_r, l.bytes, t_rn );
+  line_t l;
+  char   what[96];
+  size_t n = 0;
+  if ( !takeLine( t_s, LINE_RX, -1, &l, NULL, 0 ) ) {
+
+    return ERR_BUS;
+  }
+  while ( n < l.n && n < t_io->rn && !( t_io->until >= 0 && n && l.bytes[n - 1] == (uint8_t)t_io->until ) ) {
+
+    t_io->r[n] = l.bytes[n];
+    n++;
+  }
+  t_io->got = n;
+  if ( n < l.n ) {
+
+    t_s->line--;
+    snprintf( what, sizeof what, "the driver takes %u bytes, the transcript line has %u", (unsigned)n, (unsigned)l.n );
+    scriptFail( t_s, what, NULL, 0 );
+    return ERR_BUS;
+  }
+  bool ended = t_io->until >= 0 && n && t_io->r[n - 1] == (uint8_t)t_io->until;
+  if ( n < t_io->rn && !ended ) {
+
+    t_bus->nowUs += t_io->timeoutUs;
+    return ERR_TIMEOUT;
   }
   return ERR_OK;
+}
+
+static err_t scriptIo( drv_bus_t * t_bus, drv_io_t * t_io ) {
+
+  script_t * s = t_bus->ctx;
+  switch ( t_io->kind ) {
+
+    case DRV_IO_TX: return takeWrite( s, LINE_TX, -1, t_io->w, t_io->wn ) ? ERR_OK : ERR_BUS;
+    case DRV_IO_RX: return scriptRx( s, t_bus, t_io );
+    case DRV_IO_RX_FLUSH: return ERR_OK;
+    default: break;
+  }
+  uint8_t kind = t_io->duplex ? LINE_X : t_io->dc < 0 ? LINE_W : t_io->dc ? LINE_D : LINE_C;
+  if ( t_io->wn && !takeWrite( s, kind, -1, t_io->w, t_io->wn ) ) {
+
+    return ERR_BUS;
+  }
+  size_t rn = t_io->duplex ? t_io->wn : t_io->rn;
+  return !rn || takeRead( s, -1, t_io->r, rn ) ? ERR_OK : ERR_BUS;
 }
 
 // ---------------------------------------------------------------- vectors
@@ -142,7 +241,7 @@ static bool runPhase( drv_bench_t * t_b, const cJSON * t_vec, const char * t_pha
 
   const cJSON * lines = cJSON_GetObjectItemCaseSensitive( t_vec, t_phase );
   script_t      s     = { .next = lines ? lines->child : NULL, .line = 1, .phase = t_phase, .mainAddr = t_b->inst.addr };
-  drv_bus_t     bus   = { .xfer = scriptXfer, .ctx = &s, .virtualTime = true };
+  drv_bus_t     bus   = { .xfer = scriptXfer, .io = scriptIo, .ctx = &s, .virtualTime = true };
   node_err_t    err;
   if ( !lines ) {
 

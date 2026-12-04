@@ -206,23 +206,27 @@ err_t fakeRegsXfer( void * t_ctx, const uint8_t * t_w, size_t t_wn, uint8_t * t_
 
 typedef struct {
   bool    write;
+  bool    duplex;  // SPI "x": the next read line is what came back while it went out
   int     at;
-  uint8_t bytes[64];
-  uint8_t mask[64];
+  uint8_t bytes[128];
+  uint8_t mask[128];
   size_t  n;
 } line_t;
 
+// I2C "w", "w@0C", "r", "r@0C"; SPI "w", "c", "d", "x" (writes) and "r"; UART "tx" (write) and "rx" (read).
 static bool parseLine( const cJSON * t_line, line_t * t_out ) {
 
-  const char * s = cJSON_IsString( t_line ) ? t_line->valuestring : "";
+  const char * s  = cJSON_IsString( t_line ) ? t_line->valuestring : "";
   unsigned     at = 0;
-  t_out->write    = 'w' == s[0];
-  t_out->at       = -1;
-  if ( 'w' != s[0] && 'r' != s[0] ) {
+  bool         two = ( 't' == s[0] || 'r' == s[0] ) && 'x' == s[1];
+  t_out->write     = two ? 't' == s[0] : NULL != strchr( "wcdx", s[0] ) && s[0];
+  t_out->duplex    = !two && 'x' == s[0];
+  t_out->at        = -1;
+  if ( !two && ( !s[0] || !strchr( "wrcdx", s[0] ) ) ) {
 
     return false;
   }
-  s++;
+  s += two ? 2 : 1;
   if ( '@' == *s ) {
 
     if ( 1 != sscanf( s + 1, "%x", &at ) ) return false;
@@ -370,6 +374,70 @@ err_t fakeReplayXfer( void * t_ctx, const uint8_t * t_w, size_t t_wn, uint8_t * 
     answer( r, t_r, t_rn );
   }
   return ERR_OK;
+}
+
+size_t fakeReplayRead( fake_replay_t * t_r, uint8_t * t_out, size_t t_max ) {
+
+  line_t        l;
+  const cJSON * at = t_r->inDetect ? t_r->detCur : t_r->cur;
+  if ( !at || !parseLine( at, &l ) || l.write ) {
+
+    return 0;
+  }
+  size_t n = l.n < t_max ? l.n : t_max;
+  answer( t_r, t_out, n );
+  return n;
+}
+
+// True if some line of the vector is a write of exactly t_w (duplex: an "x" line) that a read line of t_rn bytes
+// follows (t_rn 0: no condition).
+static bool written( const fake_replay_t * t_r, const cJSON * t_list, const uint8_t * t_w, size_t t_wn, size_t t_rn, bool t_duplex ) {
+
+  for ( const cJSON * it = t_list ? t_list->child : NULL; it; it = it->next ) {
+
+    line_t l, next;
+    if ( !parseLine( it, &l ) || l.at != t_r->aux || l.duplex != t_duplex || !matches( &l, t_w, t_wn ) ) {
+
+      continue;
+    }
+    if ( !t_rn || ( it->next && parseLine( it->next, &next ) && !next.write && next.n == t_rn ) ) {
+
+      return true;
+    }
+  }
+  return false;
+}
+
+static bool knownWrite( const fake_replay_t * t_r, const uint8_t * t_w, size_t t_wn, size_t t_rn, bool t_duplex ) {
+
+  return written( t_r, t_r->init, t_w, t_wn, t_rn, t_duplex ) || written( t_r, t_r->poll, t_w, t_wn, t_rn, t_duplex ) ||
+         written( t_r, t_r->detect, t_w, t_wn, t_rn, t_duplex );
+}
+
+err_t fakeReplaySpi( void * t_ctx, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n ) {
+
+  uint8_t zeros[1] = { 0 };
+  size_t  nz       = t_n;
+  while ( nz && t_tx && 0 == t_tx[nz - 1] ) {
+
+    nz--;
+  }
+  if ( t_tx && t_n <= 128 && knownWrite( t_ctx, t_tx, t_n, t_n, true ) ) {
+
+    return fakeReplayXfer( t_ctx, t_tx, t_n, t_rx ? t_rx : zeros, t_rx ? t_n : 0 );  // full duplex
+  }
+  for ( size_t w = t_n; t_tx && w >= nz && w > 0 && w <= 128; --w ) {
+
+    if ( knownWrite( t_ctx, t_tx, w, t_n - w, false ) ) {
+
+      return fakeReplayXfer( t_ctx, t_tx, w, t_rx ? t_rx + w : NULL, t_rx ? t_n - w : 0 );  // write, then read
+    }
+  }
+  if ( 0 == nz && t_rx ) {
+
+    return fakeReplayXfer( t_ctx, NULL, 0, t_rx, t_n );  // a read alone
+  }
+  return ERR_OK;  // data the vector does not hold (pixels): taken without an answer
 }
 
 void fakeI2cFailNext( uint8_t t_addr, err_t t_err ) {

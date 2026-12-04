@@ -145,6 +145,38 @@ describe('app against the simulated device', () => {
     expect(offered.map((e) => e.descriptor.type)).toContain('drv:sht40');
   });
 
+  it('runs J40 modules: a CO₂ sensor on the UART after one question, a thermocouple on SPI', async () => {
+    await run('simulator.set', { add_device: { driver: 'mhz19' } });
+    await run('simulator.set', { add_device: { driver: 'max31855' } });
+    const { id: air } = await run('graph.add_node', { type: 'drv:mhz19' });
+    expect(asked).toEqual(['Use the J40 UART?']);
+    const { id: probe } = await run('graph.add_node', { type: 'drv:max31855' });
+    await untilRunning(`${probe}.temperature`);
+    await until(async () => (await liveValue(`${air}.co2`)) === 800, 8000);
+    await until(async () => (await liveValue(`${probe}.temperature`)) === 25, 8000);
+    await run('configs.save', {});
+    expect(asked).toEqual(['Use the J40 UART?']);  // once: the app remembers the answer
+    const state = (await run('simulator.get', {})) as { devices: { driver: string; bus?: string }[] };
+    expect(state.devices.map((d) => `${d.driver}/${d.bus}`).sort()).toEqual(['max31855/spi', 'mhz19/uart']);
+    await run('simulator.set', { remove_device: { uart: true } });
+    await until(() => getState().device.nodeStatus[air]?.state === 'missing', 10_000);
+  }, 25_000);
+
+  it('explores J40 modules with raw transfers and records a test vector from the UART', async () => {
+    await run('simulator.set', { add_device: { driver: 'mhz19' } });
+    await run('simulator.set', { add_device: { driver: 'max31855', cs: 'io2' } });
+    expect(await run('uart.transfer', { baud: 9600, send: 'ff 01 86 00 00 00 00 00 79', receive: 9 })).toMatchObject({
+      rx: 'FF 86 03 20 3C 00 00 00 1B',
+      got: 9,
+      timeout: false,
+    });
+    expect((await run('spi.transfer', { cs: 'io2', read: 4 })).r).toBe('01 90 17 80');
+    const test = await run('drivers.test', { id: 'mhz19', polls: 1, as_test_vector: true });
+    const vector = (test as { test_vector?: { init: string[]; poll: string[] } }).test_vector;
+    expect(vector?.init).toEqual(['tx FF 01 79 A0 00 00 00 00 E6']);
+    expect(vector?.poll).toEqual(['tx FF 01 86 00 00 00 00 00 79', 'rx FF 86 03 20 3C 00 00 00 1B']);
+  });
+
   it('checks a bundled driver file in the device', async () => {
     const { driver } = await run('drivers.get', { id: 'sht40' });
     const result = await run('drivers.validate', { json: JSON.stringify(driver) });

@@ -9,7 +9,7 @@ import s from './device.module.css';
 import { act, type OutputOf } from '../../api';
 import { useStore } from '../../state/store';
 import { toast } from '../../state/toast';
-import { formatAddr, parseAddr } from '../../model/catalog';
+import { busLabel, driverBus, formatAddr, parseAddr, type ModuleBus } from '../../model/catalog';
 import type { PortValue } from '../../protocol/messages';
 import { useOnline } from '../hooks';
 import { Badge, Button, IconButton, Segmented, Select } from '../components';
@@ -36,6 +36,7 @@ export function DriverDraft({ file, onClose }: { file: DriverFile; onClose(): vo
   const [check, setCheck] = useState<CheckResult | null>(null);
   const [test, setTest] = useState<TestResult | null>(null);
   const [addr, setAddr] = useAddress(file.json);
+  const bus = useMemo(() => draftBus(file.json), [file.json]);
 
   /** Runs one step; a failed step shows its error as a toast and keeps the previous result. */
   const step = async <T,>(name: Step, run: () => Promise<T | undefined>, keep: (result: T) => void) => {
@@ -49,7 +50,8 @@ export function DriverDraft({ file, onClose }: { file: DriverFile; onClose(): vo
   };
 
   const runCheck = () => step('check', () => act('drivers.validate', { json: file.json }), setCheck);
-  const runTest = () => step('test', () => act('drivers.test', { json: file.json, addr: addr.value, polls: 3, as_test_vector: true }), setTest);
+  const where = bus === 'i2c' ? { addr: addr.value } : {};
+  const runTest = () => step('test', () => act('drivers.test', { json: file.json, ...where, polls: 3, as_test_vector: true }), setTest);
   const install = () =>
     step('install', () => act('drivers.install', { json: file.json, force: Boolean(installed) }), (result) => {
       toast({ kind: 'success', title: `${file.name} installed`, detail: `Add it as module type ${result.type}.` });
@@ -81,8 +83,8 @@ export function DriverDraft({ file, onClose }: { file: DriverFile; onClose(): vo
         {check && <CheckReport result={check} />}
 
         <DraftStep n={2} title="Test" text="Runs it against the part on the bus: init and three polls, with a bus trace.">
-          <AddressPicker addresses={addr.options} value={addr.value} onChange={setAddr} />
-          <Button size="s" disabled={busy !== null || !online || !addr.value} onClick={() => void runTest()}>
+          {bus === 'i2c' ? <AddressPicker addresses={addr.options} value={addr.value} onChange={setAddr} /> : <span className={s.mono}>{busLabel(bus)}</span>}
+          <Button size="s" disabled={busy !== null || !online || (bus === 'i2c' && !addr.value)} onClick={() => void runTest()}>
             {busy === 'test' ? 'Testing…' : 'Test on device'}
           </Button>
         </DraftStep>
@@ -121,6 +123,15 @@ function useAddress(json: string): [{ options: string[]; value: string }, (addr:
   const [chosen, setChosen] = useState<string | null>(null);
   const onBus = options.find((a) => found?.some((f) => parseAddr(f.addr) === parseAddr(a)));
   return [{ options, value: chosen ?? onBus ?? options[0] ?? '' }, setChosen];
+}
+
+/** The bus a driver file's module is on (I2C when the file says nothing readable). */
+function draftBus(json: string): ModuleBus {
+  try {
+    return driverBus(JSON.parse(json) as Parameters<typeof driverBus>[0]) ?? 'i2c';
+  } catch {
+    return 'i2c';
+  }
 }
 
 function driverAddresses(json: string): string[] {
@@ -230,10 +241,20 @@ function TestReport({ result }: { result: TestResult }) {
   );
 }
 
-/** "poll 0  w 2c06  r 6a3f…" — one bus transaction per line. */
+/** "poll 0  w 2c06  r 6a3f…" — one bus transaction per line (SPI: "c"/"d" with D/C, "x" full duplex; UART: tx, rx). */
 function traceLine(t: TestResult['trace'][number]): string {
   const phase = `${t.phase ?? ''}${t.poll !== undefined ? ` ${t.poll}` : ''}`.padEnd(7);
-  const parts = [t.at ? `@${t.at}` : '', t.w ? `w ${t.w}` : '', t.r ? `r ${t.r}` : '', t.err ? `! ${t.err}` : ''];
+  const write = t.dc === 0 ? 'c' : t.dc === 1 ? 'd' : 'w';
+  const parts = [
+    t.at ? `@${t.at}` : '',
+    t.w ? `${write} ${t.w}` : '',
+    t.x ? `x ${t.x}` : '',
+    t.r ? `r ${t.r}` : '',
+    t.tx ? `tx ${t.tx}` : '',
+    t.rx !== undefined ? `rx ${t.rx || '(nothing)'}` : '',
+    t.flush ? 'drop stale bytes' : '',
+    t.err ? `! ${t.err}` : '',
+  ];
   return `${phase} ${parts.filter(Boolean).join('  ')}`;
 }
 

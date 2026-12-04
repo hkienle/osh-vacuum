@@ -1,7 +1,9 @@
 /**
- * I2C drivers (PLAN §5): read the authoring guide, list, check, test on real hardware, install, remove, export.
+ * Drivers (PLAN §5) for Qwiic (I2C) and J40 (SPI, UART) modules: read the authoring guide, list, check, test on real
+ * hardware, install, remove, export.
  *
- * The intended loop for a new device, by a person or an AI: `drivers_guide` → `i2c_scan` / `i2c_transfer` to explore →
+ * The intended loop for a new device, by a person or an AI: `drivers_guide` → `i2c_scan` / `i2c_transfer` (or
+ * `spi_transfer` / `uart_transfer` on J40) to explore →
  * write the JSON → `drivers_validate` (format + test vectors) → `drivers_test` on the device with a bus trace →
  * `drivers_install` → use `drv:<id>` in the graph.
  */
@@ -96,12 +98,14 @@ export const driverCommands = {
   test: defineCommand({
     name: 'drivers.test',
     title: 'Test a driver on the device',
-    description: 'Runs a driver (JSON, or an installed id) against a real device on the bus: detect, init and a few polls, with a full bus trace. Nothing is installed.',
+    description:
+      'Runs a driver (JSON, or an installed id) against a real device: detect, init and a few polls, with a full bus trace. Nothing is installed. Qwiic drivers need addr; SPI drivers on J40 take cs; UART drivers need neither.',
     input: z.object({
       json: DriverJson.optional(),
       id: DriverId.optional(),
-      addr: z.union([z.number().int(), z.string()]).describe('I2C address, e.g. "0x44"'),
+      addr: z.union([z.number().int(), z.string()]).optional().describe('I2C address, e.g. "0x44" (Qwiic drivers)'),
       mux_ch: z.number().int().min(0).max(3).optional(),
+      cs: z.enum(['io10', 'io2']).optional().describe("SPI drivers: the chip select the module is wired to (default the driver's)"),
       params: z.record(z.string(), z.unknown()).optional(),
       inputs: z.record(z.string(), z.unknown()).optional(),
       polls: z.number().int().min(1).max(20).default(3),
@@ -112,10 +116,11 @@ export const driverCommands = {
       if (!input.json === !input.id) throw new AppError('bad_args', 'Give either json or id');
       const session = requireSession();
       const args = {
-        addr: parseAddr(input.addr),
+        ...(input.addr !== undefined ? { addr: parseAddr(input.addr) } : {}),
         polls: input.polls,
         trace: true,
         ...(input.mux_ch !== undefined ? { mux_ch: input.mux_ch } : {}),
+        ...(input.cs !== undefined ? { cs: input.cs } : {}),
         ...(input.params ? { params: input.params } : {}),
         ...(input.inputs ? { inputs: input.inputs } : {}),
       };
@@ -124,7 +129,7 @@ export const driverCommands = {
         : await session.client.request('drv.test', { id: input.id, ...args }, { schema: DriverTestResult, timeoutMs: 15_000 });
       return input.as_test_vector ? { ...result, test_vector: toTestVector(result) } : result;
     },
-    summarize: (input) => `${input.id ?? 'draft'} @ ${String(input.addr)}`,
+    summarize: (input) => `${input.id ?? 'draft'}${input.addr !== undefined ? ` @ ${String(input.addr)}` : input.cs ? ` @ ${input.cs}` : ''}`,
     describe: (input, _result, names) => (input.id ? names.type(`drv:${input.id}`) : 'draft'),
   }),
 
@@ -226,17 +231,29 @@ function toTestVector(result: z.output<typeof DriverTestResult>): Record<string,
   const transcript = (phase: string, poll?: number) =>
     result.trace
       .filter((t) => t.phase === phase && (poll === undefined || t.poll === poll))
-      .flatMap((t) => {
-        // Aux addresses are written "w@0C …" / "r@0C …".
-        const aux = t.at ? `@${t.at.replace(/^0x/i, '').toUpperCase().padStart(2, '0')}` : '';
-        return [...(t.w ? [`w${aux} ${t.w}`] : []), ...(t.r ? [`r${aux} ${t.r}`] : [])];
-      });
+      .flatMap(transcriptLines);
   const outputs = result.polls[0]?.outputs ?? {};
   // Numbers get a tolerance; bools, text and null (= no valid value) must match exactly.
   const expect = Object.fromEntries(
     Object.entries(outputs).map(([port, value]) => [port, typeof value === 'number' ? [value, tolerance(value)] : value]),
   );
   return { name: 'recorded on device', init: transcript('init'), poll: transcript('poll', 0), expect };
+}
+
+/**
+ * One traced transaction as test vector lines (docs/DRIVERS.md "Test vectors"). I2C: "w …", "r …", with an aux address
+ * "w@0C …". SPI: "c …" / "d …" with a D/C line (else "w …"), "x …" for full duplex, then "r …" for what came back.
+ * UART: "tx …", "rx …"; dropping stale bytes has no line.
+ */
+function transcriptLines(t: z.output<typeof DriverTestResult>['trace'][number]): string[] {
+  if (t.tx) return [`tx ${t.tx}`];
+  if (t.rx !== undefined) return [t.rx ? `rx ${t.rx}` : 'rx'];  // fewer bytes than asked: the device timed out
+  if (t.flush) return [];
+  if (t.x) return [`x ${t.x}`, ...(t.r ? [`r ${t.r}`] : [])];
+  // Aux addresses are written "w@0C …" / "r@0C …".
+  const aux = t.at ? `@${t.at.replace(/^0x/i, '').toUpperCase().padStart(2, '0')}` : '';
+  const verb = t.dc === 0 ? 'c' : t.dc === 1 ? 'd' : `w${aux}`;
+  return [...(t.w ? [`${verb} ${t.w}`] : []), ...(t.r ? [`r${aux} ${t.r}`] : [])];
 }
 
 /** 0.1 % of the value, at least 0.01: absorbs float formatting, not real differences. */

@@ -1,6 +1,7 @@
-// drv_desc.c – Node type descriptor of a driver (PLAN §4.5 "Qwiic devices", §5.4 step 7): the driver's ports and
-// parameters plus the instance parameters addr, mux_ch (and the screens' parameters for displays), the display inputs,
-// the `driver` block and the I2C resources. Checked with the same rules as native descriptors.
+// drv_desc.c – Node type descriptor of a driver (PLAN §4.5 "Devices", §5.4 step 7): the driver's ports and
+// parameters plus the instance parameters (I2C: addr, mux_ch; SPI: cs unless IO2 is D/C; UART: none) and the screens'
+// parameters for displays, the display inputs, the `driver` block and the bus resources. Checked with the same rules
+// as native descriptors.
 #include <stdio.h>
 #include <string.h>
 
@@ -54,6 +55,20 @@ static void addAddrParam( cJSON * t_params, const drv_model_t * t_m ) {
 
 static void addInstanceParams( cJSON * t_params, const drv_model_t * t_m ) {
 
+  if ( DRV_BUS_SPI == t_m->bus && !t_m->spi.dc ) {
+
+    cJSON * cs   = param( t_params, "cs", "Chip select", "enum", "The J40 pin wired to the module's CS: IO10 (pin 5) or IO2 (pin 13)." );
+    cJSON * opts = cJSON_AddArrayToObject( cs, "options" );
+    option( opts, cJSON_CreateString( "io10" ), "IO10" );
+    option( opts, cJSON_CreateString( "io2" ), "IO2" );
+    cJSON_AddStringToObject( cs, "default", t_m->spi.cs ? "io2" : "io10" );
+    cJSON_AddBoolToObject( cs, "rebuild", true );
+    cJSON_AddBoolToObject( cs, "expert", true );
+  }
+  if ( DRV_BUS_I2C != t_m->bus ) {
+
+    return;
+  }
   addAddrParam( t_params, t_m );
   cJSON * mux  = param( t_params, "mux_ch", "Multiplexer channel", "enum",
                        "Only with an I2C multiplexer in the configuration: the channel the device is plugged into." );
@@ -279,15 +294,16 @@ static cJSON * displayInputs( const drv_model_t * t_m ) {
 
 static cJSON * driverBlock( const cJSON * t_root, const drv_model_t * t_m ) {
 
-  cJSON * d   = cJSON_CreateObject();
-  cJSON * i2c = cJSON_Duplicate( jsonGet( t_root, "i2c" ), true );
-  cJSON_DeleteItemFromObjectCaseSensitive( i2c, "speed" );
+  static const char * const kBus[] = { "i2c", "spi", "uart" };
+  cJSON *                   d      = cJSON_CreateObject();
+  cJSON *                   bus    = cJSON_Duplicate( jsonGet( t_root, kBus[t_m->bus] ), true );
+  cJSON_DeleteItemFromObjectCaseSensitive( bus, "speed" );
   cJSON_AddStringToObject( d, "id", t_m->id );
   cJSON_AddStringToObject( d, "version", t_m->version );
   cJSON_AddStringToObject( d, "kind", t_m->kind );
   copyIf( d, t_root, "vendor" );
   copyIf( d, t_root, "links" );
-  jsonAdd( d, "i2c", i2c );
+  jsonAdd( d, kBus[t_m->bus], bus );
   if ( t_m->isDisplay ) {
 
     cJSON * disp = cJSON_AddObjectToObject( d, "display" );
@@ -297,9 +313,27 @@ static cJSON * driverBlock( const cJSON * t_root, const drv_model_t * t_m ) {
   return d;
 }
 
+// I2C: the address on its segment (and the aux addresses). SPI: the chip select, and IO2 as D/C. UART: the J40
+// UART, and IO2 as the RS-485 direction pin.
 static cJSON * resources( const drv_model_t * t_m ) {
 
   cJSON * list = cJSON_CreateArray();
+  if ( DRV_BUS_SPI == t_m->bus ) {
+
+    jsonPush( list, cJSON_CreateString( t_m->spi.dc ? "spi:cs:io10" : "spi:cs:{cs}" ) );
+  }
+  if ( DRV_BUS_UART == t_m->bus ) {
+
+    jsonPush( list, cJSON_CreateString( "uart:j40" ) );
+  }
+  if ( ( DRV_BUS_SPI == t_m->bus && t_m->spi.dc ) || ( DRV_BUS_UART == t_m->bus && t_m->uart.rs485 ) ) {
+
+    jsonPush( list, cJSON_CreateString( "pin:io2" ) );
+  }
+  if ( DRV_BUS_I2C != t_m->bus ) {
+
+    return list;
+  }
   jsonPush( list, cJSON_CreateString( "i2c:{mux_ch}:{addr}" ) );
   for ( uint8_t k = 0; k < t_m->auxCount; ++k ) {
 

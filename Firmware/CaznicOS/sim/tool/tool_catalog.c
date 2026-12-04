@@ -10,7 +10,7 @@
 #include "tool.h"
 
 static const char * const kCategoryTitles[][2] = {
-  { "input", "Inputs" },   { "output", "Outputs" }, { "device", "Qwiic devices" },  { "logic", "Logic" },
+  { "input", "Inputs" },   { "output", "Outputs" }, { "device", "Devices" },  { "logic", "Logic" },
   { "math", "Math" },      { "time", "Time" },      { "color_text", "Color & Text" }, { "constant", "Constants" },
 };
 
@@ -230,15 +230,30 @@ static void paramTable( const cJSON * t_params ) {
 
 static void driverLine( const cJSON * t_drv ) {
 
-  const cJSON * i2c = get( t_drv, "i2c" );
-  char *        addr = cJSON_PrintUnformatted( get( i2c, "addr" ) );
+  const cJSON * i2c  = get( t_drv, "i2c" );
+  const cJSON * spi  = get( t_drv, "spi" );
+  const cJSON * uart = get( t_drv, "uart" );
   printf( "Driver `%s` %s (%s", jsonStr( t_drv, "id", "" ), jsonStr( t_drv, "version", "" ), jsonStr( t_drv, "kind", "" ) );
   if ( get( t_drv, "vendor" ) ) {
 
     printf( ", %s", jsonStr( t_drv, "vendor", "" ) );
   }
-  printf( "), I2C %s, about %g mA.\n\n", addr ? addr : "[]", jsonNum( i2c, "current_ma", 0 ) );
-  memFree( addr );
+  if ( spi ) {
+
+    printf( "), SPI on J40 at %g MHz, mode %g, %s, about %g mA.\n\n", jsonNum( spi, "hz", 0 ) / 1e6, jsonNum( spi, "mode", 0 ),
+            get( spi, "dc" ) ? "D/C on IO2" : "chip select IO10 or IO2", jsonNum( spi, "current_ma", 0 ) );
+  }
+  else if ( uart ) {
+
+    printf( "), UART on J40 at %g baud %s%s, about %g mA.\n\n", jsonNum( uart, "baud", 0 ), jsonStr( uart, "format", "8N1" ),
+            cJSON_IsTrue( get( uart, "rs485" ) ) ? " (RS-485)" : "", jsonNum( uart, "current_ma", 0 ) );
+  }
+  else {
+
+    char * addr = cJSON_PrintUnformatted( get( i2c, "addr" ) );
+    printf( "), I2C %s, about %g mA.\n\n", addr ? addr : "[]", jsonNum( i2c, "current_ma", 0 ) );
+    memFree( addr );
+  }
 }
 
 static void resourcesLine( const cJSON * t_res ) {

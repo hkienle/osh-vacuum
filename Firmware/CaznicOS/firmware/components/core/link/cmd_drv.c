@@ -190,11 +190,15 @@ static err_t checkAddrs( proto_req_t * t_req, const drv_model_t * t_m, uint8_t t
   return ERR_OK;
 }
 
-static bool testArgs( proto_req_t * t_req, drv_test_args_t * t_a ) {
+// Where the device sits: addr and mux_ch on I2C, cs on SPI (the driver's default when absent), nothing on UART.
+static bool testArgs( proto_req_t * t_req, const drv_model_t * t_m, drv_test_args_t * t_a ) {
 
   double polls = 3;
+  bool   i2c   = DRV_BUS_I2C == t_m->bus;
   memset( t_a, 0, sizeof *t_a );
-  if ( !cmdArgAddr( t_req, &t_a->addr ) || !cmdArgMuxCh( t_req, &t_a->muxCh ) ||
+  t_a->muxCh = -1;
+  if ( ( i2c && ( !cmdArgAddr( t_req, &t_a->addr ) || !cmdArgMuxCh( t_req, &t_a->muxCh ) ) ) ||
+       ( DRV_BUS_SPI == t_m->bus && !cmdArgCs( t_req, t_m->spi.cs, &t_a->cs ) ) ||
        !protoOptNum( t_req, "polls", 1, kDrvTestPollsMax, &polls ) || !protoOptBool( t_req, "trace", &t_a->trace ) ) {
 
     return false;
@@ -256,14 +260,14 @@ static err_t cmdTest( proto_req_t * t_req ) {
   drv_test_args_t     args;
   const drv_model_t * m;
   drv_model_t *       own;
-  if ( !testArgs( t_req, &args ) ) {
+  err_t               err = testModel( t_req, &m, &own );
+  if ( ERR_OK == err && !testArgs( t_req, m, &args ) ) {
 
-    return ERR_BAD_ARGS;
+    err = ERR_BAD_ARGS;
   }
-  err_t err = testModel( t_req, &m, &own );
   if ( ERR_OK == err ) {
 
-    err = checkAddrs( t_req, m, args.addr, args.muxCh );
+    err = DRV_BUS_I2C == m->bus ? checkAddrs( t_req, m, args.addr, args.muxCh ) : cmdJ40Free( t_req, m, args.cs );
   }
   if ( ERR_OK == err ) {
 

@@ -63,7 +63,7 @@ describe('native Qwiic types', () => {
   });
 
   it('are listed among the Qwiic types the simulator can plug in', () => {
-    expect(catalog.qwiicTypes.map((d) => d.driver?.id)).toEqual(expect.arrayContaining(['is31fl3741', 'sht40']));
+    expect(catalog.moduleTypes.map((d) => d.driver?.id)).toEqual(expect.arrayContaining(['is31fl3741', 'sht40']));
   });
 });
 

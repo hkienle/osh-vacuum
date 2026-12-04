@@ -23,3 +23,7 @@ void   portBleStart( const char * t_name );                // link_ble.c
 size_t portBleWrite( const uint8_t * t_buf, size_t t_n );
 bool   portBleConnected( void );
 void   portBleSet( const char * t_name, hal_ble_t t_state );  // name and visibility, see halBleSet
+
+// J40 IO2 is a chip select, a display's D/C line or the RS-485 direction (hal_spi.c, hal_uart.c). Whoever takes it
+// for one role makes hal_spi.c forget the others, so a cached SPI device never drives a pad routed elsewhere.
+void portSpiForgetIo2( void );

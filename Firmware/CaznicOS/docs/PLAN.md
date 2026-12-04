@@ -641,7 +641,7 @@ Invalid stays invalid through a conversion; as text it renders `--`.
 - **Control levels are percent, 0–100** (`unit: "%"`): motor speed, LED level, brightness. Chosen over 0–1 because
   users type and read these numbers.
 - Physical values use SI-style units from a fixed list: `V`, `A`, `W`, `°C`, `rpm`, `mm`, `lx`, `hPa`, `g`, `°/s`,
-  `µT`, `°`, `s`, `ms`, `h`, `Hz`, `%`, `1/s`, `steps`, or none.
+  `µT`, `°`, `s`, `ms`, `h`, `Hz`, `%`, `1/s`, `steps`, `ppm` (gas concentration), or none.
 - Links never rescale. When the user connects an output whose range differs from the input's range (e.g. `0–1023` →
   `0–100 %`), the editor offers **Insert Map Range**, pre-filled from both port ranges, as a one-click action on the wire.
 
@@ -696,7 +696,7 @@ checks it against the same rules as driver-generated descriptors.
 
 ### 4.5 Node catalog
 
-Categories as shown in the palette: **Inputs**, **Outputs**, **Qwiic devices** (drivers, §5), **Logic**, **Math**,
+Categories as shown in the palette: **Inputs**, **Outputs**, **Devices** (drivers, Qwiic and J40, §5), **Logic**, **Math**,
 **Time**, **Color & Text**, **Constants**. `D` = default. Parameters marked **S** are pinned to the Settings tab by
 default when the node is added. Nodes marked **E** appear only in Expert mode. Every descriptor lists `search` words,
 English and German ("wenn", "merken", "blinken"), that the block search finds it by (M19). docs/NODES.md is the
@@ -727,7 +727,7 @@ The motor's tacho is an output port of the `motor` node (one physical resource, 
 | `led_strip` · LED strip | `level` % (100) · `color` color (param) · `on` bool (true) | – | `first` 0 · `count` 10 **S** · `effect` bar \| solid \| dot (D bar) · `color` #FF5A00 · `background` #000000 · `brightness` % 30 **S** · `reverse` false | `bar`: fills `level` of the pixel range, last pixel dimmed proportionally. `solid`: all pixels, `level` scales brightness. `dot`: one pixel at `level`. Several nodes may drive one strip if their ranges do not overlap. Resource `led:<first>..<first+count-1>`. Total ≤ 256 pixels. |
 | `status_led` · Status LED | `on` bool (false) | – | `blink_hz` 0 | Takes the STAT LED from the system blink codes. Resource `statled`. |
 
-#### Qwiic devices
+#### Devices (Qwiic and J40)
 
 One node type per driver, `drv:<id>`. Ports and parameters come from the driver file (§5). Every driver node has the
 instance parameters `addr` (one of the driver's addresses) and `mux_ch` (none, 0–3). Display drivers get the standard
@@ -1486,12 +1486,14 @@ vector into the file, open a pull request with the single file.
 
 1. `drivers_guide` → format reference, op and function tables, the five examples, the JSON Schema.
 2. `i2c_scan` → addresses on the bus and which known drivers match. `i2c_transfer` → raw probing (read the ID
-   register, try a measurement command) to confirm the datasheet understanding.
+   register, try a measurement command) to confirm the datasheet understanding. A module on J40: `spi_transfer`
+   (chip select, clock, mode, D/C) or `uart_transfer` (baud, format, send, receive).
 3. Write the driver JSON.
 4. `drivers_validate {json}` → runs loader and embedded tests in the app's WASM core; returns precise errors
    (JSON pointer, column, message). Works with no device connected.
-5. `drivers_test {json, addr}` → the device loads the driver into RAM only, runs `detect`, `init` and n polls with
-   tracing, and returns outputs plus the full bus trace. Nothing is stored. Iterate from step 3.
+5. `drivers_test {json, addr}` (J40: `{json, cs?}`) → the device loads the driver into RAM only, runs `detect`,
+   `init` and n polls with tracing, and returns outputs plus the full bus trace. Nothing is stored. Iterate from
+   step 3.
 6. `drivers_test {..., as_test_vector: true}` → returns a ready `tests` entry recorded from the real device.
 7. `drivers_install {json}` → stored on the device and in the app's local driver library; the node type appears in
    the palette, visibly, while the user watches.
@@ -1513,7 +1515,7 @@ terminal, trivial for the web app and for LLM tooling, and the data rates are sm
   raw newline, so `\n` is an unambiguous delimiter and the stream resynchronises by itself after garbage.
 - The receiver ignores every line that does not start with `{` (the ROM bootloader prints text on USB after a reset).
 - **USB**: USB-Serial-JTAG (VID `0x303A`, PID `0x1001`), a plain byte stream; baud rate irrelevant. ESP-IDF logs go to
-  UART0 (J40 pins 11/12), never to USB.
+  UART0 (J40 pins 11/12), never to USB; while a module uses the J40 UART those pads belong to it (DRIVERS.md).
 - **BLE**: Nordic UART Service, the same UUIDs the test firmware used successfully. Service
   `6e400001-b5a3-f393-e0a9-e50e24dcca9e`; RX `6e400002-…` (write with response, app → device); TX `6e400003-…`
   (notify, device → app). Name `Caznic-XXXX`. Preferred ATT MTU 247. The device splits lines into notifications of
@@ -2047,10 +2049,12 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `live_override` · `live_clear_overrides` | Force a port value for a limited time | `port`, `value`, `duration_ms` |
 | `i2c_scan` | Addresses on the bus and matching drivers | `detect`? |
 | `i2c_transfer` | Raw write / read to a free address | `addr`, `write`? hex, `read`? n, `mux_ch`? |
+| `spi_transfer` | Raw SPI transaction on J40 to a free chip select | `cs`?, `write`? hex, `read`? n, `duplex`?, `hz`?, `mode`?, `dc`? |
+| `uart_transfer` | Raw send / receive on the J40 UART when no module holds it | `baud`, `format`?, `rs485`?, `send`? hex, `receive`? n, `until`?, `timeout_ms`?, `flush`? |
 | `drivers_guide` | Driver format reference, examples, JSON Schema | `section`? |
 | `drivers_list` · `drivers_get` | Installed and bundled drivers; one driver's JSON | `id` |
 | `drivers_validate` | Check a driver and run its test vectors (no device needed) | `json` |
-| `drivers_test` | Run a driver from RAM on the device with a bus trace | `json` or `id`, `addr`, `mux_ch`?, `params`?, `polls`?, `as_test_vector`? |
+| `drivers_test` | Run a driver from RAM on the device with a bus trace | `json` or `id`, `addr` (I2C), `mux_ch`?, `cs`? (J40 SPI), `params`?, `polls`?, `as_test_vector`? |
 | `drivers_install` · `drivers_remove` | Install on the device and in the local library; remove | `json` / `id` |
 | `firmware_info` | Firmware bundled with the app vs. on the device | – |
 | `firmware_flash` | Flash the bundled firmware. Asks the user to confirm in the app | `port`, `erase`? |

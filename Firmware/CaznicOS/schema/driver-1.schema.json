@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:caznic:schema:driver-1",
-  "title": "CaznicOS I2C driver, format version 1",
-  "description": "A declarative driver for one I2C device (docs/DRIVERS.md, PLAN §5.3). The schema covers the file shape; expressions, templates, names, time budgets and test vectors are checked by the device loader (caznic-tool check-driver).",
+  "title": "CaznicOS device driver, format version 1",
+  "description": "A declarative driver for one device on the Qwiic I2C bus, or on J40's SPI bus or UART (docs/DRIVERS.md, PLAN §5.3). The schema covers the file shape; expressions, templates, names, time budgets and test vectors are checked by the device loader (caznic-tool check-driver).",
   "type": "object",
-  "required": ["driver", "id", "version", "name", "summary", "category", "i2c", "init"],
+  "required": ["driver", "id", "version", "name", "summary", "category", "init"],
   "additionalProperties": false,
   "properties": {
     "$schema": { "type": "string" },
@@ -62,6 +62,31 @@
         "current_ma": { "type": "number", "minimum": 0, "maximum": 250, "description": "Typical supply current." }
       }
     },
+    "spi": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A device on J40's SPI bus (SCK IO12, MOSI IO11, MISO IO13).",
+      "properties": {
+        "hz": { "type": "integer", "minimum": 100000, "maximum": 20000000, "default": 1000000 },
+        "mode": { "enum": [0, 1, 2, 3], "default": 0 },
+        "cs": { "enum": ["io10", "io2"], "default": "io10", "description": "Default chip select; the node can choose the other one unless IO2 is D/C." },
+        "dc": { "const": "io2", "description": "IO2 is the D/C line (displays): the chip select is IO10 and the device is the only SPI device." },
+        "current_ma": { "type": "number", "minimum": 0, "maximum": 250 }
+      }
+    },
+    "uart": {
+      "type": "object",
+      "required": ["baud"],
+      "additionalProperties": false,
+      "description": "A device on the J40 UART (TX0 / RX0 pads). The debug console moves off the pads while it is used.",
+      "properties": {
+        "baud": { "type": "integer", "minimum": 1200, "maximum": 1000000 },
+        "format": { "type": "string", "pattern": "^[78][NEO][12]$", "default": "8N1" },
+        "port": { "const": "j40", "default": "j40" },
+        "rs485": { "type": "boolean", "default": false, "description": "IO2 switches an RS-485 transceiver's direction (pull-down on DE)." },
+        "current_ma": { "type": "number", "minimum": 0, "maximum": 250 }
+      }
+    },
     "params": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/param" } },
     "outputs": { "type": "array", "items": { "$ref": "#/$defs/output" } },
     "inputs": { "type": "array", "items": { "$ref": "#/$defs/input" } },
@@ -112,7 +137,9 @@
       "properties": {
         "width": { "type": "integer", "minimum": 8, "maximum": 256 },
         "height": { "type": "integer", "minimum": 8, "maximum": 128, "multipleOf": 8 },
-        "layout": { "const": "pages", "default": "pages" },
+        "layout": { "enum": ["pages", "rgb565"], "default": "pages", "description": "rgb565: SPI colour displays; fb sends the picture row by row, two bytes per pixel." },
+        "fg": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "description": "rgb565: colour of lit pixels (default white)." },
+        "bg": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "description": "rgb565: background (default black)." },
         "max_fps": { "type": "number", "minimum": 1, "maximum": 30, "default": 10 },
         "flush": { "$ref": "#/$defs/ops" }
       }
@@ -128,6 +155,7 @@
     "tests": { "type": "array", "items": { "$ref": "#/$defs/test" } }
   },
   "allOf": [
+    { "oneOf": [{ "required": ["i2c"] }, { "required": ["spi"] }, { "required": ["uart"] }] },
     {
       "if": { "required": ["display"] },
       "then": {
@@ -146,29 +174,71 @@
       "description": "Byte template: hex bytes, {expr} for one byte, {expr:u16be|u16le|u32be|u32le} for several."
     },
     "ms": { "type": "number", "exclusiveMinimum": 0, "maximum": 2000 },
+    "dc": { "enum": [0, 1], "description": "SPI with a D/C line: 0 = command (default), 1 = data." },
     "ops": { "type": "array", "items": { "$ref": "#/$defs/op" } },
     "op": {
       "type": "object",
       "oneOf": [
         {
-          "title": "write / read / write-read",
+          "title": "write / read / write-read (I2C, SPI)",
           "anyOf": [{ "required": ["w"] }, { "required": ["r", "to"] }],
           "properties": {
             "w": { "$ref": "#/$defs/template" },
             "r": { "type": "integer", "minimum": 1, "maximum": 64 },
             "to": { "$ref": "#/$defs/name" },
-            "at": { "$ref": "#/$defs/addr" }
+            "at": { "$ref": "#/$defs/addr" },
+            "dc": { "$ref": "#/$defs/dc" }
           },
           "dependentRequired": { "r": ["to"], "to": ["r"] },
           "additionalProperties": false
         },
         {
-          "title": "writes",
+          "title": "writes (I2C, SPI)",
           "required": ["writes"],
           "properties": {
             "writes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/template" } },
-            "at": { "$ref": "#/$defs/addr" }
+            "at": { "$ref": "#/$defs/addr" },
+            "dc": { "$ref": "#/$defs/dc" }
           },
+          "additionalProperties": false
+        },
+        {
+          "title": "full duplex (SPI)",
+          "required": ["x", "to"],
+          "properties": { "x": { "$ref": "#/$defs/template" }, "to": { "$ref": "#/$defs/name" }, "dc": { "$ref": "#/$defs/dc" } },
+          "additionalProperties": false
+        },
+        {
+          "title": "send (UART)",
+          "required": ["tx"],
+          "properties": { "tx": { "$ref": "#/$defs/template" } },
+          "additionalProperties": false
+        },
+        {
+          "title": "receive n bytes (UART)",
+          "required": ["rx", "to"],
+          "properties": {
+            "rx": { "type": "integer", "minimum": 1, "maximum": 128 },
+            "to": { "$ref": "#/$defs/name" },
+            "timeout_ms": { "$ref": "#/$defs/ms", "default": 100 }
+          },
+          "additionalProperties": false
+        },
+        {
+          "title": "receive up to an end byte (UART)",
+          "required": ["rx_until", "max", "to"],
+          "properties": {
+            "rx_until": { "type": "string", "pattern": "^[0-9A-Fa-f]{2}$" },
+            "max": { "type": "integer", "minimum": 1, "maximum": 128 },
+            "to": { "$ref": "#/$defs/name" },
+            "timeout_ms": { "$ref": "#/$defs/ms", "default": 100 }
+          },
+          "additionalProperties": false
+        },
+        {
+          "title": "drop received bytes (UART)",
+          "required": ["rx_flush"],
+          "properties": { "rx_flush": { "const": true } },
           "additionalProperties": false
         },
         {
@@ -239,11 +309,11 @@
           "properties": {
             "fb": {
               "type": "object",
-              "required": ["chunk"],
               "additionalProperties": false,
+              "description": "I2C: prefix and chunk are required. SPI: pixel data goes with D/C high, no prefix; chunk is optional (rgb565: none).",
               "properties": {
                 "prefix": { "$ref": "#/$defs/template" },
-                "chunk": { "type": "integer", "minimum": 1, "maximum": 63 }
+                "chunk": { "type": "integer", "minimum": 1, "maximum": 4096 }
               }
             }
           },
@@ -255,12 +325,13 @@
           "properties": {
             "fb_pages": {
               "type": "object",
-              "required": ["chunk"],
+              "required": ["cmd"],
               "additionalProperties": false,
+              "description": "I2C: prefix and chunk are required. SPI: cmd goes with D/C low, the page with D/C high; no prefix.",
               "properties": {
                 "cmd": { "$ref": "#/$defs/template" },
                 "prefix": { "$ref": "#/$defs/template" },
-                "chunk": { "type": "integer", "minimum": 1, "maximum": 63 }
+                "chunk": { "type": "integer", "minimum": 1, "maximum": 4096 }
               }
             }
           },
@@ -327,7 +398,8 @@
       "type": "array",
       "items": {
         "type": "string",
-        "pattern": "^[wr](@0x[0-7][0-9A-Fa-f]|@[0-7][0-9A-Fa-f])?( ([0-9A-Fa-f]{2}|\\?\\?))*$"
+        "pattern": "^([wr](@0x[0-7][0-9A-Fa-f]|@[0-7][0-9A-Fa-f])?|[cdx]|tx|rx)( ([0-9A-Fa-f]{2}|\\?\\?))*$",
+        "description": "I2C: w, w@aux, r, r@aux. SPI: w (no D/C line), c / d (D/C low / high), x (full duplex; the r line after it is what came back), r. UART: tx, rx (what the device sends)."
       }
     },
     "test": {

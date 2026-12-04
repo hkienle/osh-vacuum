@@ -115,7 +115,7 @@ function DeviceDriverRow({ driver }: { driver: DriverListItem }) {
 function NativeDevices() {
   const catalog = useStore((st) => st.catalog.index);
   const expert = useExpert();
-  const native = catalog.qwiicTypes.filter((d) => d.source !== 'driver');
+  const native = catalog.moduleTypes.filter((d) => d.source !== 'driver');
   if (native.length === 0) return null;
   return (
     <section className={s.section}>

@@ -44,9 +44,10 @@ static const char * const kLinkNames[LINK_COUNT] = { "USB", "Bluetooth" };
 void protoInit( void ) {
 
   static const table_t kBuiltin[] = { { g_cmdSys, 0 }, { g_cmdCfg, 0 },  { g_cmdGraph, 0 },  { g_cmdLive, 0 },
-                                      { g_cmdI2c, 0 }, { g_cmdDrv, 0 },  { g_cmdXfer, 0 },   { g_cmdValues, 0 } };
-  const size_t counts[] = { g_cmdSysCount, g_cmdCfgCount, g_cmdGraphCount, g_cmdLiveCount,
-                            g_cmdI2cCount, g_cmdDrvCount, g_cmdXferCount, g_cmdValuesCount };
+                                      { g_cmdI2c, 0 }, { g_cmdDrv, 0 },  { g_cmdXfer, 0 },   { g_cmdValues, 0 },
+                                      { g_cmdJ40, 0 } };
+  const size_t counts[] = { g_cmdSysCount, g_cmdCfgCount, g_cmdGraphCount, g_cmdLiveCount, g_cmdI2cCount,
+                            g_cmdDrvCount, g_cmdXferCount, g_cmdValuesCount, g_cmdJ40Count };
   m_tableCount = 0;
   for ( size_t k = 0; k < sizeof kBuiltin / sizeof kBuiltin[0]; ++k ) {
 

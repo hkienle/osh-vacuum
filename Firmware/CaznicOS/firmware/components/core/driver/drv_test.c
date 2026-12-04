@@ -9,6 +9,7 @@
 #include "driver/drv_bench.h"
 #include "driver/drv_exec.h"
 #include "services/i2cbus.h"
+#include "services/uartport.h"
 
 typedef struct {
   cJSON *      list;
@@ -20,8 +21,62 @@ typedef struct {
 static void traceHex( cJSON * t_e, const char * t_key, const uint8_t * t_b, size_t t_n ) {
 
   char hex[3 * kI2cXferMax + 1];
-  hexFormat( t_b, t_n, hex, sizeof hex );
+  hexFormat( t_b, t_n < kI2cXferMax ? t_n : kI2cXferMax, hex, sizeof hex );
   cJSON_AddStringToObject( t_e, t_key, hex );
+  if ( t_n > kI2cXferMax && !cJSON_GetObjectItemCaseSensitive( t_e, "bytes" ) ) {
+
+    cJSON_AddNumberToObject( t_e, "bytes", (double)t_n );
+  }
+}
+
+// A new trace entry of the current phase, NULL when the trace is full.
+static cJSON * traceEntry( trace_t * t_t ) {
+
+  if ( t_t->count >= kDrvTestTraceMax ) {
+
+    return NULL;
+  }
+  cJSON * e = cJSON_CreateObject();
+  cJSON_AddStringToObject( e, "phase", t_t->phase );
+  if ( t_t->poll >= 0 ) {
+
+    cJSON_AddNumberToObject( e, "poll", t_t->poll );
+  }
+  return e;
+}
+
+static void traceDone( trace_t * t_t, cJSON * t_e, uint32_t t_us, err_t t_err ) {
+
+  cJSON_AddNumberToObject( t_e, "ms", t_us / 1000.0 );
+  if ( ERR_OK != t_err ) {
+
+    cJSON_AddStringToObject( t_e, "err", errName( t_err ) );
+  }
+  cJSON_AddItemToArray( t_t->list, t_e );
+  t_t->count++;
+}
+
+static void traceIoHook( drv_bus_t * t_bus, const drv_io_t * t_io, uint32_t t_us, err_t t_err ) {
+
+  trace_t * t = t_bus->traceCtx;
+  cJSON *   e = traceEntry( t );
+  bool      ok = ERR_OK == t_err;
+  if ( !e ) {
+
+    return;
+  }
+  switch ( t_io->kind ) {
+
+    case DRV_IO_SPI:
+      if ( t_io->dc >= 0 ) cJSON_AddNumberToObject( e, "dc", t_io->dc );
+      traceHex( e, t_io->duplex ? "x" : "w", t_io->w, t_io->wn );
+      if ( t_io->rn && ok ) traceHex( e, "r", t_io->r, t_io->rn );
+      break;
+    case DRV_IO_TX: traceHex( e, "tx", t_io->w, t_io->wn ); break;
+    case DRV_IO_RX: traceHex( e, "rx", t_io->r, t_io->got ); break;
+    default: cJSON_AddBoolToObject( e, "flush", true ); break;
+  }
+  traceDone( t, e, t_us, t_err );
 }
 
 static void traceHook( drv_bus_t * t_bus, uint8_t t_addr, bool t_aux, const uint8_t * t_w, size_t t_wn,
@@ -29,15 +84,10 @@ static void traceHook( drv_bus_t * t_bus, uint8_t t_addr, bool t_aux, const uint
 
   trace_t * t = t_bus->traceCtx;
   char      at[8];
-  if ( t->count >= kDrvTestTraceMax ) {
+  cJSON *   e = traceEntry( t );
+  if ( !e ) {
 
     return;
-  }
-  cJSON * e = cJSON_CreateObject();
-  cJSON_AddStringToObject( e, "phase", t->phase );
-  if ( t->poll >= 0 ) {
-
-    cJSON_AddNumberToObject( e, "poll", t->poll );
   }
   if ( t_aux ) {
 
@@ -52,13 +102,7 @@ static void traceHook( drv_bus_t * t_bus, uint8_t t_addr, bool t_aux, const uint
 
     traceHex( e, "r", t_r, t_rn );
   }
-  cJSON_AddNumberToObject( e, "ms", t_us / 1000.0 );
-  if ( ERR_OK != t_err ) {
-
-    cJSON_AddStringToObject( e, "err", errName( t_err ) );
-  }
-  cJSON_AddItemToArray( t->list, e );
-  t->count++;
+  traceDone( t, e, t_us, t_err );
 }
 
 // {ok, err?} of one sequence run.
@@ -127,10 +171,17 @@ err_t drvTestRun( const drv_model_t * t_m, const drv_test_args_t * t_args, cJSON
     err = drvBenchParams( &b, t_args->params, t_msg, t_size ) && applyInputs( &b, t_args->inputs, t_msg, t_size )
               ? ERR_OK : ERR_BAD_ARGS;
   }
+  bool wasOpen = uartportIsOpen();
+  if ( ERR_OK == err && ERR_OK != drvUartOpen( t_m ) ) {
+
+    snprintf( t_msg, t_size, "the J40 UART could not be opened" );
+    err = ERR_BUS;
+  }
   if ( ERR_OK == err ) {
 
-    drvBusI2c( &bus, t_args->muxCh );
+    drvBusFor( &bus, t_m, t_args->muxCh, t_args->cs );
     bus.trace    = t_args->trace ? traceHook : NULL;
+    bus.traceIo  = t_args->trace ? traceIoHook : NULL;
     bus.traceCtx = &t;
     if ( t_m->hasSeq[DRV_SEQ_DETECT] ) cJSON_AddItemToObject( t_r, "detect", runSeq( &b, DRV_SEQ_DETECT, &bus, &t, "detect", &ok ) );
     else cJSON_AddNullToObject( t_r, "detect" );
@@ -141,10 +192,15 @@ err_t drvTestRun( const drv_model_t * t_m, const drv_test_args_t * t_args, cJSON
     }
     if ( ok ) runPolls( &b, t_args, &bus, &t, t_r );
     else cJSON_AddArrayToObject( t_r, "polls" );
-    bus.trace = NULL;
+    bus.trace   = NULL;
+    bus.traceIo = NULL;
     drvExecRun( &b.inst, DRV_SEQ_DEINIT, &bus, &(node_err_t){ 0 } );
     cJSON_AddItemToObject( t_r, "trace", t.list );
     t.list = NULL;
+  }
+  if ( !wasOpen && DRV_BUS_UART == t_m->bus ) {
+
+    uartportClose();
   }
   cJSON_Delete( t.list );
   drvBenchClose( &b );

@@ -52,8 +52,10 @@ function Users({ place, users }: { place: string; users: NodeUse[] }) {
   const status = useStore((st) => st.device.nodeStatus);
   const expert = useExpert();
   const qwiic = (QWIIC_PORTS as readonly string[]).includes(place);
+  const j40 = place === 'J40';
   if (users.length === 0) {
-    return <p className={`muted ${s.cardUsers}`}>{qwiic ? 'No Qwiic modules in this configuration.' : 'Not used by this configuration.'}</p>;
+    const none = qwiic ? 'No Qwiic modules in this configuration.' : j40 ? 'No J40 modules in this configuration.' : 'Not used by this configuration.';
+    return <p className={`muted ${s.cardUsers}`}>{none}</p>;
   }
   const show = () => void act('ui.select', { nodes: users.map((u) => u.node), reveal: true });
   return (
@@ -63,7 +65,8 @@ function Users({ place, users }: { place: string; users: NodeUse[] }) {
         {users.map((u) => (
           <li key={u.node}>
             <span>{u.title}</span>
-            {qwiic && expert && <span className="value muted">{i2cAddress(u.resource)}</span>}
+            {qwiic && expert && <span className="value muted">{i2cAddress(u.resources[0] ?? '')}</span>}
+            {j40 && expert && <span className="value muted">{u.resources.map(j40Use).join(' · ')}</span>}
             <StateBadge state={status[u.node]?.state} />
           </li>
         ))}
@@ -80,6 +83,13 @@ function StateBadge({ state }: { state: NodeState | undefined }) {
   if (state === 'error') return <Badge tone="error">error</Badge>;
   if (state === 'init') return <Badge>starting</Badge>;
   return null;
+}
+
+/** "spi:cs:io10" → "SPI, CS IO10"; "pin:io2" → "IO2"; "uart:j40" → "UART". */
+function j40Use(resource: string): string {
+  if (resource === 'uart:j40') return 'UART';
+  if (resource === 'pin:io2') return 'IO2';
+  return resource.startsWith('spi:cs:') ? `SPI, CS ${resource.slice(7).toUpperCase()}` : resource;
 }
 
 /** "i2c:none:68" → "0x44" */

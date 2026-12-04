@@ -13,12 +13,15 @@
 #include "driver/drv_vectors.h"
 #include "embedded_assets.h"
 #include "fake_i2c.h"
+#include "fake_j40.h"
 #include "graph/catalog.h"
 #include "graph/iosched.h"
 #include "graph/runtime.h"
 #include "graph_env.h"
 #include "hal_host.h"
 #include "services/i2cbus.h"
+#include "services/spibus.h"
+#include "services/uartport.h"
 #include "test_env.h"
 #include "unity.h"
 
@@ -31,6 +34,8 @@ void setUp( void ) {
   halHostBoard()->rails[RAIL_3V3_EXT] = true;
   fakeI2cReset();
   i2cbusInit();
+  spibusInit();
+  uartportInit();
   ioschedReset();
   drvRegistryInit();
   problemsInit( &s_problems, s_items, 16 );
@@ -39,16 +44,20 @@ void setUp( void ) {
 void tearDown( void ) {
 
   halHostSetI2c( NULL );
+  halHostSetSpi( NULL );
+  halHostSetUart( NULL );
   graphEnvTearDown();
   drvRegistryInit();
 }
 
 static void test_every_bundled_driver_passes_its_vectors( void ) {
 
-  static const char * const kExpected[] = { "icm20948", "lps33hw", "mpr121", "pcf8574", "seesaw_encoder",
-                                            "seesaw_neoslider", "sh1107_128x128", "sht40", "ssd1306_128x32",
-                                            "ssd1306_128x64", "st25dv16k", "veml7700", "vl6180x" };
-  TEST_ASSERT_EQUAL_size_t( 13, g_embeddedDriverCount );
+  static const char * const kExpected[] = { "icm20948",       "lps33hw",          "max31855",       "mhz19",
+                                            "mpr121",         "pcf8574",          "seesaw_encoder", "seesaw_neoslider",
+                                            "sh1107_128x128", "sht40",            "ssd1306_128x32", "ssd1306_128x64",
+                                            "ssd1306_spi_128x64", "st25dv16k",    "st7735_160x128", "veml7700",
+                                            "vl6180x" };
+  TEST_ASSERT_EQUAL_size_t( 17, g_embeddedDriverCount );
   for ( size_t k = 0; k < g_embeddedDriverCount; ++k ) {
 
     const core_file_t * f = &g_embeddedDrivers[k];
@@ -173,8 +182,11 @@ static void test_bundled_drivers_run_as_nodes_against_their_replay( void ) {
     static replay_set_t r;
     const cJSON *       vec = cJSON_GetArrayItem( m->tests, 0 );
     fakeI2cReset();
+    fakeJ40Reset();
     fakeReplayInit( &r.main, vec, -1 );
-    TEST_ASSERT_TRUE( fakeI2cAdd( -1, m->addrs[0], fakeReplayXfer, &r.main ) );
+    if ( DRV_BUS_SPI == m->bus ) fakeJ40SetSpi( m->spi.dc ? 0 : m->spi.cs, &r.main );  // J40 modules: SPI or the UART
+    else if ( DRV_BUS_UART == m->bus ) fakeJ40SetUart( &r.main );
+    else TEST_ASSERT_TRUE( fakeI2cAdd( -1, m->addrs[0], fakeReplayXfer, &r.main ) );
     for ( uint8_t a = 0; a < m->auxCount; ++a ) {
 
       fakeReplayInit( &r.aux[a], vec, m->aux[a] );
@@ -246,7 +258,7 @@ static void test_registry_precedence_and_removal( void ) {
   char          bundled[16];
   strCopy( bundled, sizeof bundled, fileVersion( "sht40" ) );
   TEST_ASSERT_EQUAL_INT( 0, drvRegistryLoadBundled( g_embeddedDrivers, g_embeddedDriverCount, &s_problems ) );
-  TEST_ASSERT_EQUAL_size_t( 13, drvRegistryCount() );
+  TEST_ASSERT_EQUAL_size_t( 17, drvRegistryCount() );
   const drv_record_t * r = drvRegistryFind( "sht40" );
   TEST_ASSERT_NOT_NULL( r );
   TEST_ASSERT_EQUAL_UINT8( DRV_SRC_BUNDLED, r->source );

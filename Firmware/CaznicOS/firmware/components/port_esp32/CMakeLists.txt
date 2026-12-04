@@ -10,6 +10,8 @@ idf_component_register(
     "hal_adc.c"
     "hal_leds.c"
     "hal_i2c.c"
+    "hal_spi.c"
+    "hal_uart.c"
     "hal_fs.c"
     "hal_sys.c"
     "hal_link.c"
@@ -23,6 +25,7 @@ idf_component_register(
     esp_driver_gpio
     esp_driver_i2c
     esp_driver_ledc
+    esp_driver_spi
     esp_driver_pcnt
     esp_driver_tsens
     esp_driver_uart

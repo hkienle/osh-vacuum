@@ -1,6 +1,6 @@
-// sim_cmds.c – sim.* commands on the plant, the fake bus (replay devices answering from a driver's first test vector,
-// and modelled chips for native Qwiic types, which have no driver file) and injected port values, which are kept as
-// overrides refreshed every 500 ms until cleared.
+// sim_cmds.c – sim.* commands on the plant, the fake buses (replay devices answering from a driver's first test vector
+// on the Qwiic bus and on J40's SPI chip selects and UART, and modelled chips for native Qwiic types, which have no
+// driver file) and injected port values, which are kept as overrides refreshed every 500 ms until cleared.
 #include "sim_cmds.h"
 
 #include <math.h>
@@ -14,6 +14,7 @@
 #include "driver/drv_registry.h"
 #include "embedded_assets.h"
 #include "fake_i2c.h"
+#include "fake_j40.h"
 #include "fake_is31fl3741.h"
 #include "graph/runtime.h"
 #include "link/proto.h"
@@ -25,7 +26,9 @@ enum { kSimDevices = 8, kSimInjects = 8, kInjectRefreshMs = 500, kInjectTtlMs = 
 typedef struct {
   bool          used;
   char          driver[kDrvIdMax + 1];
-  uint8_t       addr;
+  uint8_t       bus;    // drv_bus_kind_t (the RGB matrix: I2C)
+  uint8_t       cs;     // SPI: 0 = IO10, 1 = IO2
+  uint8_t       addr;   // I2C
   int8_t        muxCh;
   cJSON *       doc;                     // the driver file (owns the vector the replays read)
   fake_replay_t replay[1 + kDrvMaxAux];  // main address, then aux addresses
@@ -63,7 +66,15 @@ static void plugMux( void ) {
 
 static void devFree( sim_dev_t * t_d ) {
 
-  if ( t_d->used ) {
+  if ( t_d->used && DRV_BUS_SPI == t_d->bus ) {
+
+    fakeJ40SetSpi( t_d->cs, NULL );
+  }
+  else if ( t_d->used && DRV_BUS_UART == t_d->bus ) {
+
+    fakeJ40SetUart( NULL );
+  }
+  else if ( t_d->used ) {
 
     fakeI2cRemove( t_d->muxCh, t_d->addr );
     for ( uint8_t k = 0; k < t_d->auxCount; ++k ) {
@@ -153,8 +164,20 @@ static err_t cmdGet( proto_req_t * t_req ) {
       cJSON * d = cJSON_CreateObject();
       snprintf( addr, sizeof addr, "0x%02X", m_devs[k].addr );
       cJSON_AddStringToObject( d, "driver", m_devs[k].driver );
-      cJSON_AddStringToObject( d, "addr", addr );
-      if ( m_devs[k].muxCh >= 0 ) cJSON_AddNumberToObject( d, "mux_ch", m_devs[k].muxCh );
+      if ( DRV_BUS_SPI == m_devs[k].bus ) {
+
+        cJSON_AddStringToObject( d, "bus", "spi" );
+        cJSON_AddStringToObject( d, "cs", m_devs[k].cs ? "io2" : "io10" );
+      }
+      else if ( DRV_BUS_UART == m_devs[k].bus ) {
+
+        cJSON_AddStringToObject( d, "bus", "uart" );
+      }
+      else {
+
+        cJSON_AddStringToObject( d, "addr", addr );
+        if ( m_devs[k].muxCh >= 0 ) cJSON_AddNumberToObject( d, "mux_ch", m_devs[k].muxCh );
+      }
       cJSON_AddItemToArray( devs, d );
     }
   }
@@ -274,7 +297,7 @@ static sim_dev_t * findDev( uint8_t t_addr, int t_ch ) {
 
   for ( int k = 0; k < kSimDevices; ++k ) {
 
-    if ( m_devs[k].used && m_devs[k].addr == t_addr && m_devs[k].muxCh == t_ch ) {
+    if ( m_devs[k].used && DRV_BUS_I2C == m_devs[k].bus && m_devs[k].addr == t_addr && m_devs[k].muxCh == t_ch ) {
 
       return &m_devs[k];
     }
@@ -282,10 +305,47 @@ static sim_dev_t * findDev( uint8_t t_addr, int t_ch ) {
   return NULL;
 }
 
+// The device on a J40 chip select (SPI) or on the J40 UART.
+static sim_dev_t * findJ40( uint8_t t_bus, uint8_t t_cs ) {
+
+  for ( int k = 0; k < kSimDevices; ++k ) {
+
+    if ( m_devs[k].used && t_bus == m_devs[k].bus && ( DRV_BUS_UART == t_bus || m_devs[k].cs == t_cs ) ) {
+
+      return &m_devs[k];
+    }
+  }
+  return NULL;
+}
+
+// "cs": "io10" | "io2" (t_default when absent).
+static bool csArg( proto_req_t * t_req, uint8_t t_default, uint8_t * t_cs ) {
+
+  const char * cs = NULL;
+  if ( !protoOptStr( t_req, "cs", &cs ) ) {
+
+    return false;
+  }
+  if ( cs && 0 != strcmp( cs, "io10" ) && 0 != strcmp( cs, "io2" ) ) {
+
+    protoFail( t_req, ERR_BAD_ARGS, "\"cs\" is \"io10\" or \"io2\"" );
+    return false;
+  }
+  *t_cs = cs ? 0 == strcmp( cs, "io2" ) : t_default;
+  return true;
+}
+
 static err_t plugIn( proto_req_t * t_req, sim_dev_t * t_d, const cJSON * t_vector ) {
 
   const drv_model_t * m = drvRegistryModel( t_d->driver );
   fakeReplayInit( &t_d->replay[0], t_vector, -1 );
+  if ( DRV_BUS_I2C != t_d->bus ) {
+
+    if ( DRV_BUS_SPI == t_d->bus ) fakeJ40SetSpi( t_d->cs, &t_d->replay[0] );
+    else fakeJ40SetUart( &t_d->replay[0] );
+    t_d->used = true;
+    return ERR_OK;
+  }
   if ( !fakeI2cAdd( t_d->muxCh, t_d->addr, fakeReplayXfer, &t_d->replay[0] ) ) {
 
     return protoFail( t_req, ERR_BUSY, "The simulated bus is full" );
@@ -329,13 +389,55 @@ static err_t plugDriver( proto_req_t * t_req, sim_dev_t * t_d ) {
   return plugIn( t_req, t_d, vector );
 }
 
+// A part on J40: SPI on its chip select ("cs", default the driver's), or on the UART.
+static err_t addJ40( proto_req_t * t_req, const char * t_id, const drv_model_t * t_m ) {
+
+  uint8_t     cs = 0;
+  sim_dev_t * d  = NULL;
+  if ( DRV_BUS_SPI == t_m->bus && !csArg( t_req, t_m->spi.dc ? 0 : t_m->spi.cs, &cs ) ) {
+
+    return ERR_BAD_ARGS;
+  }
+  if ( findJ40( t_m->bus, cs ) ) {
+
+    return protoFail( t_req, ERR_EXISTS, "A simulated device sits there already" );
+  }
+  for ( int k = 0; !d && k < kSimDevices; ++k ) {
+
+    d = m_devs[k].used ? NULL : &m_devs[k];
+  }
+  if ( !d ) {
+
+    return protoFail( t_req, ERR_BUSY, "Too many simulated devices" );
+  }
+  strCopy( d->driver, sizeof d->driver, t_id );
+  d->bus    = t_m->bus;
+  d->cs     = cs;
+  d->muxCh  = -1;
+  err_t err = plugDriver( t_req, d );
+  if ( ERR_OK != err ) {
+
+    devFree( d );
+  }
+  return err;
+}
+
 static err_t cmdDevAdd( proto_req_t * t_req ) {
 
   const char * id;
   uint8_t      addr;
   int          ch;
   sim_dev_t *  d = NULL;
-  if ( !protoArgStr( t_req, "driver", &id ) || !addrArg( t_req, &addr, &ch ) ) {
+  if ( !protoArgStr( t_req, "driver", &id ) ) {
+
+    return ERR_BAD_ARGS;
+  }
+  const drv_model_t * m = drvRegistryModel( id );
+  if ( m && DRV_BUS_I2C != m->bus ) {
+
+    return addJ40( t_req, id, m );
+  }
+  if ( !addrArg( t_req, &addr, &ch ) ) {
 
     return ERR_BAD_ARGS;
   }
@@ -361,8 +463,27 @@ static err_t cmdDevAdd( proto_req_t * t_req ) {
 
 static err_t cmdDevRemove( proto_req_t * t_req ) {
 
-  uint8_t addr;
+  uint8_t addr, cs = 0;
   int     ch;
+  bool    uart = false;
+  if ( !protoOptBool( t_req, "uart", &uart ) ) {
+
+    return ERR_BAD_ARGS;
+  }
+  if ( uart || cJSON_GetObjectItemCaseSensitive( t_req->args, "cs" ) ) {
+
+    if ( !uart && !csArg( t_req, 0, &cs ) ) {
+
+      return ERR_BAD_ARGS;
+    }
+    sim_dev_t * j = findJ40( uart ? DRV_BUS_UART : DRV_BUS_SPI, cs );
+    if ( !j ) {
+
+      return protoFail( t_req, ERR_NOT_FOUND, "No simulated device %s", uart ? "on the J40 UART" : "on this chip select" );
+    }
+    devFree( j );
+    return ERR_OK;
+  }
   if ( !addrArg( t_req, &addr, &ch ) ) {
 
     return ERR_BAD_ARGS;

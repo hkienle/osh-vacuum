@@ -15,6 +15,8 @@
 #include "graph/runtime.h"
 #include "hal/hal.h"
 #include "services/i2cbus.h"
+#include "services/spibus.h"
+#include "services/uartport.h"
 
 static uint32_t m_busGen;      // generation whose bus settings (speed, multiplexer) are applied
 static bool     m_restartAll;  // the bus lost power: start every I/O node again
@@ -222,19 +224,35 @@ static void stopRetired( void ) {
   runtimeIoRetiredDone();
 }
 
-// Applies the Qwiic bus settings of a newly active configuration before its nodes start: the configured clock,
-// lowered to the slowest device in the graph, and the multiplexer.
+// Applies the bus settings of a newly active configuration before its nodes start: the Qwiic clock (the configured
+// one, lowered to the slowest device in the graph) and multiplexer; on J40 the UART goes back to the console and the
+// SPI pins float unless a node claims them (its start opens them again).
 static void configureBus( const graph_t * t_g ) {
 
   if ( !t_g || t_g->gen == m_busGen ) {
 
     return;
   }
-  uint32_t hz = t_g->cfg->i2cSpeed ? t_g->cfg->i2cSpeed : 400000u;
+  uint32_t hz   = t_g->cfg->i2cSpeed ? t_g->cfg->i2cSpeed : 400000u;
+  bool     uart = false, spi = false;
   for ( uint16_t k = 0; k < t_g->count; ++k ) {
 
-    uint32_t max = t_g->nodes[k].entry->busMaxHz;
-    hz           = max && max < hz ? max : hz;
+    const node_ctx_t * n   = &t_g->nodes[k];
+    uint32_t           max = n->entry->busMaxHz;
+    hz                     = max && max < hz ? max : hz;
+    for ( uint8_t r = 0; r < n->resCount; ++r ) {
+
+      uart = uart || 0 == strcmp( n->res[r], "uart:j40" );
+      spi  = spi || 0 == strncmp( n->res[r], "spi:", 4 );
+    }
+  }
+  if ( !uart ) {
+
+    uartportClose();
+  }
+  if ( !spi ) {
+
+    spibusRelease();
   }
   m_busGen = t_g->gen;
   i2cbusConfigure( hz, t_g->cfg->mux );

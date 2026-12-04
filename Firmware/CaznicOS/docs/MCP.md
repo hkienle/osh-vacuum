@@ -2,7 +2,7 @@
 
 The CaznicOS desktop app runs a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI client
 (Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, VS Code, LM Studio, …) can do everything the app can do: connect a
-device, read live values, edit the node graph, write and test I2C drivers, flash firmware. Every call goes through
+device, read live values, edit the node graph, write and test drivers for Qwiic and J40 modules, flash firmware. Every call goes through
 the same App API commands as a click, appears in the app's activity feed, and the STOP button always wins.
 
 The web app (caznic.xyz) has no MCP server: a web page cannot open a local port.

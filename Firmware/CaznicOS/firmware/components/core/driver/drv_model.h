@@ -1,5 +1,6 @@
-// drv_model.h – In-memory form of a loaded driver (PLAN §5.4): number slots, buffers, flattened op arrays, byte
-// templates and compiled expressions. Built by drv_load, immutable afterwards, read by drv_exec, drv_node and drv_display.
+// drv_model.h – In-memory form of a loaded driver (PLAN §5.4): its bus (I2C, SPI or UART on J40), number slots,
+// buffers, flattened op arrays, byte templates and compiled expressions. Built by drv_load, immutable afterwards, read
+// by drv_exec, drv_node and drv_display.
 #pragma once
 
 #include <stdbool.h>
@@ -14,6 +15,7 @@ enum {
   kDrvMaxOps      = 512,    // ops of all sequences together
   kDrvMaxBufs     = 8,      // read buffers
   kDrvMaxBufBytes = 256,    // bytes of all buffers together
+  kDrvMaxRead     = 64,     // bytes one I2C or SPI transaction reads (UART: kUartRxMax)
   kDrvMaxPorts    = 24,     // inputs + outputs
   kDrvMaxParams   = 16,     // driver parameters (addr, mux_ch and text_size are added on top)
   kDrvMaxVars     = 16,
@@ -40,9 +42,13 @@ typedef enum {
   DRV_SEQ_NAMED
 } drv_seq_id_t;
 
+typedef enum { DRV_BUS_I2C = 0, DRV_BUS_SPI, DRV_BUS_UART } drv_bus_kind_t;
+
+typedef enum { DRV_LAYOUT_PAGES = 0, DRV_LAYOUT_RGB565 } drv_layout_t;
+
 typedef enum {
-  DRV_OP_XFER = 0,  // write, read or write-read ({ "w": …, "r": n, "to": buf, "at": aux })
-  DRV_OP_WRITES,    // several write transactions
+  DRV_OP_XFER = 0,  // I2C, SPI: write, read or write-read ({ "w": …, "r": n, "to": buf, "at": aux, "dc": 0 })
+  DRV_OP_WRITES,    // I2C, SPI: several write transactions
   DRV_OP_WAIT,
   DRV_OP_SET,
   DRV_OP_CHECK,
@@ -52,6 +58,10 @@ typedef enum {
   DRV_OP_CALL,
   DRV_OP_FB,        // whole framebuffer in chunks
   DRV_OP_FB_PAGES,  // per page: command, then the page in chunks
+  DRV_OP_X,         // SPI: full duplex ({ "x": …, "to": buf }), the bytes clocked in while the template goes out
+  DRV_OP_TX,        // UART: send a template
+  DRV_OP_RX,        // UART: receive n bytes, or up to an end byte ({ "rx": n } / { "rx_until": "0A", "max": n })
+  DRV_OP_RX_FLUSH,  // UART: drop what was received and not read
   DRV_OP_KIND_COUNT
 } drv_op_kind_t;
 
@@ -63,16 +73,18 @@ typedef struct {
 typedef struct {
   uint8_t     kind;     // drv_op_kind_t
   uint8_t     at;       // bus ops: 0 = the node's address, k = aux address k - 1
-  uint8_t     buf;      // XFER with a read: target buffer
-  uint8_t     rlen;     // XFER: bytes to read, 0 = write only
+  uint8_t     buf;      // XFER with a read, X, RX: target buffer
+  uint8_t     rlen;     // XFER: bytes to read, 0 = write only; X: bytes of the template; RX: most bytes
+  int8_t      dc;       // SPI ops: level of the D/C line, -1 = the driver has none
+  int16_t     until;    // RX: end byte, -1 = exactly rlen bytes
   uint8_t     slot;     // REPEAT: counter local; FB_PAGES: the `page` local
   uint16_t    tpl;      // XFER: write template (kDrvNone = read only); WRITES: first template; FB_PAGES: command
   uint16_t    tpl2;     // FB, FB_PAGES: chunk prefix template
-  uint16_t    n;        // WRITES: templates; SET: assignments; REPEAT: count; FB, FB_PAGES: chunk bytes
+  uint16_t    n;        // WRITES: templates; SET: assignments; REPEAT: count; FB, FB_PAGES: chunk bytes (0 = all)
   uint16_t    expr;     // CHECK, IF, UNTIL: condition; SET: first assignment
   uint16_t    msg;      // CHECK: offset of the message in strings (kDrvNone = generic)
   uint16_t    path;     // offset of the op path ("poll/4", "init/5/then/0") in strings
-  uint32_t    us;       // WAIT: duration; UNTIL: timeout
+  uint32_t    us;       // WAIT: duration; UNTIL, RX: timeout
   uint32_t    everyUs;  // UNTIL: interval between tries
   drv_block_t a;        // IF: then; UNTIL, REPEAT: do; CALL: the called sequence
   drv_block_t b;        // IF: else
@@ -122,19 +134,42 @@ typedef struct {
   uint16_t width;
   uint16_t height;
   uint8_t  maxFps;
+  uint8_t  layout;  // drv_layout_t: how fb sends the (always monochrome) framebuffer
+  uint16_t fg565;   // rgb565: colours of set and clear pixels
+  uint16_t bg565;
 } drv_display_t;
+
+// SPI device on J40.
+typedef struct {
+  uint32_t hz;
+  uint8_t  mode;
+  uint8_t  cs;  // default chip select: 0 = IO10, 1 = IO2
+  bool     dc;  // IO2 is the D/C line (the chip select is then IO10)
+} drv_spi_t;
+
+// The J40 UART.
+typedef struct {
+  uint32_t baud;
+  uint8_t  dataBits;
+  char     parity;  // 'N', 'E', 'O'
+  uint8_t  stopBits;
+  bool     rs485;   // IO2 switches the transceiver's direction
+} drv_uart_t;
 
 typedef struct drv_model {
   char          id[kDrvIdMax + 1];
   char          version[24];
   char          name[25];
   char          kind[12];        // sensor | input | display | light | io
+  uint8_t       bus;             // drv_bus_kind_t
+  drv_spi_t     spi;
+  drv_uart_t    uart;
   uint8_t       addrs[kDrvMaxAddrs];
   uint8_t       addrCount;
   uint8_t       aux[kDrvMaxAux];
   uint8_t       auxCount;
-  uint32_t      speedHz;         // i2c.speed: the clock the durations are checked at
-  uint32_t      minBusHz;        // slowest bus clock at which every fixed sequence still fits its budget
+  uint32_t      speedHz;         // i2c.speed: the clock the durations are checked at (0 on SPI and UART)
+  uint32_t      minBusHz;        // slowest I2C clock at which every fixed sequence still fits its budget (0 likewise)
   // symbols: number slots are [params][inputs][outputs][vars][locals]
   uint8_t       paramCount;      // driver parameters; their values are the node's first parameters
   bool          paramLive[kDrvMaxParams];

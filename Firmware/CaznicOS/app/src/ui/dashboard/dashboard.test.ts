@@ -4,7 +4,7 @@ import { CatalogIndex } from '../../model/catalog';
 import { FIXTURE_DESCRIPTORS, defaultConfig } from '../../test/catalog-fixture';
 import { deriveCards, widgetOf } from './derive';
 import { boardUsage, placesForResource, ringState } from './board/usage';
-import { averageColour } from './board/BoardView';
+import { averageColour, interactiveParts } from './board/BoardView';
 import { padCount } from './widgets/touchpad';
 import { sparkPoints } from './widgets/spark';
 
@@ -102,6 +102,27 @@ describe('board usage', () => {
     expect(placesForResource('btn:plus')).toEqual(['J51', 'SW51']);
     expect(placesForResource('led:0+10')).toEqual(['J60']);
     expect(placesForResource('i2c:none:68')).toEqual(['J62', 'J63', 'J64', 'J65']);
+    expect(placesForResource('spi:cs:io10')).toEqual(['J40']);
+    expect(placesForResource('uart:j40')).toEqual(['J40']);
+    expect(placesForResource('pin:io2')).toEqual(['J40']);
+  });
+
+  it('lists a J40 display once with both of its pins', () => {
+    const tft = driver('drv:tft', { params: [], resources: ['spi:cs:io10', 'pin:io2'] });
+    const doc = defaultConfig();
+    doc.nodes.push({ id: 'tft', type: 'drv:tft', ui: { x: 0, y: 0 } });
+    const usage = boardUsage(doc, new CatalogIndex([...FIXTURE_DESCRIPTORS, tft]));
+    expect(usage.get('J40')).toEqual([expect.objectContaining({ node: 'tft', resources: ['spi:cs:io10', 'pin:io2'] })]);
+  });
+
+  it('shows the unfitted J40 in Simple mode only when a module uses it', () => {
+    const refs = (expert: boolean, doc: ConfigDoc, index = catalog) => interactiveParts(expert, boardUsage(doc, index)).map((p) => p.ref);
+    expect(refs(false, defaultConfig())).not.toContain('J40');
+    expect(refs(true, defaultConfig())).toContain('J40');
+    const air = driver('drv:air', { params: [], resources: ['uart:j40'] });
+    const doc = defaultConfig();
+    doc.nodes.push({ id: 'air', type: 'drv:air', ui: { x: 0, y: 0 } });
+    expect(refs(false, doc, new CatalogIndex([...FIXTURE_DESCRIPTORS, air]))).toContain('J40');
   });
 
   it('lists the nodes on each place', () => {

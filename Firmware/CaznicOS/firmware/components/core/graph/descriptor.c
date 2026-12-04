@@ -15,7 +15,7 @@ const char * const g_nodeCategories[kCategoryCount] = { "input", "output", "devi
 
 // Units of PLAN §4.2 (UTF-8).
 static const char * const kUnits[] = { "V",  "A", "W", "°C", "rpm", "mm", "lx", "hPa", "g",     "°/s",
-                                       "µT", "°", "s", "ms", "h",   "Hz", "%",  "1/s", "steps" };
+                                       "µT", "°", "s", "ms", "h",   "Hz", "%",  "1/s", "steps", "ppm" };
 
 typedef struct {
   problems_t * problems;

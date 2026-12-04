@@ -6,7 +6,7 @@
  * core (expression compilation) are left to the device.
  */
 import type { ConfigDoc, ParamDesc, ParamValue, Problem } from '../protocol/messages';
-import { CatalogIndex, parseAddr } from './catalog';
+import { CatalogIndex, moduleCurrentMa, parseAddr } from './catalog';
 import { CONFIG_FORMAT, NODE_ID_PATTERN, RESERVED_NODE_ID, nodeOf, sameValue } from './graph';
 import { parsePortRef, typesCompatible } from './ports';
 import { breaksLoops } from './wiring';
@@ -64,7 +64,7 @@ function checkLimits(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
   if (doc.nodes.length > LIMITS.nodes) push({ rule: 'limits', msg: `More than ${LIMITS.nodes} modules` });
   if (doc.links.length > LIMITS.links) push({ rule: 'limits', msg: `More than ${LIMITS.links} links` });
   const drivers = doc.nodes.filter((n) => catalog.get(n.type)?.source === 'driver').length;
-  if (drivers > LIMITS.driverNodes) push({ rule: 'limits', msg: `More than ${LIMITS.driverNodes} Qwiic devices` });
+  if (drivers > LIMITS.driverNodes) push({ rule: 'limits', msg: `More than ${LIMITS.driverNodes} devices on Qwiic and J40` });
 }
 
 function checkNodes(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
@@ -182,9 +182,11 @@ function checkResources(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void
 }
 
 function claimResource(resource: string, nodeId: string, owners: Map<string, string>, push: Push): void {
-  const owner = owners.get(resource);
+  // IO2 as a chip select is IO2 as a pin (graph/resources.c): both claims share one key.
+  const key = resource === 'spi:cs:io2' ? 'pin:io2' : resource;
+  const owner = owners.get(key);
   if (owner) push({ rule: 'resource', node: nodeId, msg: `${describeResource(resource)} is already used by "${owner}"` });
-  else owners.set(resource, nodeId);
+  else owners.set(key, nodeId);
 }
 
 function checkI2cResource(resource: string, nodeId: string, mux: number | null, push: Push): void {
@@ -215,7 +217,15 @@ function checkLedRanges(ranges: { node: string; first: number; last: number }[],
 function describeResource(resource: string): string {
   if (resource.startsWith('btn:')) return `Button ${resource.slice(4).toUpperCase()}`;
   if (resource.startsWith('i2c:')) return `I2C address 0x${Number(resource.split(':')[2]).toString(16).toUpperCase()}`;
-  const names: Record<string, string> = { motor: 'The motor', brush: 'The brush', statled: 'The status LED' };
+  const names: Record<string, string> = {
+    motor: 'The motor',
+    brush: 'The brush',
+    statled: 'The status LED',
+    'uart:j40': 'The J40 UART',
+    'pin:io2': 'J40 pin IO2',
+    'spi:cs:io10': 'The J40 chip select IO10',
+    'spi:cs:io2': 'J40 pin IO2 (as chip select)',
+  };
   return names[resource] ?? `"${resource}"`;
 }
 
@@ -275,8 +285,8 @@ function addWarnings(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
     }
   }
   warnMenu(doc, catalog, push);
-  const railMa = doc.nodes.reduce((sum, n) => sum + (catalog.get(n.type)?.driver?.i2c.current_ma ?? 0), 0);
+  const railMa = doc.nodes.reduce((sum, n) => sum + moduleCurrentMa(catalog.get(n.type)?.driver), 0);
   if (railMa > RAIL_3V3_BUDGET_MA) {
-    push({ rule: 'rail_budget', severity: 'warning', msg: `Qwiic devices draw about ${railMa} mA (3V3_EXT limit ≈ 250 mA)` });
+    push({ rule: 'rail_budget', severity: 'warning', msg: `Modules on Qwiic and J40 draw about ${railMa} mA (3V3_EXT limit ≈ 250 mA)` });
   }
 }

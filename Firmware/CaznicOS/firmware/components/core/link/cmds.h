@@ -23,6 +23,8 @@ extern const proto_cmd_t g_cmdXfer[];   // cmd_xfer.c: xfer.*
 extern const size_t      g_cmdXferCount;
 extern const proto_cmd_t g_cmdValues[]; // setvals.c: values.*, hw.*
 extern const size_t      g_cmdValuesCount;
+extern const proto_cmd_t g_cmdJ40[];    // cmd_j40.c: spi.xfer, uart.xfer
+extern const size_t      g_cmdJ40Count;
 
 // Takes the staged upload named by the argument "x" (consuming commands). *t_text is a terminated memAlloc block.
 err_t cmdTakeDocument( proto_req_t * t_req, char ** t_text, size_t * t_len );
@@ -47,3 +49,12 @@ bool cmdI2cOwner( int t_muxCh, uint8_t t_addr, char * t_out, size_t t_size );
 
 // ERR_I2C with details {code: nack | bus | timeout, addr} for a failed transaction.
 err_t cmdI2cError( proto_req_t * t_req, err_t t_err, uint8_t t_addr );
+
+// ---------------------------------------------------------------- J40 helpers (cmd_j40.c)
+
+// Optional "cs": "io10" | "io2" (0 | 1); t_default when absent.
+bool cmdArgCs( proto_req_t * t_req, uint8_t t_default, uint8_t * t_cs );
+
+// ERR_IN_USE (reported) when a running node owns what an SPI driver on chip select t_cs, or a UART driver, would use.
+struct drv_model;
+err_t cmdJ40Free( proto_req_t * t_req, const struct drv_model * t_m, uint8_t t_cs );

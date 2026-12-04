@@ -8,6 +8,7 @@
 #include "caznic/limits.h"
 #include "embedded_assets.h"
 #include "fake_i2c.h"
+#include "fake_j40.h"
 #include "hal_host.h"
 #include "plant.h"
 #include "sim_cmds.h"
@@ -40,6 +41,7 @@ void simDeviceStart( void ) {
 
   halHostReset( true );
   fakeI2cReset();
+  fakeJ40Reset();
   plantReset();
   simCmdsReset();
   boot();
@@ -57,6 +59,8 @@ void simDeviceStop( void ) {
   coreShutdown();
   simCmdsReset();
   halHostSetI2c( NULL );
+  halHostSetSpi( NULL );
+  halHostSetUart( NULL );
 }
 
 void simDeviceStallControl( bool t_stalled ) { m_stalled = t_stalled; }

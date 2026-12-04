@@ -27,7 +27,8 @@ If the port does not appear or flashing does not start: hold **BOOT**, press **R
 command again. To flash from the apps instead: `npm run firmware:copy`, then *Flash* on the connect screen (browser:
 Chrome or Edge; desktop app: `npm run dev:desktop`).
 
-`firmware/build.sh monitor` shows the serial console of the USB port; the full log console is UART0 on J40.
+`firmware/build.sh monitor` shows the serial console of the USB port; the full log console is UART0 on J40
+(unless a configuration runs a module on the J40 UART: then the log is only in the app, Device → Log).
 
 ## 2. Connect
 

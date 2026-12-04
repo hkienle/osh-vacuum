@@ -1,5 +1,6 @@
 // resources.h – Resource claims of nodes (PLAN §4.6): templates expanded with parameter values and the conflict rules
-// (one motor, one brush, one node per button, disjoint LED ranges, unique I2C addresses).
+// (one motor, one brush, one node per button, disjoint LED ranges, unique I2C addresses, one user per J40 chip select,
+// IO2 and the J40 UART).
 #pragma once
 
 #include <stdbool.h>
@@ -21,6 +22,10 @@ typedef struct {
 // numbers without trailing zeros, booleans as true/false. False if the result does not fit t_size.
 bool resourceExpand( const char * t_template, const node_desc_t * t_d, const param_val_t * t_vals, char * t_out,
                      size_t t_size );
+
+// True if two expanded claims exclude each other: equal names, overlapping LED ranges, the same I2C address on
+// segments that see each other, and IO2 as a chip select ("spi:cs:io2") against any other use of it ("pin:io2").
+bool resourceConflict( const char * t_a, const char * t_b );
 
 // Checks the claims of a whole configuration: conflicts (rule `resource`), the LED total (`limits`), a multiplexer
 // channel without a multiplexer (`i2c_mux`), and the reserved INA237 and multiplexer addresses (`resource`).
