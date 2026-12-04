@@ -11,3 +11,13 @@
   flex: 1;
   font-size: 12px;
 }
+
+/*
+ * A choice takes the room beside its label; whether its options fit there decides segmented or dropdown. It keeps at
+ * least a dropdown's width: with less room, actions after it ("Only here") go to the next line (controls.module.css).
+ */
+.enum {
+  display: flex;
+  flex: 1 1 96px;
+  min-width: 0;
+}

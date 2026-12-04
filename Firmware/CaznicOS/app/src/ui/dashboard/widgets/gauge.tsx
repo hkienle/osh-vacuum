@@ -1,7 +1,7 @@
 /** `gauge`: a 240° arc filled to the value's place in the range, the number inside. */
 import s from './widgets.module.css';
 import { useLiveValue } from '../../../state/live';
-import { fractionOf, portText, Caption, type PortWidgetProps } from './shared';
+import { fractionOf, meterProps, portText, Caption, type PortWidgetProps } from './shared';
 
 const SWEEP = 240;
 const R = 26;
@@ -26,7 +26,7 @@ export function GaugeWidget({ item, caption }: PortWidgetProps) {
   return (
     <div className={s.stack}>
       <Caption port={item.port} show={caption} />
-      <svg className={s.gauge} viewBox="0 0 64 56" role="meter" aria-label={item.port.name} aria-valuenow={Math.round(fraction * 100)}>
+      <svg className={s.gauge} viewBox="0 0 64 56" {...meterProps(item.port, value)}>
         <path className={s.track} d={arc(start, start + SWEEP)} />
         {fraction > 0.001 && <path className={s.fill} d={arc(start, start + SWEEP * fraction)} />}
         <text className={s.gaugeValue} x={32} y={34} textAnchor="middle" data-invalid={text === null}>

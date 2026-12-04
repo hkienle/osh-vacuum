@@ -1,4 +1,7 @@
-/** STOP: always at the far right of the header. Latched: solid red "STOPPED · RESET". Active faults are named next to it. */
+/**
+ * STOP: always at the far right of the header, and above any dialog (`data-stop`, see components/Dialog.tsx): STOP
+ * always wins. Latched: solid red "STOPPED · RESET". Active faults are named next to it.
+ */
 import { useEffect, useRef } from 'react';
 import s from './shell.module.css';
 import { useStore } from '../../state/store';
@@ -32,13 +35,17 @@ export function StopButton() {
         </Tooltip>
       )}
       <Tooltip content={stopped ? 'Release the stop. Motor and brush stay off until switched on again.' : INFO.stop}>
-        <button
-          className={s.stop}
-          data-latched={stopped}
-          disabled={!online}
-          onClick={click}
-        >
-          {stopped ? 'STOPPED · RESET' : 'STOP'}
+        <button className={s.stop} data-stop data-latched={stopped} disabled={!online} onClick={click}>
+          {/* Latched, a narrow header sets the two words on two lines so the tabs keep their room. */}
+          {stopped ? (
+            <>
+              <span className={s.stopWord}>STOPPED</span>
+              <span className={s.stopSep}> · </span>
+              <span className={s.stopWord}>RESET</span>
+            </>
+          ) : (
+            'STOP'
+          )}
         </button>
       </Tooltip>
     </>

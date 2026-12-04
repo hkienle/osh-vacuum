@@ -1917,11 +1917,12 @@ runs in controlled mode (`nodes`, `edges` derived from the working graph by a me
   *Use* (the configuration's pinned settings with a configuration switcher), *My vacuum* (the hardware profile, by
   node type, plus the Qwiic modules found), *Safety* (protection limits; read-only in Simple, Expert asks before a
   limit protects less than the default), *Device* (name, Bluetooth in plain words, sleep, firmware, configurations,
-  log, factory reset) and *App* (mode, design, theme, follow AI, AI access on the desktop). *Use* is derived, not
-  designed per configuration: `model/settings.ts` maps the `settings` pins to fields using each parameter's
-  descriptor, grouped by node. A change there is a set value (`settings.set` → `values.set`), stored at once and never
-  in the configuration; firmware without `values` in its caps gets the older behaviour (the change edits the working
-  graph). Every row has a scope line ("For “Default”", "Every configuration") and Reset when changed. Offline the
+  log, factory reset) and *App* (mode, design, theme; follow AI and AI access on the desktop, which has an AI
+  connection). *Use* is derived, not designed per configuration: `model/settings.ts` maps the `settings` pins to fields
+  using each parameter's descriptor, grouped by node. A change there is a set value (`settings.set` → `values.set`),
+  stored at once and never in the configuration; firmware without `values` in its caps gets the older behaviour (the
+  change edits the working graph). Every row has a scope line ("For “Default”", "Every configuration") and Reset when
+  changed; a setting pinned only in the unsaved changes reads *Apply first* instead and waits for Apply. Offline the
   device sections show the last known values, read-only. The dashboard shows the same settings as a card.
 - **The inspector** shows a pinned parameter with a set value as "Default · set in Settings: …" with *Use as default*
   (copies it into the configuration for Apply) and *Reset*. A hardware parameter edits My vacuum

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import s from './controls.module.css';
 import { cx } from '../cx';
 import { clamp, decimalsFor, formatNumber } from '../format';
+import { useHeld } from './held';
 
 interface Props {
   value: number | undefined;
@@ -25,27 +26,30 @@ const DRAG_THRESHOLD = 3;
 
 /**
  * A number with unit. Drag sideways to scrub (Shift = fine), click to type, arrow keys to step (Shift = ×10).
- * Values are clamped to the range; a thin bar at the bottom shows where the value sits in its range.
+ * Values are clamped to the range; a thin bar at the bottom shows where the value sits in its range. A scrub sends
+ * its value when the pointer is let go; each arrow step sends at once.
  */
 export function NumberField(props: Props) {
-  const { value, onChange, min, max, unit, size = 'm', disabled, invalid, className } = props;
+  const { onChange, min, max, unit, size = 'm', disabled, invalid, className } = props;
   const step = props.step ?? defaultStep(min, max);
   const decimals = props.decimals ?? decimalsFor(step);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
-  const drag = useRef<{ x: number; start: number; moved: boolean } | null>(null);
+  const drag = useRef<{ x: number; start: number; moved: boolean; to: number } | null>(null);
+  const scrub = useHeld(props.value);
+  const value = scrub.shown;
 
   /** Scrubbing and arrows snap to the step; typed values are kept as typed (only clamped). */
+  const bound = (next: number, snap = true) => clamp(snap ? Number((Math.round(next / step) * step).toFixed(decimals)) : next, min, max);
   const commit = (next: number, snap = true) => {
-    const rounded = snap ? Number((Math.round(next / step) * step).toFixed(decimals)) : next;
-    const bounded = clamp(rounded, min, max);
-    if (bounded !== value) onChange(bounded);
+    const bounded = bound(next, snap);
+    if (bounded !== props.value) onChange(bounded);
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (disabled || editing || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, start: value ?? 0, moved: false };
+    drag.current = { x: e.clientX, start: value ?? 0, moved: false, to: value ?? 0 };
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -55,13 +59,18 @@ export function NumberField(props: Props) {
     if (!d.moved && Math.abs(dx) < DRAG_THRESHOLD) return;
     d.moved = true;
     const fine = e.shiftKey ? 0.1 : 1;
-    commit(d.start + Math.round((dx / PX_PER_STEP) * fine) * step);
+    d.to = bound(d.start + Math.round((dx / PX_PER_STEP) * fine) * step);
+    scrub.move(d.to);
   };
 
   const onPointerUp = () => {
     const d = drag.current;
     drag.current = null;
     if (d && !d.moved) startEditing();
+    else if (d) {
+      scrub.end();
+      commit(d.to);
+    }
   };
 
   const startEditing = () => {
@@ -112,6 +121,7 @@ export function NumberField(props: Props) {
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
       onDoubleClick={startEditing}
       onKeyDown={onKeyDown}
     >

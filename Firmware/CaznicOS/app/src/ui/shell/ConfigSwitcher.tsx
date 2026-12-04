@@ -1,5 +1,5 @@
 /** The configuration dropdown in the header: switch with one click, plus New, Duplicate, Import, Export, Manage. */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { DropdownMenu } from 'radix-ui';
 import { Check, ChevronDown } from 'lucide-react';
 import s from './shell.module.css';
@@ -15,6 +15,12 @@ export function ConfigSwitcher() {
   const active = useStore((st) => st.configs.active);
   const working = useStore((st) => st.graph.doc);
   const [naming, setNaming] = useState<null | 'new' | 'copy'>(null);
+  // A menu item that opens the name dialog keeps the menu from handing focus back to the switcher: the name field has it.
+  const toDialog = useRef(false);
+  const ask = (kind: 'new' | 'copy') => {
+    toDialog.current = true;
+    setNaming(kind);
+  };
 
   return (
     <>
@@ -26,7 +32,15 @@ export function ConfigSwitcher() {
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content className={s.menu} align="start" sideOffset={6}>
+          <DropdownMenu.Content
+            className={s.menu}
+            align="start"
+            sideOffset={6}
+            onCloseAutoFocus={(e) => {
+              if (toDialog.current) e.preventDefault();
+              toDialog.current = false;
+            }}
+          >
             <DropdownMenu.Label className={`label ${s.menuLabel}`}>On the device</DropdownMenu.Label>
             {items.map((item) => (
               <DropdownMenu.Item key={item.id} className={s.menuItem} onSelect={() => void switchConfiguration(item.id)}>
@@ -36,11 +50,11 @@ export function ConfigSwitcher() {
               </DropdownMenu.Item>
             ))}
             <DropdownMenu.Separator className={s.menuSeparator} />
-            <DropdownMenu.Item className={s.menuItem} onSelect={() => setNaming('new')}>
+            <DropdownMenu.Item className={s.menuItem} onSelect={() => ask('new')}>
               <span className={s.check} />
               New…
             </DropdownMenu.Item>
-            <DropdownMenu.Item className={s.menuItem} onSelect={() => setNaming('copy')}>
+            <DropdownMenu.Item className={s.menuItem} onSelect={() => ask('copy')}>
               <span className={s.check} />
               New from current…
             </DropdownMenu.Item>

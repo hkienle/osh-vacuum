@@ -3,6 +3,7 @@
  * at once. Safety limits are read-only in Simple mode; in Expert mode a limit that protects less than the default
  * asks first.
  */
+import { useState } from 'react';
 import s from './settings.module.css';
 import { useStore } from '../../state/store';
 import { act } from '../../api';
@@ -15,10 +16,19 @@ import type { SysGetResult } from '../../protocol/messages';
 
 type Change = Parameters<typeof act<'device.set_settings'>>[1];
 
+/** The board takes 3 to 7 cells (its battery input is rated 30 V); the firmware refuses anything else. */
 const CELL_OPTIONS = [
   { value: 'auto', label: 'Auto' },
-  ...[2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: `${n}S` })),
+  ...[3, 4, 5, 6, 7].map((n) => ({ value: String(n), label: `${n}S` })),
 ];
+
+/** What the firmware takes as a device (and Bluetooth) name: 1 to 24 printable ASCII characters. */
+const DEVICE_NAME = /^[\x20-\x7e]{1,24}$/;
+
+export function deviceNameProblem(name: string): string | null {
+  if (!name.trim()) return 'A name is needed.';
+  return DEVICE_NAME.test(name) ? null : 'Use at most 24 characters: plain letters (no accents), digits, spaces and punctuation.';
+}
 
 /** The firmware's defaults (services/storage.c); going past them protects less. */
 const SAFE = { current_a: 20, cell_min_v: 3.0, ntc_max_c: 80 };
@@ -45,7 +55,10 @@ function useDeviceState() {
 
 const set = (change: Change) => void act('device.set_settings', change);
 
-/** Asks before a limit is set past its default, then stores it. */
+/**
+ * Asks before a limit is set past its default, then stores it. The app logic (device.set_settings) is to ask this
+ * itself, for an AI as well; this copy goes once it does, or the person is asked twice.
+ */
 async function setLimit(change: Change, what: string, past: boolean): Promise<void> {
   if (past) {
     const ok = await askUser({
@@ -165,6 +178,7 @@ export function useDeviceSection(): SectionView {
   const expert = useExpert();
   const online = useOnline();
   const control = useHasControl();
+  const [nameProblem, setNameProblem] = useState<string | null>(null);
   const rows: SettingRow[] = [];
   if (settings) {
     rows.push(
@@ -173,8 +187,18 @@ export function useDeviceSection(): SectionView {
         label: 'Name',
         words: 'device bluetooth name',
         element: (
-          <Field label="Name" info={INFO.deviceName}>
-            <TextField disabled={disabled} value={settings.name} maxLength={24} onChange={(v) => set({ name: v })} validate={(v) => (v.trim() ? null : 'A name is needed')} aria-label="Device name" />
+          <Field label="Name" info={INFO.deviceName} error={nameProblem}>
+            <TextField
+              className={s.nameField}
+              disabled={disabled}
+              value={settings.name}
+              maxLength={24}
+              // A refused name goes back to the stored one; the header and this group show the new one once stored.
+              onChange={(v) => act('device.set_settings', { name: v }).then((stored) => stored !== undefined)}
+              validate={deviceNameProblem}
+              onProblem={setNameProblem}
+              aria-label="Device name"
+            />
           </Field>
         ),
       },
@@ -209,7 +233,7 @@ export function useDeviceSection(): SectionView {
         element: (
           <Field label="Firmware">
             <span className={s.line}>
-              <span className="mono">{hello.fw}</span>
+              <span className="value">{hello.fw}</span>
               <Button size="s" disabled={!online} onClick={() => void act('ui.navigate', { panel: 'firmware' })}>
                 Update…
               </Button>
@@ -260,7 +284,8 @@ export function useDeviceSection(): SectionView {
       ),
     });
   }
-  return { id: 'device', title: 'Device', status, groups: rows.length ? [{ key: 'device', title: hello?.name ?? 'This device', rows }] : [] };
+  const name = settings?.name ?? hello?.name ?? 'This device';
+  return { id: 'device', title: 'Device', status, groups: rows.length ? [{ key: 'device', title: name, rows }] : [] };
 }
 
 type BleMode = 'always' | 'button' | 'off';

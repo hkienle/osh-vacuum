@@ -11,6 +11,7 @@ import { Badge, Button, EmptyState, IconButton, Tooltip } from '../components';
 import { useExpert, useHasControl, useOnline } from '../hooks';
 import { ParamField } from '../params/ParamField';
 import { deriveSettings } from '../../model/settings';
+import { APPLY_FIRST, useApplyFirst } from '../settings/apply-first';
 import { deriveCards, type ModuleCard } from './derive';
 import { COMPOSITE_COMPONENTS, PORT_WIDGET_COMPONENTS } from './widgets/registry';
 import type { ConfigDoc, NodeStatus } from '../../protocol/messages';
@@ -49,6 +50,7 @@ export function ModuleCards() {
 /**
  * The configuration's settings as controls (proposal §5.3): a change is a set value, stored on the device at once.
  * Only with firmware that keeps set values; otherwise Settings edits the configuration and lives in its own tab.
+ * Grouped by module as in Settings › Use: three modules each have a "Brightness".
  */
 function SettingsCard() {
   const doc = useStore((st) => st.graph.doc);
@@ -57,14 +59,16 @@ function SettingsCard() {
   const hasValues = useStore((st) => Boolean(st.device.hello?.caps.includes('values')));
   const online = useOnline();
   const control = useHasControl();
-  const fields = useMemo(
+  const applyFirst = useApplyFirst();
+  const groups = useMemo(
     () =>
       deriveSettings(doc, catalog, values?.values)
-        .flatMap((g) => g.fields.filter((f) => f.settable))
-        .filter((f) => !hasOwnCard(doc, catalog, f.node)),
+        .filter((g) => !hasOwnCard(doc, catalog, g.node))
+        .map((g) => ({ ...g, fields: g.fields.filter((f) => f.settable) }))
+        .filter((g) => g.fields.length > 0),
     [doc, catalog, values],
   );
-  if (!online || !hasValues || fields.length === 0) return null;
+  if (!online || !hasValues || groups.length === 0) return null;
   return (
     <section className={s.card} data-size={2} aria-label="Settings">
       <header className={s.cardHead}>
@@ -79,24 +83,30 @@ function SettingsCard() {
         />
       </header>
       <div className={s.cardBody}>
-        {fields.map((field) => (
-          <ParamField
-            key={field.key}
-            param={field.param}
-            label={field.label}
-            value={field.value}
-            stacked
-            slider
-            disabled={!control}
-            onChange={(value) => void act('settings.set', { values: { [field.key]: value } })}
-            actions={
-              field.set ? (
-                <Button size="s" disabled={!control} onClick={() => void act('settings.reset', { keys: [field.key] })}>
-                  Reset
-                </Button>
-              ) : null
-            }
-          />
+        {groups.map((group) => (
+          <div key={group.node} className={s.settingsGroup} role="group" aria-label={group.title}>
+            <h4 className={`label ${s.settingsGroupTitle}`}>{group.title}</h4>
+            {group.fields.map((field) => (
+              <ParamField
+                key={field.key}
+                param={field.param}
+                label={field.label}
+                value={field.value}
+                stacked
+                slider
+                disabled={!control || applyFirst.has(field.key)}
+                note={applyFirst.has(field.key) ? <span className={s.applyFirst}>{APPLY_FIRST}</span> : undefined}
+                onChange={(value) => void act('settings.set', { values: { [field.key]: value } })}
+                actions={
+                  field.set ? (
+                    <Button size="s" disabled={!control} onClick={() => void act('settings.reset', { keys: [field.key] })}>
+                      Reset
+                    </Button>
+                  ) : null
+                }
+              />
+            ))}
+          </div>
         ))}
       </div>
     </section>
