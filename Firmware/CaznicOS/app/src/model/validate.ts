@@ -5,13 +5,29 @@
  * is authoritative; rule ids are shared so both lists read the same. Rules the app cannot check without the firmware
  * core (expression compilation) are left to the device.
  */
-import type { ConfigDoc, ParamDesc, ParamValue, Problem } from '../protocol/messages';
-import { CatalogIndex, moduleCurrentMa, parseAddr } from './catalog';
+import type { ConfigDoc, ConfigNode, ParamDesc, ParamValue, Problem } from '../protocol/messages';
+import { CatalogIndex, formatAddr, moduleCurrentMa, parseAddr } from './catalog';
 import { CONFIG_FORMAT, NODE_ID_PATTERN, RESERVED_NODE_ID, nodeOf, sameValue } from './graph';
-import { parsePortRef, typesCompatible } from './ports';
+import { parsePortRef, typesCompatible, type PortRef } from './ports';
 import { breaksLoops } from './wiring';
 
-export const LIMITS = { nodes: 64, links: 160, driverNodes: 8, ledPixels: 256, docBytes: 32 * 1024 };
+/** The firmware's limits (include/caznic/limits.h) when the device has not reported its own (`hello.limits`). */
+export const LIMITS = { nodes: 64, links: 160, driverNodes: 8, ledPixels: 256, docBytes: 32 * 1024, codeNodes: 6, codePackages: 4 };
+type Limits = typeof LIMITS;
+
+/** The limits a device reports in `hello.limits`, over the defaults. */
+function limitsOf(device: Record<string, number> | undefined): Limits {
+  const pick = (key: string, fallback: number) => (typeof device?.[key] === 'number' ? device[key] : fallback);
+  return {
+    nodes: pick('nodes', LIMITS.nodes),
+    links: pick('links', LIMITS.links),
+    driverNodes: pick('driver_nodes', LIMITS.driverNodes),
+    ledPixels: pick('pixels', LIMITS.ledPixels),
+    docBytes: pick('config_bytes', LIMITS.docBytes),
+    codeNodes: pick('code_nodes', LIMITS.codeNodes),
+    codePackages: pick('code_packages', LIMITS.codePackages),
+  };
+}
 const INA237_ADDR = 0x45;
 const RAIL_3V3_BUDGET_MA = 250;
 
@@ -26,16 +42,21 @@ interface Found {
 }
 type Push = (p: Found) => void;
 
-/** Validates a configuration against the catalog. Errors block the preview; warnings do not. */
-export function validateConfig(doc: ConfigDoc, catalog: CatalogIndex): Problem[] {
+/**
+ * Validates a configuration against the catalog and the device's limits (`hello.limits`; the firmware's defaults
+ * without). Errors block the preview; warnings do not.
+ */
+export function validateConfig(doc: ConfigDoc, catalog: CatalogIndex, deviceLimits?: Record<string, number>): Problem[] {
   const problems: Problem[] = [];
   const push: Push = (p) => problems.push({ ...p, severity: p.severity ?? 'error' });
-  checkFormat(doc, push);
-  checkLimits(doc, catalog, push);
+  const limits = limitsOf(deviceLimits);
+  checkFormat(doc, limits, push);
+  checkLimits(doc, catalog, limits, push);
+  checkCode(doc, catalog, limits, push);
   checkNodes(doc, catalog, push);
   checkLinks(doc, catalog, push);
   checkCycles(doc, catalog, push);
-  checkResources(doc, catalog, push);
+  checkResources(doc, catalog, limits, push);
   checkSettings(doc, catalog, push);
   addWarnings(doc, catalog, push);
   return problems;
@@ -47,10 +68,21 @@ export function hasErrors(problems: readonly Problem[]): boolean {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-function checkFormat(doc: ConfigDoc, push: Push): void {
+/** A module's title for people, or its id when the document has no such module. */
+function titleOf(doc: ConfigDoc, catalog: CatalogIndex, id: string): string {
+  const node = doc.nodes.find((n) => n.id === id);
+  return node ? catalog.title(node) : id;
+}
+
+/** "Speed › Value" for a port reference. */
+function portTitle(doc: ConfigDoc, catalog: CatalogIndex, ref: PortRef, port: { name: string } | undefined): string {
+  return `${titleOf(doc, catalog, ref.node)} › ${port?.name ?? ref.port}`;
+}
+
+function checkFormat(doc: ConfigDoc, limits: Limits, push: Push): void {
   if (doc.caznic !== CONFIG_FORMAT) push({ rule: 'format', msg: `Unsupported format version ${doc.caznic}` });
   const size = new TextEncoder().encode(JSON.stringify(doc)).length;
-  if (size > LIMITS.docBytes) push({ rule: 'format', msg: `Configuration is ${size} bytes (limit ${LIMITS.docBytes})` });
+  if (size > limits.docBytes) push({ rule: 'format', msg: `Configuration is ${size} bytes (limit ${limits.docBytes})` });
   const seen = new Set<string>();
   for (const node of doc.nodes) {
     if (!NODE_ID_PATTERN.test(node.id)) push({ rule: 'format', node: node.id, msg: `Invalid id "${node.id}"` });
@@ -60,11 +92,36 @@ function checkFormat(doc: ConfigDoc, push: Push): void {
   }
 }
 
-function checkLimits(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
-  if (doc.nodes.length > LIMITS.nodes) push({ rule: 'limits', msg: `More than ${LIMITS.nodes} modules` });
-  if (doc.links.length > LIMITS.links) push({ rule: 'limits', msg: `More than ${LIMITS.links} links` });
+function checkLimits(doc: ConfigDoc, catalog: CatalogIndex, limits: Limits, push: Push): void {
+  if (doc.nodes.length > limits.nodes) push({ rule: 'limits', msg: `More than ${limits.nodes} modules` });
+  if (doc.links.length > limits.links) push({ rule: 'limits', msg: `More than ${limits.links} wires` });
   const drivers = doc.nodes.filter((n) => catalog.get(n.type)?.source === 'driver').length;
-  if (drivers > LIMITS.driverNodes) push({ rule: 'limits', msg: `More than ${LIMITS.driverNodes} devices on Qwiic and J40` });
+  if (drivers > limits.driverNodes) push({ rule: 'limits', msg: `More than ${limits.driverNodes} devices on Qwiic and J40` });
+}
+
+/**
+ * Custom blocks (graph/validate.c checkCode, M23 contract §2.8): at most `code_nodes` of at most `code_packages`
+ * different packages, and a package that runs natively once (its globals are its one instance).
+ */
+function checkCode(doc: ConfigDoc, catalog: CatalogIndex, limits: Limits, push: Push): void {
+  const packages: string[] = [];
+  const told = new Set<string>();
+  let count = 0;
+  for (const node of doc.nodes) {
+    const descriptor = catalog.get(node.type);
+    const code = descriptor?.driver?.code;
+    if (!descriptor || !code) continue;
+    count++;
+    if (!packages.includes(node.type)) packages.push(node.type);
+    else if (code.backend === 'native' && !told.has(node.type)) {
+      told.add(node.type);
+      push({ rule: 'limits', node: node.id, msg: `${descriptor.name} runs natively and can be used once` });
+    }
+  }
+  if (count > limits.codeNodes) push({ rule: 'limits', msg: `More than ${limits.codeNodes} custom blocks (${count})` });
+  if (packages.length > limits.codePackages) {
+    push({ rule: 'limits', msg: `More than ${limits.codePackages} different custom blocks (${packages.length})` });
+  }
 }
 
 function checkNodes(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
@@ -117,7 +174,7 @@ function checkLinks(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
     const from = parsePortRef(fromText);
     const to = parsePortRef(toText);
     if (!from || !to) {
-      push({ rule: 'port', msg: `Malformed link ${fromText} → ${toText}` });
+      push({ rule: 'port', msg: `Malformed wire ${fromText} → ${toText}` });
       continue;
     }
     const fromNode = doc.nodes.find((n) => n.id === from.node);
@@ -127,12 +184,21 @@ function checkLinks(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
     if (!out) push({ rule: 'port', node: from.node, port: from.port, msg: `No output "${fromText}"` });
     if (!inp) push({ rule: 'port', node: to.node, port: to.port, msg: `No input "${toText}"` });
     if (out && inp && !typesCompatible(out.type, inp.type)) {
-      push({ rule: 'type', node: to.node, port: to.port, msg: `${out.type} cannot feed ${inp.type} (${fromText} → ${toText})` });
+      push({
+        rule: 'type',
+        node: to.node,
+        port: to.port,
+        msg: `${portTitle(doc, catalog, from, out)} (${out.type}) cannot feed ${portTitle(doc, catalog, to, inp)} (${inp.type})`,
+      });
     }
     fanIn.set(toText, (fanIn.get(toText) ?? 0) + 1);
   }
   for (const [toText, count] of fanIn) {
-    if (count > 1) push({ rule: 'fan_in', node: nodeOf(toText), msg: `${toText} has ${count} links (only one allowed)` });
+    const to = parsePortRef(toText);
+    if (count <= 1 || !to) continue;
+    const node = doc.nodes.find((n) => n.id === to.node);
+    const name = portTitle(doc, catalog, to, node && catalog.input(node.type, to.port));
+    push({ rule: 'fan_in', node: nodeOf(toText), port: to.port, msg: `${name} has ${count} wires (only one allowed)` });
   }
 }
 
@@ -156,16 +222,34 @@ function checkCycles(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
   };
   for (const node of doc.nodes) {
     if (visit(node.id)) {
-      push({ rule: 'cycle', node: node.id, msg: 'Feedback loop without a "Previous value" module' });
+      push({ rule: 'cycle', node: node.id, msg: 'Feedback loop without a "Previous value" or "Remember" module' });
       return;
     }
   }
 }
 
-function checkResources(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
+/** An I2C claim "i2c:<channel>:<addr>": channel -1 (or none) is the main segment, seen on every channel. */
+interface I2cClaim {
+  ch: number;
+  addr: number;
+  node: string;
+}
+
+function parseI2cClaim(resource: string, node: string): I2cClaim | null {
+  const match = /^i2c:([^:]+):(.+)$/.exec(resource);
+  if (!match) return null;
+  const addr = parseAddr(match[2]);
+  if (Number.isNaN(addr)) return null;  // the address parameter reports itself
+  const ch = Number(match[1]);
+  return { ch: Number.isInteger(ch) ? ch : -1, addr, node };
+}
+
+function checkResources(doc: ConfigDoc, catalog: CatalogIndex, limits: Limits, push: Push): void {
   const owners = new Map<string, string>();
+  const i2c: I2cClaim[] = [];
   const ledRanges: { node: string; first: number; last: number }[] = [];
   const mux = doc.i2c?.mux == null ? null : parseAddr(doc.i2c.mux);
+  const title = (id: string) => titleOf(doc, catalog, id);
   for (const node of doc.nodes) {
     for (const resource of catalog.resources(node)) {
       const led = /^led:(\d+)\+(\d+)$/.exec(resource);
@@ -174,49 +258,66 @@ function checkResources(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void
         ledRanges.push({ node: node.id, first, last: first + Number(led[2]) - 1 });
         continue;
       }
-      claimResource(resource, node.id, owners, push);
-      checkI2cResource(resource, node.id, mux, push);
+      const claim = parseI2cClaim(resource, node.id);
+      if (claim) {
+        claimI2c(claim, i2c, title, push);
+        checkI2cClaim(claim, mux, push);
+        continue;
+      }
+      claimResource(resource, node.id, owners, title, push);
     }
   }
-  checkLedRanges(ledRanges, push);
+  checkLedRanges(ledRanges, limits, title, push);
 }
 
-function claimResource(resource: string, nodeId: string, owners: Map<string, string>, push: Push): void {
+function claimResource(resource: string, nodeId: string, owners: Map<string, string>, title: (id: string) => string, push: Push): void {
   // IO2 as a chip select is IO2 as a pin (graph/resources.c): both claims share one key.
   const key = resource === 'spi:cs:io2' ? 'pin:io2' : resource;
   const owner = owners.get(key);
-  if (owner) push({ rule: 'resource', node: nodeId, msg: `${describeResource(resource)} is already used by "${owner}"` });
+  if (owner) push({ rule: 'resource', node: nodeId, msg: `${describeResource(resource)} is already used by "${title(owner)}"` });
   else owners.set(key, nodeId);
 }
 
-function checkI2cResource(resource: string, nodeId: string, mux: number | null, push: Push): void {
-  const match = /^i2c:([^:]+):(\d+)$/.exec(resource);
-  if (!match) return;
-  const channel = match[1];
-  const addr = Number(match[2]);
-  if (addr === INA237_ADDR) push({ rule: 'resource', node: nodeId, msg: 'Address 0x45 belongs to the on-board current sensor' });
-  if (mux !== null && addr === mux) push({ rule: 'resource', node: nodeId, msg: 'Address is used by the I2C multiplexer' });
-  if (channel !== 'none' && channel !== '-1' && mux === null) {
-    push({ rule: 'i2c_mux', node: nodeId, msg: 'A multiplexer channel is set, but the configuration has no multiplexer' });
+/** The same address on one channel, or on the main segment and any channel, is one device (graph/resources.c). */
+function claimI2c(claim: I2cClaim, claims: I2cClaim[], title: (id: string) => string, push: Push): void {
+  const owner = claims.find((c) => c.addr === claim.addr && (c.ch === claim.ch || c.ch < 0 || claim.ch < 0));
+  if (owner) push({ rule: 'resource', node: claim.node, msg: `${describeI2c(claim)} is already used by "${title(owner.node)}"` });
+  claims.push(claim);
+}
+
+function checkI2cClaim(claim: I2cClaim, mux: number | null, push: Push): void {
+  if (claim.addr === INA237_ADDR) push({ rule: 'resource', node: claim.node, msg: 'Address 0x45 belongs to the on-board current sensor' });
+  if (mux !== null && claim.addr === mux) push({ rule: 'resource', node: claim.node, msg: 'This address is used by the I2C multiplexer' });
+  if (claim.ch >= 0 && mux === null) {
+    push({ rule: 'i2c_mux', node: claim.node, msg: 'A multiplexer channel is set, but the configuration has no multiplexer' });
   }
 }
 
-function checkLedRanges(ranges: { node: string; first: number; last: number }[], push: Push): void {
+/** "I2C address 0x44" on the main segment, "I2C address 0x44 on channel 2" behind the multiplexer. */
+function describeI2c(claim: I2cClaim): string {
+  return claim.ch >= 0 ? `I2C address ${formatAddr(claim.addr)} on channel ${claim.ch}` : `I2C address ${formatAddr(claim.addr)}`;
+}
+
+function checkLedRanges(
+  ranges: { node: string; first: number; last: number }[],
+  limits: Limits,
+  title: (id: string) => string,
+  push: Push,
+): void {
   let total = 0;
   for (const [i, a] of ranges.entries()) {
     total = Math.max(total, a.last + 1);
     for (const b of ranges.slice(i + 1)) {
       if (a.first <= b.last && b.first <= a.last) {
-        push({ rule: 'resource', node: b.node, msg: `LED pixels ${b.first}–${b.last} overlap with "${a.node}"` });
+        push({ rule: 'resource', node: b.node, msg: `LED pixels ${b.first}–${b.last} overlap with "${title(a.node)}"` });
       }
     }
   }
-  if (total > LIMITS.ledPixels) push({ rule: 'limits', msg: `LED strip longer than ${LIMITS.ledPixels} pixels` });
+  if (total > limits.ledPixels) push({ rule: 'limits', msg: `LED strip longer than ${limits.ledPixels} pixels` });
 }
 
 function describeResource(resource: string): string {
   if (resource.startsWith('btn:')) return `Button ${resource.slice(4).toUpperCase()}`;
-  if (resource.startsWith('i2c:')) return `I2C address 0x${Number(resource.split(':')[2]).toString(16).toUpperCase()}`;
   const names: Record<string, string> = {
     motor: 'The motor',
     brush: 'The brush',
@@ -238,7 +339,13 @@ function checkSettings(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void 
   }
 }
 
-/** The device menu (as graph/validate.c): its display must be one; PLUS / MINUS "pressed" also fires on its chord. */
+/** Button outputs that fire while PLUS + MINUS are held to open the device menu (the menu takes the rest of the press). */
+const CHORD_PORTS = ['pressed', 'down'];
+
+/**
+ * The device menu (as graph/validate.c): its display must be one; PLUS / MINUS "Pressed" and "Down" also fire on its
+ * chord, so a step wired to them runs when the menu opens.
+ */
 function warnMenu(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
   const isDisplay = (id: string) => {
     const node = doc.nodes.find((n) => n.id === id);
@@ -249,18 +356,21 @@ function warnMenu(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
     push({ rule: 'menu_display', severity: 'warning', msg: `The device menu's display "${menu.display}" is no display module of this configuration` });
   }
   if (menu === false || !doc.nodes.some((n) => isDisplay(n.id))) return;
+  const told = new Set<string>();
   for (const [from] of doc.links) {
     const ref = parsePortRef(from);
-    const node = ref && ref.port === 'pressed' ? doc.nodes.find((n) => n.id === ref.node && n.type === 'button') : undefined;
+    if (!ref || !CHORD_PORTS.includes(ref.port) || told.has(from)) continue;
+    const node: ConfigNode | undefined = doc.nodes.find((n) => n.id === ref.node && n.type === 'button');
     const which = node ? String(node.params?.['button'] ?? 'trig') : '';
-    if (node && (which === 'plus' || which === 'minus')) {
-      push({
-        rule: 'menu_buttons',
-        severity: 'warning',
-        node: node.id,
-        msg: `PLUS and MINUS held for 2 s open the device menu, and "${node.id}.pressed" fires then too: use "click"`,
-      });
-    }
+    if (!node || (which !== 'plus' && which !== 'minus')) continue;
+    told.add(from);
+    push({
+      rule: 'menu_buttons',
+      severity: 'warning',
+      node: node.id,
+      port: ref.port,
+      msg: `PLUS and MINUS held for 2 s open the device menu, and ${portTitle(doc, catalog, ref, catalog.output(node.type, ref.port))} fires then too: use Click`,
+    });
   }
 }
 

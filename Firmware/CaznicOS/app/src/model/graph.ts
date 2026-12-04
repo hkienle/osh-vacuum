@@ -137,13 +137,21 @@ export function addNode(doc: ConfigDoc, catalog: CatalogIndex, input: AddNodeInp
   return { doc: next, id };
 }
 
-/** Removes nodes together with their links and pinned settings. */
+/**
+ * Removes nodes together with their links and pinned settings. When the device menu's display goes, the menu goes back
+ * to the first display (a menu on a display that is gone opens where nobody sees it).
+ */
 export function removeNodes(doc: ConfigDoc, ids: readonly string[]): ConfigDoc {
   const gone = new Set(ids);
   return produce(doc, (draft) => {
     draft.nodes = draft.nodes.filter((n) => !gone.has(n.id));
     draft.links = draft.links.filter(([from, to]) => !gone.has(nodeOf(from)) && !gone.has(nodeOf(to)));
     draft.settings = (draft.settings ?? []).filter((s) => !gone.has(s.node));
+    if (draft.menu && draft.menu.display !== undefined && gone.has(draft.menu.display)) {
+      const { display: _display, ...rest } = draft.menu;
+      if (Object.keys(rest).length) draft.menu = rest;
+      else delete draft.menu;
+    }
   });
 }
 
@@ -166,7 +174,7 @@ export function setParams(
   });
 }
 
-/** Renames a node id and/or sets its label; links and settings follow. */
+/** Renames a node id and/or sets its label; links, settings and the device menu's display follow. */
 export function renameNode(doc: ConfigDoc, nodeId: string, change: { id?: string; label?: string }): ConfigDoc {
   requireNode(doc, nodeId);
   const newId = change.id ?? nodeId;
@@ -186,6 +194,7 @@ export function renameNode(doc: ConfigDoc, nodeId: string, change: { id?: string
     }
     draft.links = draft.links.map(([from, to]) => [swap(from), swap(to)]);
     for (const pin of draft.settings ?? []) if (pin.node === nodeId) pin.node = newId;
+    if (draft.menu && draft.menu.display === nodeId) draft.menu.display = newId;
   });
 }
 

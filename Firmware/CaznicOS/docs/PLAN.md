@@ -2063,9 +2063,9 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `connection_disconnect` | Disconnect | – |
 | `connection_take_control` | Take control back after another app took it (the app is view-only meanwhile) | – |
 | `device_status` | Name, firmware, safety state, motor state, rails, battery, temperatures, active configuration, preview flag | – |
-| `device_get_settings` · `device_set_settings` | Device settings: name, protection limits, sleep, Bluetooth mode. Turning Bluetooth off over a Bluetooth link asks the user | subset of settings |
+| `device_get_settings` · `device_set_settings` | Device settings: name, protection limits, sleep, Bluetooth mode. Turning Bluetooth off over a Bluetooth link asks the user, so does a limit past its default; limits change only in Expert mode | subset of settings |
 | `device_stop` · `device_reset_stop` | Stop latch | – |
-| `device_arm_outputs` | Allow motor and brush during preview | `armed` |
+| `device_arm_outputs` | Allow motor, brush and actuator modules (relays, servos) during a preview. Asks the user first, every time, when actuators or modules that send commands are in the running graph; a preview that adds one drops the arm | `armed` |
 | `device_reboot` | Reboot | `mode`: normal \| safe |
 | `device_log` | Recent device log and events | `n`, `since`? |
 | `catalog_list` | Node types: type, name, category, summary | `category`?, `query`? |
@@ -2429,7 +2429,7 @@ Blender is the reference; deviations favour discoverability.
 | Copy / paste, duplicate | `Ctrl/Cmd+C/V/D`; pasted nodes get fresh ids; resource conflicts are flagged, not prevented |
 | Undo / redo | `Ctrl/Cmd+Z`, `Shift+Ctrl/Cmd+Z`; unlimited within the session; covers LLM edits |
 | Preview and Apply | Every valid edit runs on the device within about 200 ms; the header shows `PREVIEW`. Apply stores it. With errors the device keeps the last valid graph and the problems bar says exactly what blocks the preview |
-| Output safety | During preview, motor and brush nodes carry a `DISARMED` tag and show the level they would output; the `OUTPUTS ARMED` switch (header-level, also on the Dashboard bar) enables them after one confirmation per session |
+| Output safety | During preview, motor and brush nodes carry a `DISARMED` tag and show the level they would output; the `Outputs armed` switch on the Dashboard bar enables them. With only motor and brush it arms at once; with actuators or modules that send commands it asks first every time and names them, and a preview that adds one drops the arm |
 
 Node anatomy: title bar (category glyph, label, state stripe), inputs left / outputs right aligned in rows, inline
 fields below, fixed width 208 px (wide variant 272 px for displays). Category is shown by the glyph and a thin

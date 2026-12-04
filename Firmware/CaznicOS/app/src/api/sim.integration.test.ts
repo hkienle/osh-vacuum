@@ -121,6 +121,9 @@ describe('app against the simulated device', () => {
     const { id: choice } = await run('graph.add_node', { type: 'ctl_choice' });
     await untilRunning(`${choice}.text`);
     await until(async () => (await liveValue(`${choice}.text`)) === 'Eco');
+    // The device keeps set values for the stored configuration: a setting the unsaved changes add waits for Apply.
+    await expect(run('settings.set', { values: { [`${choice}.value`]: 2 } })).rejects.toThrow(/Apply first/);
+    await run('configs.save', {});
     await run('settings.set', { values: { [`${choice}.value`]: 2 } });
     await until(async () => (await liveValue(`${choice}.text`)) === 'Turbo');
     expect(getState().graph.doc.nodes.find((n) => n.id === choice)?.params?.value).toBeUndefined();

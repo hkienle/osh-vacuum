@@ -302,7 +302,7 @@ export const driverCommands = {
       exactlyOne(input, ['json', 'bundle', 'id']);
       const driver = await resolveDriver(ctx.platform, input);
       const { header } = driver;
-      const reach = reachText(header);
+      const reach = reachText(header, getState().ui.mode === 'expert');
       if (reach) {
         const ok = await askUser({
           title: `Install "${header.name}"?`,
@@ -314,10 +314,16 @@ export const driverCommands = {
       }
       const session = requireSession();
       const args = { force: Boolean(input.force) };
-      const result =
-        driver.kind === 'package'
-          ? await session.sendPackage('drv.install', driver.bundle.manifest, driver.bundle.wasm, args, InstallResult)
-          : await session.sendDocument('drv.install', driver.text, args, InstallResult);
+      const result = await (driver.kind === 'package'
+        ? session.sendPackage('drv.install', driver.bundle.manifest, driver.bundle.wasm, args, InstallResult)
+        : session.sendDocument('drv.install', driver.text, args, InstallResult)
+      ).catch((error: unknown) => {
+        // "Choose a different name" does not fit here: the same driver is installed already.
+        if (error instanceof AppError && error.code === 'exists') {
+          throw new AppError('exists', error.message, { hint: 'The same or a newer version is installed. Install again with Replace (force) to overwrite it.' });
+        }
+        throw error;
+      });
       await addToLibrary(ctx.platform, driver.text);
       // The catalog changed with the driver: download it again instead of trusting the cached version.
       await requireSession().refreshCatalog();
