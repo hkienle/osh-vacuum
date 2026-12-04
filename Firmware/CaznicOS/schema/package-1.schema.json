@@ -1,0 +1,334 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:caznic:schema:package-1",
+  "title": "CaznicOS code package manifest, format version 1",
+  "description": "driver.json of a code package (proposal §1, M23 contract §2.6): a driver or a logic block written in C against caznic_driver.h and built to WebAssembly. The schema covers the file shape; the device loader also checks names, ranges, the module and the test vectors (caznic-tool driver check). The file is at most 16384 bytes.",
+  "type": "object",
+  "required": ["driver", "id", "version", "name", "summary", "category", "bus", "period_ms", "code", "tests"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "driver": { "const": 1, "description": "Format version, shared with driver-1." },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,23}$",
+      "description": "Package id; the node type is drv:<id>. Equal to the directory name."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$",
+      "description": "Semantic version of the package. Bump it with every change of any of its files."
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 24 },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "search": {
+      "description": "More words the block search finds the package by (English and German).",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 32 },
+      "maxItems": 16
+    },
+    "category": {
+      "enum": ["sensor", "input", "light", "io", "actuator", "logic"],
+      "description": "\"logic\" exactly when bus is \"none\" (palette category Custom blocks); never \"display\"."
+    },
+    "vendor": { "type": "string", "maxLength": 40 },
+    "links": {
+      "type": "object",
+      "properties": {
+        "product": { "type": "string", "format": "uri" },
+        "datasheet": { "type": "string", "format": "uri" }
+      },
+      "additionalProperties": { "type": "string", "format": "uri" }
+    },
+    "dashboard": {
+      "type": "object",
+      "required": ["widget"],
+      "properties": {
+        "widget": { "type": "string" },
+        "ports": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "bus": {
+      "enum": ["i2c", "spi", "uart", "none"],
+      "description": "The one bus the code may use; \"none\" for code logic, which only reads inputs and sets outputs."
+    },
+    "i2c": {
+      "type": "object",
+      "required": ["addr"],
+      "additionalProperties": false,
+      "properties": {
+        "addr": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/addr" },
+          "description": "Selectable addresses; the first is the default and the one test vectors use."
+        },
+        "aux": {
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/addr" },
+          "description": "Further fixed addresses the device occupies; cz_i2c_aux reaches only these."
+        },
+        "speed": { "type": "integer", "minimum": 100000, "maximum": 1000000, "default": 400000 },
+        "current_ma": { "type": "number", "minimum": 0, "maximum": 250, "description": "Typical supply current." }
+      }
+    },
+    "spi": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A device on J40's SPI bus (SCK IO12, MOSI IO11, MISO IO13). Code packages have no D/C line.",
+      "properties": {
+        "hz": { "type": "integer", "minimum": 100000, "maximum": 20000000, "default": 1000000 },
+        "mode": { "enum": [0, 1, 2, 3], "default": 0 },
+        "cs": { "enum": ["io10", "io2"], "default": "io10", "description": "Default chip select; the node can choose the other one." },
+        "current_ma": { "type": "number", "minimum": 0, "maximum": 250 }
+      }
+    },
+    "uart": {
+      "type": "object",
+      "required": ["baud"],
+      "additionalProperties": false,
+      "description": "A device on the J40 UART (TX0 / RX0 pads). The debug console moves off the pads while it is used.",
+      "properties": {
+        "baud": { "type": "integer", "minimum": 1200, "maximum": 1000000 },
+        "format": { "type": "string", "pattern": "^[78][NEO][12]$", "default": "8N1" },
+        "port": { "const": "j40", "default": "j40" },
+        "rs485": { "type": "boolean", "default": false, "description": "IO2 switches an RS-485 transceiver's direction (pull-down on DE)." },
+        "current_ma": { "type": "number", "minimum": 0, "maximum": 250 }
+      }
+    },
+    "period_ms": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 60000,
+      "description": "How often drv_poll runs. Code logic reads the inputs of one control tick and its outputs reach the graph at a later one."
+    },
+    "write": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "drv_write runs when an input or a live parameter changed, at most every min_ms.",
+      "properties": {
+        "min_ms": { "type": "number", "minimum": 0, "maximum": 60000, "default": 0 }
+      }
+    },
+    "params": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/param" } },
+    "inputs": { "type": "array", "items": { "$ref": "#/$defs/input" } },
+    "outputs": { "type": "array", "items": { "$ref": "#/$defs/output" } },
+    "safe": {
+      "type": "object",
+      "description": "Value cz_in returns for an input while it is invalid (default: its last valid value).",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "type": ["number", "boolean", "string"] }
+    },
+    "actuator": {
+      "type": "object",
+      "required": ["moves", "safe"],
+      "additionalProperties": false,
+      "description": "The package moves something (proposal §2.5). The host sends the safe bytes itself whenever outputs are held, refuses the code's sending imports while held and then calls drv_safe if exported. Needs a test vector with a \"safe\" transcript.",
+      "properties": {
+        "moves": { "type": "string", "minLength": 3, "maxLength": 40, "description": "What it moves, as the arm switch names it." },
+        "safe": {
+          "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/$defs/template" },
+          "description": "Writes (I2C, SPI) or sends (UART) that hold the actuator, built from parameters only."
+        }
+      }
+    },
+    "code": {
+      "type": "object",
+      "required": ["abi", "wasm_sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "abi": { "const": 1, "description": "The caznic_driver.h ABI the module was built for (cz_abi())." },
+        "wasm_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of <id>.wasm; caznic-driver build writes it." },
+        "native": { "type": "boolean", "default": false, "description": "A bundled copy may be compiled into the firmware. Installed copies always run in the VM." }
+      }
+    },
+    "tests": { "type": "array", "minItems": 1 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "bus": { "const": "none" } }, "required": ["bus"] },
+      "then": {
+        "properties": {
+          "category": { "const": "logic" },
+          "tests": { "items": { "$ref": "#/$defs/logicTest" } }
+        },
+        "not": { "anyOf": [{ "required": ["i2c"] }, { "required": ["spi"] }, { "required": ["uart"] }, { "required": ["actuator"] }] }
+      },
+      "else": {
+        "properties": {
+          "category": { "not": { "const": "logic" } },
+          "tests": { "items": { "$ref": "#/$defs/test" } }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "bus": { "const": "i2c" } }, "required": ["bus"] },
+      "then": { "required": ["i2c"], "not": { "anyOf": [{ "required": ["spi"] }, { "required": ["uart"] }] } }
+    },
+    {
+      "if": { "properties": { "bus": { "const": "spi" } }, "required": ["bus"] },
+      "then": { "required": ["spi"], "not": { "anyOf": [{ "required": ["i2c"] }, { "required": ["uart"] }] } }
+    },
+    {
+      "if": { "properties": { "bus": { "const": "uart" } }, "required": ["bus"] },
+      "then": { "required": ["uart"], "not": { "anyOf": [{ "required": ["i2c"] }, { "required": ["spi"] }] } }
+    },
+    {
+      "if": { "properties": { "category": { "const": "actuator" } }, "required": ["category"] },
+      "then": {
+        "required": ["actuator"],
+        "properties": { "tests": { "contains": { "required": ["safe"] } } }
+      }
+    },
+    {
+      "if": { "required": ["actuator"] },
+      "then": { "properties": { "category": { "const": "actuator" } } }
+    }
+  ],
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,15}$",
+      "not": {
+        "enum": ["addr", "mux_ch", "cs", "text_size", "decimals", "screen1", "screen2", "screen3", "screen4",
+                 "labels1", "labels2", "labels3", "labels4", "icon1", "icon2", "icon3", "icon4"]
+      },
+      "description": "Parameter and port ids share one namespace per package; the instance parameters are reserved."
+    },
+    "addr": { "type": "string", "pattern": "^0x[0-7][0-9A-Fa-f]$" },
+    "template": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Byte template as in driver-1 (hex bytes, {expr} from parameters)."
+    },
+    "option": {
+      "type": "object",
+      "required": ["v", "label"],
+      "properties": { "v": { "type": "number" }, "label": { "type": "string", "minLength": 1 } },
+      "additionalProperties": false
+    },
+    "param": {
+      "type": "object",
+      "required": ["id", "name", "type", "default"],
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "type": { "enum": ["num", "bool", "enum", "color", "text"] },
+        "default": { "type": ["number", "boolean", "string"] },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "step": { "type": "number", "exclusiveMinimum": 0 },
+        "unit": { "type": "string" },
+        "options": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/option" } },
+        "max_len": { "type": "integer", "minimum": 1, "maximum": 31, "description": "Text parameters: bytes without the terminator." },
+        "info": { "type": "string" },
+        "setting": { "type": "boolean", "description": "Pinned to the Settings page." },
+        "hardware": { "type": "boolean", "description": "A fact about the vacuum: the device keeps its value in the hardware profile (My vacuum)." },
+        "expert": { "type": "boolean", "description": "Shown in expert mode only." },
+        "live": { "type": "boolean", "description": "Changes run drv_write instead of drv_init." },
+        "show_if": {
+          "type": "object",
+          "required": ["param", "is"],
+          "properties": { "param": { "$ref": "#/$defs/name" }, "is": {} }
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "enum" } } }, "then": { "required": ["options"] } },
+        {
+          "if": { "properties": { "type": { "const": "text" } } },
+          "then": { "required": ["max_len"], "properties": { "default": { "type": "string", "maxLength": 31 } } },
+          "else": { "not": { "required": ["max_len"] } }
+        }
+      ]
+    },
+    "portBase": {
+      "type": "object",
+      "required": ["id", "name", "type"],
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "unit": { "type": "string" },
+        "range": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+        "decimals": { "type": "integer", "minimum": 0, "maximum": 6 },
+        "widget": { "type": "string", "description": "value, bar, gauge, thermo, slider, dial, toggle, touch, color, spark." },
+        "info": { "type": "string" },
+        "expert": { "type": "boolean", "description": "Shown in expert mode only." }
+      }
+    },
+    "input": {
+      "$ref": "#/$defs/portBase",
+      "properties": {
+        "type": { "enum": ["num", "bool", "color"] },
+        "default": { "type": ["number", "boolean", "string"] }
+      },
+      "unevaluatedProperties": false
+    },
+    "output": {
+      "$ref": "#/$defs/portBase",
+      "properties": { "type": { "enum": ["num", "bool", "color", "text"] } },
+      "unevaluatedProperties": false
+    },
+    "transcript": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^([wr](@0x[0-7][0-9A-Fa-f]|@[0-7][0-9A-Fa-f])?|x|tx|rx)( ([0-9A-Fa-f]{2}|\\?\\?))*$",
+        "description": "I2C: w, r, w@aux, r@aux (cz_i2c_write_read gives w then r). SPI: x then r (tx and rx), w (tx only), r (rx only). UART: tx, rx (what the device sends; an empty rx is a timeout)."
+      }
+    },
+    "expectValue": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "boolean" },
+        { "type": "number" },
+        { "type": "string" },
+        { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number", "minimum": 0 }], "minItems": 2, "maxItems": 2 }
+      ]
+    },
+    "test": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "description": "A driver vector: params and inputs, then detect (only with the key), init (always; [] without the key), write and poll (with the key), expect, then safe (the host's safe bytes, then drv_safe).",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "params": { "type": "object" },
+        "inputs": { "type": "object" },
+        "detect": { "$ref": "#/$defs/transcript" },
+        "init": { "$ref": "#/$defs/transcript" },
+        "write": { "$ref": "#/$defs/transcript" },
+        "poll": { "$ref": "#/$defs/transcript" },
+        "safe": { "$ref": "#/$defs/transcript" },
+        "expect": { "type": "object", "additionalProperties": { "$ref": "#/$defs/expectValue" } }
+      }
+    },
+    "logicTest": {
+      "type": "object",
+      "required": ["name", "steps"],
+      "additionalProperties": false,
+      "description": "A logic vector: a fresh instance with the params, inputs at their defaults, drv_init; then per step the inputs are merged (null makes one invalid), drv_write runs on the first step and when an input changed, and after_ms / period_ms polls run before expect is compared.",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "params": { "type": "object" },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["after_ms"],
+            "additionalProperties": false,
+            "properties": {
+              "inputs": { "type": "object", "additionalProperties": { "type": ["number", "boolean", "string", "null"] } },
+              "after_ms": { "type": "integer", "minimum": 0, "description": "A multiple of period_ms." },
+              "expect": { "type": "object", "additionalProperties": { "$ref": "#/$defs/expectValue" } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -18,5 +18,14 @@ export default defineConfig({
   // WKWebView on macOS 12+ and WebView2 on Windows both run ES2022.
   // The simulator's worker loads the WebAssembly module on demand, which needs an ES module worker.
   worker: { format: 'es' },
-  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 700 },
+  // The compiler finds its wasm and resource files next to its module (new URL(…, import.meta.url)); pre-bundling
+  // would move the module away from them in development.
+  optimizeDeps: { exclude: ['@yowasp/clang'] },
+  build: {
+    target: 'es2022',
+    sourcemap: true,
+    chunkSizeWarningLimit: 700,
+    // Small wasm files would become data: URLs, which the CSP's connect-src does not allow to fetch.
+    assetsInlineLimit: (file) => (file.endsWith('.wasm') ? false : undefined),
+  },
 });
