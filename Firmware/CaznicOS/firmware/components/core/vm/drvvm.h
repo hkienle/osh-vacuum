@@ -20,7 +20,7 @@ enum {
   kVmMaxInstances = 7,                // 6 code nodes + 1 for drv.check / drv.test
   kVmWasmMax      = 196608,           // bytes of one module
   kVmMemPages     = 2,                // linear memory: exactly 2 x 64 kB (min = max), defined, not imported
-  kVmHeapMax      = 3 * 1024 * 1024,  // PSRAM for all modules and instances together
+  kVmHeapMax      = 4 * 1024 * 1024,  // PSRAM for all modules and instances together (5 modules + 7 instances, measured)
   kVmMsgMax       = 80,               // vm_result_t.msg incl. terminator
   kVmStrMax       = 256,              // bytes the VM reads of a string argument (log, out_text, store key)
 };
