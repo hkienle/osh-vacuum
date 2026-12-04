@@ -51,7 +51,7 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 | `search` | | Up to 16 more words the block search finds the driver by, English and German (`["co2", "air quality", "luftqualität"]`), each ≤ 32 characters. |
 | `category` | yes | `sensor`, `input`, `display`, `light`, `io` or `actuator` (the palette groups all drivers under "Devices"). `actuator` needs the `actuator` block. |
 | `vendor` · `links` | | Free text; `links: { "product": url, "datasheet": url }`. |
-| `i2c` · `spi` · `uart` | one of them | The module's bus, see below and [SPI and UART on J40](#spi-and-uart-on-j40). `i2c`: `addr`: selectable addresses as strings (`"0x44"`), the first is the default, at most 8. `aux`: further fixed addresses the device occupies (at most 4, claimed as resources). `speed`: highest bus clock the device supports (100 000 – 1 000 000 Hz, default 400 000; the bus runs at the slowest device of the graph). `current_ma`: typical supply current for the rail budget. `0x45` (the on-board current sensor) is never allowed. |
+| `i2c` · `spi` · `uart` | one of them | The module's bus, see below and [SPI and UART on J40](#spi-and-uart-on-j40). `i2c`: `addr`: selectable addresses as strings (`"0x44"`), the first is the default, at most 16. `aux`: further fixed addresses the device occupies (at most 4, claimed as resources). `speed`: highest bus clock the device supports (100 000 – 1 000 000 Hz, default 400 000; the bus runs at the slowest device of the graph). `current_ma`: typical supply current for the rail budget. `0x45` (the on-board current sensor) is never allowed. |
 | `params` | | Parameters of the node: `num`, `bool`, `enum` (numeric `options`) or `color`, with the usual keys (`default`, `min`, `max`, `step`, `unit`, `options`, `info`, `setting`, `expert`, `hardware`, `show_if`). `"hardware": true` marks a fact about the vacuum that the device keeps in its hardware profile (CONFIG-FORMAT.md "Hardware values"). `"live": true` means a change runs `write` instead of re-running `init`. |
 | `outputs` | | Output ports: `id`, `name`, `type` (`num`, `bool`, `color`), `unit`, `range`, `decimals`, `widget`, `info`, `expert`. |
 | `inputs` | | Input ports: `id`, `name`, `type`, `default`, `expert`. Not allowed with `display`. |
@@ -276,7 +276,7 @@ The loader generates the node type descriptor (`catalog.get`) from the file:
 | What | Limit |
 |---|---|
 | File size | 16 KB |
-| Addresses · aux addresses | 8 · 4 |
+| Addresses · aux addresses | 16 · 4 |
 | Parameters · ports (inputs + outputs) · vars · locals | 16 · 24 · 16 · 16 |
 | Buffers | 8, 256 bytes together, a read ≤ 64 bytes (a UART receive ≤ 128) |
 | Ops (all sequences) · named sequences | 512 · 16 |
@@ -353,10 +353,10 @@ vectors present and, for non-display drivers, at least one with a non-empty `exp
 | `ssd1306_128x64` | 1.3" OLED 128×64 | display | Live `contrast`, `flip`. |
 | `ssd1306_128x32` | 0.91" OLED 128×32 | display | Live `contrast`, `flip`. |
 | `sh1107_128x128` | 1.12" OLED 128×128 | display | Paged flush (`fb_pages`), max 5 frames per second. Waits 100 ms before display-on (power-on sequence). |
-| `max31855` | Analog Devices MAX31855 (J40 SPI) | temperature, cold_junction, fault | K-type thermocouple, read-only 32-bit frame at 1 MHz. `detect` checks the reserved bits (an empty bus reads FF). On a probe fault (open, short to GND or 3.3 V) the temperature is invalid and `fault` is true. |
-| `pca9685_servo` | NXP PCA9685 servo board | · servo1…servo4 (°) | Actuator ("the servos"). 50 Hz (prescale 0x79), pulses from `min_ms` at 0° to `max_ms` at 180° (expert, live), angles clamped to 0–180. Safe bytes `FD 10`: every channel fully off, so the servos go limp. `detect` reads the sub-address registers (E2, E0 from power-on). Addresses 0x40–0x47 without 0x45. |
+| `max31855` | Analog Devices MAX31855 (J40 SPI) | temperature, cold_junction, fault | K-type thermocouple, read-only 32-bit frame at 1 MHz. `detect` checks the reserved bits (an empty bus reads FF), and so does every poll: a module pulled out while running stops showing values (node error `check`, "no MAX31855 answers"). On a probe fault (open, short to GND or 3.3 V) the temperature is invalid and `fault` is true. |
+| `pca9685_servo` | NXP PCA9685 servo board | · servo1…servo4 (°) | Actuator ("the servos"). 50 Hz (prescale 0x79), pulses from `min_ms` at 0° to `max_ms` at 180° (expert, live), angles clamped to 0–180. Safe bytes `FD 10`: every channel fully off, so the servos go limp. `detect` reads the sub-address registers (E2, E0 from power-on). Addresses 0x40–0x47 without 0x45. From power-on until `init` clears it, the chip also answers its ALLCALL address 0x70: a scan before then shows a device at 0x70 that is not there, and a PCA9546 multiplexer at 0x70 on the same segment is not recognised (both answer the multiplexer's test). Set the multiplexer to 0x71–0x77, or scan after the node has started (and again after the servo board lost power). |
 | `modbus_relay4` | Modbus RTU relay board, 4 channels (J40 UART, RS-485, 9600 8N1) | on1…on4 · relay1…relay4 | Actuator ("the relays"). `unit` is the board's address. Write: function 0x0F (write coils), the echo checked with its CRC; poll every second: function 0x01 (read coils). Safe bytes: all coils off. Needs an RS-485 adapter with a pull-down on DE (IO2). |
-| `mhz19` | Winsen MH-Z19B (J40 UART, 9600 8N1) | co2 (ppm) | Request "read CO₂" every 2 s, checksum-checked 9-byte answer. `abc` switches the automatic baseline correction (sent in `init`). Needs 3 minutes to warm up after power-on; 5 V supply, 3.3 V logic. |
+| `mhz19` | Winsen MH-Z19B (J40 UART, 9600 8N1) | co2 (ppm) | Request "read CO₂" every 2 s, checksum-checked 9-byte answer. `abc` switches the automatic baseline correction (sent in `init`). Needs 3 minutes to warm up after power-on; 5 V supply (about 60 mA from 5V_EXT, so `current_ma` is 1), 3.3 V logic. |
 | `ssd1306_spi_128x64` | 1.3" OLED 128×64 (J40 SPI, D/C on IO2) | display | As `ssd1306_128x64`, pixel data with D/C high at 8 MHz. J40 has no reset line: RST needs an RC reset (10 kΩ to 3.3 V, 1 µF to GND). |
 | `st7735_160x128` | 1.8" colour TFT 160×128 (ST7735R, J40 SPI, D/C on IO2) | display | `rgb565` layout at 12 MHz, white on black, max 5 frames per second (a frame is 40 KB, about 30 ms). Software reset, sleep out, 16-bit colour, landscape (`flip` turns it). RST as above; LITE to 3.3 V. |
 
@@ -418,7 +418,7 @@ and IO2 (pin 13). All signals are unprotected 3.3 V logic.
 | `uart.format` | Data bits, parity, stop bits: `8N1` (default), `8E1`, `7E1`, `8N2` … |
 | `uart.port` | `j40` (the only one: the motor owns J61's UART). |
 | `uart.rs485` | IO2 drives an RS-485 transceiver's DE/RE, high while sending. IO2 floats at reset: give DE a pull-down. |
-| `current_ma` | Typical current from 3V3_EXT, counted in the `rail_budget` warning with the Qwiic modules. |
+| `current_ma` | Typical current from 3V3_EXT, counted in the `rail_budget` warning with the Qwiic modules. A module that runs from 5V_EXT counts only what it takes from 3.3 V. |
 
 - **The J40 UART and the debug console share the pads.** While a configuration runs a UART module (or `drv.test`
   or a raw `uart.xfer` uses the port) the pads belong to UART1 and the log console is off them; the device log still
@@ -541,7 +541,7 @@ A package defines these functions; the build exports them by name. They return `
 
 | Function | Required | Runs |
 |---|---|---|
-| `int drv_detect(void)` | | At every start, before `drv_init`: `CZ_OK` when the device is the expected one, else `CZ_ERR_CHECK`. Reads only. The bus scan never runs code. |
+| `int drv_detect(void)` | | At every start, before `drv_init`: `CZ_OK` when the device is the expected one, else `CZ_ERR_CHECK`. It leaves the device as it found it: it writes only what it needs to identify the chip and puts back what it changed. The bus scan never runs code. |
 | `int drv_init(void)` | yes | At every start: when the node is created, after a parameter that is not `live` changed, after the node failed, and when a hold ends. |
 | `int drv_poll(void)` | yes | Every `period_ms`. |
 | `int drv_write(void)` | | When an input or a live parameter changed, at most every `write.min_ms`, and once after every start with the current inputs. |
@@ -935,12 +935,20 @@ reviewed like any native node, since nothing contains it. The firmware bundles `
   filter fuses them into *Roll*, *Pitch* and a magnetic *Heading* (0–360°); the quaternion, the raw axes and a
   *Compass* flag are expert outputs, *Drift correction* is the filter gain β, and hard-iron offsets correct the
   compass. The first sample sets the orientation directly (gravity and the tilt-corrected compass); later ones
-  integrate the gyroscope over the real time since the last one (`cz_micros`) and then correct towards gravity and,
-  while the compass has a reading from the last 100 ms, towards north (6-DOF otherwise). Fusion belongs inside the
-  driver that reads the sensor, not in a logic block over another driver's outputs, which would mix three
-  unsynchronised rates. It replaces the declarative `icm20948` driver: the resource check refuses both on one chip.
-  Nine vectors carry detect, init and poll transcripts with the fused values they must give; a poll uses about 1 200
-  instructions and under 1 ms of bus time.
+  integrate the gyroscope over the real time since the last one (`cz_micros`), correct roll and pitch with Madgwick's
+  gravity step and, while the compass has a reading from the last 100 ms, turn the heading alone towards north (6-DOF
+  otherwise): the compass reading, levelled by the estimate, gives the heading error, which is turned out about the
+  vertical axis by at most 2β rad/s, the rate of Madgwick's step. The compass never tilts the estimate: in Madgwick's
+  joint step its vertical part (44 µT in central Europe, against 20 µT level) let a disturbed reading tilt roll and
+  pitch by up to 15° at rest. Whenever the board lies still for a second (1 ± 0.1 g, every rate within ±5 °/s and
+  changing by less than 1 °/s), the mean rate becomes the gyroscope's offset, subtracted from then on (also from *gx*…
+  *gz*); it is stored under `gyro_offset` when it moved by more than 0.1 °/s, at most every 10 minutes, and the next
+  start begins with it, so the heading without a compass drifts only by what is left of the offset (an offset of
+  1 °/s alone turned it 60° a minute). A steady turn slower than 5 °/s held for a whole second looks the same as an
+  offset. Fusion belongs inside the driver that reads the sensor, not in a logic block over another driver's outputs,
+  which would mix three unsynchronised rates. It replaces the declarative `icm20948` driver: the resource check
+  refuses both on one chip. Nine vectors carry init and poll transcripts with the fused values they must give (the
+  first also detect); a poll uses about 1 400 instructions and under 1 ms of bus time.
 - **`drivers/bno085`** (BNO085, BNO080, BNO086) is a bundled code driver, compiled natively into the firmware. It is a
   small SHTP/SH-2 client of its own rather than CEVA's SH-2 library. `drv_detect` asks for the product ID; `drv_init`
   soft-resets the hub, waits for its reset message and enables a rotation report at the poll period (*Heading from*:

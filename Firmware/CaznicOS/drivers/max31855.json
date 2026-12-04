@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "max31855", "version": "1.0.0",
+  "driver": 1, "id": "max31855", "version": "1.0.1",
   "name": "MAX31855", "summary": "K-type thermocouple, −200 to 1350 °C (SPI on J40)", "category": "sensor",
   "vendor": "Analog Devices", "search": ["thermocouple", "temperature", "Thermoelement", "Temperatur"],
   "links": { "product": "https://www.adafruit.com/product/269", "datasheet": "https://www.analog.com/en/products/max31855.html" },
@@ -19,6 +19,7 @@
   "init": [],
   "poll": { "every_ms": 250, "ops": [
     { "r": 4, "to": "d" },
+    { "check": "u32be(d,0) != 0xFFFFFFFF && bits(u32be(d,0),17,1) == 0 && bits(u32be(d,0),3,1) == 0", "else": "no MAX31855 answers" },
     { "set": {
         "raw": "u32be(d,0)",
         "fault": "bits(raw,16,1)",

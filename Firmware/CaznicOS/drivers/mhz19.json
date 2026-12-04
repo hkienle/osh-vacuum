@@ -1,16 +1,17 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "mhz19", "version": "1.0.0",
-  "name": "MH-Z19", "summary": "CO₂ concentration (UART on J40)", "category": "sensor",
+  "driver": 1, "id": "mhz19", "version": "1.0.1",
+  "name": "MH-Z19", "summary": "CO₂ concentration (UART on J40, 5 V supply)", "category": "sensor",
   "vendor": "Winsen", "search": ["co2", "carbon dioxide", "air quality", "Kohlendioxid", "Luftqualität"],
   "links": { "datasheet": "https://www.winsen-sensor.com/d/files/infrared-gas-sensor/mh-z19b-co2-ver1_0.pdf" },
-  "uart": { "baud": 9600, "format": "8N1", "current_ma": 60 },
+  "uart": { "baud": 9600, "format": "8N1", "current_ma": 1 },
   "params": [
     { "id": "abc", "name": "Self-calibration", "type": "bool", "default": true,
       "info": "Takes the lowest value of each day as fresh outdoor air (400 ppm). Switch off where the room never gets aired." }
   ],
   "outputs": [
-    { "id": "co2", "name": "CO₂", "type": "num", "unit": "ppm", "range": [0, 5000], "decimals": 0, "widget": "gauge" }
+    { "id": "co2", "name": "CO₂", "type": "num", "unit": "ppm", "range": [0, 5000], "decimals": 0, "widget": "gauge",
+      "info": "Settles 3 minutes after power-on. The sensor runs from 5 V (5V_EXT, about 60 mA, peaks of 150 mA); its UART uses 3.3 V levels, so it takes next to nothing from 3V3_EXT." }
   ],
   "init": [ { "tx": "FF 01 79 {abc ? 0xA0 : 0} 00 00 00 00 {abc ? 0xE6 : 0x86}" } ],
   "poll": { "every_ms": 2000, "ops": [

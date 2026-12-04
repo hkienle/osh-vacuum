@@ -10,8 +10,14 @@
 //
 // Fusion. The first sample sets the orientation directly (roll and pitch from gravity, heading from the tilt-corrected
 // compass), so the outputs are right at once instead of converging over seconds. Every later sample integrates the
-// gyroscope over the real time since the previous one and corrects it by a fixed step of beta towards gravity and,
-// while the compass has a fresh reading, towards magnetic north (9-DOF; else 6-DOF, and the heading drifts slowly).
+// gyroscope over the real time since the previous one, corrects roll and pitch by a fixed step of beta towards
+// gravity (Madgwick's step) and, while the compass has a fresh reading, turns the heading alone towards magnetic north
+// (9-DOF; else 6-DOF, and the heading follows the gyroscope). The compass never tilts the estimate: its vertical part is
+// larger than its level part (central Europe: 44 µT against 20 µT), so in Madgwick's joint step a disturbed reading
+// turned roll and pitch further than the heading.
+//
+// Gyroscope offset. Whenever the board lies still for a second, the mean rate is the gyroscope's offset; it is
+// subtracted from then on and kept in the store, so the next start begins with it.
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -66,6 +72,15 @@ static const float    kDeg         = 57.29577951f;                   // degrees 
 static const uint64_t kMagMaxAgeUs = 100000;  // an older compass reading no longer steers the heading
 static const float    kDtMaxS      = 0.1f;    // a longer gap (or none on the clock) counts as one period
 static const float    kGradMin     = 1e-5f;   // the readings already agree with the estimate: no correction step
+// Still: every sample of a window within 1 ± 0.1 g, every rate within the chip's offset tolerance (±5 °/s) and
+// changing by less than 1 °/s across the window (noise is about 0.1 °/s rms at the 24 Hz low-pass).
+static const float    kStillG      = 0.1f;
+static const float    kStillRate   = 5.0f;
+static const float    kStillSpread = 1.0f;
+static const int      kStillN      = 100;            // samples: a second at the 10 ms poll
+static const float    kOffsetMoved = 0.1f;           // °/s an offset must move before it is stored again …
+static const uint64_t kOffsetGapUs = 600000000;      // … and at most every 10 minutes: the store lives in flash
+static const char     kOffsetKey[] = "gyro_offset";  // float[3], °/s
 
 static float    s_q[4];          // w x y z, body to earth
 static float    s_beta;          // correction step, rad/s
@@ -79,6 +94,13 @@ static uint64_t s_magUs;      // time of s_mag
 static uint64_t s_lastUs;     // time of the last sample fused
 static bool     s_aligned;    // s_q was set from a sample
 static bool     s_headingSet;  // … and its heading from the compass
+static float    s_offset[3];      // gyroscope offset, °/s
+static float    s_offsetKept[3];  // … as the store holds it
+static bool     s_offsetIsKept;   // the store holds one
+static bool     s_offsetWritten;  // this start wrote it, at s_offsetUs
+static uint64_t s_offsetUs;
+static int      s_stillN;  // samples of the still window so far, with their sum and range per axis
+static float    s_stillSum[3], s_stillMin[3], s_stillMax[3];
 
 // ---------------------------------------------------------------- bus
 
@@ -155,10 +177,28 @@ static void advance( const float t_d[4], float t_k ) {
   }
 }
 
-// One Madgwick step. Predict: turn the estimate by the gyroscope's rate (rad/s) over dt. Correct: a fixed step of
-// beta * dt down the normalised gradient of the error between the measured directions (gravity; the compass when t_m)
-// and the ones the estimate expects. The correction looks at the predicted estimate: against the one before the turn,
-// it would push the estimate one sample's rotation ahead whenever the sensor turns.
+// Turns the estimate by t_angle (radians, counter-clockwise seen from above) about the earth's vertical axis: only the
+// heading changes.
+static void turnHeading( float t_angle ) {
+
+  float c = cosf( 0.5f * t_angle ), sz = sinf( 0.5f * t_angle );
+  float w = s_q[0], x = s_q[1], y = s_q[2], z = s_q[3];
+  s_q[0]   = c * w - sz * z;
+  s_q[1]   = c * x - sz * y;
+  s_q[2]   = c * y + sz * x;
+  s_q[3]   = c * z + sz * w;
+  float qn = invNorm( s_q, 4 );
+  for ( int k = 0; k < 4; ++k ) {
+
+    s_q[k] *= qn;
+  }
+}
+
+// One step. Predict: turn the estimate by the gyroscope's rate (rad/s) over dt. Correct the tilt with Madgwick's
+// gravity step: a fixed step of beta * dt down the normalised gradient of the error between measured gravity and the
+// direction the estimate expects. That error does not change when the estimate turns about the vertical, so the step
+// leaves the heading alone. Both corrections look at the predicted estimate: against the one before the turn, they
+// would push it one sample's rotation ahead whenever the sensor turns. Then the compass turns the heading.
 static void fuse( const float t_g[3], const float t_a[3], const float * t_m, float t_dt ) {
 
   float w = s_q[0], x = s_q[1], y = s_q[2], z = s_q[3];
@@ -170,45 +210,40 @@ static void fuse( const float t_g[3], const float t_a[3], const float * t_m, flo
   };
   advance( d, t_dt );
   float an = invNorm( t_a, 3 );
-  if ( !( an > 0.0f ) ) {
+  if ( an > 0.0f ) {  // free fall gives no direction
 
-    return;  // free fall gives no direction
+    w = s_q[0], x = s_q[1], y = s_q[2], z = s_q[3];
+    float ax = t_a[0] * an, ay = t_a[1] * an, az = t_a[2] * an;
+    // Gravity as the estimate expects it (the third row of the rotation) minus the measurement, and J^T f.
+    float f0   = 2.0f * ( x * z - w * y ) - ax;
+    float f1   = 2.0f * ( w * x + y * z ) - ay;
+    float f2   = 1.0f - 2.0f * ( x * x + y * y ) - az;
+    float s[4] = {
+      -2.0f * y * f0 + 2.0f * x * f1,
+      2.0f * z * f0 + 2.0f * w * f1 - 4.0f * x * f2,
+      -2.0f * w * f0 + 2.0f * z * f1 - 4.0f * y * f2,
+      2.0f * x * f0 + 2.0f * y * f1,
+    };
+    // The step has a fixed size: below float noise its direction would be noise too, so it is left out.
+    float sn = invNorm( s, 4 );
+    if ( sn > 0.0f && 1.0f / sn > kGradMin ) {
+
+      advance( s, -s_beta * sn * t_dt );
+    }
   }
-  w = s_q[0], x = s_q[1], y = s_q[2], z = s_q[3];
-  float ax = t_a[0] * an, ay = t_a[1] * an, az = t_a[2] * an;
-  // Gravity as the estimate expects it (the third row of the rotation) minus the measurement, and J^T f.
-  float f0   = 2.0f * ( x * z - w * y ) - ax;
-  float f1   = 2.0f * ( w * x + y * z ) - ay;
-  float f2   = 1.0f - 2.0f * ( x * x + y * y ) - az;
-  float s[4] = {
-    -2.0f * y * f0 + 2.0f * x * f1,
-    2.0f * z * f0 + 2.0f * w * f1 - 4.0f * x * f2,
-    -2.0f * w * f0 + 2.0f * z * f1 - 4.0f * y * f2,
-    2.0f * x * f0 + 2.0f * y * f1,
-  };
-  float mn = t_m ? invNorm( t_m, 3 ) : 0.0f;
-  if ( mn > 0.0f ) {
+  if ( t_m ) {
 
-    float mx = t_m[0] * mn, my = t_m[1] * mn, mz = t_m[2] * mn;
-    // The field in the earth frame; the reference keeps its measured dip: the horizontal part on north, the vertical.
-    float hx = ( 1.0f - 2.0f * ( y * y + z * z ) ) * mx + 2.0f * ( x * y - w * z ) * my + 2.0f * ( x * z + w * y ) * mz;
-    float hy = 2.0f * ( x * y + w * z ) * mx + ( 1.0f - 2.0f * ( x * x + z * z ) ) * my + 2.0f * ( y * z - w * x ) * mz;
-    float hz = 2.0f * ( x * z - w * y ) * mx + 2.0f * ( y * z + w * x ) * my + ( 1.0f - 2.0f * ( x * x + y * y ) ) * mz;
-    float bx = sqrtf( hx * hx + hy * hy ), bz = hz;
-    float f3 = bx * ( 1.0f - 2.0f * ( y * y + z * z ) ) + 2.0f * bz * ( x * z - w * y ) - mx;
-    float f4 = 2.0f * bx * ( x * y - w * z ) + 2.0f * bz * ( w * x + y * z ) - my;
-    float f5 = 2.0f * bx * ( w * y + x * z ) + bz * ( 1.0f - 2.0f * ( x * x + y * y ) ) - mz;
-    s[0] += -2.0f * bz * y * f3 + ( -2.0f * bx * z + 2.0f * bz * x ) * f4 + 2.0f * bx * y * f5;
-    s[1] += 2.0f * bz * z * f3 + ( 2.0f * bx * y + 2.0f * bz * w ) * f4 + ( 2.0f * bx * z - 4.0f * bz * x ) * f5;
-    s[2] += ( -4.0f * bx * y - 2.0f * bz * w ) * f3 + ( 2.0f * bx * x + 2.0f * bz * z ) * f4 +
-            ( 2.0f * bx * w - 4.0f * bz * y ) * f5;
-    s[3] += ( -4.0f * bx * z + 2.0f * bz * x ) * f3 + ( -2.0f * bx * w + 2.0f * bz * y ) * f4 + 2.0f * bx * x * f5;
-  }
-  // The step has a fixed size: below float noise its direction would be noise too, so it is left out.
-  float sn = invNorm( s, 4 );
-  if ( sn > 0.0f && 1.0f / sn > kGradMin ) {
-
-    advance( s, -s_beta * sn * t_dt );
+    // The compass reading in the earth frame: the estimate takes the tilt out. Its level part should point north
+    // (+X); the angle by which it misses is turned out about the vertical, by at most 2 beta dt per sample (the turn
+    // a Madgwick step of beta dt makes, so the heading is pulled back as fast as before) and never past the reading.
+    w = s_q[0], x = s_q[1], y = s_q[2], z = s_q[3];
+    float hx = ( 1.0f - 2.0f * ( y * y + z * z ) ) * t_m[0] + 2.0f * ( x * y - w * z ) * t_m[1] +
+               2.0f * ( x * z + w * y ) * t_m[2];
+    float hy = 2.0f * ( x * y + w * z ) * t_m[0] + ( 1.0f - 2.0f * ( x * x + z * z ) ) * t_m[1] +
+               2.0f * ( y * z - w * x ) * t_m[2];
+    float off  = atan2f( hy, hx );  // north lies this far counter-clockwise of where the estimate expects it
+    float step = 2.0f * s_beta * t_dt;
+    turnHeading( -( off > step ? step : off < -step ? -step : off ) );
   }
 }
 
@@ -243,6 +278,57 @@ static void compass( uint64_t t_now ) {
   s_mag[2]   = -le16( m + 5 ) * kMagUt - s_magOffset[2];
   s_magValid = true;
   s_magUs    = t_now;
+}
+
+// The gyroscope's offset (°/s, from raw rates t_g): a window of kStillN still samples gives their mean. The store
+// gets it when it moved by kOffsetMoved from what the store holds, at most once per kOffsetGapUs of a start.
+static void learnOffset( const float t_a[3], const float t_g[3], uint64_t t_now ) {
+
+  float an    = sqrtf( t_a[0] * t_a[0] + t_a[1] * t_a[1] + t_a[2] * t_a[2] );
+  bool  still = fabsf( an - 1.0f ) < kStillG;
+  for ( int k = 0; k < 3; ++k ) {
+
+    still = still && fabsf( t_g[k] ) < kStillRate;
+    if ( still && 0 == s_stillN ) {
+
+      s_stillSum[k] = 0.0f;
+      s_stillMin[k] = s_stillMax[k] = t_g[k];
+    }
+    if ( still ) {
+
+      s_stillSum[k] += t_g[k];
+      s_stillMin[k] = t_g[k] < s_stillMin[k] ? t_g[k] : s_stillMin[k];
+      s_stillMax[k] = t_g[k] > s_stillMax[k] ? t_g[k] : s_stillMax[k];
+      still         = s_stillMax[k] - s_stillMin[k] < kStillSpread;
+    }
+  }
+  if ( !still ) {
+
+    s_stillN = 0;
+    return;
+  }
+  if ( ++s_stillN < kStillN ) {
+
+    return;
+  }
+  s_stillN   = 0;
+  bool moved = !s_offsetIsKept;
+  for ( int k = 0; k < 3; ++k ) {
+
+    s_offset[k] = s_stillSum[k] / (float)kStillN;
+    moved       = moved || fabsf( s_offset[k] - s_offsetKept[k] ) > kOffsetMoved;
+  }
+  if ( moved && ( !s_offsetWritten || t_now - s_offsetUs >= kOffsetGapUs ) &&
+       CZ_OK == cz_store_set( kOffsetKey, s_offset, sizeof s_offset ) ) {
+
+    for ( int k = 0; k < 3; ++k ) {
+
+      s_offsetKept[k] = s_offset[k];
+    }
+    s_offsetIsKept  = true;
+    s_offsetWritten = true;
+    s_offsetUs      = t_now;
+  }
 }
 
 static void publish( const float t_a[3], const float t_g[3], float t_temp, bool t_compass ) {
@@ -305,8 +391,13 @@ static int sample( void ) {
   float    a[3], g[3], rad[3];
   for ( int k = 0; k < 3; ++k ) {
 
-    a[k]   = be16( d + 2 * k ) / s_accelLsb;
-    g[k]   = be16( d + 6 + 2 * k ) / s_gyroLsb;
+    a[k] = be16( d + 2 * k ) / s_accelLsb;
+    g[k] = be16( d + 6 + 2 * k ) / s_gyroLsb;
+  }
+  learnOffset( a, g, now );
+  for ( int k = 0; k < 3; ++k ) {
+
+    g[k] -= s_offset[k];
     rad[k] = g[k] / kDeg;
   }
   compass( now );
@@ -381,6 +472,20 @@ int drv_init( void ) {
   s_lastUs     = 0;
   s_aligned    = false;
   s_headingSet = false;
+  // The offset of the last start; a value out of range is not one of ours.
+  s_offsetIsKept = (int)sizeof s_offsetKept == cz_store_get( kOffsetKey, s_offsetKept, sizeof s_offsetKept );
+  for ( int k = 0; k < 3; ++k ) {
+
+    s_offsetIsKept = s_offsetIsKept && fabsf( s_offsetKept[k] ) < kStillRate;
+  }
+  for ( int k = 0; k < 3; ++k ) {
+
+    s_offsetKept[k] = s_offsetIsKept ? s_offsetKept[k] : 0.0f;
+    s_offset[k]     = s_offsetKept[k];
+  }
+  s_offsetWritten = false;
+  s_offsetUs      = 0;
+  s_stillN        = 0;
 
   int rc;
   if ( ( rc = bank( 0 ) ) < 0 ) return rc;

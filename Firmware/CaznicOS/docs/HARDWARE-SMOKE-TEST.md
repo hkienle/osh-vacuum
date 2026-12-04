@@ -172,7 +172,11 @@ Only with a PCA9685 servo board (Qwiic, 0x40) and one servo on channel 1, with i
 board on J40 is optional. Nothing here may move unexpectedly: if it does, press STOP and note what happened.
 
 1. *Configuration* tab → On the bus → scan: the PCA9685 appears at 0x40 as *PCA9685 servos*. Add it and connect a
-   constant (90) to *Servo 1*. Do not arm.
+   constant (90) to *Servo 1*. Do not arm. A device at 0x70 in that first scan is the PCA9685 itself: from power-on
+   it also answers its ALLCALL address, until the node's init switches that off. Scan again: 0x70 is gone. With a
+   PCA9546 multiplexer at 0x70 on the same segment, the multiplexer is not recognised while 0x70 has two answers; note
+   whether it is found once the node runs, and set the multiplexer to 0x71 (A0) if not. Power-cycling the servo board
+   brings ALLCALL back.
 2. The node shows *held*; the servo is limp (safe bytes: every channel off). Changing the constant moves nothing.
 3. Arm (Dashboard): the dialog says "Arming lets … the servos move." Confirm: the servo goes to 90°, then follows the
    constant (0 and 180 are the ends; the pulse range is the expert parameters *Pulse at 0°* / *at 180°*).
@@ -239,8 +243,10 @@ from motors and steel; no *ICM-20948* node in the graph:
 
 1. *Drivers* lists *ICM-20948 fusion* as bundled, native. Add it at 0x69: the node is *ok*, the inspector shows
    10 ms, back end native and about 1 ms of import time; a scan now shows 0x0C too (the compass through bypass).
-2. Flat and still: *Roll* and *Pitch* 0 ± 2°, *az* about +1.00 g, *gx*–*gz* within ±2 °/s, *Compass* on, the field
-   25–65 µT in total (central Europe: *mz* about −44 µT, the horizontal part about 20 µT).
+2. Flat and still: *Roll* and *Pitch* 0 ± 2°, *az* about +1.00 g, *Compass* on, the field 25–65 µT in total
+   (central Europe: *mz* about −44 µT, the horizontal part about 20 µT). *gx*–*gz* have the gyroscope's offset
+   subtracted: after a second still they read 0 ± 0.2 °/s. Note what they read in the very first poll (the raw offset
+   before the first start, about 0 once one was stored).
 3. Lift the Y side: *Roll* goes positive (about 90 at 90°). Dip the X side: *Pitch* goes positive.
 4. X arrow to magnetic north (a phone compass): *Heading* about 0/360; 90° clockwise reads about 90. To calibrate,
    set the offsets to 0, turn the board through every direction, and set each offset to the middle of its axis's
@@ -249,7 +255,13 @@ from motors and steel; no *ICM-20948* node in the graph:
    the heading stays within about 1°.
 6. A magnet next to the board: *Compass* goes off, *mx*–*mz* have no value, the heading holds on the gyroscope. Take
    it away: the heading eases back.
-7. Unplug and replug: the node goes *missing* and starts again cleanly.
+7. Bring a steel tool or a magnet slowly closer, without *Compass* going off: the heading swings towards the disturbed
+   reading (at most about 11 °/s at the default *Drift correction*), while *Roll* and *Pitch* stay within 0.5° of
+   their value. Run a motor next to the board for the same check.
+8. Gyroscope offset: keep the magnet close so *Compass* stays off, let the board lie still for 60 s: the heading moves
+   by less than 1°. Turn it by hand to a new heading and put it down: the heading follows the turn and then holds.
+   Restart the node (or the device): *gx*–*gz* read about 0 from the first poll on (the offset came from the store).
+9. Unplug and replug: the node goes *missing* and starts again cleanly.
 
 **BNO085** (Adafruit 4754 at 0x4A, or SparkFun BNO080 at 0x4B; check the address jumper) on Qwiic:
 
@@ -269,3 +281,72 @@ from motors and steel; no *ICM-20948* node in the graph:
    right after a reset. If it comes near the ESP32-S3's SCL timeout, or `timeout` errors appear, the I2C port needs a
    longer `scl_wait_us` (`hal_i2c.c`); try 100 kHz meanwhile.
 
+## 19. J40 modules (SPI and UART)
+
+The bundled J40 drivers (DRIVERS.md "SPI and UART on J40"). None of them has run on hardware yet; their test vectors
+are synthetic. J40 has to be soldered on; all its signals are unprotected 3.3 V logic. Wire with the board off, one
+module at a time: CS IO10 pin 5, SCK IO12 pin 6, MOSI IO11 pin 7, MISO IO13 pin 8, TX0 pin 11, RX0 pin 12, IO2 pin 13.
+Before a driver, try each module with the raw tools (`spi_transfer`, `uart_transfer`; protocol `spi.xfer`,
+`uart.xfer`). A good run is worth keeping as a test vector (`drivers_test` with `as_test_vector`).
+
+**MAX31855** (Adafruit 269) on SPI: Vin to 3V3_EXT, GND, CLK to SCK, DO to MISO, CS to IO10.
+
+1. Nothing plugged in yet: add *MAX31855*. It shows no values and the error "no MAX31855 answers" (MISO is pulled
+   up, so an empty bus reads `FF FF FF FF`). `spi_transfer {r: 4}` reads the same.
+2. Module with a K-type thermocouple: *Temperature* near room temperature, *Board temperature* (Expert) near room
+   temperature too (the chip runs a few degrees warmer). `spi_transfer {r: 4}` gives four bytes that are not all FF.
+3. Polarity: hold the tip in your hand. *Temperature* must rise by a few degrees. If it falls, the leads are swapped
+   (K-type: the yellow lead is + in the US colour code, green in the IEC one).
+4. Pull the thermocouple out: *Probe fault* turns on and *Temperature* has no value; *Board temperature* stays.
+   A grounded-junction probe touching grounded metal reads as a fault too (short to GND).
+5. Pull the whole module out while it runs: within a second the node shows "no MAX31855 answers" and no values,
+   rather than 0 °C or a fault. Plug it back in: values return within about 5 s.
+
+**MH-Z19B** on the UART: Vin to **5V_EXT** (about 60 mA, peaks of 150 mA), GND, the sensor's TX to RX0, its RX to
+TX0. Its UART is 3.3 V logic: never 5 V on RX0.
+
+1. `uart_transfer {baud: 9600, tx: "FF 01 86 00 00 00 00 00 79", rx: 9, timeout_ms: 500}`: an answer of 9 bytes
+   starting `FF 86`, with `timeout` false. `drivers_test {id: "mhz19", polls: 3, trace: true}`: every answer comes
+   within 100 ms of the request (the poll waits no longer; slower answers show as `timeout` errors).
+2. Add *MH-Z19*: the app asks once before it takes the J40 UART. *CO₂* has a value within 2 s. It needs about
+   3 minutes to warm up after power-on: note what it shows meanwhile, and what it settles to (fresh air about
+   400–500 ppm).
+3. Breathe on it: *CO₂* rises within half a minute, and falls again afterwards.
+4. The configuration has no `rail_budget` warning from the sensor: it counts 1 mA against 3V3_EXT.
+5. Unplug its TX line: the node goes *missing* after three polls (about 6 s); plug it back: values return.
+
+**OLED 128×64 on SPI** (SSD1306, e.g. Adafruit 326): VCC to 3V3_EXT, GND, CS to IO10, DC to IO2, CLK/D0 to SCK,
+DATA/D1 to MOSI, RST to an RC reset (10 kΩ to 3.3 V, 1 µF to GND).
+
+1. Modules that do both I2C and SPI choose with solder jumpers on the back (BS0/BS1, or SJ1/SJ2): set them for
+   4-wire SPI first.
+2. Add *OLED 128×64 (SPI)*: the screen shows what the graph sends; *Brightness* changes it live, *Rotate 180°* turns
+   it. Nothing at all: check RST (it must rise after power-on) and the jumpers.
+3. A picture shifted by two columns, with a stripe of noise at one edge: the module has an SH1106 controller (132
+   columns), not an SSD1306; this driver does not fit it. Note it.
+
+**Colour TFT 160×128** (ST7735R, e.g. Adafruit 358): VCC to 3V3_EXT, GND, CS to IO10, D/C to IO2, SCK, MOSI, RST to
+the RC reset, LITE to 3.3 V.
+
+1. Add *Colour TFT 160×128*: white text on black, landscape; *Rotate 180°* turns it. It updates at most 5 times a
+   second.
+2. Edges: the driver draws all 160×128 pixels from column 0, row 0. A one or two pixel stripe of noise at an edge and
+   the picture shifted the other way is a "green tab" panel, whose pixels start one or two in from the controller's
+   origin; note the tab colour on the protective film.
+3. Contrast: white on black should be crisp. Grey or washed out: check LITE is at 3.3 V; black on white or swapped
+   red and blue: a panel variant (note which).
+4. Speckles or wrong colours on flying leads: the bus runs at 12 MHz. Load a copy of the driver with `spi.hz`
+   4 000 000 (Drivers → *Load file*); if that fixes it, the wiring is too long for 12 MHz.
+
+**Modbus relay board** (4 channels, RS-485, 9600 8N1) through an RS-485 adapter on the UART: DI to TX0, RO to RX0,
+DE and RE tied together to IO2 with a pull-down (10 kΩ to GND) so the adapter listens while IO2 floats at reset;
+A and B to the board, the board on its own supply.
+
+1. Raw first, board address 1: `uart_transfer {baud: 9600, rs485: true, tx: "01 01 00 00 00 04 3D C9", rx: 6}`
+   (function 0x01, read coils 0–3) answers `01 01 01 00 51 88` with every relay off. Switch relay 1 alone:
+   `tx: "01 0F 00 00 00 04 01 01 FF 56", rx: 8` (function 0x0F, write coils): relay 1 clicks and the board echoes
+   `01 0F 00 00 00 04 54 08`; `01 0F 00 00 00 04 01 00 3E 96` switches all off again. If relay 1 is not the one that
+   clicks, the board numbers its coils differently from coil 0 = relay 1: note it.
+2. No answer: swap A and B, check the address switches, and that DE/RE go high only while sending.
+3. Add *Modbus relay board* and work through §16 step 7: the relays follow *Relay 1…4* only while armed, and STOP
+   switches every relay off at once.
