@@ -8,7 +8,7 @@
  * configuration itself.
  */
 import type { ConfigDoc, ConfigNode, NodeTypeDescriptor, ParamDesc, ParamValue, SetValues } from '../protocol/messages';
-import { paramVisible, type CatalogIndex } from './catalog';
+import { paramVisible, resolveParam, type CatalogIndex } from './catalog';
 import { sameValue } from './graph';
 import { paramIssue } from './validate';
 
@@ -68,7 +68,7 @@ export function deriveSettings(doc: ConfigDoc, catalog: CatalogIndex, values?: S
     group.fields.push({
       key,
       node: node.id,
-      param,
+      param: resolveParam(param, configured),
       label: pin.label ?? param.name,
       value: set ?? configured[param.id],
       configured: configured[param.id],

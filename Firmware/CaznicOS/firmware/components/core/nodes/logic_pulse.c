@@ -15,6 +15,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Timer pulse",
   "category": "time",
   "summary": "Stays on for a set time after a press.",
+  "search": [ "pulse", "impuls", "one shot", "monoflop", "timer", "nachlauf", "run for" ],
   "inputs": [ { "id": "trigger", "name": "Trigger", "type": "bool" } ],
   "outputs": [
     { "id": "out", "name": "Out", "type": "bool" },

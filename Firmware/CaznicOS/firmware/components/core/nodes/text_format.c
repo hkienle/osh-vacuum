@@ -12,6 +12,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Format text",
   "category": "color_text",
   "summary": "Turns a number into text for a display, e.g. \"{} rpm\".",
+  "search": [ "text", "format", "number to text", "label", "display", "anzeige", "string" ],
   "inputs": [ { "id": "value", "name": "Value", "type": "num" } ],
   "outputs": [ { "id": "text", "name": "Text", "type": "text" } ],
   "params": [

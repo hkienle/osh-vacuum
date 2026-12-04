@@ -13,6 +13,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Edge",
   "category": "logic",
   "summary": "Gives a short pulse when a signal turns on, turns off, or either.",
+  "search": [ "edge", "flanke", "rising", "falling", "steigend", "fallend", "change", "pulse", "trigger" ],
   "inputs": [ { "id": "in", "name": "In", "type": "bool" } ],
   "outputs": [
     { "id": "rise", "name": "Turned on", "type": "bool", "pulse": true },

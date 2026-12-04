@@ -66,7 +66,15 @@ export function fitsFilter(descriptor: NodeTypeDescriptor, filter: PortFilter | 
     : descriptor.outputs.some((p) => typesCompatible(p.type, filter.type));
 }
 
-/** Types matching a search, by name first, then type id, summary and category. Expert-only types need Expert. */
+/** A search word matches from its start ("wenn" for "we"), or anywhere once the query has three letters. */
+function matchesWord(word: string, q: string): boolean {
+  return word.startsWith(q) || (q.length >= 3 && word.includes(q));
+}
+
+/**
+ * Types matching a search, by name first, then type id and search words, then summary and category. Expert-only types
+ * need Expert.
+ */
 export function searchTypes(catalog: CatalogIndex, query: string, expert: boolean, filter: PortFilter | null = null): NodeTypeDescriptor[] {
   const q = query.trim().toLowerCase();
   const score = (d: NodeTypeDescriptor): number => {
@@ -74,6 +82,7 @@ export function searchTypes(catalog: CatalogIndex, query: string, expert: boolea
     if (d.name.toLowerCase().startsWith(q)) return 4;
     if (d.name.toLowerCase().includes(q)) return 3;
     if (d.type.toLowerCase().includes(q)) return 2;
+    if ((d.search ?? []).some((word) => matchesWord(word.toLowerCase(), q))) return 2;
     return `${d.summary} ${CATEGORY_LABEL[d.category]}`.toLowerCase().includes(q) ? 1 : 0;
   };
   return catalog.descriptors

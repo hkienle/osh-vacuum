@@ -1,6 +1,7 @@
 // nodes.c – Registration of the native node types of node_list.def and helpers shared by node files.
 #include "nodes/nodes.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "graph/catalog.h"
@@ -46,4 +47,15 @@ int nodeEnumIndex( const node_ctx_t * t_n, const char * t_id, const char * const
     }
   }
   return t_def;
+}
+
+bool nodeNewConfig( char * t_seen, const node_ctx_t * t_n ) {
+
+  const char * id = t_n->cfgId && t_n->cfgId[0] ? t_n->cfgId : "-";  // "-": a graph without an id
+  if ( 0 == strcmp( t_seen, id ) ) {
+
+    return false;
+  }
+  snprintf( t_seen, kCfgIdMax + 1, "%s", id );
+  return true;
 }

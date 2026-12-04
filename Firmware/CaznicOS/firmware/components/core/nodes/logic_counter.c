@@ -15,6 +15,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Counter",
   "category": "logic",
   "summary": "Counts up and down in steps on each press.",
+  "search": [ "counter", "zähler", "count", "zählen", "up down", "plus minus" ],
   "inputs": [
     { "id": "up", "name": "Up", "type": "bool" },
     { "id": "down", "name": "Down", "type": "bool" },

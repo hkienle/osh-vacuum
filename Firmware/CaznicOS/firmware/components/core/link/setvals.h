@@ -1,6 +1,7 @@
 // setvals.h – Loads and stores the layers of graph/layers.h (proposal §5, PLAN §3.6) and answers values.* and hw.*:
 //
 // - /sys/hardware.json: the hardware profile, {"<type>.<param>": value}.
+// - /sys/remember.json: the values Remember and Timer keep, {"<config>.<node>": value} (services/remember.h).
 // - /cfg/<id>.values.json: the set values of configuration <id>, {"<node>.<param>": value}. Set values belong to a
 //   configuration: activating another one loads its own; Apply (cfg.save) keeps those that still fit and drops the
 //   rest; a preview runs with the set values of the active configuration.
@@ -38,7 +39,11 @@ cJSON * setvalsKeep( const char * t_text, size_t t_len, const char * t_id, bool 
 void setvalsRename( const char * t_from, const char * t_to );
 void setvalsDelete( const char * t_id );
 
-// Link task, every step: stores and applies the values the device menu confirmed (graph/menu.h).
+// Link task, every step: stores and applies the values the device menu confirmed (graph/menu.h), and stores the
+// values Remember and Timer keep (services/remember.h, /sys/remember.json) at most every 10 s while they changed.
 void setvalsStep( void );
+
+// Stores the kept values now, if they changed (before sleep or a reboot).
+void setvalsFlush( void );
 
 // The commands values.get, values.set, values.reset, hw.get and hw.set are g_cmdValues (link/cmds.h).

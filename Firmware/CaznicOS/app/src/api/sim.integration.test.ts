@@ -70,6 +70,14 @@ async function liveValue(port: string): Promise<unknown> {
   return (values as Record<string, unknown>)[port];
 }
 
+/** Waits until the device runs `port` of the working graph (an edit reaches it a moment later). */
+async function untilRunning(port: string): Promise<void> {
+  await until(() => liveValue(port).then(
+    () => true,
+    () => false,
+  ));
+}
+
 describe('app against the simulated device', () => {
   it('connects: handshake, the device catalog and the running graph', () => {
     const state = getState();
@@ -96,6 +104,21 @@ describe('app against the simulated device', () => {
     await until(async () => Number(await liveValue('motor.level')) > 0);
     await run('live.button_up', { button: 'trig' });
     await until(async () => Number(await liveValue('motor.level')) === 0);
+  });
+
+  it('holds a dashboard button while pressed and changes a dashboard choice as a set value', async () => {
+    const { id: button } = await run('graph.add_node', { type: 'ctl_button' });
+    await untilRunning(`${button}.down`);
+    await run('live.control_down', { node: button });
+    await until(async () => (await liveValue(`${button}.down`)) === true);
+    await run('live.control_up', { node: button });
+    await until(async () => (await liveValue(`${button}.down`)) === false);
+    const { id: choice } = await run('graph.add_node', { type: 'ctl_choice' });
+    await untilRunning(`${choice}.text`);
+    await until(async () => (await liveValue(`${choice}.text`)) === 'Eco');
+    await run('settings.set', { values: { [`${choice}.value`]: 2 } });
+    await until(async () => (await liveValue(`${choice}.text`)) === 'Turbo');
+    expect(getState().graph.doc.nodes.find((n) => n.id === choice)?.params?.value).toBeUndefined();
   });
 
   it('stores a new configuration on the device and switches between configurations', async () => {

@@ -1,5 +1,6 @@
 .sliderRow {
   display: flex;
+  flex-wrap: wrap;  /* too narrow for both: the number goes below the slider */
   align-items: center;
   gap: var(--s3);
   flex: 1;

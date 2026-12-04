@@ -19,6 +19,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Oscillator",
   "category": "time",
   "summary": "A number that swings up and down by itself, e.g. for a breathing light.",
+  "search": [ "oscillator", "blink", "blinken", "flash", "clock", "takt", "sine", "wave", "breathe", "atmen" ],
   "outputs": [
     { "id": "out", "name": "Out", "type": "num", "widget": "spark" },
     { "id": "square", "name": "Square", "type": "bool", "info": "On during the first half of each period." }

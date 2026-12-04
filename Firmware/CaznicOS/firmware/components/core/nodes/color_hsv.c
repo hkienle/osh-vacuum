@@ -11,6 +11,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "HSV color",
   "category": "color_text",
   "summary": "Makes a color from hue, saturation and brightness.",
+  "search": [ "hsv", "hue", "farbton", "rainbow", "regenbogen", "color wheel", "farbe" ],
   "inputs": [
     { "id": "hue", "name": "Hue", "type": "num", "unit": "°", "range": [ 0, 360 ], "default": 0 },
     { "id": "saturation", "name": "Saturation", "type": "num", "unit": "%", "range": [ 0, 100 ], "default": 100 },

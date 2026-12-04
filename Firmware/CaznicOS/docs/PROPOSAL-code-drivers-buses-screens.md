@@ -1,7 +1,7 @@
 # Proposal: custom blocks, SPI and UART, display screens, logic blocks, settings, editor handling
 
 **Status:** v2 approved 2026-12-04; built milestone by milestone (§6). Done: M17 set values and settings, M18 screens
-and the device menu.
+and the device menu, M19 logic blocks and search words.
 
 **What v2 changes:**
 - It folds in Fable's review of v1: blockers B1–B3, important I1–I7, and the proposed cuts.

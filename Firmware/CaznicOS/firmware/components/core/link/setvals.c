@@ -15,16 +15,20 @@
 #include "graph/menu.h"
 #include "graph/params.h"
 #include "graph/runtime.h"
+#include "hal/hal.h"
 #include "link/cmds.h"
 #include "link/configs.h"
+#include "services/remember.h"
 #include "services/storage.h"
 
 #define kHardwareDir  "/sys"
 #define kHardwareName "hardware"
+#define kRememberName "remember"
 
 enum { kLayerFileMax = 8192, kWhyMax = 96, kValuesNameMax = kCfgIdMax + 8 };
 
 static char m_owner[kCfgIdMax + 1];  // configuration whose set values are loaded
+static uint32_t m_rememberAtMs;  // when the kept values were last stored
 
 // ---------------------------------------------------------------- files
 
@@ -84,7 +88,11 @@ void setvalsInit( void ) {
 
   layersInit();
   layersSetHardware( readObject( kHardwareDir, kHardwareName ) );
-  m_owner[0] = 0;
+  m_owner[0]     = 0;
+  cJSON * kept   = readObject( kHardwareDir, kRememberName );
+  rememberLoad( kept );
+  cJSON_Delete( kept );
+  m_rememberAtMs = halNowMs();
 }
 
 void setvalsUse( const char * t_id ) {
@@ -306,6 +314,10 @@ cJSON * setvalsKeep( const char * t_text, size_t t_len, const char * t_id, bool 
 
 void setvalsRename( const char * t_from, const char * t_to ) {
 
+  runtimeLock();
+  rememberRename( t_from, t_to );
+  runtimeUnlock();
+
   char from[kValuesNameMax];
   valuesName( from, t_from );
   cJSON * values = readObject( kStorageCfgDir, from );
@@ -321,6 +333,10 @@ void setvalsRename( const char * t_from, const char * t_to ) {
 }
 
 void setvalsDelete( const char * t_id ) {
+
+  runtimeLock();
+  rememberRename( t_id, NULL );
+  runtimeUnlock();
 
   char name[kValuesNameMax];
   valuesName( name, t_id );
@@ -505,6 +521,26 @@ static void menuValue( const menu_set_t * t_set ) {
   postValues( "values" );
 }
 
+// Stores the values Remember and Timer keep (services/remember.h): at most every kRememberEveryMs, or now.
+static void storeRemembered( bool t_now ) {
+
+  uint32_t now = halNowMs();
+  runtimeLock();
+  bool    due  = rememberChanged() && ( t_now || now - m_rememberAtMs >= kRememberEveryMs );
+  cJSON * kept = due ? rememberTake() : NULL;
+  runtimeUnlock();
+  if ( !kept ) {
+
+    return;
+  }
+  m_rememberAtMs = now;
+  if ( ERR_OK != writeObject( kHardwareDir, kRememberName, kept ) ) {
+
+    logWrite( HAL_LOG_WARN, "The remembered values could not be stored" );
+  }
+  cJSON_Delete( kept );
+}
+
 void setvalsStep( void ) {
 
   menu_set_t set;
@@ -515,11 +551,14 @@ void setvalsStep( void ) {
     runtimeUnlock();
     if ( !have ) {
 
-      return;
+      break;
     }
     menuValue( &set );
   }
+  storeRemembered( false );
 }
+
+void setvalsFlush( void ) { storeRemembered( true ); }
 
 static err_t cmdHwGet( proto_req_t * t_req ) {
 

@@ -43,6 +43,7 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 | `id` | yes | `[a-z][a-z0-9_]{1,23}`, equal to the file name. The node type is `drv:<id>`. |
 | `version` | yes | Semantic version (`1.2.0`, `1.3.0-beta.1`). Bump it with every change. |
 | `name` · `summary` | yes | Shown in the palette: name ≤ 24 characters, one functional line ≤ 60 characters. |
+| `search` | | Up to 16 more words the block search finds the driver by, English and German (`["co2", "air quality", "luftqualität"]`), each ≤ 32 characters. |
 | `category` | yes | `sensor`, `input`, `display`, `light` or `io` (the palette groups all drivers under "Devices"). |
 | `vendor` · `links` | | Free text; `links: { "product": url, "datasheet": url }`. |
 | `i2c` | yes | `addr`: selectable addresses as strings (`"0x44"`), the first is the default, at most 8. `aux`: further fixed addresses the device occupies (at most 4, claimed as resources). `speed`: highest bus clock the device supports (100 000 – 1 000 000 Hz, default 400 000; the bus runs at the slowest device of the graph). `current_ma`: typical supply current for the rail budget. `0x45` (the on-board current sensor) is never allowed. |

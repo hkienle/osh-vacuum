@@ -20,6 +20,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Compare",
   "category": "logic",
   "summary": "True when A compares to B as chosen, e.g. temperature below 35.",
+  "search": [ "compare", "vergleich", "if", "wenn", "greater", "größer", "less", "kleiner", "equal", "gleich", "threshold", "schwelle" ],
   "info": "Hysteresis stops the result from flickering when A hovers around B: it only changes once A has crossed B by half the hysteresis.",
   "inputs": [
     { "id": "a", "name": "A", "type": "num" },

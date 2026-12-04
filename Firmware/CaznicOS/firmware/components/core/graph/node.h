@@ -130,6 +130,7 @@ struct node_ctx {
   const node_type_t *     type;
   const node_desc_t *     desc;
   const char *            id;
+  const char *            cfgId;     // id of the configuration the node belongs to (values kept per configuration)
   uint16_t                index;     // position in the configuration
   value_t *               out;       // desc->outCount output slots
   char **                 outText;   // buffer per output (text outputs only, else NULL)

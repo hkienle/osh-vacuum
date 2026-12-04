@@ -262,3 +262,33 @@ size_t valueTextToUtf8( const char * t_in, char * t_out, size_t t_size ) {
   }
   return n;
 }
+
+int valueListItem( const char * t_list, int t_k, int t_max, char * t_out, size_t t_size ) {
+
+  int count = 0;
+  if ( t_size ) {
+
+    t_out[0] = '\0';
+  }
+  for ( const char * p = t_list ? t_list : ""; *p && count < t_max; ++count ) {
+
+    const char * end = strchr( p, ',' );
+    size_t       len = end ? (size_t)( end - p ) : strlen( p );
+    const char * a   = p;
+    while ( len && ' ' == *a ) {
+
+      a++;
+      len--;
+    }
+    while ( len && ' ' == a[len - 1] ) {
+
+      len--;
+    }
+    if ( count == t_k && t_size ) {
+
+      snprintf( t_out, t_size, "%.*s", (int)len, a );
+    }
+    p = end ? end + 1 : p + strlen( p );
+  }
+  return count;
+}

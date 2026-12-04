@@ -79,6 +79,12 @@ export const ParamDesc = z.looseObject({
   live: z.boolean().optional(),
   show_if: ShowIf.optional(),
   max_len: z.number().int().optional(),
+  /** Its range, step and unit are the values of these parameters of the node (the dashboard slider). */
+  range_from: z
+    .object({ min: z.string().optional(), max: z.string().optional(), step: z.string().optional(), unit: z.string().optional() })
+    .optional(),
+  /** Its values 0, 1, … pick the entries of this comma-separated text parameter (the dashboard choice). */
+  labels_from: z.string().optional(),
 });
 export type ParamDesc = z.infer<typeof ParamDesc>;
 
@@ -107,6 +113,8 @@ export const NodeTypeDescriptor = z.looseObject({
   category: NodeCategory,
   summary: z.string(),
   info: z.string().optional(),
+  /** More words the block search finds it by (English and German). */
+  search: z.array(z.string()).optional(),
   expert: z.boolean().optional(),
   source: z.enum(['native', 'driver']),
   driver: DriverInfo.optional(),

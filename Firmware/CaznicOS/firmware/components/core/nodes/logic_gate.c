@@ -9,6 +9,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Gate",
   "category": "logic",
   "summary": "Lets a number through while Open is on; otherwise outputs the closed value.",
+  "search": [ "gate", "enable", "freigabe", "block", "sperren", "allow", "only when", "nur wenn" ],
   "inputs": [
     { "id": "in", "name": "In", "type": "num" },
     { "id": "open", "name": "Open", "type": "bool", "default": true }

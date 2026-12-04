@@ -12,6 +12,7 @@
 #include "graph/runtime.h"
 #include "graph/validate.h"
 #include "nodes/nodes.h"
+#include "services/remember.h"
 #include "test_env.h"
 
 enum { kProblemCap = 64, kSticky = 8 };
@@ -39,7 +40,13 @@ void graphEnvSetUp( void ) {
   m_liveAtStart = memLiveBlocks();
   graphEnvPrepare();
   catalogInit();
-  TEST_ASSERT_EQUAL_INT_MESSAGE( 0, nodesRegister( &m_problems ), m_problems.count ? m_problems.items[0].msg : "?" );
+  rememberInit();  // kept values survive graphEnvSingle (a restart), not the next test
+  int failed = nodesRegister( &m_problems );
+  for ( int k = 0; k < m_problems.count; ++k ) {
+
+    printf( "descriptor problem: %s %s\n", m_problems.items[k].path, m_problems.items[k].msg );
+  }
+  TEST_ASSERT_EQUAL_INT_MESSAGE( 0, failed, m_problems.count ? m_problems.items[0].msg : "?" );
   runtimeInit();
 }
 

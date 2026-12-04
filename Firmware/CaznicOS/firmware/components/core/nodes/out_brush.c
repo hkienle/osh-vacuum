@@ -10,6 +10,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Brush",
   "category": "output",
   "summary": "Switches the brush motor on J22 on and off.",
+  "search": [ "brush", "bürste", "roller", "walze", "motor" ],
   "inputs": [ { "id": "on", "name": "On", "type": "bool", "default": false } ],
   "resources": [ "brush" ]
 } );

@@ -8,6 +8,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Fallback",
   "category": "logic",
   "summary": "Replaces a missing value, e.g. a sensor that sees nothing, with a fixed number.",
+  "search": [ "fallback", "default", "ersatz", "invalid", "ungültig", "missing", "sensor lost" ],
   "inputs": [ { "id": "in", "name": "In", "type": "num" } ],
   "outputs": [
     { "id": "out", "name": "Out", "type": "num" },

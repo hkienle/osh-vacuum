@@ -18,6 +18,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Accumulate",
   "category": "math",
   "summary": "Turns the steps of a rotary encoder into a level that stays within limits.",
+  "search": [ "accumulate", "sum", "summe", "integrate", "integral", "total", "energy", "energie" ],
   "inputs": [
     { "id": "in", "name": "In", "type": "num" },
     { "id": "reset", "name": "Reset", "type": "bool" }

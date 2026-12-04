@@ -8,6 +8,7 @@ static const char kNumDescriptor[] = CZ_JSON( {
   "name": "Number",
   "category": "constant",
   "summary": "A fixed number you can change in the settings.",
+  "search": [ "number", "zahl", "constant", "konstante", "value", "wert", "fixed" ],
   "outputs": [ { "id": "out", "name": "Value", "type": "num" } ],
   "params": [
     { "id": "value", "name": "Value", "type": "num", "default": 0, "setting": true },
@@ -19,6 +20,7 @@ static const char kBoolDescriptor[] = CZ_JSON( {
   "name": "On/Off",
   "category": "constant",
   "summary": "A fixed on/off value you can change in the settings.",
+  "search": [ "on off", "an aus", "constant", "konstante", "bool", "flag", "variable", "true", "false" ],
   "outputs": [ { "id": "out", "name": "Value", "type": "bool" } ],
   "params": [ { "id": "value", "name": "On", "type": "bool", "default": false, "setting": true } ]
 } );
@@ -27,6 +29,7 @@ static const char kColorDescriptor[] = CZ_JSON( {
   "name": "Color",
   "category": "constant",
   "summary": "A fixed color you can change in the settings.",
+  "search": [ "color", "farbe", "constant", "konstante", "rgb", "hex" ],
   "outputs": [ { "id": "out", "name": "Color", "type": "color", "widget": "color" } ],
   "params": [ { "id": "value", "name": "Color", "type": "color", "default": "#FF5A00", "setting": true } ]
 } );
@@ -35,6 +38,7 @@ static const char kTextDescriptor[] = CZ_JSON( {
   "name": "Text",
   "category": "constant",
   "summary": "A fixed text, e.g. a label for a display.",
+  "search": [ "text", "string", "constant", "konstante", "label", "word", "wort" ],
   "outputs": [ { "id": "out", "name": "Text", "type": "text" } ],
   "params": [ { "id": "value", "name": "Text", "type": "text", "default": "", "setting": true } ]
 } );

@@ -22,6 +22,12 @@
     },
     "name": { "type": "string", "minLength": 1, "maxLength": 24 },
     "summary": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "search": {
+      "description": "More words the block search finds the driver by (English and German).",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 32 },
+      "maxItems": 16
+    },
     "category": { "enum": ["sensor", "input", "display", "light", "io"] },
     "vendor": { "type": "string", "maxLength": 40 },
     "links": {

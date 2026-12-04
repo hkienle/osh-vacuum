@@ -15,6 +15,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Button",
   "category": "input",
   "summary": "One of the buttons on the board: TRIG, PLUS or MINUS.",
+  "search": [ "button", "taste", "knopf", "press", "drücken", "trigger", "plus", "minus", "click", "long press" ],
   "info": "Also pressed by the virtual buttons on the dashboard. A press is accepted after 20 ms.",
   "outputs": [
     { "id": "down", "name": "Down", "type": "bool", "widget": "toggle", "info": "True while the button is held." },

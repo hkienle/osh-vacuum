@@ -16,6 +16,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Logic",
   "category": "logic",
   "summary": "Combines up to four on/off signals: and, or, xor, nand, nor.",
+  "search": [ "and", "or", "und", "oder", "xor", "both", "beide", "either", "boolean" ],
   "info": "Only connected inputs count. An input without a valid value counts as off.",
   "inputs": [
     { "id": "a", "name": "A", "type": "bool" }, { "id": "b", "name": "B", "type": "bool" },

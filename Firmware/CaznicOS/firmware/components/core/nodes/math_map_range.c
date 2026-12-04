@@ -19,6 +19,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Map range",
   "category": "math",
   "summary": "Rescales a number from one range to another, e.g. a distance of 180 to 30 mm to a speed of 0 to 100 %.",
+  "search": [ "map", "scale", "skalieren", "convert", "umrechnen", "range", "percent", "prozent", "linear" ],
   "info": "If In min is greater than In max the direction is reversed. Ease starts and ends gently; exponential starts slowly and rises steeply.",
   "inputs": [ { "id": "in", "name": "In", "type": "num" } ],
   "outputs": [ { "id": "out", "name": "Out", "type": "num" } ],

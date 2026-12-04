@@ -10,7 +10,7 @@ import { act } from '../../api';
 import { getState, useStore } from '../../state/store';
 import { useLiveValue } from '../../state/live';
 import { findNode, isPinned, sameValue } from '../../model/graph';
-import { paramVisible } from '../../model/catalog';
+import { paramVisible, resolveParam } from '../../model/catalog';
 import { setValueOf } from '../../model/settings';
 import { formatValue } from '../../api/names';
 import type { ConfigNode, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc, SetValues } from '../../protocol/messages';
@@ -213,8 +213,9 @@ function ModuleParams({ node, descriptor }: { node: ConfigNode; descriptor: Node
   const advanced = expert ? visible.filter((p) => p.expert) : [];
   if (main.length + advanced.length === 0) return null;
 
-  const field = (param: ParamDesc) =>
-    param.hardware ? (
+  const field = (raw: ParamDesc) => {
+    const param = resolveParam(raw, values);
+    return param.hardware ? (
       <HardwareParam key={param.id} node={node} param={param} value={values[param.id]} />
     ) : (
       <ParamField
@@ -229,6 +230,7 @@ function ModuleParams({ node, descriptor }: { node: ConfigNode; descriptor: Node
         {...setValueProps(node.id, param, values[param.id], isPinned(doc, node.id, param.id) ? setValues : undefined, canReset)}
       />
     );
+  };
 
   return (
     <>

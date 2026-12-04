@@ -17,6 +17,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Expression",
   "category": "math",
   "summary": "Computes a formula from up to four numbers, e.g. a * 2 + b.",
+  "search": [ "expression", "formula", "formel", "calc", "rechnen", "code", "script", "custom" ],
   "info": "Inputs are a, b, c and d. Operators + - * / % and comparisons, functions such as min, max, clamp, abs, round, sqrt, pow, sin, cos; cond ? x : y.",
   "expert": true,
   "inputs": [

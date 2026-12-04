@@ -8,6 +8,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Not",
   "category": "logic",
   "summary": "Turns on into off and off into on.",
+  "search": [ "not", "nicht", "invert", "umkehren", "negate", "opposite" ],
   "inputs": [ { "id": "in", "name": "In", "type": "bool" } ],
   "outputs": [ { "id": "out", "name": "Out", "type": "bool" } ]
 } );

@@ -9,6 +9,7 @@ static const char kSelectDescriptor[] = CZ_JSON( {
   "name": "Switch",
   "category": "logic",
   "summary": "Chooses between two numbers: A while the condition is on, otherwise B.",
+  "search": [ "switch", "umschalter", "select", "choose", "if", "wenn", "else", "sonst", "either" ],
   "inputs": [
     { "id": "cond", "name": "Condition", "type": "bool" },
     { "id": "a", "name": "A (on)", "type": "num", "param": "a" },
@@ -25,6 +26,7 @@ static const char kColorDescriptor[] = CZ_JSON( {
   "name": "Color switch",
   "category": "color_text",
   "summary": "Chooses between two colors: A while the condition is on, otherwise B.",
+  "search": [ "switch", "umschalter", "select", "choose", "if", "wenn", "else", "sonst", "color", "farbe" ],
   "inputs": [
     { "id": "cond", "name": "Condition", "type": "bool" },
     { "id": "a", "name": "A (on)", "type": "color", "param": "a" },
@@ -41,6 +43,7 @@ static const char kTextDescriptor[] = CZ_JSON( {
   "name": "Text switch",
   "category": "color_text",
   "summary": "Chooses between two texts: A while the condition is on, otherwise B.",
+  "search": [ "switch", "umschalter", "select", "choose", "if", "wenn", "else", "sonst", "text" ],
   "inputs": [ { "id": "cond", "name": "Condition", "type": "bool" } ],
   "outputs": [ { "id": "text", "name": "Text", "type": "text" } ],
   "params": [

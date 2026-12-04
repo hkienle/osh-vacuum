@@ -16,6 +16,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Deadband",
   "category": "math",
   "summary": "Ignores small changes, e.g. the jitter of a slider.",
+  "search": [ "deadband", "totzone", "dead zone", "noise", "rauschen", "threshold" ],
   "inputs": [ { "id": "in", "name": "In", "type": "num" } ],
   "outputs": [ { "id": "out", "name": "Out", "type": "num" } ],
   "params": [ { "id": "width", "name": "Width", "type": "num", "default": 1, "min": 0 } ]

@@ -10,6 +10,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Board temperature",
   "category": "input",
   "summary": "Temperature of the processor on the board.",
+  "search": [ "temperature", "temperatur", "chip", "board", "overheat", "hitze" ],
   "info": "Reads a few degrees above the air around the board. Above 95 °C the motor stops for protection.",
   "outputs": [
     { "id": "temperature", "name": "Temperature", "type": "num", "unit": "°C", "decimals": 0, "range": [ 0, 100 ],

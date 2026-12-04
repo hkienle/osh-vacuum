@@ -14,6 +14,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Toggle",
   "category": "logic",
   "summary": "Switches on and off with each press, e.g. a button that starts and stops the motor.",
+  "search": [ "toggle", "umschalten", "latch", "flip-flop", "flipflop", "on off", "an aus", "set reset", "state", "memory" ],
   "inputs": [
     { "id": "trigger", "name": "Trigger", "type": "bool" },
     { "id": "set", "name": "Set", "type": "bool" },

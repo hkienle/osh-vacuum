@@ -318,3 +318,40 @@
   border-radius: 50%;
   background: var(--matrix-off);
 }
+
+/* control: the dashboard button, held while pressed */
+.holdButton {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--frame);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  transition:
+    background var(--t-fast),
+    transform var(--t-fast);
+}
+
+.holdButton:disabled {
+  cursor: not-allowed;
+  color: var(--text-faint);
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.holdButton[data-lit='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  transform: translateY(1px);
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+}

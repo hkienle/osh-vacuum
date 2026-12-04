@@ -10,6 +10,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Clamp",
   "category": "math",
   "summary": "Keeps a number between a minimum and a maximum.",
+  "search": [ "clamp", "limit", "begrenzen", "min", "max", "range", "bereich" ],
   "inputs": [ { "id": "in", "name": "In", "type": "num" } ],
   "outputs": [ { "id": "out", "name": "Out", "type": "num" } ],
   "params": [

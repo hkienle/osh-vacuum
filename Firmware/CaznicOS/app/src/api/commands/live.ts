@@ -8,7 +8,10 @@ import { AppError } from '../../protocol/errors';
 import type { PortValue } from '../../protocol/messages';
 
 const ButtonInput = z.string().regex(/^[a-z0-9_]+$/).describe('Hardware button: "trig", "plus" or "minus"');
+const NodeId = z.string().regex(/^[a-z][a-z0-9_]{0,15}$/).describe('Module id');
 const WATCH_MAX_SAMPLES = 50;
+/** The longest a dashboard button stays pressed: a lost release must not hold it for ever. */
+const CONTROL_HOLD_MAX_MS = 60_000;
 
 interface WatchStats {
   min: number | null;
@@ -119,6 +122,36 @@ export const liveCommands = {
     readOnly: true,
     run: async (_ctx, input) => {
       await releaseButton(input.button);
+      return {};
+    },
+  }),
+
+  controlDown: defineCommand({
+    name: 'live.control_down',
+    title: 'Hold a dashboard button',
+    description: 'Holds a Dashboard button block pressed (its Press input) until live.control_up, at most a minute.',
+    input: z.object({ node: NodeId }),
+    needs: 'control',
+    mcp: false,
+    log: 'never',
+    readOnly: true,
+    run: async (_ctx, input) => {
+      await overridePort(`${input.node}.press`, true, CONTROL_HOLD_MAX_MS);
+      return {};
+    },
+  }),
+
+  controlUp: defineCommand({
+    name: 'live.control_up',
+    title: 'Release a dashboard button',
+    description: 'Releases a Dashboard button block held with live.control_down.',
+    input: z.object({ node: NodeId }),
+    needs: 'none',
+    mcp: false,
+    log: 'never',
+    readOnly: true,
+    run: async (_ctx, input) => {
+      await clearOverrides(`${input.node}.press`);
       return {};
     },
   }),

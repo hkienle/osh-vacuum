@@ -11,6 +11,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Temperature probe",
   "category": "input",
   "summary": "Temperature from an NTC probe plugged into J53, e.g. on the motor.",
+  "search": [ "temperature", "temperatur", "ntc", "probe", "fühler", "overheat", "hitze" ],
   "info": "Invalid when no probe is connected. The over-temperature protection uses the same reading.",
   "outputs": [
     { "id": "temperature", "name": "Temperature", "type": "num", "unit": "°C", "decimals": 1, "range": [ 0, 100 ],

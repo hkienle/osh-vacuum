@@ -172,3 +172,35 @@ export function formatAddr(addr: number): string {
 export function paramVisible(param: ParamDesc, values: Record<string, ParamValue>): boolean {
   return portShown(param, values);
 }
+
+/**
+ * A parameter as the node's other parameters shape it: `range_from` takes its range, step and unit from their values
+ * (the dashboard slider), `labels_from` turns its number into a choice of a comma-separated list's entries (the
+ * dashboard choice). Other parameters come back as they are.
+ */
+export function resolveParam(param: ParamDesc, values: Record<string, ParamValue>): ParamDesc {
+  let out = param;
+  const from = param.range_from;
+  if (from) {
+    const num = (id?: string) => (id && typeof values[id] === 'number' ? (values[id] as number) : undefined);
+    const text = (id?: string) => (id && typeof values[id] === 'string' ? (values[id] as string) : undefined);
+    out = { ...out, min: num(from.min) ?? out.min, max: num(from.max) ?? out.max, step: num(from.step) ?? out.step, unit: text(from.unit) ?? out.unit };
+  }
+  if (param.labels_from) {
+    const labels = listItems(String(values[param.labels_from] ?? ''));
+    if (labels.length > 0) out = { ...out, type: 'enum', options: labels.map((label, v) => ({ v, label: label || `Option ${v + 1}` })) };
+  }
+  return out;
+}
+
+/** Entries of a comma-separated list, trimmed, at most `max` (as the firmware's valueListItem). */
+export function listItems(list: string, max = 8): string[] {
+  const out: string[] = [];
+  let rest = list;
+  while (rest.length > 0 && out.length < max) {
+    const comma = rest.indexOf(',');
+    out.push((comma < 0 ? rest : rest.slice(0, comma)).trim());
+    rest = comma < 0 ? '' : rest.slice(comma + 1);
+  }
+  return out;
+}

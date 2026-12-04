@@ -18,6 +18,7 @@ import { SparkWidget } from './spark';
 import { ImuWidget } from './imu';
 import { TouchpadWidget } from './touchpad';
 import { DisplayWidget } from './display';
+import { ControlWidget } from './control';
 
 export interface CompositeProps {
   card: ModuleCard;
@@ -40,4 +41,5 @@ export const COMPOSITE_COMPONENTS: Record<CompositeWidget, ComponentType<Composi
   imu: ImuWidget,
   touchpad: TouchpadWidget,
   display: DisplayWidget,
+  control: ControlWidget,
 };

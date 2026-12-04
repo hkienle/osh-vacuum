@@ -15,6 +15,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Motor",
   "category": "output",
   "summary": "The vacuum motor on J20, controlled through the signal on J61.",
+  "search": [ "motor", "fan", "lüfter", "suction", "saugen", "speed", "drehzahl", "power", "esc" ],
   "info": "Runs while Enable is on and Speed is above 0. The motor starts smoothly and coasts down before it is switched off.",
   "wide": true,
   "inputs": [

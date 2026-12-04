@@ -18,6 +18,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Smooth",
   "category": "math",
   "summary": "Evens out a jumpy number, e.g. a noisy sensor.",
+  "search": [ "smooth", "glätten", "filter", "average", "mittelwert", "noise", "rauschen", "low pass", "tiefpass" ],
   "info": "Larger times give a calmer but slower result. A short dropout of the input is bridged for half a second.",
   "inputs": [ { "id": "in", "name": "In", "type": "num" } ],
   "outputs": [ { "id": "out", "name": "Out", "type": "num" } ],

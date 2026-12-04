@@ -10,7 +10,7 @@ import { getState, useStore } from '../../state/store';
 import { useLiveValue } from '../../state/live';
 import { act } from '../../api';
 import { findNode } from '../../model/graph';
-import { nodeTitle, paramVisible } from '../../model/catalog';
+import { nodeTitle, paramVisible, resolveParam } from '../../model/catalog';
 import { typesCompatible, visiblePorts } from '../../model/ports';
 import type { ConfigNode, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc, PortType } from '../../protocol/messages';
 import { Badge, Tooltip } from '../components';
@@ -299,7 +299,7 @@ function InlineFields({ nodeId, params, values }: { nodeId: string; params: Para
         <label key={param.id} className={s.inlineField}>
           <span className={s.inlineLabel}>{param.name}</span>
           <ParamControl
-            param={param}
+            param={resolveParam(param, values)}
             value={values[param.id]}
             size="s"
             onChange={(value) => void act('graph.set_params', { node: nodeId, params: { [param.id]: value } })}

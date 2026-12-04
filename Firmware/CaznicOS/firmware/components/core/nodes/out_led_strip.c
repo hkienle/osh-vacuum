@@ -13,6 +13,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "LED strip",
   "category": "output",
   "summary": "Shows a level or a color on WS2812 LEDs connected to J60.",
+  "search": [ "led", "light", "licht", "strip", "ring", "color", "farbe", "lamp", "rgb", "neopixel" ],
   "info": "Several LED strip modules can share one strip if their pixel ranges do not overlap. The strip current is limited to 1 A.",
   "inputs": [
     { "id": "level", "name": "Level", "type": "num", "unit": "%", "range": [ 0, 100 ], "default": 100 },

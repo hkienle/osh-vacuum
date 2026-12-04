@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "base/log.h"
+#include "link/setvals.h"
 #include "services/battery.h"
 #include "services/brush.h"
 #include "services/buttons.h"
@@ -111,6 +112,7 @@ static void enterSleep( void ) {
 
   logWrite( HAL_LOG_INFO, "Going to sleep" );
   halOutputsKill();
+  setvalsFlush();
   batteryShutdown();
   railsInit();  // all rails off
   halStatLed( false );
@@ -145,6 +147,7 @@ static void runRequest( uint32_t t_now, bool t_txIdle ) {
     return;
   }
   halOutputsKill();
+  setvalsFlush();
   halReset( m_resetMode );
 }
 

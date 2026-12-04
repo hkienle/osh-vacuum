@@ -17,6 +17,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Ramp",
   "category": "math",
   "summary": "Lets a number change only gradually, e.g. a soft start.",
+  "search": [ "ramp", "rampe", "soft start", "sanftanlauf", "slew", "gradual", "fade" ],
   "inputs": [ { "id": "in", "name": "In", "type": "num" } ],
   "outputs": [ { "id": "out", "name": "Out", "type": "num" } ],
   "params": [

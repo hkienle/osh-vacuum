@@ -114,6 +114,7 @@ static void allocNode( graph_t * t_g, uint16_t t_k ) {
   n->type                   = e->vt;
   n->desc                   = &e->desc;
   n->id                     = c->id;
+  n->cfgId                  = t_g->cfg->id;
   n->index                  = t_k;
   n->status                 = NODE_OK;
   allocPorts( &t_g->arena, n );

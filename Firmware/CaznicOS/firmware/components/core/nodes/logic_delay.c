@@ -15,6 +15,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Delay",
   "category": "time",
   "summary": "Switches on and off later than its input, e.g. lets the brush run on for a moment.",
+  "search": [ "delay", "verzögerung", "wait", "warten", "debounce", "entprellen", "timer" ],
   "inputs": [ { "id": "in", "name": "In", "type": "bool" } ],
   "outputs": [ { "id": "out", "name": "Out", "type": "bool" } ],
   "params": [

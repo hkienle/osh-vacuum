@@ -404,6 +404,84 @@ static void test_stored_configurations_hand_their_facts_to_the_profile( void ) {
   TEST_ASSERT_EQUAL_size_t( 12, halHostBoard()->ledCount );
 }
 
+// ---------------------------------------------------------------- kept values (Remember, Timer)
+
+// PLUS and MINUS step the stage; Remember keeps it and sets it again after switching on.
+static const char kKeep[] =
+  "{'caznic':1,'id':'keep','name':'Keep','nodes':["
+  "{'id':'up','type':'button','params':{'button':'plus'}},{'id':'dn','type':'button','params':{'button':'minus'}},"
+  "{'id':'lv','type':'levels'},{'id':'r','type':'remember'}],"
+  "'links':[['up.pressed','lv.up'],['dn.pressed','lv.down'],['lv.index','r.in'],['r.out','lv.set']]}";
+
+static void press( hal_button_t t_btn ) {
+
+  harnessButton( t_btn, true );
+  harnessRun( 50 );
+  harnessButton( t_btn, false );
+  harnessRun( 50 );
+}
+
+static void test_kept_values_survive_power_off_once_stored( void ) {
+
+  control();
+  cJSON_Delete( withDoc( "{'cmd':'cfg.write','x':%u,'activate':true}", kKeep ) );
+  harnessRun( 20 );
+  press( BTN_PLUS );
+  GRAPH_EXPECT( "lv.index", "1" );
+  simDeviceReboot();  // a power cut within 10 s of the change: not stored yet
+  harnessRun( 20 );
+  GRAPH_EXPECT( "lv.index", "0" );
+  harnessRun( 20000 );  // a stable run clears the boot-loop counter
+  press( BTN_PLUS );
+  press( BTN_PLUS );
+  harnessRun( 10000 );  // stored within 10 s
+  simDeviceReboot();
+  harnessRun( 20 );
+  GRAPH_EXPECT( "lv.index", "2" );
+  GRAPH_EXPECT( "lv.value", "100" );
+}
+
+static void test_reboot_and_sleep_store_kept_values_at_once( void ) {
+
+  control();
+  cJSON_Delete( withDoc( "{'cmd':'cfg.write','x':%u,'activate':true}", kKeep ) );
+  harnessRun( 20 );
+  press( BTN_PLUS );
+  ok( "{'cmd':'sys.reboot'}" );
+  harnessRun( 600 );
+  TEST_ASSERT_EQUAL( 1, halHostBoard()->resetRequests );
+  GRAPH_EXPECT( "lv.index", "1" );
+  harnessRun( 20000 );  // a stable run clears the boot-loop counter
+  press( BTN_PLUS );
+  control();
+  ok( "{'cmd':'sys.sleep'}" );
+  harnessRun( 600 );
+  TEST_ASSERT_TRUE( simDeviceAsleep() );
+  press( BTN_TRIG );  // wakes: a fresh boot
+  harnessRun( 100 );
+  TEST_ASSERT_FALSE( simDeviceAsleep() );
+  GRAPH_EXPECT( "lv.index", "2" );
+}
+
+static void test_kept_values_follow_their_configuration( void ) {
+
+  control();
+  cJSON_Delete( withDoc( "{'cmd':'cfg.write','x':%u,'activate':true}", kKeep ) );
+  harnessRun( 20 );
+  press( BTN_PLUS );
+  ok( "{'cmd':'cfg.activate','id':'default'}" );
+  harnessRun( 20 );
+  ok( "{'cmd':'cfg.rename','id':'keep','name':'Kept','new_id':'kept'}" );
+  ok( "{'cmd':'cfg.activate','id':'kept'}" );
+  harnessRun( 20 );
+  GRAPH_EXPECT( "lv.index", "1" );  // renamed with its kept value
+  ok( "{'cmd':'cfg.activate','id':'default'}" );
+  ok( "{'cmd':'cfg.delete','id':'kept'}" );
+  cJSON_Delete( withDoc( "{'cmd':'cfg.write','x':%u,'activate':true}", kKeep ) );
+  harnessRun( 20 );
+  GRAPH_EXPECT( "lv.index", "0" );  // the deleted configuration's value went with it
+}
+
 int main( void ) {
 
   UNITY_BEGIN();
@@ -421,5 +499,8 @@ int main( void ) {
   RUN_TEST( test_hardware_profile_applies_and_survives_a_reset );
   RUN_TEST( test_hardware_profile_refuses_what_does_not_fit );
   RUN_TEST( test_stored_configurations_hand_their_facts_to_the_profile );
+  RUN_TEST( test_kept_values_survive_power_off_once_stored );
+  RUN_TEST( test_reboot_and_sleep_store_kept_values_at_once );
+  RUN_TEST( test_kept_values_follow_their_configuration );
   return UNITY_END();
 }

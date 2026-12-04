@@ -225,6 +225,41 @@ static void test_the_configuration_turns_it_off_or_chooses_the_display( void ) {
   TEST_ASSERT_FALSE( menuOpen() );
 }
 
+// The dashboard choice shows its options and steps through them; the slider uses its own range, step and unit.
+static void test_controls_show_options_and_their_range( void ) {
+
+  graphEnvLoad( HEAD "'nodes':[{'id':'mode','type':'ctl_choice','params':{'value':2}},"
+                     "{'id':'bright','type':'ctl_slider','params':{'value':75,'min':10,'max':80,'step':5}},"
+                     "{'id':'d','type':'drv:ssd1306_128x64'}],'links':[],"
+                     "'settings':[{'node':'mode','param':'value','label':'Mode'},{'node':'bright','param':'value'}]}" );
+  chord();
+  TEST_ASSERT_TRUE( menuOpen() );
+  TEST_ASSERT_EQUAL_STRING( "Turbo", view( "d" )->menu.rows[0].value );
+  click( BTN_TRIG );
+  click( BTN_PLUS );  // past the last option: the first
+  TEST_ASSERT_EQUAL_STRING( "Eco", view( "d" )->menu.rows[0].value );
+  click( BTN_PLUS );
+  TEST_ASSERT_EQUAL_STRING( "Normal", view( "d" )->menu.rows[0].value );
+  click( BTN_TRIG );
+  menu_set_t set;
+  TEST_ASSERT_TRUE( menuTakeSet( &set ) );
+  TEST_ASSERT_EQUAL_STRING( "mode.value", set.key );
+  TEST_ASSERT_EQUAL_UINT8( MENU_SET_NUM, set.kind );
+  TEST_ASSERT_EQUAL_FLOAT( 1, set.num );
+  click( BTN_MINUS );
+  TEST_ASSERT_EQUAL_STRING( "Value", view( "d" )->menu.rows[1].label );
+  TEST_ASSERT_EQUAL_STRING( "75 %", view( "d" )->menu.rows[1].value );
+  click( BTN_TRIG );
+  click( BTN_PLUS );
+  click( BTN_PLUS );  // limited to the slider's maximum
+  TEST_ASSERT_EQUAL_STRING( "80 %", view( "d" )->menu.rows[1].value );
+  click( BTN_MINUS );
+  click( BTN_TRIG );
+  TEST_ASSERT_TRUE( menuTakeSet( &set ) );
+  TEST_ASSERT_EQUAL_STRING( "bright.value", set.key );
+  TEST_ASSERT_EQUAL_FLOAT( 75, set.num );
+}
+
 int main( void ) {
 
   UNITY_BEGIN();
@@ -232,5 +267,6 @@ int main( void ) {
   RUN_TEST( test_keys_edit_a_setting_and_hand_it_to_the_link_task );
   RUN_TEST( test_close_and_idle );
   RUN_TEST( test_the_configuration_turns_it_off_or_chooses_the_display );
+  RUN_TEST( test_controls_show_options_and_their_range );
   return UNITY_END();
 }

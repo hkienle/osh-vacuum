@@ -12,6 +12,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Sample & hold",
   "category": "logic",
   "summary": "Follows a number and freezes it while Hold is on.",
+  "search": [ "hold", "halten", "sample", "freeze", "einfrieren", "latch", "snapshot" ],
   "inputs": [
     { "id": "in", "name": "In", "type": "num" },
     { "id": "hold", "name": "Hold", "type": "bool" }

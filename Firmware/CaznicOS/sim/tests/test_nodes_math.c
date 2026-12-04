@@ -133,6 +133,75 @@ static void test_expression( void ) {
   GRAPH_RUN( def );
 }
 
+static void test_pid( void ) {
+
+  graphEnvSingle( "pid", "{'kp':2}" );  // 0 … 100
+  static const node_step_t p[] = {
+    { "setpoint=50 measured=40", 1, "out=20 error=10" },
+    { "measured=60", 1, "out=0 error=-10" },  // limited
+    { "measured=null", 1, "out=0 error=null" },
+    { "measured=45 enable=false", 1, "out=0 error=5" },  // off: Output when off
+    { "enable=true", 1, "out=10" },
+  };
+  GRAPH_RUN( p );
+  graphEnvSingle( "pid", "{'kp':0,'ki':10}" );  // 10 · error · 10 ms per tick
+  static const node_step_t i[] = {
+    { "setpoint=10 measured=0", 1, "out=1" },
+    { "", 9, "out=10" },
+    { "", 200, "out=100" },
+    { "measured=20", 1, "out=99" },  // the integral stopped at the limit (anti-windup)
+    { "enable=false", 1, "out=0" },
+    { "enable=true measured=0", 1, "out=1" },  // switching off cleared the integral
+  };
+  GRAPH_RUN( i );
+  graphEnvSingle( "pid", "{'kp':0,'kd':0.1,'out_min':-100}" );
+  static const node_step_t d[] = {
+    { "measured=1", 1, "out=-10" },  // −Kd · d(measured)/dt
+    { "", 1, "out=0" },
+    { "setpoint=50", 1, "out=0" },   // no kick when the setpoint jumps
+  };
+  GRAPH_RUN( d );
+  graphEnvSingle( "pid", "{'kp':1,'reverse':true,'off_value':5}" );
+  static const node_step_t rev[] = {
+    { "setpoint=20 measured=30", 1, "out=10 error=-10" },  // cooling: above the setpoint drives the output up
+    { "measured=10", 1, "out=0" },
+    { "enable=false", 1, "out=5" },
+  };
+  GRAPH_RUN( rev );
+}
+
+static void test_rate( void ) {
+
+  graphEnvSingle( "rate", "{'smooth':0}" );
+  static const node_step_t steps[] = {
+    { "value=1", 1, "rate=100" },  // +1 in 10 ms
+    { "", 1, "rate=0" },
+    { "value=null", 1, "rate=null" },
+    { "value=5", 1, "rate=0" },  // starts again
+    { "value=4.9", 1, "rate=-10" },
+  };
+  GRAPH_RUN( steps );
+  graphEnvSingle( "rate", "{'smooth':0.09}" );  // 10 ms / (90 ms + 10 ms) of each new reading
+  static const node_step_t smooth[] = { { "value=1", 1, "rate=10" }, { "", 1, "rate=9" } };
+  GRAPH_RUN( smooth );
+}
+
+static void test_peak( void ) {
+
+  graphEnvSingle( "peak", NULL );
+  static const node_step_t high[] = {
+    { "value=5", 1, "peak=5" },
+    { "value=3", 1, "peak=5" },
+    { "value=null", 1, "peak=5" },  // invalid readings are skipped
+    { "reset=true value=2", 1, "peak=2" },
+    { "value=4", 1, "peak=4" },  // reset is an edge
+  };
+  GRAPH_RUN( high );
+  graphEnvSingle( "peak", "{'mode':'min'}" );
+  static const node_step_t low[] = { { "value=-2", 1, "peak=-2" }, { "value=3", 1, "peak=-2" } };
+  GRAPH_RUN( low );
+}
+
 int main( void ) {
 
   UNITY_BEGIN();
@@ -144,5 +213,8 @@ int main( void ) {
   RUN_TEST( test_deadband );
   RUN_TEST( test_accumulate );
   RUN_TEST( test_expression );
+  RUN_TEST( test_pid );
+  RUN_TEST( test_rate );
+  RUN_TEST( test_peak );
   return UNITY_END();
 }

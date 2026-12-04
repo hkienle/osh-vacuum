@@ -64,3 +64,7 @@ size_t valueTextFromUtf8( const char * t_in, char * t_out, size_t t_size );
 
 // Internal text → UTF-8 (kTextDegree → "°"). Returns the number of bytes written.
 size_t valueTextToUtf8( const char * t_in, char * t_out, size_t t_size );
+
+// Entry t_k (from 0) of a comma-separated list such as "Eco, Normal, Turbo", trimmed, into t_out ("" when there is
+// none; t_k < 0 copies nothing). Returns the number of entries, at most t_max.
+int valueListItem( const char * t_list, int t_k, int t_max, char * t_out, size_t t_size );

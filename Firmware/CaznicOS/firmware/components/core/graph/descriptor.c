@@ -14,8 +14,8 @@ const char * const g_nodeCategories[kCategoryCount] = { "input", "output", "devi
                                                         "math",  "time",   "color_text", "constant" };
 
 // Units of PLAN §4.2 (UTF-8).
-static const char * const kUnits[] = { "V", "A",  "W", "°C", "rpm", "mm", "lx", "hPa",  "g",
-                                       "°/s", "µT", "°", "s",  "ms",  "Hz", "%",  "steps" };
+static const char * const kUnits[] = { "V",  "A", "W", "°C", "rpm", "mm", "lx", "hPa", "g",     "°/s",
+                                       "µT", "°", "s", "ms", "h",   "Hz", "%",  "1/s", "steps" };
 
 typedef struct {
   problems_t * problems;
@@ -47,6 +47,24 @@ static void optional( check_t * t_c, const cJSON * t_obj, const char * t_key, co
     snprintf( path, sizeof path, "%s/%s", t_path, t_key );
     fail( t_c, path, "%s must be %s", t_key, t_what );
   }
+}
+
+// Search words (`search`): a list of short texts.
+static cJSON_bool isWordList( const cJSON * const t_v ) {
+
+  if ( !cJSON_IsArray( t_v ) ) {
+
+    return false;
+  }
+  const cJSON * w;
+  cJSON_ArrayForEach( w, t_v ) {
+
+    if ( !cJSON_IsString( w ) || !w->valuestring[0] || strlen( w->valuestring ) > 32 ) {
+
+      return false;
+    }
+  }
+  return true;
 }
 
 bool descriptorUnitKnown( const char * t_unit ) {
@@ -98,6 +116,7 @@ static void checkHeader( check_t * t_c, const cJSON * t_j, node_desc_t * t_d ) {
   optional( t_c, t_j, "info", "", cJSON_IsString, "a string" );
   optional( t_c, t_j, "expert", "", cJSON_IsBool, "true or false" );
   optional( t_c, t_j, "wide", "", cJSON_IsBool, "true or false" );
+  optional( t_c, t_j, "search", "", isWordList, "a list of words (1 to 32 characters)" );
   const cJSON * dash = jsonGet( t_j, "dashboard" );
   if ( dash && !cJSON_IsString( jsonGet( dash, "widget" ) ) ) {
 

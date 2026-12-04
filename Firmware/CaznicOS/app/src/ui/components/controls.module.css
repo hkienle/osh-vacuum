@@ -127,7 +127,7 @@
   text-transform: none;
 }
 
-.segment:hover:not(:disabled) {
+.segment:hover:not(:disabled):not([data-active='true']) {
   color: var(--text);
 }
 

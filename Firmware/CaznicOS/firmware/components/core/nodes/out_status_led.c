@@ -8,6 +8,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Status LED",
   "category": "output",
   "summary": "The small STAT LED on the board.",
+  "search": [ "status", "led", "indicator", "anzeige", "light" ],
   "info": "Without this module the LED shows the system state: on = running, slow blink = safe mode, two short blinks = fault.",
   "inputs": [ { "id": "on", "name": "On", "type": "bool", "default": false } ],
   "params": [

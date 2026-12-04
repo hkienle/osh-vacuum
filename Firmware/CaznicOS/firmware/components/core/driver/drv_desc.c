@@ -318,6 +318,7 @@ static cJSON * describe( const cJSON * t_root, const drv_model_t * t_m ) {
   cJSON_AddStringToObject( d, "category", "device" );
   copyIf( d, t_root, "summary" );
   copyIf( d, t_root, "info" );
+  copyIf( d, t_root, "search" );
   copyIf( d, t_root, "expert" );
   jsonAdd( d, "driver", driverBlock( t_root, t_m ) );
   cJSON * inputs = t_m->isDisplay ? displayInputs( t_m ) : cJSON_Duplicate( jsonGet( t_root, "inputs" ), true );

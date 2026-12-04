@@ -466,6 +466,7 @@ which matters because the battery can be pulled at any time.
 /drv/<id>.json        drivers installed at runtime (bundled drivers live in the firmware image, read-only)
 /sys/settings.json    device settings: name, protection limits, power, Bluetooth mode (§3.8, §6.5)
 /sys/hardware.json    the hardware profile ("My vacuum"): {"<type>.<param>": value} (§4.7.1)
+/sys/remember.json    values Remember and Timer keep through power-off: {"<config>.<node>": number} (§4.7.1)
 ```
 
 Rules: every write is atomic (temp file + rename). The built-in `default` configuration and the bundled drivers are
@@ -640,7 +641,7 @@ Invalid stays invalid through a conversion; as text it renders `--`.
 - **Control levels are percent, 0–100** (`unit: "%"`): motor speed, LED level, brightness. Chosen over 0–1 because
   users type and read these numbers.
 - Physical values use SI-style units from a fixed list: `V`, `A`, `W`, `°C`, `rpm`, `mm`, `lx`, `hPa`, `g`, `°/s`,
-  `µT`, `°`, `s`, `ms`, `Hz`, `%`, `steps`, or none.
+  `µT`, `°`, `s`, `ms`, `h`, `Hz`, `%`, `1/s`, `steps`, or none.
 - Links never rescale. When the user connects an output whose range differs from the input's range (e.g. `0–1023` →
   `0–100 %`), the editor offers **Insert Map Range**, pre-filled from both port ranges, as a one-click action on the wire.
 
@@ -696,7 +697,9 @@ checks it against the same rules as driver-generated descriptors.
 
 Categories as shown in the palette: **Inputs**, **Outputs**, **Qwiic devices** (drivers, §5), **Logic**, **Math**,
 **Time**, **Color & Text**, **Constants**. `D` = default. Parameters marked **S** are pinned to the Settings tab by
-default when the node is added. Nodes marked **E** appear only in Expert mode.
+default when the node is added. Nodes marked **E** appear only in Expert mode. Every descriptor lists `search` words,
+English and German ("wenn", "merken", "blinken"), that the block search finds it by (M19). docs/NODES.md is the
+generated full list.
 
 #### Inputs (on-board)
 
@@ -706,7 +709,11 @@ default when the node is added. Nodes marked **E** appear only in Expert mode.
 | `battery` · Battery | `voltage` V · `current` A · `power` W · `percent` % · `on_battery` bool | `cells` auto \| 3…7 (D auto) · `cell_empty_v` 3.3 · `cell_full_v` 4.2 | INA237 at 20 Hz. Current is motor + brush only (hardware). `percent` is a resting-voltage estimate, low-pass 5 s, frozen while current > 2 A. `on_battery` false when voltage < 2 V (USB only); then `voltage`, `percent` invalid. Resource `battery`. |
 | `ntc` · Temperature probe | `temperature` °C | `r25_ohm` 10000 · `beta` 3950 | External NTC on J53. Invalid when open or shorted. Resource `ntc`. |
 | `chip_temp` · Board temperature | `temperature` °C | – | ESP32 internal sensor. |
-| `device` · Device status | `fault` bool · `linked` bool · `uptime` s | – | `fault`: a protection is active. `linked`: an app is connected. |
+| `device` · Device status | `fault` bool · `linked` bool · `uptime` s · `start` pulse | – | `fault`: a protection is active. `linked`: an app is connected. `start`: one pulse after switching on and after another configuration starts (as the Start block). |
+| `ctl_switch` · Dashboard switch | `on` bool | `value` false **S** | An on/off switch on the dashboard, in Settings and in the device menu (M19). Its value is a setting: changing it is a set value (§4.7.1). |
+| `ctl_slider` · Dashboard slider | `value` num | `value` 50 **S** · `min` 0 · `max` 100 · `step` 1 · `unit` "%" | A slider; `value` takes its range, step and unit from the other parameters (`range_from`), in the app and the device menu. |
+| `ctl_choice` · Dashboard choice | `index` num · `text` text | `value` 0 **S** · `options` "Eco, Normal, Turbo" | Up to eight options; `value` picks one (`labels_from`: the app and the menu show the option names). |
+| `ctl_button` · Dashboard button | `down` bool · `pressed` pulse | – | Input `press` (**E**): the dashboard holds it on while the button is pressed (`live.control_down`), or it is wired. |
 
 The motor's tacho is an output port of the `motor` node (one physical resource, one node).
 
@@ -741,7 +748,12 @@ Resource `i2c:<mux_ch>:<addr>`.
 | `toggle` · Toggle | `trigger` bool · `set` bool · `reset` bool | `state` bool | `start` false | Flips on each rising edge of `trigger`. `set` / `reset` force the state (reset wins). This is the "motor enable flipped by a button press" node. |
 | `edge` · Edge | `in` bool | `rise` pulse · `fall` pulse · `change` pulse | – | |
 | `counter` · Counter | `up` bool · `down` bool · `reset` bool | `value` num | `min` 0 · `max` 100 · `step` 10 **S** · `start` 0 · `wrap` false | Steps on rising edges. |
-| `levels` · Levels | `up` bool · `down` bool · `reset` bool | `value` num · `index` num | `levels` [30, 60, 100] **S** (1–8 numbers) · `start` 0 (index) · `wrap` false | Steps through a list of values on rising edges; the PLUS/MINUS speed-stage node. |
+| `levels` · Levels | `up` bool · `down` bool · `reset` bool · `set` num | `value` num · `index` num | `levels` [30, 60, 100] **S** (1–8 numbers) · `start` 0 (index) · `wrap` false | Steps through a list of values on rising edges; the PLUS/MINUS speed-stage node. A connected `set` jumps to that stage whenever its rounded value changes (Remember → `set` starts at the last stage). |
+| `if_num` · If / else if | `c1`…`c4` bool · `v1`…`v4` num (param) · `else` num (param) | `out` num · `which` num (**E**) | `count` 1–4 (D 2) · `v1`…`v4` · `else` 0 | The first condition that is on gives its value, else `else`. Only the chosen value must be valid. |
+| `choose_num` · Choose by number | `index` num · `v0`…`v7` num (param) | `out` num | `count` 2–8 (D 3) · `v0`…`v7` | The rounded index, limited to the values in use, picks a value; an invalid index gives invalid. |
+| `in_range` · In range | `value` num · `min` · `max` num (param) | `in` bool | `min` 10 · `max` 45 · `hysteresis` 0 (**E**) | On while `min ≤ value ≤ max`; with hysteresis it turns on `h/2` inside and off `h/2` outside. |
+| `changed` · Changed | `value` num | `changed` pulse · `last` num (**E**) | `step` 1 | A pulse when the value moved at least `step` from the last pulse (0: any change), and when it becomes valid. |
+| `remember` · Remember | `in` num | `out` num | `start` 0 | Keeps the last valid input through power-off (§4.7.1), one tick later like Previous value, so it may close a loop without one. |
 | `hold` · Sample & hold | `in` num · `hold` bool | `out` num | – | Follows `in`; freezes while `hold` is true. |
 | `fallback` · Fallback | `in` num | `out` num · `valid` bool | `value` 0 | Outputs `in` when valid, otherwise `value`. `out` is always valid. |
 | `previous` · Previous value | `in` num | `out` num | `start` 0 | Last tick's input. Required in every feedback loop. **E** |
@@ -758,6 +770,9 @@ Resource `i2c:<mux_ch>:<addr>`.
 | `deadband` · Deadband | `in` num | `out` num | `width` 1 | Output changes only when the input moved more than `width` from the last output (noisy sliders). |
 | `accumulate` · Accumulate | `in` num · `reset` bool | `value` num | `gain` 1 · `min` 0 · `max` 100 · `start` 0 **S** | Adds `gain ×` each change of `in` to `value`, clamped. Turns an endless encoder position into a bounded level without a dead zone. |
 | `expression` · Expression | `a` `b` `c` `d` num | `out` num | `expr` "a" | Formula in the driver expression language (§5.5) over the inputs. **E** |
+| `pid` · PID | `setpoint` num (param) · `measured` num · `enable` bool (true) | `out` num · `error` num | `kp` 1 · `ki` 0 · `kd` 0 · `out_min` 0 · `out_max` 100 · `off_value` 0 · `reverse` false | Derivative on the measurement, anti-windup by conditional integration; off or invalid gives `off_value` and clears the integral. **E** |
+| `rate` · Rate of change | `value` num | `rate` num/s | `smooth` 0.2 s | Change per second, smoothed. **E** |
+| `peak` · Peak hold | `value` num · `reset` bool | `peak` num | `mode` max \| min | Highest (lowest) value since the last rising `reset`. **E** |
 
 #### Time
 
@@ -766,6 +781,8 @@ Resource `i2c:<mux_ch>:<addr>`.
 | `delay` · Delay | `in` bool | `out` bool | `on_ms` 0 · `off_ms` 0 **S** | Output turns on after `in` was true for `on_ms`, off after false for `off_ms` (run-on time for the brush). |
 | `pulse` · Timer pulse | `trigger` bool | `out` bool · `remaining` s | `duration_ms` 1000 **S** · `retrigger` true | True for `duration_ms` after a rising edge. |
 | `oscillator` · Oscillator | – | `out` num · `square` bool | `wave` sine \| triangle \| saw \| square · `period_s` 1 · `min` 0 · `max` 100 | Free running; for breathing and blinking. |
+| `timer` · Timer | `run` bool · `reset` bool | `run_s` s · `total_s` s · `total_h` h · `running` bool (**E**) | `keep` true | Counts while `run` is on: this run (held after it stops) and the total since the last reset. With `keep` the total survives power-off (kept every full minute, when a run stops and on reset). |
+| `sequence` · Sequence | `start` bool · `stop` bool | `value` num · `running` bool · `step` num (**E**) · `done` pulse | `count` 1–8 · `loop` false · `idle` 0 · `v1`/`t1` … `v8`/`t8` | A rising `start` runs the steps from 1, each value for its time; `stop` ends it; `done` after the last step (not with `loop`). |
 
 #### Color & Text
 
@@ -776,6 +793,8 @@ Resource `i2c:<mux_ch>:<addr>`.
 | `select_color` · Color switch | `cond` bool · `a` color (param) · `b` color (param) | `color` color | `a` #FF5A00 · `b` #000000 | |
 | `format` · Format text | `value` num | `text` text | `template` "{}" · `decimals` 0 | `{}` is replaced by the value; e.g. `{} rpm`. Invalid renders `--`. |
 | `select_text` · Text switch | `cond` bool | `text` text | `a` "ON" · `b` "OFF" | |
+| `if_color` · `if_text` | as `if_num`, with colors or texts | `color` / `text` · `which` | as `if_num` | |
+| `choose_color` · `choose_text` | as `choose_num`, with colors or texts | `color` / `text` | as `choose_num` | |
 
 #### Constants
 
@@ -785,6 +804,7 @@ Resource `i2c:<mux_ch>:<addr>`.
 | `const_bool` · On/Off | `out` bool | `value` false **S** |
 | `const_color` · Color | `out` color | `value` #FF5A00 **S** |
 | `const_text` · Text | `out` text | `value` "" **S** |
+| `start` · Start | `start` pulse | – (one pulse after switching on and after another configuration loads; edits of the running one give none) |
 
 **Parameter types** (shared by native nodes and drivers): `num` (`min`, `max`, `step`, `unit`), `bool`, `enum`
 (`options: [{v, label}]`), `color`, `text` (≤ 32 chars), `num_list` (1–8 numbers), `addr` (I2C address from the driver's
@@ -872,6 +892,13 @@ the profile if the profile has none for that parameter, and is removed from the 
 A differing value stays as that configuration's override (the app reports it as a warning, rule
 `hardware_override`). The built-in default configuration carries no hardware values. Commands: `values.*`, `hw.*`
 (PROTOCOL.md "Settings").
+
+**Kept values (M19).** *Remember* and *Timer* keep a number through power-off in `/sys/remember.json`, keyed
+`"<config>.<node>"` (at most 32, `services/remember.c`), so each configuration keeps its own. They are not parameters
+and never touch the document. The link task writes changes at most every 10 s, and at once before deep sleep and a
+restart; a power cut loses at most the last 10 s. Renaming a configuration takes its kept values along, deleting it
+deletes them. Nodes carried into another configuration by a hot swap load that configuration's value
+(`nodeNewConfig`).
 
 ### 4.8 Default configuration (`configs/default.json`, built into the firmware)
 

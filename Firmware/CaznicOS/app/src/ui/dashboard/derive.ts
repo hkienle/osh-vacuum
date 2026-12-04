@@ -13,7 +13,7 @@ import { visiblePorts } from '../../model/ports';
 export const PORT_WIDGETS = ['value', 'bar', 'gauge', 'thermo', 'slider', 'dial', 'toggle', 'touch', 'color', 'spark'] as const;
 export type PortWidget = (typeof PORT_WIDGETS)[number];
 
-export const COMPOSITE_WIDGETS = ['imu', 'touchpad', 'display'] as const;
+export const COMPOSITE_WIDGETS = ['imu', 'touchpad', 'display', 'control'] as const;
 export type CompositeWidget = (typeof COMPOSITE_WIDGETS)[number];
 
 /** Node types shown in the live column or the controls bar instead of as a card. */
@@ -78,10 +78,15 @@ function cardFor(node: ConfigNode, shown: NodeTypeDescriptor, descriptor: NodeTy
     title: catalog.title(node),
     type: node.type,
     address: addressOf(node, descriptor, catalog),
-    size: composite?.widget === 'display' || ports.length > 2 ? 2 : 1,
+    size: composite?.widget === 'display' || ports.length > 2 || hasSlider(composite, descriptor) ? 2 : 1,
     composite,
     ports,
   };
+}
+
+/** A dashboard slider gets a wide card, so it is easy to drag. */
+function hasSlider(composite: Composite | null, descriptor: NodeTypeDescriptor): boolean {
+  return composite?.widget === 'control' && descriptor.params.some((p) => p.setting && p.range_from);
 }
 
 function compositeFor(node: ConfigNode, descriptor: NodeTypeDescriptor): Composite | null {

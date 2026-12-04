@@ -19,6 +19,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Math",
   "category": "math",
   "summary": "Adds, subtracts, multiplies, divides or compares two numbers.",
+  "search": [ "math", "add", "plus", "subtract", "minus", "multiply", "mal", "divide", "geteilt", "rechnen", "calculate" ],
   "inputs": [
     { "id": "a", "name": "A", "type": "num" },
     { "id": "b", "name": "B", "type": "num", "param": "b" }

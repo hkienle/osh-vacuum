@@ -5,6 +5,18 @@
     "name": "Button",
     "category": "input",
     "summary": "One of the buttons on the board: TRIG, PLUS or MINUS.",
+    "search": [
+      "button",
+      "taste",
+      "knopf",
+      "press",
+      "drücken",
+      "trigger",
+      "plus",
+      "minus",
+      "click",
+      "long press"
+    ],
     "info": "Also pressed by the virtual buttons on the dashboard. A press is accepted after 20 ms.",
     "outputs": [
       {
@@ -87,6 +99,16 @@
     "name": "Battery",
     "category": "input",
     "summary": "Battery voltage, motor current and an estimate of the remaining charge.",
+    "search": [
+      "battery",
+      "akku",
+      "batterie",
+      "voltage",
+      "spannung",
+      "charge",
+      "ladung",
+      "level"
+    ],
     "info": "Measured by the current sensor on the board. The current is what the motor and the brush draw.",
     "outputs": [
       {
@@ -215,6 +237,15 @@
     "name": "Temperature probe",
     "category": "input",
     "summary": "Temperature from an NTC probe plugged into J53, e.g. on the motor.",
+    "search": [
+      "temperature",
+      "temperatur",
+      "ntc",
+      "probe",
+      "fühler",
+      "overheat",
+      "hitze"
+    ],
     "info": "Invalid when no probe is connected. The over-temperature protection uses the same reading.",
     "outputs": [
       {
@@ -268,6 +299,14 @@
     "name": "Board temperature",
     "category": "input",
     "summary": "Temperature of the processor on the board.",
+    "search": [
+      "temperature",
+      "temperatur",
+      "chip",
+      "board",
+      "overheat",
+      "hitze"
+    ],
     "info": "Reads a few degrees above the air around the board. Above 95 °C the motor stops for protection.",
     "outputs": [
       {
@@ -290,10 +329,22 @@
   },
   {
     "type": "device",
-    "rev": 1,
+    "rev": 2,
     "name": "Device status",
     "category": "input",
     "summary": "Protection state, app connection and time since start.",
+    "search": [
+      "device",
+      "gerät",
+      "status",
+      "fault",
+      "fehler",
+      "connected",
+      "uptime",
+      "laufzeit",
+      "start",
+      "boot"
+    ],
     "outputs": [
       {
         "id": "fault",
@@ -312,9 +363,234 @@
         "type": "num",
         "unit": "s",
         "decimals": 0
+      },
+      {
+        "id": "start",
+        "name": "Started",
+        "type": "bool",
+        "pulse": true,
+        "info": "One pulse right after switching on and after another configuration starts."
       }
     ],
     "inputs": [],
+    "params": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "ctl_switch",
+    "rev": 1,
+    "name": "Dashboard switch",
+    "category": "input",
+    "summary": "An on/off switch on the dashboard, in Settings and in the device menu, e.g. Turbo allowed.",
+    "search": [
+      "switch",
+      "schalter",
+      "toggle",
+      "dashboard",
+      "control",
+      "variable",
+      "flag",
+      "setting",
+      "einstellung",
+      "on/off"
+    ],
+    "outputs": [
+      {
+        "id": "on",
+        "name": "On",
+        "type": "bool"
+      }
+    ],
+    "params": [
+      {
+        "id": "value",
+        "name": "On",
+        "type": "bool",
+        "default": false,
+        "setting": true
+      }
+    ],
+    "dashboard": {
+      "widget": "control"
+    },
+    "inputs": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "ctl_slider",
+    "rev": 1,
+    "name": "Dashboard slider",
+    "category": "input",
+    "summary": "A slider on the dashboard, in Settings and in the device menu, e.g. the LED brightness.",
+    "search": [
+      "slider",
+      "regler",
+      "schieberegler",
+      "dashboard",
+      "control",
+      "variable",
+      "setting",
+      "einstellung",
+      "value",
+      "level"
+    ],
+    "outputs": [
+      {
+        "id": "value",
+        "name": "Value",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "value",
+        "name": "Value",
+        "type": "num",
+        "default": 50,
+        "setting": true,
+        "range_from": {
+          "min": "min",
+          "max": "max",
+          "step": "step",
+          "unit": "unit"
+        }
+      },
+      {
+        "id": "min",
+        "name": "Minimum",
+        "type": "num",
+        "default": 0
+      },
+      {
+        "id": "max",
+        "name": "Maximum",
+        "type": "num",
+        "default": 100
+      },
+      {
+        "id": "step",
+        "name": "Step",
+        "type": "num",
+        "default": 1,
+        "min": 0.001
+      },
+      {
+        "id": "unit",
+        "name": "Unit label",
+        "type": "text",
+        "default": "%",
+        "max_len": 8
+      }
+    ],
+    "dashboard": {
+      "widget": "control"
+    },
+    "inputs": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "ctl_choice",
+    "rev": 1,
+    "name": "Dashboard choice",
+    "category": "input",
+    "summary": "A choice of up to eight options on the dashboard, in Settings and in the device menu, e.g. Eco, Normal, Turbo.",
+    "search": [
+      "choice",
+      "auswahl",
+      "mode",
+      "modus",
+      "options",
+      "dashboard",
+      "control",
+      "variable",
+      "setting",
+      "einstellung",
+      "select"
+    ],
+    "outputs": [
+      {
+        "id": "index",
+        "name": "Number",
+        "type": "num",
+        "info": "0 for the first option, 1 for the second, …"
+      },
+      {
+        "id": "text",
+        "name": "Option",
+        "type": "text"
+      }
+    ],
+    "params": [
+      {
+        "id": "value",
+        "name": "Chosen",
+        "type": "num",
+        "default": 0,
+        "min": 0,
+        "max": 7,
+        "step": 1,
+        "setting": true,
+        "labels_from": "options"
+      },
+      {
+        "id": "options",
+        "name": "Options",
+        "type": "text",
+        "default": "Eco, Normal, Turbo",
+        "info": "Up to eight, separated by commas (32 characters in all)."
+      }
+    ],
+    "dashboard": {
+      "widget": "control"
+    },
+    "inputs": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "ctl_button",
+    "rev": 1,
+    "name": "Dashboard button",
+    "category": "input",
+    "summary": "A button on the dashboard: on while held, with a pulse when pressed.",
+    "search": [
+      "button",
+      "taster",
+      "knopf",
+      "dashboard",
+      "control",
+      "press",
+      "trigger",
+      "push"
+    ],
+    "inputs": [
+      {
+        "id": "press",
+        "name": "Press",
+        "type": "bool",
+        "expert": true,
+        "info": "The dashboard holds this on while the button is pressed; it can also be wired."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "down",
+        "name": "Down",
+        "type": "bool"
+      },
+      {
+        "id": "pressed",
+        "name": "Pressed",
+        "type": "bool",
+        "pulse": true
+      }
+    ],
+    "dashboard": {
+      "widget": "control"
+    },
     "params": [],
     "resources": [],
     "source": "native"
@@ -325,6 +601,17 @@
     "name": "Motor",
     "category": "output",
     "summary": "The vacuum motor on J20, controlled through the signal on J61.",
+    "search": [
+      "motor",
+      "fan",
+      "lüfter",
+      "suction",
+      "saugen",
+      "speed",
+      "drehzahl",
+      "power",
+      "esc"
+    ],
     "info": "Runs while Enable is on and Speed is above 0. The motor starts smoothly and coasts down before it is switched off.",
     "wide": true,
     "inputs": [
@@ -630,6 +917,13 @@
     "name": "Brush",
     "category": "output",
     "summary": "Switches the brush motor on J22 on and off.",
+    "search": [
+      "brush",
+      "bürste",
+      "roller",
+      "walze",
+      "motor"
+    ],
     "inputs": [
       {
         "id": "on",
@@ -651,6 +945,18 @@
     "name": "LED strip",
     "category": "output",
     "summary": "Shows a level or a color on WS2812 LEDs connected to J60.",
+    "search": [
+      "led",
+      "light",
+      "licht",
+      "strip",
+      "ring",
+      "color",
+      "farbe",
+      "lamp",
+      "rgb",
+      "neopixel"
+    ],
     "info": "Several LED strip modules can share one strip if their pixel ranges do not overlap. The strip current is limited to 1 A.",
     "inputs": [
       {
@@ -764,6 +1070,13 @@
     "name": "Status LED",
     "category": "output",
     "summary": "The small STAT LED on the board.",
+    "search": [
+      "status",
+      "led",
+      "indicator",
+      "anzeige",
+      "light"
+    ],
     "info": "Without this module the LED shows the system state: on = running, slow blink = safe mode, two short blinks = fault.",
     "inputs": [
       {
@@ -1059,11 +1372,217 @@
     "source": "native"
   },
   {
+    "type": "if_num",
+    "rev": 1,
+    "name": "If / else if",
+    "category": "logic",
+    "summary": "Up to four conditions, each with a number: the first condition that is on gives its number, otherwise the last one.",
+    "search": [
+      "if",
+      "wenn",
+      "else",
+      "sonst",
+      "then",
+      "dann",
+      "condition",
+      "bedingung",
+      "priority",
+      "switch"
+    ],
+    "inputs": [
+      {
+        "id": "c1",
+        "name": "If 1",
+        "type": "bool"
+      },
+      {
+        "id": "v1",
+        "name": "Then 1",
+        "type": "num",
+        "param": "v1"
+      },
+      {
+        "id": "c2",
+        "name": "If 2",
+        "type": "bool",
+        "show_if": {
+          "param": "count",
+          "is": [
+            2,
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "v2",
+        "name": "Then 2",
+        "type": "num",
+        "param": "v2",
+        "show_if": {
+          "param": "count",
+          "is": [
+            2,
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "c3",
+        "name": "If 3",
+        "type": "bool",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "v3",
+        "name": "Then 3",
+        "type": "num",
+        "param": "v3",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "c4",
+        "name": "If 4",
+        "type": "bool",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4
+          ]
+        }
+      },
+      {
+        "id": "v4",
+        "name": "Then 4",
+        "type": "num",
+        "param": "v4",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4
+          ]
+        }
+      },
+      {
+        "id": "else",
+        "name": "Otherwise",
+        "type": "num",
+        "param": "else"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "num"
+      },
+      {
+        "id": "which",
+        "name": "Which",
+        "type": "num",
+        "expert": true,
+        "info": "1–4: the condition that gave the value; 0: Otherwise."
+      }
+    ],
+    "params": [
+      {
+        "id": "count",
+        "name": "Conditions",
+        "type": "num",
+        "default": 2,
+        "min": 1,
+        "max": 4,
+        "step": 1,
+        "info": "How many conditions are checked, in order."
+      },
+      {
+        "id": "v1",
+        "name": "Then 1",
+        "type": "num",
+        "default": 100
+      },
+      {
+        "id": "v2",
+        "name": "Then 2",
+        "type": "num",
+        "default": 60,
+        "show_if": {
+          "param": "count",
+          "is": [
+            2,
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "v3",
+        "name": "Then 3",
+        "type": "num",
+        "default": 30,
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "v4",
+        "name": "Then 4",
+        "type": "num",
+        "default": 10,
+        "show_if": {
+          "param": "count",
+          "is": [
+            4
+          ]
+        }
+      },
+      {
+        "id": "else",
+        "name": "Otherwise",
+        "type": "num",
+        "default": 0
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
     "type": "compare",
     "rev": 1,
     "name": "Compare",
     "category": "logic",
     "summary": "True when A compares to B as chosen, e.g. temperature below 35.",
+    "search": [
+      "compare",
+      "vergleich",
+      "if",
+      "wenn",
+      "greater",
+      "größer",
+      "less",
+      "kleiner",
+      "equal",
+      "gleich",
+      "threshold",
+      "schwelle"
+    ],
     "info": "Hysteresis stops the result from flickering when A hovers around B: it only changes once A has crossed B by half the hysteresis.",
     "inputs": [
       {
@@ -1138,11 +1657,92 @@
     "source": "native"
   },
   {
+    "type": "in_range",
+    "rev": 1,
+    "name": "In range",
+    "category": "logic",
+    "summary": "On while a value is between a minimum and a maximum, e.g. a temperature between 10 and 45 °C.",
+    "search": [
+      "range",
+      "bereich",
+      "between",
+      "zwischen",
+      "window",
+      "limit",
+      "min",
+      "max",
+      "if",
+      "wenn"
+    ],
+    "inputs": [
+      {
+        "id": "value",
+        "name": "Value",
+        "type": "num"
+      },
+      {
+        "id": "min",
+        "name": "Minimum",
+        "type": "num",
+        "param": "min"
+      },
+      {
+        "id": "max",
+        "name": "Maximum",
+        "type": "num",
+        "param": "max"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "in",
+        "name": "In range",
+        "type": "bool"
+      }
+    ],
+    "params": [
+      {
+        "id": "min",
+        "name": "Minimum",
+        "type": "num",
+        "default": 10
+      },
+      {
+        "id": "max",
+        "name": "Maximum",
+        "type": "num",
+        "default": 45
+      },
+      {
+        "id": "hysteresis",
+        "name": "Hysteresis",
+        "type": "num",
+        "default": 0,
+        "min": 0,
+        "expert": true,
+        "info": "Turns on only once the value is half of this inside the range, and off once it is half of this outside."
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
     "type": "logic",
     "rev": 1,
     "name": "Logic",
     "category": "logic",
     "summary": "Combines up to four on/off signals: and, or, xor, nand, nor.",
+    "search": [
+      "and",
+      "or",
+      "und",
+      "oder",
+      "xor",
+      "both",
+      "beide",
+      "either",
+      "boolean"
+    ],
     "info": "Only connected inputs count. An input without a valid value counts as off.",
     "inputs": [
       {
@@ -1212,6 +1812,14 @@
     "name": "Not",
     "category": "logic",
     "summary": "Turns on into off and off into on.",
+    "search": [
+      "not",
+      "nicht",
+      "invert",
+      "umkehren",
+      "negate",
+      "opposite"
+    ],
     "inputs": [
       {
         "id": "in",
@@ -1236,6 +1844,16 @@
     "name": "Gate",
     "category": "logic",
     "summary": "Lets a number through while Open is on; otherwise outputs the closed value.",
+    "search": [
+      "gate",
+      "enable",
+      "freigabe",
+      "block",
+      "sperren",
+      "allow",
+      "only when",
+      "nur wenn"
+    ],
     "inputs": [
       {
         "id": "in",
@@ -1273,6 +1891,17 @@
     "name": "Switch",
     "category": "logic",
     "summary": "Chooses between two numbers: A while the condition is on, otherwise B.",
+    "search": [
+      "switch",
+      "umschalter",
+      "select",
+      "choose",
+      "if",
+      "wenn",
+      "else",
+      "sonst",
+      "either"
+    ],
     "inputs": [
       {
         "id": "cond",
@@ -1317,11 +1946,268 @@
     "source": "native"
   },
   {
+    "type": "choose_num",
+    "rev": 1,
+    "name": "Choose by number",
+    "category": "logic",
+    "summary": "A number 0–7 picks one of up to eight numbers, e.g. a mode or a stage.",
+    "search": [
+      "choose",
+      "select",
+      "auswahl",
+      "mode",
+      "modus",
+      "index",
+      "case",
+      "switch",
+      "lookup",
+      "table"
+    ],
+    "inputs": [
+      {
+        "id": "index",
+        "name": "Number",
+        "type": "num",
+        "info": "0 picks the first value, 1 the second, …"
+      },
+      {
+        "id": "v0",
+        "name": "For 0",
+        "type": "num",
+        "param": "v0"
+      },
+      {
+        "id": "v1",
+        "name": "For 1",
+        "type": "num",
+        "param": "v1"
+      },
+      {
+        "id": "v2",
+        "name": "For 2",
+        "type": "num",
+        "param": "v2",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v3",
+        "name": "For 3",
+        "type": "num",
+        "param": "v3",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v4",
+        "name": "For 4",
+        "type": "num",
+        "param": "v4",
+        "show_if": {
+          "param": "count",
+          "is": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v5",
+        "name": "For 5",
+        "type": "num",
+        "param": "v5",
+        "show_if": {
+          "param": "count",
+          "is": [
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v6",
+        "name": "For 6",
+        "type": "num",
+        "param": "v6",
+        "show_if": {
+          "param": "count",
+          "is": [
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v7",
+        "name": "For 7",
+        "type": "num",
+        "param": "v7",
+        "show_if": {
+          "param": "count",
+          "is": [
+            8
+          ]
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Out",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "count",
+        "name": "Values",
+        "type": "num",
+        "default": 3,
+        "min": 2,
+        "max": 8,
+        "step": 1
+      },
+      {
+        "id": "v0",
+        "name": "For 0",
+        "type": "num",
+        "default": 0
+      },
+      {
+        "id": "v1",
+        "name": "For 1",
+        "type": "num",
+        "default": 30
+      },
+      {
+        "id": "v2",
+        "name": "For 2",
+        "type": "num",
+        "default": 60,
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v3",
+        "name": "For 3",
+        "type": "num",
+        "default": 100,
+        "show_if": {
+          "param": "count",
+          "is": [
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v4",
+        "name": "For 4",
+        "type": "num",
+        "default": 0,
+        "show_if": {
+          "param": "count",
+          "is": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v5",
+        "name": "For 5",
+        "type": "num",
+        "default": 0,
+        "show_if": {
+          "param": "count",
+          "is": [
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v6",
+        "name": "For 6",
+        "type": "num",
+        "default": 0,
+        "show_if": {
+          "param": "count",
+          "is": [
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v7",
+        "name": "For 7",
+        "type": "num",
+        "default": 0,
+        "show_if": {
+          "param": "count",
+          "is": [
+            8
+          ]
+        }
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
     "type": "toggle",
     "rev": 1,
     "name": "Toggle",
     "category": "logic",
     "summary": "Switches on and off with each press, e.g. a button that starts and stops the motor.",
+    "search": [
+      "toggle",
+      "umschalten",
+      "latch",
+      "flip-flop",
+      "flipflop",
+      "on off",
+      "an aus",
+      "set reset",
+      "state",
+      "memory"
+    ],
     "inputs": [
       {
         "id": "trigger",
@@ -1364,6 +2250,17 @@
     "name": "Edge",
     "category": "logic",
     "summary": "Gives a short pulse when a signal turns on, turns off, or either.",
+    "search": [
+      "edge",
+      "flanke",
+      "rising",
+      "falling",
+      "steigend",
+      "fallend",
+      "change",
+      "pulse",
+      "trigger"
+    ],
     "inputs": [
       {
         "id": "in",
@@ -1396,11 +2293,70 @@
     "source": "native"
   },
   {
+    "type": "changed",
+    "rev": 1,
+    "name": "Changed",
+    "category": "logic",
+    "summary": "A short pulse when a number changes by at least one step, e.g. to show the battery only when it changes.",
+    "search": [
+      "changed",
+      "change",
+      "geändert",
+      "änderung",
+      "different",
+      "update",
+      "event",
+      "trigger",
+      "on change"
+    ],
+    "inputs": [
+      {
+        "id": "value",
+        "name": "Value",
+        "type": "num"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "changed",
+        "name": "Changed",
+        "type": "bool",
+        "pulse": true
+      },
+      {
+        "id": "last",
+        "name": "Value at the change",
+        "type": "num",
+        "expert": true
+      }
+    ],
+    "params": [
+      {
+        "id": "step",
+        "name": "Step",
+        "type": "num",
+        "default": 1,
+        "min": 0,
+        "info": "How far the value must move from the last change. 0: any change."
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
     "type": "counter",
     "rev": 1,
     "name": "Counter",
     "category": "logic",
     "summary": "Counts up and down in steps on each press.",
+    "search": [
+      "counter",
+      "zähler",
+      "count",
+      "zählen",
+      "up down",
+      "plus minus"
+    ],
     "inputs": [
       {
         "id": "up",
@@ -1466,10 +2422,20 @@
   },
   {
     "type": "levels",
-    "rev": 1,
+    "rev": 2,
     "name": "Levels",
     "category": "logic",
     "summary": "Steps through a list of values, e.g. three speed stages for PLUS and MINUS.",
+    "search": [
+      "levels",
+      "stufen",
+      "stages",
+      "speed",
+      "steps",
+      "counter",
+      "up down",
+      "plus minus"
+    ],
     "inputs": [
       {
         "id": "up",
@@ -1485,6 +2451,12 @@
         "id": "reset",
         "name": "Reset",
         "type": "bool"
+      },
+      {
+        "id": "set",
+        "name": "Set stage",
+        "type": "num",
+        "info": "Jumps to this stage (from 0) whenever it changes, e.g. from Remember to start at the last stage."
       }
     ],
     "outputs": [
@@ -1540,6 +2512,15 @@
     "name": "Sample & hold",
     "category": "logic",
     "summary": "Follows a number and freezes it while Hold is on.",
+    "search": [
+      "hold",
+      "halten",
+      "sample",
+      "freeze",
+      "einfrieren",
+      "latch",
+      "snapshot"
+    ],
     "inputs": [
       {
         "id": "in",
@@ -1564,11 +2545,66 @@
     "source": "native"
   },
   {
+    "type": "remember",
+    "rev": 1,
+    "name": "Remember",
+    "category": "logic",
+    "summary": "Keeps a number or on/off through switching off, e.g. the last speed stage.",
+    "info": "The output is the kept value, one tick after the input changed. After switching on it is the value from before, until the input changes it.",
+    "search": [
+      "remember",
+      "merken",
+      "memory",
+      "speicher",
+      "keep",
+      "store",
+      "save",
+      "persist",
+      "variable",
+      "last",
+      "letzte"
+    ],
+    "inputs": [
+      {
+        "id": "in",
+        "name": "Value",
+        "type": "num"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Kept",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "start",
+        "name": "Start value",
+        "type": "num",
+        "default": 0,
+        "info": "The output before anything was kept."
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
     "type": "fallback",
     "rev": 1,
     "name": "Fallback",
     "category": "logic",
     "summary": "Replaces a missing value, e.g. a sensor that sees nothing, with a fixed number.",
+    "search": [
+      "fallback",
+      "default",
+      "ersatz",
+      "invalid",
+      "ungültig",
+      "missing",
+      "sensor lost"
+    ],
     "inputs": [
       {
         "id": "in",
@@ -1605,6 +2641,16 @@
     "name": "Previous value",
     "category": "logic",
     "summary": "The input's value from one tick (10 ms) ago. Needed in every feedback loop.",
+    "search": [
+      "previous",
+      "vorher",
+      "last",
+      "letzte",
+      "feedback",
+      "loop",
+      "schleife",
+      "unit delay"
+    ],
     "expert": true,
     "inputs": [
       {
@@ -1637,6 +2683,17 @@
     "name": "Map range",
     "category": "math",
     "summary": "Rescales a number from one range to another, e.g. a distance of 180 to 30 mm to a speed of 0 to 100 %.",
+    "search": [
+      "map",
+      "scale",
+      "skalieren",
+      "convert",
+      "umrechnen",
+      "range",
+      "percent",
+      "prozent",
+      "linear"
+    ],
     "info": "If In min is greater than In max the direction is reversed. Ease starts and ends gently; exponential starts slowly and rises steeply.",
     "inputs": [
       {
@@ -1713,6 +2770,19 @@
     "name": "Math",
     "category": "math",
     "summary": "Adds, subtracts, multiplies, divides or compares two numbers.",
+    "search": [
+      "math",
+      "add",
+      "plus",
+      "subtract",
+      "minus",
+      "multiply",
+      "mal",
+      "divide",
+      "geteilt",
+      "rechnen",
+      "calculate"
+    ],
     "inputs": [
       {
         "id": "a",
@@ -1798,6 +2868,15 @@
     "name": "Clamp",
     "category": "math",
     "summary": "Keeps a number between a minimum and a maximum.",
+    "search": [
+      "clamp",
+      "limit",
+      "begrenzen",
+      "min",
+      "max",
+      "range",
+      "bereich"
+    ],
     "inputs": [
       {
         "id": "in",
@@ -1836,6 +2915,17 @@
     "name": "Smooth",
     "category": "math",
     "summary": "Evens out a jumpy number, e.g. a noisy sensor.",
+    "search": [
+      "smooth",
+      "glätten",
+      "filter",
+      "average",
+      "mittelwert",
+      "noise",
+      "rauschen",
+      "low pass",
+      "tiefpass"
+    ],
     "info": "Larger times give a calmer but slower result. A short dropout of the input is bridged for half a second.",
     "inputs": [
       {
@@ -1871,6 +2961,15 @@
     "name": "Ramp",
     "category": "math",
     "summary": "Lets a number change only gradually, e.g. a soft start.",
+    "search": [
+      "ramp",
+      "rampe",
+      "soft start",
+      "sanftanlauf",
+      "slew",
+      "gradual",
+      "fade"
+    ],
     "inputs": [
       {
         "id": "in",
@@ -1912,6 +3011,14 @@
     "name": "Deadband",
     "category": "math",
     "summary": "Ignores small changes, e.g. the jitter of a slider.",
+    "search": [
+      "deadband",
+      "totzone",
+      "dead zone",
+      "noise",
+      "rauschen",
+      "threshold"
+    ],
     "inputs": [
       {
         "id": "in",
@@ -1944,6 +3051,16 @@
     "name": "Accumulate",
     "category": "math",
     "summary": "Turns the steps of a rotary encoder into a level that stays within limits.",
+    "search": [
+      "accumulate",
+      "sum",
+      "summe",
+      "integrate",
+      "integral",
+      "total",
+      "energy",
+      "energie"
+    ],
     "inputs": [
       {
         "id": "in",
@@ -2000,6 +3117,16 @@
     "name": "Expression",
     "category": "math",
     "summary": "Computes a formula from up to four numbers, e.g. a * 2 + b.",
+    "search": [
+      "expression",
+      "formula",
+      "formel",
+      "calc",
+      "rechnen",
+      "code",
+      "script",
+      "custom"
+    ],
     "info": "Inputs are a, b, c and d. Operators + - * / % and comparisons, functions such as min, max, clamp, abs, round, sqrt, pow, sin, cos; cond ? x : y.",
     "expert": true,
     "inputs": [
@@ -2044,11 +3171,238 @@
     "source": "native"
   },
   {
+    "type": "pid",
+    "rev": 1,
+    "name": "PID",
+    "category": "math",
+    "expert": true,
+    "summary": "Drives an output so a measurement follows a setpoint, e.g. a constant motor speed.",
+    "info": "Output = Kp · error + Ki · ∫error dt − Kd · d(measurement)/dt, limited to Min…Max. Error = setpoint − measurement (Reverse: measurement − setpoint).",
+    "search": [
+      "pid",
+      "regler",
+      "controller",
+      "control loop",
+      "regelung",
+      "closed loop",
+      "feedback",
+      "setpoint",
+      "sollwert"
+    ],
+    "inputs": [
+      {
+        "id": "setpoint",
+        "name": "Setpoint",
+        "type": "num",
+        "param": "setpoint"
+      },
+      {
+        "id": "measured",
+        "name": "Measured",
+        "type": "num"
+      },
+      {
+        "id": "enable",
+        "name": "Enable",
+        "type": "bool",
+        "default": true
+      }
+    ],
+    "outputs": [
+      {
+        "id": "out",
+        "name": "Output",
+        "type": "num"
+      },
+      {
+        "id": "error",
+        "name": "Error",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "setpoint",
+        "name": "Setpoint",
+        "type": "num",
+        "default": 0
+      },
+      {
+        "id": "kp",
+        "name": "Kp",
+        "type": "num",
+        "default": 1,
+        "min": 0
+      },
+      {
+        "id": "ki",
+        "name": "Ki",
+        "type": "num",
+        "default": 0,
+        "min": 0,
+        "unit": "1/s"
+      },
+      {
+        "id": "kd",
+        "name": "Kd",
+        "type": "num",
+        "default": 0,
+        "min": 0,
+        "unit": "s"
+      },
+      {
+        "id": "out_min",
+        "name": "Min",
+        "type": "num",
+        "default": 0
+      },
+      {
+        "id": "out_max",
+        "name": "Max",
+        "type": "num",
+        "default": 100
+      },
+      {
+        "id": "off_value",
+        "name": "Output when off",
+        "type": "num",
+        "default": 0
+      },
+      {
+        "id": "reverse",
+        "name": "Reverse",
+        "type": "bool",
+        "default": false,
+        "info": "For outputs that lower the measurement when they rise (cooling)."
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "rate",
+    "rev": 1,
+    "name": "Rate of change",
+    "category": "math",
+    "expert": true,
+    "summary": "How fast a value changes, per second, e.g. to notice that the speed falls quickly.",
+    "search": [
+      "rate",
+      "change",
+      "änderung",
+      "derivative",
+      "ableitung",
+      "slope",
+      "steigung",
+      "speed of change",
+      "per second",
+      "trend"
+    ],
+    "inputs": [
+      {
+        "id": "value",
+        "name": "Value",
+        "type": "num"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "rate",
+        "name": "Per second",
+        "type": "num",
+        "decimals": 2
+      }
+    ],
+    "params": [
+      {
+        "id": "smooth",
+        "name": "Smoothing",
+        "type": "num",
+        "default": 0.2,
+        "min": 0,
+        "unit": "s",
+        "info": "Time constant: larger values calm a noisy input but react later."
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "peak",
+    "rev": 1,
+    "name": "Peak hold",
+    "category": "math",
+    "expert": true,
+    "summary": "The highest or lowest value since the last reset, e.g. the maximum current of a run.",
+    "search": [
+      "peak",
+      "spitze",
+      "max",
+      "maximum",
+      "min",
+      "minimum",
+      "hold",
+      "halten",
+      "record",
+      "highest",
+      "lowest"
+    ],
+    "inputs": [
+      {
+        "id": "value",
+        "name": "Value",
+        "type": "num"
+      },
+      {
+        "id": "reset",
+        "name": "Reset",
+        "type": "bool",
+        "info": "Turning on starts again from the current value."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "peak",
+        "name": "Peak",
+        "type": "num"
+      }
+    ],
+    "params": [
+      {
+        "id": "mode",
+        "name": "Keep",
+        "type": "enum",
+        "default": "max",
+        "options": [
+          {
+            "v": "max",
+            "label": "Highest"
+          },
+          {
+            "v": "min",
+            "label": "Lowest"
+          }
+        ]
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
     "type": "delay",
     "rev": 1,
     "name": "Delay",
     "category": "time",
     "summary": "Switches on and off later than its input, e.g. lets the brush run on for a moment.",
+    "search": [
+      "delay",
+      "verzögerung",
+      "wait",
+      "warten",
+      "debounce",
+      "entprellen",
+      "timer"
+    ],
     "inputs": [
       {
         "id": "in",
@@ -2093,6 +3447,15 @@
     "name": "Timer pulse",
     "category": "time",
     "summary": "Stays on for a set time after a press.",
+    "search": [
+      "pulse",
+      "impuls",
+      "one shot",
+      "monoflop",
+      "timer",
+      "nachlauf",
+      "run for"
+    ],
     "inputs": [
       {
         "id": "trigger",
@@ -2136,11 +3499,427 @@
     "source": "native"
   },
   {
+    "type": "timer",
+    "rev": 1,
+    "name": "Timer",
+    "category": "time",
+    "summary": "Counts the time while something runs: this run and the total, e.g. for a filter-change reminder.",
+    "search": [
+      "timer",
+      "time",
+      "zeit",
+      "stopwatch",
+      "stoppuhr",
+      "hours",
+      "stunden",
+      "running time",
+      "laufzeit",
+      "betriebsstunden",
+      "counter"
+    ],
+    "inputs": [
+      {
+        "id": "run",
+        "name": "Run",
+        "type": "bool"
+      },
+      {
+        "id": "reset",
+        "name": "Reset",
+        "type": "bool",
+        "info": "Turning on sets this run and the total to 0."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "run_s",
+        "name": "This run",
+        "type": "num",
+        "unit": "s",
+        "decimals": 0
+      },
+      {
+        "id": "total_s",
+        "name": "Total",
+        "type": "num",
+        "unit": "s",
+        "decimals": 0
+      },
+      {
+        "id": "total_h",
+        "name": "Total hours",
+        "type": "num",
+        "unit": "h",
+        "decimals": 2
+      },
+      {
+        "id": "running",
+        "name": "Running",
+        "type": "bool",
+        "expert": true
+      }
+    ],
+    "params": [
+      {
+        "id": "keep",
+        "name": "Keep the total",
+        "type": "bool",
+        "default": true,
+        "info": "The total survives switching off (stored every full minute and when a run stops)."
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "sequence",
+    "rev": 1,
+    "name": "Sequence",
+    "category": "time",
+    "summary": "Runs up to eight steps of a value and a time, started by a pulse, e.g. 100 % for 3 s, then 50 %.",
+    "search": [
+      "sequence",
+      "sequenz",
+      "program",
+      "programm",
+      "steps",
+      "schritte",
+      "ablauf",
+      "script",
+      "timeline",
+      "cycle"
+    ],
+    "inputs": [
+      {
+        "id": "start",
+        "name": "Start",
+        "type": "bool",
+        "info": "Turning on starts at step 1 (also while running)."
+      },
+      {
+        "id": "stop",
+        "name": "Stop",
+        "type": "bool",
+        "info": "Turning on stops the sequence."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "value",
+        "name": "Value",
+        "type": "num"
+      },
+      {
+        "id": "running",
+        "name": "Running",
+        "type": "bool"
+      },
+      {
+        "id": "step",
+        "name": "Step",
+        "type": "num",
+        "expert": true,
+        "info": "1–8 while running, 0 when stopped."
+      },
+      {
+        "id": "done",
+        "name": "Done",
+        "type": "bool",
+        "pulse": true,
+        "info": "A pulse when the last step ended (not with Loop)."
+      }
+    ],
+    "params": [
+      {
+        "id": "count",
+        "name": "Steps",
+        "type": "num",
+        "default": 2,
+        "min": 1,
+        "max": 8,
+        "step": 1
+      },
+      {
+        "id": "loop",
+        "name": "Loop",
+        "type": "bool",
+        "default": false,
+        "info": "Starts again after the last step, until Stop."
+      },
+      {
+        "id": "idle",
+        "name": "Value when stopped",
+        "type": "num",
+        "default": 0
+      },
+      {
+        "id": "v1",
+        "name": "Step 1 value",
+        "type": "num",
+        "default": 100
+      },
+      {
+        "id": "t1",
+        "name": "Step 1 time",
+        "type": "num",
+        "default": 3,
+        "min": 0.01,
+        "step": 0.1,
+        "unit": "s"
+      },
+      {
+        "id": "v2",
+        "name": "Step 2 value",
+        "type": "num",
+        "default": 50,
+        "show_if": {
+          "param": "count",
+          "is": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Step 2 time",
+        "type": "num",
+        "default": 3,
+        "min": 0.01,
+        "step": 0.1,
+        "unit": "s",
+        "show_if": {
+          "param": "count",
+          "is": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v3",
+        "name": "Step 3 value",
+        "type": "num",
+        "default": 25,
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Step 3 time",
+        "type": "num",
+        "default": 3,
+        "min": 0.01,
+        "step": 0.1,
+        "unit": "s",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v4",
+        "name": "Step 4 value",
+        "type": "num",
+        "default": 0,
+        "show_if": {
+          "param": "count",
+          "is": [
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "t4",
+        "name": "Step 4 time",
+        "type": "num",
+        "default": 3,
+        "min": 0.01,
+        "step": 0.1,
+        "unit": "s",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v5",
+        "name": "Step 5 value",
+        "type": "num",
+        "default": 0,
+        "show_if": {
+          "param": "count",
+          "is": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "t5",
+        "name": "Step 5 time",
+        "type": "num",
+        "default": 3,
+        "min": 0.01,
+        "step": 0.1,
+        "unit": "s",
+        "show_if": {
+          "param": "count",
+          "is": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v6",
+        "name": "Step 6 value",
+        "type": "num",
+        "default": 0,
+        "show_if": {
+          "param": "count",
+          "is": [
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "t6",
+        "name": "Step 6 time",
+        "type": "num",
+        "default": 3,
+        "min": 0.01,
+        "step": 0.1,
+        "unit": "s",
+        "show_if": {
+          "param": "count",
+          "is": [
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v7",
+        "name": "Step 7 value",
+        "type": "num",
+        "default": 0,
+        "show_if": {
+          "param": "count",
+          "is": [
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "t7",
+        "name": "Step 7 time",
+        "type": "num",
+        "default": 3,
+        "min": 0.01,
+        "step": 0.1,
+        "unit": "s",
+        "show_if": {
+          "param": "count",
+          "is": [
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v8",
+        "name": "Step 8 value",
+        "type": "num",
+        "default": 0,
+        "show_if": {
+          "param": "count",
+          "is": [
+            8
+          ]
+        }
+      },
+      {
+        "id": "t8",
+        "name": "Step 8 time",
+        "type": "num",
+        "default": 3,
+        "min": 0.01,
+        "step": 0.1,
+        "unit": "s",
+        "show_if": {
+          "param": "count",
+          "is": [
+            8
+          ]
+        }
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
     "type": "oscillator",
     "rev": 1,
     "name": "Oscillator",
     "category": "time",
     "summary": "A number that swings up and down by itself, e.g. for a breathing light.",
+    "search": [
+      "oscillator",
+      "blink",
+      "blinken",
+      "flash",
+      "clock",
+      "takt",
+      "sine",
+      "wave",
+      "breathe",
+      "atmen"
+    ],
     "outputs": [
       {
         "id": "out",
@@ -2212,6 +3991,14 @@
     "name": "Gradient",
     "category": "color_text",
     "summary": "Picks a color along a gradient, e.g. green at 0 % to red at 100 %.",
+    "search": [
+      "gradient",
+      "verlauf",
+      "farbverlauf",
+      "color scale",
+      "heat",
+      "map color"
+    ],
     "inputs": [
       {
         "id": "t",
@@ -2271,6 +4058,15 @@
     "name": "HSV color",
     "category": "color_text",
     "summary": "Makes a color from hue, saturation and brightness.",
+    "search": [
+      "hsv",
+      "hue",
+      "farbton",
+      "rainbow",
+      "regenbogen",
+      "color wheel",
+      "farbe"
+    ],
     "inputs": [
       {
         "id": "hue",
@@ -2324,6 +4120,18 @@
     "name": "Color switch",
     "category": "color_text",
     "summary": "Chooses between two colors: A while the condition is on, otherwise B.",
+    "search": [
+      "switch",
+      "umschalter",
+      "select",
+      "choose",
+      "if",
+      "wenn",
+      "else",
+      "sonst",
+      "color",
+      "farbe"
+    ],
     "inputs": [
       {
         "id": "cond",
@@ -2369,11 +4177,460 @@
     "source": "native"
   },
   {
+    "type": "if_color",
+    "rev": 1,
+    "name": "Color if / else if",
+    "category": "color_text",
+    "summary": "Up to four conditions, each with a color: the first condition that is on gives its color, otherwise the last one.",
+    "search": [
+      "if",
+      "wenn",
+      "else",
+      "sonst",
+      "then",
+      "dann",
+      "condition",
+      "bedingung",
+      "priority",
+      "color"
+    ],
+    "inputs": [
+      {
+        "id": "c1",
+        "name": "If 1",
+        "type": "bool"
+      },
+      {
+        "id": "v1",
+        "name": "Then 1",
+        "type": "color",
+        "param": "v1"
+      },
+      {
+        "id": "c2",
+        "name": "If 2",
+        "type": "bool",
+        "show_if": {
+          "param": "count",
+          "is": [
+            2,
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "v2",
+        "name": "Then 2",
+        "type": "color",
+        "param": "v2",
+        "show_if": {
+          "param": "count",
+          "is": [
+            2,
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "c3",
+        "name": "If 3",
+        "type": "bool",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "v3",
+        "name": "Then 3",
+        "type": "color",
+        "param": "v3",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "c4",
+        "name": "If 4",
+        "type": "bool",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4
+          ]
+        }
+      },
+      {
+        "id": "v4",
+        "name": "Then 4",
+        "type": "color",
+        "param": "v4",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4
+          ]
+        }
+      },
+      {
+        "id": "else",
+        "name": "Otherwise",
+        "type": "color",
+        "param": "else"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "color",
+        "name": "Color",
+        "type": "color",
+        "widget": "color"
+      },
+      {
+        "id": "which",
+        "name": "Which",
+        "type": "num",
+        "expert": true,
+        "info": "1–4: the condition that gave the value; 0: Otherwise."
+      }
+    ],
+    "params": [
+      {
+        "id": "count",
+        "name": "Conditions",
+        "type": "num",
+        "default": 2,
+        "min": 1,
+        "max": 4,
+        "step": 1,
+        "info": "How many conditions are checked, in order."
+      },
+      {
+        "id": "v1",
+        "name": "Then 1",
+        "type": "color",
+        "default": "#FF0000"
+      },
+      {
+        "id": "v2",
+        "name": "Then 2",
+        "type": "color",
+        "default": "#FF5A00",
+        "show_if": {
+          "param": "count",
+          "is": [
+            2,
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "v3",
+        "name": "Then 3",
+        "type": "color",
+        "default": "#FFD000",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "v4",
+        "name": "Then 4",
+        "type": "color",
+        "default": "#00A0FF",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4
+          ]
+        }
+      },
+      {
+        "id": "else",
+        "name": "Otherwise",
+        "type": "color",
+        "default": "#000000"
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "choose_color",
+    "rev": 1,
+    "name": "Choose color by number",
+    "category": "color_text",
+    "summary": "A number 0–7 picks one of up to eight colors, e.g. a mode or a stage.",
+    "search": [
+      "choose",
+      "select",
+      "auswahl",
+      "mode",
+      "modus",
+      "index",
+      "case",
+      "switch",
+      "lookup",
+      "table",
+      "color"
+    ],
+    "inputs": [
+      {
+        "id": "index",
+        "name": "Number",
+        "type": "num",
+        "info": "0 picks the first value, 1 the second, …"
+      },
+      {
+        "id": "v0",
+        "name": "For 0",
+        "type": "color",
+        "param": "v0"
+      },
+      {
+        "id": "v1",
+        "name": "For 1",
+        "type": "color",
+        "param": "v1"
+      },
+      {
+        "id": "v2",
+        "name": "For 2",
+        "type": "color",
+        "param": "v2",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v3",
+        "name": "For 3",
+        "type": "color",
+        "param": "v3",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v4",
+        "name": "For 4",
+        "type": "color",
+        "param": "v4",
+        "show_if": {
+          "param": "count",
+          "is": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v5",
+        "name": "For 5",
+        "type": "color",
+        "param": "v5",
+        "show_if": {
+          "param": "count",
+          "is": [
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v6",
+        "name": "For 6",
+        "type": "color",
+        "param": "v6",
+        "show_if": {
+          "param": "count",
+          "is": [
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v7",
+        "name": "For 7",
+        "type": "color",
+        "param": "v7",
+        "show_if": {
+          "param": "count",
+          "is": [
+            8
+          ]
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "id": "color",
+        "name": "Color",
+        "type": "color",
+        "widget": "color"
+      }
+    ],
+    "params": [
+      {
+        "id": "count",
+        "name": "Values",
+        "type": "num",
+        "default": 3,
+        "min": 2,
+        "max": 8,
+        "step": 1
+      },
+      {
+        "id": "v0",
+        "name": "For 0",
+        "type": "color",
+        "default": "#00A0FF"
+      },
+      {
+        "id": "v1",
+        "name": "For 1",
+        "type": "color",
+        "default": "#FF5A00"
+      },
+      {
+        "id": "v2",
+        "name": "For 2",
+        "type": "color",
+        "default": "#FF0000",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v3",
+        "name": "For 3",
+        "type": "color",
+        "default": "#00C853",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v4",
+        "name": "For 4",
+        "type": "color",
+        "default": "#FFFFFF",
+        "show_if": {
+          "param": "count",
+          "is": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v5",
+        "name": "For 5",
+        "type": "color",
+        "default": "#FFD000",
+        "show_if": {
+          "param": "count",
+          "is": [
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v6",
+        "name": "For 6",
+        "type": "color",
+        "default": "#A000FF",
+        "show_if": {
+          "param": "count",
+          "is": [
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v7",
+        "name": "For 7",
+        "type": "color",
+        "default": "#000000",
+        "show_if": {
+          "param": "count",
+          "is": [
+            8
+          ]
+        }
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
     "type": "format",
     "rev": 1,
     "name": "Format text",
     "category": "color_text",
     "summary": "Turns a number into text for a display, e.g. \"{} rpm\".",
+    "search": [
+      "text",
+      "format",
+      "number to text",
+      "label",
+      "display",
+      "anzeige",
+      "string"
+    ],
     "inputs": [
       {
         "id": "value",
@@ -2415,6 +4672,17 @@
     "name": "Text switch",
     "category": "color_text",
     "summary": "Chooses between two texts: A while the condition is on, otherwise B.",
+    "search": [
+      "switch",
+      "umschalter",
+      "select",
+      "choose",
+      "if",
+      "wenn",
+      "else",
+      "sonst",
+      "text"
+    ],
     "inputs": [
       {
         "id": "cond",
@@ -2447,11 +4715,458 @@
     "source": "native"
   },
   {
+    "type": "if_text",
+    "rev": 1,
+    "name": "Text if / else if",
+    "category": "color_text",
+    "summary": "Up to four conditions, each with a text: the first condition that is on gives its text, otherwise the last one.",
+    "search": [
+      "if",
+      "wenn",
+      "else",
+      "sonst",
+      "then",
+      "dann",
+      "condition",
+      "bedingung",
+      "priority",
+      "text"
+    ],
+    "inputs": [
+      {
+        "id": "c1",
+        "name": "If 1",
+        "type": "bool"
+      },
+      {
+        "id": "v1",
+        "name": "Then 1",
+        "type": "text",
+        "param": "v1"
+      },
+      {
+        "id": "c2",
+        "name": "If 2",
+        "type": "bool",
+        "show_if": {
+          "param": "count",
+          "is": [
+            2,
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "v2",
+        "name": "Then 2",
+        "type": "text",
+        "param": "v2",
+        "show_if": {
+          "param": "count",
+          "is": [
+            2,
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "c3",
+        "name": "If 3",
+        "type": "bool",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "v3",
+        "name": "Then 3",
+        "type": "text",
+        "param": "v3",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "c4",
+        "name": "If 4",
+        "type": "bool",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4
+          ]
+        }
+      },
+      {
+        "id": "v4",
+        "name": "Then 4",
+        "type": "text",
+        "param": "v4",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4
+          ]
+        }
+      },
+      {
+        "id": "else",
+        "name": "Otherwise",
+        "type": "text",
+        "param": "else"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "text",
+        "name": "Text",
+        "type": "text"
+      },
+      {
+        "id": "which",
+        "name": "Which",
+        "type": "num",
+        "expert": true,
+        "info": "1–4: the condition that gave the value; 0: Otherwise."
+      }
+    ],
+    "params": [
+      {
+        "id": "count",
+        "name": "Conditions",
+        "type": "num",
+        "default": 2,
+        "min": 1,
+        "max": 4,
+        "step": 1,
+        "info": "How many conditions are checked, in order."
+      },
+      {
+        "id": "v1",
+        "name": "Then 1",
+        "type": "text",
+        "default": "HOT"
+      },
+      {
+        "id": "v2",
+        "name": "Then 2",
+        "type": "text",
+        "default": "LOW",
+        "show_if": {
+          "param": "count",
+          "is": [
+            2,
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "v3",
+        "name": "Then 3",
+        "type": "text",
+        "default": "TURBO",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "id": "v4",
+        "name": "Then 4",
+        "type": "text",
+        "default": "ECO",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4
+          ]
+        }
+      },
+      {
+        "id": "else",
+        "name": "Otherwise",
+        "type": "text",
+        "default": "OK"
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "choose_text",
+    "rev": 1,
+    "name": "Choose text by number",
+    "category": "color_text",
+    "summary": "A number 0–7 picks one of up to eight texts, e.g. a mode or a stage.",
+    "search": [
+      "choose",
+      "select",
+      "auswahl",
+      "mode",
+      "modus",
+      "index",
+      "case",
+      "switch",
+      "lookup",
+      "table",
+      "text"
+    ],
+    "inputs": [
+      {
+        "id": "index",
+        "name": "Number",
+        "type": "num",
+        "info": "0 picks the first value, 1 the second, …"
+      },
+      {
+        "id": "v0",
+        "name": "For 0",
+        "type": "text",
+        "param": "v0"
+      },
+      {
+        "id": "v1",
+        "name": "For 1",
+        "type": "text",
+        "param": "v1"
+      },
+      {
+        "id": "v2",
+        "name": "For 2",
+        "type": "text",
+        "param": "v2",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v3",
+        "name": "For 3",
+        "type": "text",
+        "param": "v3",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v4",
+        "name": "For 4",
+        "type": "text",
+        "param": "v4",
+        "show_if": {
+          "param": "count",
+          "is": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v5",
+        "name": "For 5",
+        "type": "text",
+        "param": "v5",
+        "show_if": {
+          "param": "count",
+          "is": [
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v6",
+        "name": "For 6",
+        "type": "text",
+        "param": "v6",
+        "show_if": {
+          "param": "count",
+          "is": [
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v7",
+        "name": "For 7",
+        "type": "text",
+        "param": "v7",
+        "show_if": {
+          "param": "count",
+          "is": [
+            8
+          ]
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "id": "text",
+        "name": "Text",
+        "type": "text"
+      }
+    ],
+    "params": [
+      {
+        "id": "count",
+        "name": "Values",
+        "type": "num",
+        "default": 3,
+        "min": 2,
+        "max": 8,
+        "step": 1
+      },
+      {
+        "id": "v0",
+        "name": "For 0",
+        "type": "text",
+        "default": "ECO"
+      },
+      {
+        "id": "v1",
+        "name": "For 1",
+        "type": "text",
+        "default": "NORMAL"
+      },
+      {
+        "id": "v2",
+        "name": "For 2",
+        "type": "text",
+        "default": "TURBO",
+        "show_if": {
+          "param": "count",
+          "is": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v3",
+        "name": "For 3",
+        "type": "text",
+        "default": "MAX",
+        "show_if": {
+          "param": "count",
+          "is": [
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v4",
+        "name": "For 4",
+        "type": "text",
+        "default": "",
+        "show_if": {
+          "param": "count",
+          "is": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v5",
+        "name": "For 5",
+        "type": "text",
+        "default": "",
+        "show_if": {
+          "param": "count",
+          "is": [
+            6,
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v6",
+        "name": "For 6",
+        "type": "text",
+        "default": "",
+        "show_if": {
+          "param": "count",
+          "is": [
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "id": "v7",
+        "name": "For 7",
+        "type": "text",
+        "default": "",
+        "show_if": {
+          "param": "count",
+          "is": [
+            8
+          ]
+        }
+      }
+    ],
+    "resources": [],
+    "source": "native"
+  },
+  {
     "type": "const_num",
     "rev": 1,
     "name": "Number",
     "category": "constant",
     "summary": "A fixed number you can change in the settings.",
+    "search": [
+      "number",
+      "zahl",
+      "constant",
+      "konstante",
+      "value",
+      "wert",
+      "fixed"
+    ],
     "outputs": [
       {
         "id": "out",
@@ -2486,6 +5201,17 @@
     "name": "On/Off",
     "category": "constant",
     "summary": "A fixed on/off value you can change in the settings.",
+    "search": [
+      "on off",
+      "an aus",
+      "constant",
+      "konstante",
+      "bool",
+      "flag",
+      "variable",
+      "true",
+      "false"
+    ],
     "outputs": [
       {
         "id": "out",
@@ -2512,6 +5238,14 @@
     "name": "Color",
     "category": "constant",
     "summary": "A fixed color you can change in the settings.",
+    "search": [
+      "color",
+      "farbe",
+      "constant",
+      "konstante",
+      "rgb",
+      "hex"
+    ],
     "outputs": [
       {
         "id": "out",
@@ -2539,6 +5273,15 @@
     "name": "Text",
     "category": "constant",
     "summary": "A fixed text, e.g. a label for a display.",
+    "search": [
+      "text",
+      "string",
+      "constant",
+      "konstante",
+      "label",
+      "word",
+      "wort"
+    ],
     "outputs": [
       {
         "id": "out",
@@ -2556,6 +5299,35 @@
       }
     ],
     "inputs": [],
+    "resources": [],
+    "source": "native"
+  },
+  {
+    "type": "start",
+    "rev": 1,
+    "name": "Start",
+    "category": "constant",
+    "summary": "One pulse right after switching on and after a configuration loads, e.g. to set something up.",
+    "search": [
+      "start",
+      "boot",
+      "begin",
+      "init",
+      "einschalten",
+      "power on",
+      "reset",
+      "once"
+    ],
+    "outputs": [
+      {
+        "id": "start",
+        "name": "Start",
+        "type": "bool",
+        "pulse": true
+      }
+    ],
+    "inputs": [],
+    "params": [],
     "resources": [],
     "source": "native"
   },

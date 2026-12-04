@@ -13,7 +13,8 @@ import { ParamField } from '../params/ParamField';
 import { deriveSettings } from '../../model/settings';
 import { deriveCards, type ModuleCard } from './derive';
 import { COMPOSITE_COMPONENTS, PORT_WIDGET_COMPONENTS } from './widgets/registry';
-import type { NodeStatus } from '../../protocol/messages';
+import type { ConfigDoc, NodeStatus } from '../../protocol/messages';
+import type { CatalogIndex } from '../../model/catalog';
 
 export function ModuleCards() {
   const doc = useStore((st) => st.graph.doc);
@@ -56,7 +57,13 @@ function SettingsCard() {
   const hasValues = useStore((st) => Boolean(st.device.hello?.caps.includes('values')));
   const online = useOnline();
   const control = useHasControl();
-  const fields = useMemo(() => deriveSettings(doc, catalog, values?.values).flatMap((g) => g.fields.filter((f) => f.settable)), [doc, catalog, values]);
+  const fields = useMemo(
+    () =>
+      deriveSettings(doc, catalog, values?.values)
+        .flatMap((g) => g.fields.filter((f) => f.settable))
+        .filter((f) => !hasOwnCard(doc, catalog, f.node)),
+    [doc, catalog, values],
+  );
   if (!online || !hasValues || fields.length === 0) return null;
   return (
     <section className={s.card} data-size={2} aria-label="Settings">
@@ -94,6 +101,12 @@ function SettingsCard() {
       </div>
     </section>
   );
+}
+
+/** Dashboard controls (switch, slider, choice) show their setting on a card of their own. */
+function hasOwnCard(doc: ConfigDoc, catalog: CatalogIndex, nodeId: string): boolean {
+  const type = doc.nodes.find((n) => n.id === nodeId)?.type;
+  return Boolean(type && catalog.get(type)?.dashboard?.widget === 'control');
 }
 
 function Card({ card }: { card: ModuleCard }) {

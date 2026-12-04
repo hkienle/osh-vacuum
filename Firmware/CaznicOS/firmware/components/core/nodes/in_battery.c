@@ -20,6 +20,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Battery",
   "category": "input",
   "summary": "Battery voltage, motor current and an estimate of the remaining charge.",
+  "search": [ "battery", "akku", "batterie", "voltage", "spannung", "charge", "ladung", "level" ],
   "info": "Measured by the current sensor on the board. The current is what the motor and the brush draw.",
   "outputs": [
     { "id": "voltage", "name": "Voltage", "type": "num", "unit": "V", "decimals": 1, "range": [ 0, 30 ] },

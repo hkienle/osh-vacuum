@@ -109,16 +109,64 @@ static void buildItems( void ) {
   m_items[m_count++] = ( item_t ){ -2, 0, "Close" };
 }
 
-static float numStep( const param_desc_t * t_d ) {
+// The value of another parameter of the item's node, NULL when there is none.
+static const param_val_t * siblingValue( const item_t * t_it, const char * t_id ) {
 
-  double step = jsonNum( t_d->json, "step", 0 );
-  return step > 0 ? (float)step : 1.0f;
+  const node_ctx_t * n = &m_graph->nodes[t_it->node];
+  int                p = t_id ? paramIndex( n->desc, t_id ) : -1;
+  return p >= 0 ? &n->params[p] : NULL;
 }
 
-static uint8_t numDecimals( const param_desc_t * t_d ) {
+typedef struct {
+  float   min;
+  float   max;
+  float   step;
+  bool    hasMin;
+  bool    hasMax;
+  uint8_t decimals;
+  char    unit[12];  // internal text
+} num_range_t;
 
-  float step = numStep( t_d );
-  return step >= 1 ? 0 : step >= 0.1f ? 1 : 2;
+// Range, step and unit of a number setting: the parameter's own, or the values of the parameters its descriptor names
+// in `range_from` (the dashboard slider's Minimum, Maximum, Step and Unit label).
+static void numRange( const item_t * t_it, num_range_t * t_r ) {
+
+  const param_desc_t * d    = itemParam( t_it );
+  const cJSON *        from = cJSON_GetObjectItemCaseSensitive( d->json, "range_from" );
+  const param_val_t *  min  = siblingValue( t_it, jsonStr( from, "min", NULL ) );
+  const param_val_t *  max  = siblingValue( t_it, jsonStr( from, "max", NULL ) );
+  const param_val_t *  step = siblingValue( t_it, jsonStr( from, "step", NULL ) );
+  const param_val_t *  unit = siblingValue( t_it, jsonStr( from, "unit", NULL ) );
+  float                st   = step ? step->num : (float)jsonNum( d->json, "step", 0 );
+  t_r->hasMin               = min || d->hasMin;
+  t_r->min                  = min ? min->num : d->min;
+  t_r->hasMax               = max || d->hasMax;
+  t_r->max                  = max ? max->num : d->max;
+  t_r->step                 = st > 0 ? st : 1.0f;
+  t_r->decimals             = t_r->step >= 1 ? 0 : t_r->step >= 0.1f ? 1 : 2;
+  if ( unit ) {
+
+    strCopy( t_r->unit, sizeof t_r->unit, unit->str ? unit->str : "" );
+  } else {
+
+    valueTextFromUtf8( jsonStr( d->json, "unit", "" ), t_r->unit, sizeof t_r->unit );
+  }
+}
+
+// A number setting whose values pick entries of a text list (`labels_from`, the dashboard choice): the number of
+// entries (0: not such a setting) and entry t_k into t_out.
+static int itemLabels( const item_t * t_it, int t_k, char * t_out, size_t t_size ) {
+
+  enum { kLabelsMax = 8 };
+  const param_val_t * list = siblingValue( t_it, jsonStr( itemParam( t_it )->json, "labels_from", NULL ) );
+  return list && list->str ? valueListItem( list->str, t_k, kLabelsMax, t_out, t_size ) : 0;
+}
+
+// The entry a number picks: rounded and limited to the t_count entries.
+static int labelIndex( float t_num, int t_count ) {
+
+  int k = (int)roundf( t_num );
+  return k < 0 ? 0 : k >= t_count ? t_count - 1 : k;
 }
 
 // Index of the option an enum value has, 0 when none matches.
@@ -140,9 +188,14 @@ static int optionOf( const param_desc_t * t_d, const param_val_t * t_v ) {
 }
 
 // The text of a value in the menu (internal form): a number with its unit, On / Off, an option's label.
-static void menuValueText( const param_desc_t * t_d, float t_num, int t_option, char * t_out, size_t t_size ) {
+static void menuValueText( const item_t * t_it, float t_num, int t_option, char * t_out, size_t t_size ) {
 
-  if ( PT_BOOL == t_d->type ) {
+  const param_desc_t * t_d    = itemParam( t_it );
+  int                  labels = PT_NUM == t_d->type ? itemLabels( t_it, -1, NULL, 0 ) : 0;
+  if ( labels > 0 ) {
+
+    itemLabels( t_it, labelIndex( t_num, labels ), t_out, t_size );
+  } else if ( PT_BOOL == t_d->type ) {
 
     snprintf( t_out, t_size, "%s", t_num != 0 ? "On" : "Off" );
   } else if ( PT_ENUM == t_d->type ) {
@@ -150,9 +203,9 @@ static void menuValueText( const param_desc_t * t_d, float t_num, int t_option, 
     valueTextFromUtf8( jsonStr( cJSON_GetArrayItem( t_d->options, t_option ), "label", "?" ), t_out, t_size );
   } else {
 
-    char unit[12];
-    valueTextFromUtf8( jsonStr( t_d->json, "unit", "" ), unit, sizeof unit );
-    valueFormatNum( t_num, numDecimals( t_d ), unit, t_out, t_size );
+    num_range_t r;
+    numRange( t_it, &r );
+    valueFormatNum( t_num, r.decimals, r.unit, t_out, t_size );
   }
 }
 
@@ -168,11 +221,11 @@ static void itemRow( const item_t * t_it, bool t_edited, scr_row_t * t_row ) {
                      sizeof t_row->label );
   if ( t_edited ) {
 
-    menuValueText( d, m_editNum, m_editOption, t_row->value, sizeof t_row->value );
+    menuValueText( t_it, m_editNum, m_editOption, t_row->value, sizeof t_row->value );
   } else {
 
     const param_val_t * v = itemValue( t_it );
-    menuValueText( d, v->num, PT_ENUM == d->type ? optionOf( d, v ) : 0, t_row->value, sizeof t_row->value );
+    menuValueText( t_it, v->num, PT_ENUM == d->type ? optionOf( d, v ) : 0, t_row->value, sizeof t_row->value );
   }
 }
 
@@ -276,8 +329,13 @@ static void post( const item_t * t_it ) {
 
 static void change( int t_dir ) {
 
-  const param_desc_t * d = itemParam( &m_items[m_cursor] );
-  if ( PT_BOOL == d->type ) {
+  const item_t *       it     = &m_items[m_cursor];
+  const param_desc_t * d      = itemParam( it );
+  int                  labels = PT_NUM == d->type ? itemLabels( it, -1, NULL, 0 ) : 0;
+  if ( labels > 0 ) {
+
+    m_editNum = (float)( ( labelIndex( m_editNum, labels ) + t_dir + labels ) % labels );
+  } else if ( PT_BOOL == d->type ) {
 
     m_editNum = m_editNum != 0 ? 0 : 1;
   } else if ( PT_ENUM == d->type ) {
@@ -286,10 +344,11 @@ static void change( int t_dir ) {
     m_editOption = n ? ( m_editOption + t_dir + n ) % n : 0;
   } else {
 
-    float step = numStep( d );
-    float v    = roundf( ( m_editNum + (float)t_dir * step ) / step ) * step;
-    v          = d->hasMin && v < d->min ? d->min : v;
-    m_editNum  = d->hasMax && v > d->max ? d->max : v;
+    num_range_t r;
+    numRange( it, &r );
+    float v   = roundf( ( m_editNum + (float)t_dir * r.step ) / r.step ) * r.step;
+    v         = r.hasMin && v < r.min ? r.min : v;
+    m_editNum = r.hasMax && v > r.max ? r.max : v;
   }
 }
 

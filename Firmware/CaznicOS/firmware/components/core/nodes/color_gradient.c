@@ -11,6 +11,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "name": "Gradient",
   "category": "color_text",
   "summary": "Picks a color along a gradient, e.g. green at 0 % to red at 100 %.",
+  "search": [ "gradient", "verlauf", "farbverlauf", "color scale", "heat", "map color" ],
   "inputs": [ { "id": "t", "name": "Position", "type": "num", "unit": "%", "range": [ 0, 100 ] } ],
   "outputs": [ { "id": "color", "name": "Color", "type": "color", "widget": "color" } ],
   "params": [
