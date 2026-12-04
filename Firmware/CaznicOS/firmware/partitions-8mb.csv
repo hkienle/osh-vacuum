@@ -1,0 +1,10 @@
+# CaznicOS partition table for ESP32-S3 boards with 8 MB flash (PLAN §3.6). The build itself uses partitions.csv
+# (16 MB); tools/copy-firmware.mjs turns this file into the 8 MB layout the flashers pick for an 8 MB chip.
+# Same start as the 16 MB layout (nvs, otadata, phy_init, ota_0 at 0x20000); smaller app slots and storage.
+# Name,   Type, SubType,  Offset,   Size
+nvs,      data, nvs,      0x9000,   0x6000
+otadata,  data, ota,      0xf000,   0x2000
+phy_init, data, phy,      0x11000,  0x1000
+ota_0,    app,  ota_0,    0x20000,  0x300000
+ota_1,    app,  ota_1,    0x320000, 0x300000
+storage,  data, littlefs, 0x620000, 0x1e0000

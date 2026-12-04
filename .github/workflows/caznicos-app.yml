@@ -51,6 +51,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test --workspaces --if-present
+      - run: npm run test:tools
 
       - name: Web build
         run: npm run build -w @caznic/web

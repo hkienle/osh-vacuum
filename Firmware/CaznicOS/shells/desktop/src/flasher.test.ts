@@ -9,7 +9,7 @@ beforeEach(() => tauri.reset());
 
 describe('native flasher', () => {
   it('reads the bundled manifest, or null without one', async () => {
-    tauri.handlers.set('flash_manifest', () => ({ version: '1.0.0', chip: 'esp32s3', parts: [] }));
+    tauri.handlers.set('flash_manifest', () => ({ version: '1.0.0', chip: 'esp32s3', layouts: [{ flashMb: 16, parts: [] }] }));
     expect(await nativeFlasher().manifest()).toMatchObject({ version: '1.0.0' });
     tauri.handlers.set('flash_manifest', () => null);
     expect(await nativeFlasher().manifest()).toBeNull();

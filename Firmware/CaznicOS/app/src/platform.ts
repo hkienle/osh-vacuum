@@ -52,13 +52,27 @@ export interface FlashProgress {
   message?: string;
 }
 
-/** The firmware image the shell ships, as described by its `manifest.json`. */
-/** firmware/manifest.json, written by tools/copy-firmware.mjs (PLAN §7.8). */
+/** One image to write. `file` is relative to the manifest; flashers refuse an image whose SHA-256 differs. */
+export interface FirmwarePart {
+  file: string;
+  offset: number;
+  size?: number;
+  sha256?: string;
+}
+
+/** The images for one flash size: its own bootloader and partition table, the shared app (PLAN §3.6). */
+export interface FirmwareLayout {
+  flashMb: number;
+  /** Images in flash order. */
+  parts: FirmwarePart[];
+}
+
+/** The firmware the shell ships: firmware/manifest.json, written by tools/copy-firmware.mjs (PLAN §7.8). */
 export interface FirmwareManifest {
   version: string;
   chip: string;
-  /** Images in flash order. `file` is relative to the manifest; flashers refuse an image whose SHA-256 differs. */
-  parts: { file: string; offset: number; size?: number; sha256?: string }[];
+  /** Largest first. A flasher writes the largest layout that fits the flash it detects. */
+  layouts: FirmwareLayout[];
 }
 
 /** Writes the bundled firmware to an ESP32-S3. */

@@ -1,9 +1,12 @@
 //! Native flashing (PLAN §8.6): writes the firmware bundled under `resources/firmware/` (manifest.json plus images,
 //! put there by tools/copy-firmware.mjs) with espflash. The UI flow is shared with the web shell (§7.8).
 //!
-//! Every image is checked against its SHA-256 before the chip is touched. Only an ESP32-S3 with at least 16 MB of
-//! flash is accepted. Progress goes to the webview as `FlashProgress` (app/src/platform.ts).
+//! Every image is checked against its SHA-256 before the chip is touched. Only an ESP32-S3 is accepted. The manifest
+//! has one layout per flash size (16, 8 and 4 MB, PLAN §3.6): the largest one that fits the detected flash is written;
+//! a smaller chip, or one whose size cannot be read, is refused. Progress goes to the webview as `FlashProgress`
+//! (app/src/platform.ts).
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -20,7 +23,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::transport::{Links, serial};
 
-const MIN_FLASH_BYTES: u32 = 16 * 1024 * 1024;
+const MIB: u32 = 1024 * 1024;
 const FIRMWARE_DIR: &str = "resources/firmware";
 
 /// firmware/manifest.json (PLAN §7.8).
@@ -28,6 +31,14 @@ const FIRMWARE_DIR: &str = "resources/firmware";
 pub struct Manifest {
     pub version: String,
     pub chip: String,
+    /// Largest first; each with its own bootloader and partition table, the app shared.
+    pub layouts: Vec<Layout>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Layout {
+    pub flash_mb: u32,
     pub parts: Vec<Part>,
 }
 
@@ -54,6 +65,10 @@ impl Progress {
     fn at(stage: &'static str, fraction: f32) -> Self {
         Self { stage, fraction, message: None }
     }
+
+    fn saying(stage: &'static str, fraction: f32, message: &str) -> Self {
+        Self { stage, fraction, message: Some(message.to_string()) }
+    }
 }
 
 /// The bundled firmware, or null when the app was built without one.
@@ -74,7 +89,7 @@ pub async fn flash_start(
 ) -> Result<(), String> {
     let dir = firmware_dir(&app).ok_or("No firmware is bundled with this app.")?;
     let manifest = read_manifest(&dir).map_err(|_| "No firmware is bundled with this app.".to_string())?;
-    let images = load_images(&dir, &manifest)?;
+    let layouts = load_layouts(&dir, &manifest)?;
     let port = board_port(port, serial::list()?)?;
     // The port must be free: close a session that still holds it.
     links.release_port(&port).await;
@@ -82,7 +97,7 @@ pub async fn flash_start(
         let report = |p: Progress| {
             let _ = on_progress.send(p);
         };
-        write_firmware(&port, &images, erase, &report)
+        write_firmware(&port, &layouts, erase, &report)
     })
     .await
     .map_err(|e| format!("Flashing stopped unexpectedly: {e}"))?
@@ -98,6 +113,9 @@ pub fn read_manifest(dir: &Path) -> Result<Manifest, String> {
     if manifest.chip != "esp32s3" {
         return Err(format!("The bundled firmware is for {}, not the ESP32-S3", manifest.chip));
     }
+    if manifest.layouts.is_empty() {
+        return Err("The bundled firmware has no layouts".into());
+    }
     Ok(manifest)
 }
 
@@ -107,22 +125,43 @@ pub struct Image {
     pub data: Vec<u8>,
 }
 
-/// Reads every image and checks its SHA-256 against the manifest.
-pub fn load_images(dir: &Path, manifest: &Manifest) -> Result<Vec<Image>, String> {
+/// The images of one flash size, checked and ready to write.
+pub struct LoadedLayout {
+    pub flash_mb: u32,
+    pub images: Vec<Image>,
+}
+
+/// Reads every image of every layout and checks its SHA-256 against the manifest, before the chip is touched.
+pub fn load_layouts(dir: &Path, manifest: &Manifest) -> Result<Vec<LoadedLayout>, String> {
+    let mut checked: HashMap<&str, Vec<u8>> = HashMap::new();
     manifest
-        .parts
+        .layouts
         .iter()
-        .map(|part| {
-            let damaged = || format!("The bundled firmware ({}) is damaged. Reinstall the app.", part.file);
-            // Without a checksum an image cannot be trusted, so it counts as damaged too.
-            let expected = part.sha256.as_deref().ok_or_else(damaged)?;
-            let data = fs::read(dir.join(&part.file)).map_err(|_| damaged())?;
-            if hex::encode(Sha256::digest(&data)) != expected.to_ascii_lowercase() {
-                return Err(damaged());
-            }
-            Ok(Image { offset: part.offset, data })
+        .map(|layout| {
+            let images = layout
+                .parts
+                .iter()
+                .map(|part| {
+                    if !checked.contains_key(part.file.as_str()) {
+                        checked.insert(&part.file, load_image(dir, part)?);
+                    }
+                    Ok(Image { offset: part.offset, data: checked[part.file.as_str()].clone() })
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            Ok(LoadedLayout { flash_mb: layout.flash_mb, images })
         })
         .collect()
+}
+
+fn load_image(dir: &Path, part: &Part) -> Result<Vec<u8>, String> {
+    let damaged = || format!("The bundled firmware ({}) is damaged. Reinstall the app.", part.file);
+    // Without a checksum an image cannot be trusted, so it counts as damaged too.
+    let expected = part.sha256.as_deref().ok_or_else(damaged)?;
+    let data = fs::read(dir.join(&part.file)).map_err(|_| damaged())?;
+    if hex::encode(Sha256::digest(&data)) != expected.to_ascii_lowercase() {
+        return Err(damaged());
+    }
+    Ok(data)
 }
 
 /// The port to flash. A requested port must be one of the listed Espressif boards, so no caller (an AI over MCP
@@ -142,30 +181,35 @@ pub fn board_port(requested: Option<String>, mut boards: Vec<crate::transport::D
     }
 }
 
-/// The whole run: connect, check the chip, optionally erase, write, reset.
-fn write_firmware(port: &str, images: &[Image], erase: bool, report: &dyn Fn(Progress)) -> Result<(), String> {
+/// The whole run: connect, check the chip, pick the layout, optionally erase, write, reset.
+fn write_firmware(port: &str, layouts: &[LoadedLayout], erase: bool, report: &dyn Fn(Progress)) -> Result<(), String> {
     report(Progress::at("connect", 0.0));
     let mut flasher = connect(port)?;
 
     report(Progress::at("detect", 0.0));
-    check_chip(&mut flasher)?;
+    let flash_bytes = check_chip(&mut flasher)?;
+    let sizes: Vec<u32> = layouts.iter().map(|layout| layout.flash_mb).collect();
+    let layout = &layouts[pick_layout(&sizes, flash_bytes)?];
+    let note = flash_note(flash_bytes.unwrap_or_default(), layout.flash_mb);
+    report(Progress::saying("detect", 1.0, &note));
 
     if erase {
-        report(Progress::at("erase", 0.0));
+        report(Progress::saying("erase", 0.0, &note));
         flasher.erase_flash().map_err(|e| format!("Erasing failed: {e}"))?;
-        report(Progress::at("erase", 1.0));
+        report(Progress::saying("erase", 1.0, &note));
     }
 
+    let images = &layout.images;
     let segments: Vec<Segment<'_>> = images.iter().map(|image| Segment::new(image.offset, &image.data)).collect();
-    let mut progress = WriteProgress::new(images.iter().map(|image| image.data.len()).collect(), report);
+    let mut progress = WriteProgress::new(images.iter().map(|image| image.data.len()).collect(), &note, report);
     report(Progress::at("write", 0.0));
     // Writes, verifies and then hard-resets the chip (ResetAfterOperation::HardReset).
     flasher
         .write_bins_to_flash(&segments, &mut progress)
         .map_err(|e| format!("Writing failed: {e}. Disconnect and reconnect the board, then try again."))?;
 
-    report(Progress::at("reset", 1.0));
-    report(Progress::at("done", 1.0));
+    report(Progress::saying("reset", 1.0, &note));
+    report(Progress::saying("done", 1.0, &note));
     Ok(())
 }
 
@@ -206,24 +250,40 @@ fn usb_info(port: &str) -> UsbPortInfo {
     })
 }
 
-fn check_chip(flasher: &mut Flasher) -> Result<(), String> {
+/// Refuses anything but an ESP32-S3 and returns its flash size in bytes, if the chip tells it.
+fn check_chip(flasher: &mut Flasher) -> Result<Option<u32>, String> {
     let chip = flasher.chip();
     if chip != Chip::Esp32s3 {
         return Err(format!("CaznicOS needs an ESP32-S3; this board has an {chip}."));
     }
     let size = flasher.flash_detect().map_err(|e| format!("Could not read the flash size: {e}"))?;
-    check_flash_size(size.map(|s| s.size()))
+    Ok(size.map(|s| s.size()))
 }
 
-/// An unknown size is refused like a small one: a 16 MB layout written to a smaller chip would corrupt it.
-fn check_flash_size(bytes: Option<u32>) -> Result<(), String> {
-    match bytes {
-        None => Err("The flash size of this board could not be read. CaznicOS needs 16 MB.".into()),
-        Some(bytes) if bytes < MIN_FLASH_BYTES => {
-            Err(format!("CaznicOS needs 16 MB of flash; this board has {} MB.", bytes / (1024 * 1024)))
-        }
-        Some(_) => Ok(()),
+/// The index of the largest layout (sizes in MB) that fits the flash. An unknown size is refused like a small one: a
+/// layout larger than the chip would not boot.
+fn pick_layout(sizes_mb: &[u32], flash_bytes: Option<u32>) -> Result<usize, String> {
+    let bytes =
+        flash_bytes.ok_or("The flash size of this board could not be read, so CaznicOS cannot pick its layout.")?;
+    let fits = sizes_mb.iter().enumerate().filter(|(_, mb)| u64::from(**mb) * u64::from(MIB) <= u64::from(bytes));
+    if let Some((index, _)) = fits.max_by_key(|(_, mb)| **mb) {
+        return Ok(index);
     }
+    let smallest = sizes_mb.iter().min().copied().unwrap_or_default();
+    Err(format!("CaznicOS needs at least {smallest} MB of flash; this board has {}.", megabytes(bytes)))
+}
+
+/// "8 MB flash", or "32 MB flash, CaznicOS uses 16 MB" on a chip larger than the largest layout.
+fn flash_note(flash_bytes: u32, layout_mb: u32) -> String {
+    if u64::from(layout_mb) * u64::from(MIB) < u64::from(flash_bytes) {
+        format!("{} flash, CaznicOS uses {layout_mb} MB", megabytes(flash_bytes))
+    } else {
+        format!("{} flash", megabytes(flash_bytes))
+    }
+}
+
+fn megabytes(bytes: u32) -> String {
+    if bytes.is_multiple_of(MIB) { format!("{} MB", bytes / MIB) } else { format!("{} kB", bytes / 1024) }
 }
 
 /// Turns espflash's per-image callbacks into one 0..1 fraction, weighted by image size.
@@ -231,12 +291,13 @@ struct WriteProgress<'a> {
     sizes: Vec<usize>,
     image: usize,
     total: usize,
+    note: &'a str,
     report: &'a dyn Fn(Progress),
 }
 
 impl<'a> WriteProgress<'a> {
-    fn new(sizes: Vec<usize>, report: &'a dyn Fn(Progress)) -> Self {
-        Self { sizes, image: 0, total: 0, report }
+    fn new(sizes: Vec<usize>, note: &'a str, report: &'a dyn Fn(Progress)) -> Self {
+        Self { sizes, image: 0, total: 0, note, report }
     }
 
     /// Overall fraction when `current` of `total` steps of the current image are done.
@@ -255,11 +316,11 @@ impl ProgressCallbacks for WriteProgress<'_> {
     }
 
     fn update(&mut self, current: usize) {
-        (self.report)(Progress::at("write", self.fraction(current)));
+        (self.report)(Progress::saying("write", self.fraction(current), self.note));
     }
 
     fn verifying(&mut self) {
-        (self.report)(Progress::at("verify", self.fraction(self.total)));
+        (self.report)(Progress::saying("verify", self.fraction(self.total), self.note));
     }
 
     fn finish(&mut self, _skipped: bool) {
@@ -277,25 +338,34 @@ mod tests {
         hex::encode(Sha256::digest(data))
     }
 
-    fn bundle(dir: &Path, sha_of_boot: Option<String>) -> Manifest {
-        fs::create_dir_all(dir.join("1.0.0")).unwrap();
-        fs::write(dir.join("1.0.0/bootloader.bin"), [1, 2, 3]).unwrap();
+    fn part(file: &str, offset: u32, data: &[u8], sha256: Option<String>) -> Part {
+        Part {
+            file: file.into(),
+            offset,
+            size: Some(data.len() as u64),
+            sha256: Some(sha256.unwrap_or_else(|| sha(data))),
+        }
+    }
+
+    /// Two layouts as copy-firmware.mjs writes them: a bootloader each, one shared app.
+    fn bundle(dir: &Path, sha_of_8mb_boot: Option<String>) -> Manifest {
+        fs::create_dir_all(dir.join("1.0.0/16mb")).unwrap();
+        fs::create_dir_all(dir.join("1.0.0/8mb")).unwrap();
+        fs::write(dir.join("1.0.0/16mb/bootloader.bin"), [1, 2, 3]).unwrap();
+        fs::write(dir.join("1.0.0/8mb/bootloader.bin"), [1, 2, 8]).unwrap();
         fs::write(dir.join("1.0.0/caznicos.bin"), [4, 5, 6, 7]).unwrap();
+        let app = part("1.0.0/caznicos.bin", 0x20000, &[4, 5, 6, 7], None);
         let manifest = Manifest {
             version: "1.0.0".into(),
             chip: "esp32s3".into(),
-            parts: vec![
-                Part {
-                    file: "1.0.0/bootloader.bin".into(),
-                    offset: 0,
-                    size: Some(3),
-                    sha256: Some(sha_of_boot.unwrap_or_else(|| sha(&[1, 2, 3]))),
+            layouts: vec![
+                Layout {
+                    flash_mb: 16,
+                    parts: vec![part("1.0.0/16mb/bootloader.bin", 0, &[1, 2, 3], None), app.clone()],
                 },
-                Part {
-                    file: "1.0.0/caznicos.bin".into(),
-                    offset: 0x20000,
-                    size: Some(4),
-                    sha256: Some(sha(&[4, 5, 6, 7])),
+                Layout {
+                    flash_mb: 8,
+                    parts: vec![part("1.0.0/8mb/bootloader.bin", 0, &[1, 2, 8], sha_of_8mb_boot), app],
                 },
             ],
         };
@@ -304,37 +374,74 @@ mod tests {
     }
 
     #[test]
-    fn loads_checked_images_in_manifest_order() {
+    fn loads_checked_images_of_every_layout_in_manifest_order() {
         let dir = tempfile::tempdir().unwrap();
         bundle(dir.path(), None);
         let manifest = read_manifest(dir.path()).unwrap();
-        let images = load_images(dir.path(), &manifest).unwrap();
-        assert_eq!(images.iter().map(|i| i.offset).collect::<Vec<_>>(), [0, 0x20000]);
-        assert_eq!(images[1].data, [4, 5, 6, 7]);
+        let layouts = load_layouts(dir.path(), &manifest).unwrap();
+        assert_eq!(layouts.iter().map(|l| l.flash_mb).collect::<Vec<_>>(), [16, 8]);
+        assert_eq!(layouts[1].images.iter().map(|i| i.offset).collect::<Vec<_>>(), [0, 0x20000]);
+        assert_eq!(layouts[1].images[0].data, [1, 2, 8]);
+        assert_eq!(layouts[1].images[1].data, [4, 5, 6, 7]);
     }
 
     #[test]
-    fn refuses_a_damaged_image() {
+    fn reads_the_manifest_copy_firmware_writes() {
+        let text = r#"{"version":"0.1.0","chip":"esp32s3","layouts":[{"flashMb":4,"parts":[
+            {"file":"0.1.0/4mb/bootloader.bin","offset":0,"size":3,"sha256":"ab"}]}]}"#;
+        let manifest: Manifest = serde_json::from_str(text).unwrap();
+        assert_eq!(manifest.layouts[0].flash_mb, 4);
+        assert!(serde_json::to_string(&manifest).unwrap().contains("\"flashMb\":4"));
+    }
+
+    #[test]
+    fn refuses_a_damaged_image_of_any_layout() {
         let dir = tempfile::tempdir().unwrap();
         let manifest = bundle(dir.path(), Some("00".repeat(32)));
-        let error = load_images(dir.path(), &manifest).err().unwrap();
-        assert!(error.contains("damaged"), "{error}");
+        let error = load_layouts(dir.path(), &manifest).err().unwrap();
+        assert!(error.contains("8mb/bootloader.bin") && error.contains("damaged"), "{error}");
     }
 
     #[test]
     fn refuses_an_image_without_a_checksum() {
         let dir = tempfile::tempdir().unwrap();
         let mut manifest = bundle(dir.path(), None);
-        manifest.parts[1].sha256 = None;
-        let error = load_images(dir.path(), &manifest).err().unwrap();
+        manifest.layouts[0].parts[1].sha256 = None;
+        let error = load_layouts(dir.path(), &manifest).err().unwrap();
         assert!(error.contains("caznicos.bin"), "{error}");
     }
 
     #[test]
+    fn refuses_a_manifest_without_layouts() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("manifest.json"), r#"{"version":"0.9.0","chip":"esp32s3","layouts":[]}"#).unwrap();
+        assert!(read_manifest(dir.path()).is_err());
+        fs::write(dir.path().join("manifest.json"), r#"{"version":"0.9.0","chip":"esp32s3","parts":[]}"#).unwrap();
+        assert!(read_manifest(dir.path()).is_err());
+    }
+
+    #[test]
+    fn picks_the_largest_layout_that_fits() {
+        let sizes = [16, 8, 4];
+        assert_eq!(pick_layout(&sizes, Some(16 * MIB)), Ok(0));
+        assert_eq!(pick_layout(&sizes, Some(32 * MIB)), Ok(0));
+        assert_eq!(pick_layout(&sizes, Some(8 * MIB)), Ok(1));
+        assert_eq!(pick_layout(&sizes, Some(4 * MIB)), Ok(2));
+        assert_eq!(pick_layout(&[4, 8, 16], Some(12 * MIB)), Ok(1));
+    }
+
+    #[test]
     fn refuses_unknown_or_small_flash() {
-        assert!(check_flash_size(None).is_err());
-        assert!(check_flash_size(Some(4 * 1024 * 1024)).is_err());
-        assert!(check_flash_size(Some(16 * 1024 * 1024)).is_ok());
+        let sizes = [16, 8, 4];
+        assert!(pick_layout(&sizes, None).unwrap_err().contains("could not be read"));
+        let error = pick_layout(&sizes, Some(2 * MIB)).unwrap_err();
+        assert!(error.contains("at least 4 MB") && error.contains("has 2 MB"), "{error}");
+    }
+
+    #[test]
+    fn says_which_flash_it_found() {
+        assert_eq!(flash_note(8 * MIB, 8), "8 MB flash");
+        assert_eq!(flash_note(32 * MIB, 16), "32 MB flash, CaznicOS uses 16 MB");
     }
 
     #[test]
@@ -366,7 +473,7 @@ mod tests {
     fn reports_one_rising_fraction_across_images() {
         let seen = RefCell::new(Vec::new());
         let report = |p: Progress| seen.borrow_mut().push((p.stage, p.fraction));
-        let mut progress = WriteProgress::new(vec![1000, 3000], &report);
+        let mut progress = WriteProgress::new(vec![1000, 3000], "8 MB flash", &report);
         progress.init(0, 10);
         progress.update(5);
         progress.update(10);

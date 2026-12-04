@@ -2,15 +2,16 @@
  * Browser flashing with esptool-js over Web Serial (PLAN §7.8). The site serves firmware/manifest.json and the images
  * under firmware/<version>/ (copied there by tools/copy-firmware.mjs); each image is checked against its SHA-256.
  *
- * Only an ESP32-S3 with at least 16 MB flash is accepted. "Update" writes the images and keeps the storage partition;
- * "Erase everything" wipes the chip first.
+ * Only an ESP32-S3 is accepted. The manifest has one layout per flash size (16, 8 and 4 MB, PLAN §3.6): the flasher
+ * writes the largest that fits the flash it detects, and refuses a smaller chip or one whose size it cannot read.
+ * "Update" writes the images and keeps the storage partition; "Erase everything" wipes the chip first.
  */
 import type { ESPLoader, IEspLoaderTerminal } from 'esptool-js';
-import type { Availability, FirmwareManifest, Flasher, FlashProgress } from '@caznic/app';
+import type { Availability, FirmwareLayout, FirmwareManifest, FirmwarePart, Flasher, FlashProgress } from '@caznic/app';
 
 const MANIFEST_URL = 'firmware/manifest.json';
 const FLASH_BAUD = 921600;
-const MIN_FLASH_BYTES = 16 * 1024 * 1024;
+const MiB = 1024 * 1024;
 
 const quietTerminal: IEspLoaderTerminal = { clean() {}, write() {}, writeLine() {} };
 
@@ -20,6 +21,8 @@ export function webFlasher(): Flasher {
   const manifest = () =>
     (manifestCache ??= fetch(MANIFEST_URL)
       .then((r) => (r.ok ? (r.json() as Promise<FirmwareManifest>) : null))
+      // A manifest without layouts comes from an older copy-firmware.mjs: no firmware this flasher can write.
+      .then((m) => (m && Array.isArray(m.layouts) && m.layouts.length > 0 ? m : null))
       .catch(() => null));
 
   return {
@@ -37,7 +40,8 @@ export function webFlasher(): Flasher {
       progress('connect', 0, 'Loading the firmware');
       const info = await manifest();
       if (!info) throw new Error('No firmware is bundled with this site');
-      const images = await Promise.all(info.parts.map(async (part) => ({ address: part.offset, data: await fetchImage(part) })));
+      // Every image of every layout is loaded and checked before the chip is touched; the layout is picked after.
+      const images = await fetchImages(info);
       // esptool-js carries the flasher stubs of every chip; it is loaded only when someone flashes.
       const esptool = await import('esptool-js');
       const transport = new esptool.Transport(port, false);
@@ -47,18 +51,22 @@ export function webFlasher(): Flasher {
         const chip = await loader.main();
         if (!/ESP32-S3/i.test(chip)) throw new Error(`This is a ${chip}. CaznicOS needs an ESP32-S3.`);
         const size = await loader.detectFlashSize();
-        // An unknown size is refused too: writing a 16 MB layout to a smaller chip would corrupt it.
-        if (!size) throw new Error('The flash size of this chip could not be read. CaznicOS needs 16 MB.');
-        if (loader.flashSizeBytes(size as Parameters<ESPLoader['flashSizeBytes']>[0]) < MIN_FLASH_BYTES) throw new Error(`The chip has ${size} flash. CaznicOS needs 16 MB.`);
+        // An unknown size is refused too: a layout larger than the chip would not boot.
+        if (!size) throw new Error('The flash size of this chip could not be read, so CaznicOS cannot pick its layout.');
+        const flashBytes = loader.flashSizeBytes(size as Parameters<ESPLoader['flashSizeBytes']>[0]);
+        const layout = pickLayout(info.layouts, flashBytes);
+        const note = flashNote(flashBytes, layout);
+        progress('detect', 1, note);
 
         if (erase) {
-          progress('erase', 0, 'This takes up to a minute');
+          progress('erase', 0, `${note}. This takes up to a minute`);
           await loader.eraseFlash();
         }
-        const total = images.reduce((sum, img) => sum + img.data.length, 0);
-        const done = images.map(() => 0);
+        const files = layout.parts.map((part) => ({ address: part.offset, data: images.get(part.file)! }));
+        const total = files.reduce((sum, img) => sum + img.data.length, 0);
+        const done = files.map(() => 0);
         await loader.writeFlash({
-          fileArray: images,
+          fileArray: files,
           flashMode: 'keep',
           flashFreq: 'keep',
           flashSize: 'keep',
@@ -66,7 +74,7 @@ export function webFlasher(): Flasher {
           compress: true,
           reportProgress: (index, written) => {
             done[index] = written;
-            progress('write', done.reduce((a, b) => a + b, 0) / total);
+            progress('write', done.reduce((a, b) => a + b, 0) / total, note);
           },
         });
         progress('reset', 0);
@@ -79,8 +87,30 @@ export function webFlasher(): Flasher {
   };
 }
 
+/** The largest layout that fits `flashBytes` of flash. */
+export function pickLayout(layouts: FirmwareLayout[], flashBytes: number): FirmwareLayout {
+  const fits = layouts.filter((l) => l.flashMb * MiB <= flashBytes).sort((a, b) => b.flashMb - a.flashMb);
+  if (fits[0]) return fits[0];
+  const smallest = Math.min(...layouts.map((l) => l.flashMb));
+  throw new Error(`The chip has ${megabytes(flashBytes)} MB flash. CaznicOS needs at least ${smallest} MB.`);
+}
+
+function flashNote(flashBytes: number, layout: FirmwareLayout): string {
+  const mb = megabytes(flashBytes);
+  return layout.flashMb < flashBytes / MiB ? `${mb} MB flash, CaznicOS uses ${layout.flashMb} MB` : `${mb} MB flash`;
+}
+
+const megabytes = (bytes: number) => Number((bytes / MiB).toFixed(2));
+
+/** Every image the manifest names (shared images once), each checked. */
+async function fetchImages(info: FirmwareManifest): Promise<Map<string, Uint8Array>> {
+  const parts = new Map(info.layouts.flatMap((layout) => layout.parts).map((part) => [part.file, part]));
+  const loaded = await Promise.all([...parts.values()].map(async (part) => [part.file, await fetchImage(part)] as const));
+  return new Map(loaded);
+}
+
 /** Downloads one image and checks it against the manifest, so a damaged or stale file is never written. */
-async function fetchImage(part: FirmwareManifest['parts'][number]): Promise<Uint8Array> {
+async function fetchImage(part: FirmwarePart): Promise<Uint8Array> {
   const response = await fetch(`firmware/${part.file}`);
   if (!response.ok) throw new Error(`Missing firmware file ${part.file}`);
   const data = new Uint8Array(await response.arrayBuffer());

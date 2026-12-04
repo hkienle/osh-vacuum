@@ -1,4 +1,5 @@
-# CaznicOS partition table (PLAN §3.6), 16 MB flash. OTA-ready; "storage" survives firmware updates.
+# CaznicOS partition table (PLAN §3.6), 16 MB flash: the layout the build uses. OTA-ready; "storage" survives firmware
+# updates. partitions-8mb.csv and partitions-4mb.csv are the layouts for smaller chips (tools/copy-firmware.mjs).
 # Name,   Type, SubType,  Offset,   Size
 nvs,      data, nvs,      0x9000,   0x6000
 otadata,  data, ota,      0xf000,   0x2000

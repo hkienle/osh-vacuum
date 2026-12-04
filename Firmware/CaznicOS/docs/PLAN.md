@@ -110,7 +110,9 @@ Firmware/CaznicOS/
 │   ├── CMakeLists.txt                Project file, embeds drivers/ and configs/default.json
 │   ├── build.sh                      Activates the EIM install of ESP-IDF 6.0.1; build / flash / monitor
 │   ├── sdkconfig.defaults            Target, flash, PSRAM, NimBLE, console, FreeRTOS settings
-│   ├── partitions.csv                Partition table (§3.6)
+│   ├── partitions.csv                Partition table, 16 MB: the one the build uses (§3.6)
+│   ├── partitions-8mb.csv            Layouts for 8 and 4 MB chips, generated at copy time (§3.6)
+│   ├── partitions-4mb.csv
 │   ├── main/
 │   │   ├── CMakeLists.txt
 │   │   ├── idf_component.yml         Managed components: cJSON, led_strip, littlefs
@@ -292,7 +294,8 @@ Firmware/CaznicOS/
 └── tools/
     ├── gen-catalog.mjs               Runs caznic-tool, writes app/src/assets/catalog.json and docs/NODES.md
     ├── check-drivers.mjs             Schema validation (ajv) + `caznic-tool check-driver` for every driver
-    ├── copy-firmware.mjs             Copies firmware build output + manifest into both shells
+    ├── copy-firmware.mjs             Copies firmware build output + manifest (16/8/4 MB layouts) into both shells
+    ├── esp-image.mjs                 Partition table binary (as gen_esp32part.py) and bootloader flash size patch
     ├── ensure-firmware.mjs           Before a desktop build: refreshes the bundled firmware from firmware/build
     └── board/                        Notes and script to regenerate the board render and geometry from KiCad
 ```
@@ -415,7 +418,7 @@ Timing rules:
 
 ### 3.6 Flash layout and storage
 
-`partitions.csv` (16 MB flash; OTA-ready so a later OTA feature needs no repartitioning):
+`partitions.csv` (16 MB flash, the Main PCB V2 module; OTA-ready so a later OTA feature needs no repartitioning):
 
 ```
 # Name,   Type, SubType,  Offset,   Size
@@ -430,6 +433,27 @@ storage,  data, littlefs, 0x820000, 0x400000
 Flashing writes the bootloader (0x0), the partition table (0x8000), `ota_data_initial.bin` (0xf000) and the app
 (0x20000). `storage` is never touched by a normal update, so configurations survive firmware updates. "Factory reset"
 erases `storage`.
+
+**Smaller chips.** Any ESP32-S3 with 4 MB flash or more is accepted; each size gets its own layout, picked by the
+flasher from the flash size it detects (the largest layout that fits; 32 MB chips get the 16 MB layout):
+
+| Flash | App slots (`ota_0`, `ota_1`) | `storage` | CSV |
+|---|---|---|---|
+| 16 MB | 2 × 4 MB | 4 MB | `partitions.csv` |
+| 8 MB | 2 × 3 MB (0x20000, 0x320000) | 1.9 MB (0x620000) | `partitions-8mb.csv` |
+| 4 MB | 2 × 1.5 MB (0x20000, 0x1a0000) | 896 kB (0x320000) | `partitions-4mb.csv` |
+
+- Every layout starts the same (nvs, otadata, phy_init, `ota_0` at 0x20000), so the app and `ota_data_initial.bin`
+  are one image for all sizes. Only the partition table and the bootloader differ.
+- The flash driver takes the chip size from the **bootloader** header (`CONFIG_SPI_FLASH_SIZE_OVERRIDE` is off) and
+  stops at boot when the header claims more flash than the chip has. `tools/copy-firmware.mjs` therefore writes one
+  bootloader per size with the size patched into byte 3 and the appended SHA-256 recomputed, as esptool does for
+  `--flash-size`. The flashers then write every image unchanged (`flashSize: 'keep'`, espflash raw segments).
+- The partition tables come from `tools/esp-image.mjs`, which writes them as `gen_esp32part.py` does. Each run checks
+  it against the build: the 16 MB table and bootloader must come out byte for byte as ESP-IDF built them, every layout
+  must fit its chip, and the app must fit the smallest slot (1.5 MB; the app is 0.8 MB at M16).
+- The module also needs 8 MB of octal PSRAM (`CONFIG_SPIRAM_MODE_OCT`, `R8` modules such as N8R8): without it the
+  firmware stops at boot. Quad-PSRAM (`R2`) and PSRAM-less modules are not supported.
 
 File system: **LittleFS** via the `joltwallet/littlefs` component (MIT; to verify in M7 that it builds with IDF 6.0.1 and
 that the `littlefs` partition subtype is accepted; fallback: subtype `spiffs` with the same component). Power-loss safe,
@@ -1776,15 +1800,19 @@ runs in controlled mode (`nodes`, `edges` derived from the working graph by a me
 ### 7.8 Flashing from the browser
 
 - The site ships the firmware as `firmware/manifest.json` plus the images under `firmware/<version>/`
-  (`{version, chip: "esp32s3", parts: [{file, offset, size, sha256}]}`, written by `tools/copy-firmware.mjs` from the
-  ESP-IDF build's `flasher_args.json`): `bootloader.bin` 0x0, `partition-table.bin` 0x8000, `ota_data_initial.bin`
-  0xf000, `caznicos.bin` 0x20000. Flashers refuse an image whose SHA-256 differs from the manifest.
-- Flow (the same component drives the native flasher on desktop): pick port → detect chip (must be ESP32-S3) → choose
-  *Update* (keeps configurations) or *Erase everything* → write with progress → reset → connect automatically.
+  (`{version, chip: "esp32s3", layouts: [{flashMb, parts: [{file, offset, size, sha256}]}]}`, largest layout first,
+  written by `tools/copy-firmware.mjs` from the ESP-IDF build's `flasher_args.json`): per layout `<n>mb/bootloader.bin`
+  0x0 and `<n>mb/partition-table.bin` 0x8000, shared `ota_data_initial.bin` 0xf000 and `caznicos.bin` 0x20000
+  (§3.6). Flashers load and check every image of every layout before touching the chip, and refuse an image whose
+  SHA-256 differs from the manifest. A manifest without layouts counts as no firmware.
+- Flow (the same component drives the native flasher on desktop): pick port → detect chip (must be ESP32-S3) and its
+  flash size (picks the layout; the progress line says "8 MB flash") → choose *Update* (keeps configurations) or
+  *Erase everything* → write with progress → reset → connect automatically.
 - `esptool-js` works over Web Serial in Chromium browsers and has a reset strategy for USB-Serial-JTAG (verified in its
   documentation). End-to-end flashing of this board from the browser is **to verify** on hardware; the flow therefore
   always offers the manual fallback with a picture: hold BOOT, press RESET, release BOOT, pick the port again.
-- "Blank or other ESP32": only ESP32-S3 with ≥ 16 MB flash is accepted; anything else gets a clear refusal.
+- "Blank or other ESP32": only an ESP32-S3 with ≥ 4 MB flash whose size can be read is accepted; anything else gets a
+  clear refusal ("CaznicOS needs at least 4 MB of flash; this board has 2 MB.").
 
 ### 7.9 Simulator
 

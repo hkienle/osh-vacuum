@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlashProgress } from '@caznic/app';
-import { webFlasher } from './flasher';
+import { pickLayout, webFlasher } from './flasher';
 import { stubBrowser } from './test/browser-fakes';
 
 /** A scripted esptool-js: an ESP32-S3 with 16 MB unless a test says otherwise. */
@@ -29,23 +29,28 @@ vi.mock('esptool-js', () => ({
   }),
 }));
 
+/** Two layouts as copy-firmware.mjs writes them: a bootloader each, one shared app. */
 const IMAGES: Record<string, Uint8Array<ArrayBuffer>> = {
-  '1.0.0/bootloader.bin': new Uint8Array([1, 2, 3]),
+  '1.0.0/16mb/bootloader.bin': new Uint8Array([1, 2, 3]),
+  '1.0.0/8mb/bootloader.bin': new Uint8Array([1, 2, 8]),
   '1.0.0/caznicos.bin': new Uint8Array([4, 5, 6, 7]),
 };
 
 const sha256 = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
 
 function manifest(overrides: Record<string, string> = {}) {
+  const part = (file: string, offset: number) => ({ file, offset, sha256: overrides[file] ?? sha256(IMAGES[file]!) });
   return {
     version: '1.0.0',
     chip: 'esp32s3',
-    parts: [
-      { file: '1.0.0/bootloader.bin', offset: 0x0, sha256: overrides['1.0.0/bootloader.bin'] ?? sha256(IMAGES['1.0.0/bootloader.bin']!) },
-      { file: '1.0.0/caznicos.bin', offset: 0x20000, sha256: sha256(IMAGES['1.0.0/caznicos.bin']!) },
+    layouts: [
+      { flashMb: 16, parts: [part('1.0.0/16mb/bootloader.bin', 0x0), part('1.0.0/caznicos.bin', 0x20000)] },
+      { flashMb: 8, parts: [part('1.0.0/8mb/bootloader.bin', 0x0), part('1.0.0/caznicos.bin', 0x20000)] },
     ],
   };
 }
+
+const written = () => esp.loader.writeFlash.mock.calls[0]![0].fileArray as { address: number; data: Uint8Array }[];
 
 /** Serves the manifest and images like the static site does. */
 function serveFirmware(body: object | null) {
@@ -61,8 +66,9 @@ function serveFirmware(body: object | null) {
 
 async function flash(erase = false) {
   const stages: FlashProgress['stage'][] = [];
-  await webFlasher().flash({ erase }, (p) => stages.push(p.stage));
-  return stages;
+  const messages: string[] = [];
+  await webFlasher().flash({ erase }, (p) => (stages.push(p.stage), p.message && messages.push(p.message)));
+  return Object.assign(stages, { messages });
 }
 
 beforeEach(() => {
@@ -72,11 +78,12 @@ beforeEach(() => {
 });
 
 describe('browser flasher', () => {
-  it('writes every image at its offset, then resets', async () => {
+  it('writes every image of the 16 MB layout at its offset, then resets', async () => {
     const stages = await flash();
-    const written = esp.loader.writeFlash.mock.calls[0]![0].fileArray as { address: number; data: Uint8Array }[];
-    expect(written.map((f) => f.address)).toEqual([0x0, 0x20000]);
-    expect(written[1]!.data).toEqual(IMAGES['1.0.0/caznicos.bin']);
+    expect(written().map((f) => f.address)).toEqual([0x0, 0x20000]);
+    expect(written()[0]!.data).toEqual(IMAGES['1.0.0/16mb/bootloader.bin']);
+    expect(written()[1]!.data).toEqual(IMAGES['1.0.0/caznicos.bin']);
+    expect(esp.loader.writeFlash.mock.calls[0]![0]).toMatchObject({ flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep' });
     expect(esp.loader.eraseFlash).not.toHaveBeenCalled();
     expect(esp.loader.after).toHaveBeenCalledWith('hard_reset');
     expect(stages[0]).toBe('connect');
@@ -97,9 +104,24 @@ describe('browser flasher', () => {
     expect(esp.transport.disconnect).toHaveBeenCalled();
   });
 
-  it('refuses less than 16 MB of flash', async () => {
+  it('writes the 8 MB layout to an 8 MB chip and says so', async () => {
+    esp.loader.detectFlashSize.mockResolvedValueOnce('8MB');
+    const stages = await flash();
+    expect(written()[0]!.data).toEqual(IMAGES['1.0.0/8mb/bootloader.bin']);
+    expect(written()[1]!.data).toEqual(IMAGES['1.0.0/caznicos.bin']);
+    expect(stages.messages).toContain('8 MB flash');
+  });
+
+  it('writes the largest layout to a larger chip', async () => {
+    esp.loader.detectFlashSize.mockResolvedValueOnce('32MB');
+    const stages = await flash();
+    expect(written()[0]!.data).toEqual(IMAGES['1.0.0/16mb/bootloader.bin']);
+    expect(stages.messages).toContain('32 MB flash, CaznicOS uses 16 MB');
+  });
+
+  it('refuses a chip smaller than the smallest layout', async () => {
     esp.loader.detectFlashSize.mockResolvedValueOnce('4MB');
-    await expect(flash()).rejects.toThrow(/needs 16 MB/);
+    await expect(flash()).rejects.toThrow(/has 4 MB flash. CaznicOS needs at least 8 MB/);
     expect(esp.loader.writeFlash).not.toHaveBeenCalled();
   });
 
@@ -118,15 +140,15 @@ describe('browser flasher', () => {
     expect(order[0]).toBe('port');
   });
 
-  it('refuses a damaged image before touching the chip', async () => {
-    serveFirmware(manifest({ '1.0.0/bootloader.bin': '00'.repeat(32) }));
+  it('refuses a damaged image of any layout before touching the chip', async () => {
+    serveFirmware(manifest({ '1.0.0/8mb/bootloader.bin': '00'.repeat(32) }));
     await expect(flash()).rejects.toThrow(/damaged/);
     expect(esp.loader.main).not.toHaveBeenCalled();
   });
 
   it('refuses an image without a checksum', async () => {
     const body = manifest();
-    delete (body.parts[0] as { sha256?: string }).sha256;
+    delete (body.layouts[0]!.parts[0] as { sha256?: string }).sha256;
     serveFirmware(body);
     await expect(flash()).rejects.toThrow(/no checksum/);
     expect(esp.loader.main).not.toHaveBeenCalled();
@@ -137,5 +159,27 @@ describe('browser flasher', () => {
     const flasher = webFlasher();
     expect(await flasher.manifest()).toBeNull();
     await expect(flasher.flash({ erase: false }, () => undefined)).rejects.toThrow(/No firmware/);
+  });
+
+  it('treats a manifest without layouts as no firmware', async () => {
+    serveFirmware({ version: '0.9.0', chip: 'esp32s3', parts: [] });
+    expect(await webFlasher().manifest()).toBeNull();
+  });
+});
+
+describe('layout choice', () => {
+  const layouts = [16, 8, 4].map((flashMb) => ({ flashMb, parts: [] }));
+  const MB = 1024 * 1024;
+
+  it('takes the largest layout that fits', () => {
+    expect(pickLayout(layouts, 16 * MB).flashMb).toBe(16);
+    expect(pickLayout(layouts, 32 * MB).flashMb).toBe(16);
+    expect(pickLayout(layouts, 8 * MB).flashMb).toBe(8);
+    expect(pickLayout(layouts, 4 * MB).flashMb).toBe(4);
+    expect(pickLayout([...layouts].reverse(), 12 * MB).flashMb).toBe(8);
+  });
+
+  it('refuses less than the smallest', () => {
+    expect(() => pickLayout(layouts, 2 * MB)).toThrow(/has 2 MB flash. CaznicOS needs at least 4 MB/);
   });
 });
