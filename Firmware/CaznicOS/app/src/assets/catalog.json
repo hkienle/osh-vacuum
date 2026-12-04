@@ -785,6 +785,9 @@
         "current_ma": 100
       }
     },
+    "dashboard": {
+      "widget": "display"
+    },
     "inputs": [
       {
         "id": "level",

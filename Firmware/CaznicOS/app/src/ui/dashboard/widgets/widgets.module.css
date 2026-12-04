@@ -302,3 +302,19 @@
   height: 100%;
   background: currentColor;
 }
+
+/* Pixel display mirror (RGB matrix): dots on a dark panel, the same in both themes */
+
+.matrix {
+  display: grid;
+  gap: 3px;
+  padding: var(--s2);
+  background: var(--matrix-bg);
+  border-radius: var(--radius);
+}
+
+.matrixPx {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--matrix-off);
+}

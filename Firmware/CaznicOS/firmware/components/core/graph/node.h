@@ -99,6 +99,9 @@ typedef struct {
   // kinds alike. detect: does the device at t_addr (on multiplexer channel t_muxCh, -1 = main segment) identify as
   // this type? Reads only; called by i2c.scan (link task). NULL = cannot tell (an address match is all there is).
   bool ( *detect )( int t_muxCh, uint8_t t_addr );
+  // The picture for the dashboard's display mirror: 0xRRGGBB row by row into t_px (at most t_max), the row width into
+  // *t_width; returns the pixel count (0 = nothing to show). Link task, runtime lock held. NULL = no pixel mirror.
+  uint16_t ( *mirror )( const node_ctx_t * t_n, uint32_t * t_px, uint16_t t_max, uint8_t * t_width );
 } node_type_t;
 
 // ---------------------------------------------------------------- instance

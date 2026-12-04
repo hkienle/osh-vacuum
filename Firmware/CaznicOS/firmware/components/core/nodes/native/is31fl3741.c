@@ -71,6 +71,7 @@ static const char kDescriptor[] = CZ_JSON( {
                "datasheet": "https://www.lumissil.com/assets/pdf/core/IS31FL3741A_DS.pdf" },
     "i2c": { "addr": [ "0x30", "0x31", "0x32", "0x33" ], "current_ma": 100 }
   },
+  "dashboard": { "widget": "display" },
   "inputs": [
     { "id": "level", "name": "Level", "type": "num", "unit": "%", "range": [ 0, 100 ], "default": 100,
       "info": "Bar: how far the bar reaches. Color: how bright the color is." },
@@ -621,6 +622,27 @@ static err_t ioProbe( node_ctx_t * t_n ) {
   return err;
 }
 
+// The dashboard mirror: the scene as the viewer sees it (upright, before brightness and the current limiter).
+static uint16_t matrixMirror( const node_ctx_t * t_n, uint32_t * t_px, uint16_t t_max, uint8_t * t_width ) {
+
+  const matrix_t * s  = t_n->state;
+  scene_t          sc = s->scene;  // the caller holds the runtime lock
+  frame_t          f;
+  uint16_t         n  = 0;
+  sc.flip           = false;
+  render( &f, &sc );
+  for ( int y = 0; y < kH; ++y ) {
+
+    for ( int x = 0; x < kW && n < t_max; ++x ) {
+
+      const uint8_t * p = f.px[y][x];
+      t_px[n++]         = (uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2];
+    }
+  }
+  *t_width = kW;
+  return n;
+}
+
 // i2c.scan: a device at 0x30–0x33 whose ID register reads back its own address is an IS31FL3741 (reads only).
 static bool matrixDetect( int t_muxCh, uint8_t t_addr ) {
 
@@ -641,4 +663,5 @@ const node_type_t g_node_is31fl3741 = {
   .tick       = matrixTick,
   .io         = &kIo,
   .detect     = matrixDetect,
+  .mirror     = matrixMirror,
 };

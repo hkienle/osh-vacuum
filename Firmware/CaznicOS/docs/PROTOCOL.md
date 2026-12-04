@@ -263,7 +263,9 @@ System frame (`sys_hz`, default 2 Hz):
 Mirrors (requested with `leds` / `disp`; at most every 100 ms and only when changed; sent with `sys` priority):
 `{"t":"led","px":"FF5A00FF5A00…"}` with six uppercase hex digits (RRGGBB) per pixel of the LED output, and
 `{"t":"disp","node":"oled","lines":["1840 rpm","","",""],"bar":60}` for each display driver node (up to four), with
-`bar` `null` when its input is invalid.
+`bar` `null` when its input is invalid. Pixel displays (the native `is31fl3741` matrix) send
+`{"t":"disp","node":"matrix","w":13,"px":"000000FF5A00…"}` instead: the row width and RRGGBB per pixel, row by row,
+upright and before brightness and the current limiter.
 
 ## Events
 

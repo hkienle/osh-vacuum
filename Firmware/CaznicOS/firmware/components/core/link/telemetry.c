@@ -443,10 +443,28 @@ static void sendLeds( hal_link_t t_link, sub_t * t_s ) {
   }
 }
 
-static bool isDisplay( const node_ctx_t * t_n ) {
+static bool isTextDisplay( const node_ctx_t * t_n ) {
 
   const drv_model_t * m = t_n->entry->isDriver ? t_n->entry->model : NULL;
   return m && m->isDisplay && t_n->desc->inCount >= 5;
+}
+
+// Pixel frame of a node with a mirror hook into m_buf: the row width and RRGGBB per pixel, row by row.
+static size_t buildPixels( node_ctx_t * t_n ) {
+
+  uint8_t  width = 0;
+  uint16_t n     = t_n->entry->vt->mirror( t_n, m_px, kMaxLedPixels, &width );
+  jbuf_t   b;
+  jbufInit( &b, m_buf, sizeof m_buf - 1 );
+  jbufRaw( &b, "{\"t\":\"disp\",\"node\":" );
+  jbufString( &b, t_n->id );
+  jbufPrintf( &b, ",\"w\":%u,\"px\":\"", (unsigned)width );
+  for ( uint16_t k = 0; k < n; ++k ) {
+
+    jbufPrintf( &b, "%06lX", (unsigned long)( m_px[k] & 0xFFFFFF ) );
+  }
+  jbufRaw( &b, "\"}" );
+  return b.overflow || !n || !width ? 0 : b.len;
 }
 
 // Display frame of one node into m_buf: the four text lines and the bar input.
@@ -475,11 +493,13 @@ static void sendDisplays( hal_link_t t_link, sub_t * t_s ) {
   graph_t * g = (graph_t *)runtimeGraph();
   for ( uint16_t k = 0; g && k < g->count && shown < kDispMax; ++k ) {
 
-    if ( !isDisplay( &g->nodes[k] ) ) {
+    node_ctx_t * node   = &g->nodes[k];
+    bool         pixels = NULL != node->entry->vt->mirror;
+    if ( !pixels && !isTextDisplay( node ) ) {
 
       continue;
     }
-    size_t   n   = buildDisp( &g->nodes[k] );
+    size_t   n   = pixels ? buildPixels( node ) : buildDisp( node );
     uint32_t crc = codecCrc32( 1, m_buf, n );
     if ( n && crc != t_s->dispCrc[shown] && frameSend( t_link, FRAME_SYS, m_buf, n ) ) {
 

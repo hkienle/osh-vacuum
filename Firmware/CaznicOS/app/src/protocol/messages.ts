@@ -337,11 +337,14 @@ export type ValFrame = z.infer<typeof ValFrame>;
 export const LedFrame = z.looseObject({ t: z.literal('led'), px: z.string() });
 export type LedFrame = z.infer<typeof LedFrame>;
 
+/** A display mirror: text displays send `lines` and `bar`, pixel displays (the RGB matrix) `w` and `px` (RRGGBB each). */
 export const DispFrame = z.looseObject({
   t: z.literal('disp'),
   node: z.string(),
-  lines: z.array(z.string()),
+  lines: z.array(z.string()).optional(),
   bar: z.number().nullish(),
+  w: z.number().int().positive().optional(),
+  px: z.string().optional(),
 });
 export type DispFrame = z.infer<typeof DispFrame>;
 

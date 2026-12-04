@@ -7,6 +7,7 @@ import { InProcessSimTransport, readSimWasm } from '@caznic/sim/node';
 import { initApi, run } from './index';
 import { history } from './edit';
 import { getState, initialState, useStore } from '../state/store';
+import { live } from '../state/live';
 import { setProviders } from '../device/transports';
 import { getSession } from '../device/session';
 import { useConfirm } from '../state/confirm';
@@ -167,8 +168,13 @@ describe('app against the simulated device', () => {
     const { busEntries } = await import('../ui/editor/Palette');
     const [entry] = busEntries([found!], getState().catalog.index, getState().graph.doc);
     expect(entry).toMatchObject({ descriptor: { type: 'is31fl3741' }, params: { addr: '0x31' } });
-    const { id, ok } = await run('graph.add_node', { type: entry!.descriptor.type, params: entry!.params });
+    const { id, ok } = await run('graph.add_node', { type: entry!.descriptor.type, params: { ...entry!.params, mode: 'fill', color: '#00FF00' } });
     expect(ok).toBe(true);
     await until(() => getState().device.nodeStatus[id]?.state === 'ok', 4000);
+    // the dashboard's mirror: 13 × 9 pixels in the chosen colour (level 100 %), before brightness
+    await until(() => live.getDisplay(id)?.px?.length === 13 * 9 * 6, 4000);
+    const frame = live.getDisplay(id)!;
+    expect(frame.w).toBe(13);
+    expect(new Set(frame.px!.match(/.{6}/g))).toEqual(new Set(['00FF00']));
   }, 15_000);
 });
