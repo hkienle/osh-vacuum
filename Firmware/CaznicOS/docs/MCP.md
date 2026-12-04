@@ -70,6 +70,22 @@ The server instructions tell a model how to work: read `device_status` and `grap
 commands, check problems after each edit, verify with live values, and ask before `configs_save` unless the user asked
 for the change to be kept.
 
+**Code packages** (custom blocks in C, DRIVERS.md "Code") use these tools; `drivers_guide {section: "code"}` is the
+guide to read first:
+
+- `drivers_build {files}` or `{id}` compiles the package's `driver.json` and `src/*.c` / `src/*.h` to WebAssembly in
+  the desktop app and keeps it in the app's library as a bundle. It returns `{ok, id, bytes, sha256, diagnostics, ms}`
+  (on failure `{ok: false, id, diagnostics, ms, log}`), never the module. Where the app cannot build (the web app's
+  API), it fails with `unsupported`: "Building needs the desktop app or `caznic-tool driver build`".
+- `drivers_validate`, `drivers_test` and `drivers_install` take `json` (a driver file), `bundle` (the text of a
+  `.czpkg`) or `id` (a library entry, such as the build just made). Validating a code package needs a connected device
+  or the simulator.
+- `drivers_get` returns a code package's manifest with `code: {sha256, bytes, backend?, sources}`: the sources only when
+  this computer's library holds exactly the build the device runs, else `sources: null` and a note.
+- `drivers_list` marks code packages (`code` `"wasm"` or `"native"`).
+
+Opening and exporting `.czpkg` files are buttons in the Drivers panel, not tools.
+
 ## What the user sees
 
 - A header chip shows that an AI is connected and pulses on activity.
@@ -81,6 +97,16 @@ for the change to be kept.
   the brush and the relays move."), `drivers_install` for an actuator or a J40 driver that sends bytes ("It sends
   commands to the module on J40 …", never "sandboxed"), `drivers_test` of an actuator, and the first module on the
   J40 UART (once; an actuator there adds the boot-text warning, also once). A no ends the call with `cancelled`.
+- `drivers_install` of a code package always asks, and the dialog says what the code can reach:
+  - a logic block: "Demo counter runs its own code. It only reads its inputs and sets its outputs, within a fixed
+    memory and time limit per step.";
+  - with a bus: "Demo servo runs its own code and can command the module at I2C address 0x40, 0x41, … or 0x47 on
+    Qwiic: it decides itself what it sends there." (on J40: "… can command the module on J40 (SPI): …");
+  - an actuator adds, before that, what it moves and how the device holds it, and after it "If its code fails or runs
+    too long, the device stops its traffic and sends the safe bytes."
+
+  `drivers_test` of a code package asks only when it is an actuator ("Test the actuator on the device?"), and
+  `drivers_build` and `drivers_validate` never ask: they change nothing on the device.
 
 ## Security
 
@@ -99,6 +125,7 @@ MCP client ──HTTP──▶ rmcp server (Rust) ──"mcp:call" event──�
 ```
 
 `shells/desktop/src-tauri/src/mcp/` holds the server (`server.rs`), the bridge with timeouts (`bridge.rs`, 30 s per
-call, 180 s for flashing), client setup (`install.rs`) and the stdio proxy (`stdio.rs`);
+call, 180 s for flashing and for `drivers_build`, `drivers_test` and `drivers_install`), client setup (`install.rs`)
+and the stdio proxy (`stdio.rs`);
 `shells/desktop/src/mcp-host.ts` is the webview half. When a call times out, the bridge sends "mcp:cancel" and the
 webview withdraws a confirmation the call is still waiting for, so the action cannot run later.

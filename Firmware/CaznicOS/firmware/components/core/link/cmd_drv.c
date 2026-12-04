@@ -691,12 +691,29 @@ static err_t cmdRemove( proto_req_t * t_req ) {
   return ERR_OK;
 }
 
+// A module upload ("wasm") the command did not take, because the manifest or an earlier step failed first, is dropped
+// afterwards, so a retry finds its slot free (uploads are never evicted). A taken upload is gone already.
+static err_t dropUnused( proto_req_t * t_req, err_t ( *t_cmd )( proto_req_t * ) ) {
+
+  err_t    err = t_cmd( t_req );
+  uint32_t x;
+  if ( xferHandleValue( cJSON_GetObjectItemCaseSensitive( t_req->args, "wasm" ), &x ) ) {
+
+    xferDrop( x );
+  }
+  return err;
+}
+
+static err_t cmdCheckOnce( proto_req_t * t_req ) { return dropUnused( t_req, cmdCheck ); }
+static err_t cmdTestOnce( proto_req_t * t_req ) { return dropUnused( t_req, cmdTest ); }
+static err_t cmdInstallOnce( proto_req_t * t_req ) { return dropUnused( t_req, cmdInstall ); }
+
 const proto_cmd_t g_cmdDrv[] = {
   { "drv.list", cmdList, 0 },
   { "drv.read", cmdRead, 0 },
-  { "drv.check", cmdCheck, 0 },
-  { "drv.test", cmdTest, PROTO_CONTROL },
-  { "drv.install", cmdInstall, PROTO_CONTROL },
+  { "drv.check", cmdCheckOnce, 0 },
+  { "drv.test", cmdTestOnce, PROTO_CONTROL },
+  { "drv.install", cmdInstallOnce, PROTO_CONTROL },
   { "drv.remove", cmdRemove, PROTO_CONTROL },
 };
 const size_t g_cmdDrvCount = sizeof g_cmdDrv / sizeof g_cmdDrv[0];

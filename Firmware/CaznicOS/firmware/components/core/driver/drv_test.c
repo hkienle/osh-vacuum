@@ -16,6 +16,7 @@
 #include "driver/drv_work.h"
 #include "base/value.h"
 #include "services/i2cbus.h"
+#include "services/safety.h"
 #include "services/uartport.h"
 
 typedef struct {
@@ -230,7 +231,9 @@ static void codePolls( code_test_t * t_c ) {
 
   cJSON *  polls = cJSON_AddArrayToObject( t_c->res, "polls" );
   uint32_t gapMs = t_c->m->periodMs < kDrvTestGapMaxMs ? t_c->m->periodMs : kDrvTestGapMaxMs;
-  for ( int k = 0; k < t_c->a->polls && t_c->r->alive; ++k ) {  // a trapped instance runs nothing more
+  // A trapped instance runs nothing more; an actuator held by safety meanwhile (STOP, link lost) goes on to its safe
+  // bytes at once (its sends would be refused anyway).
+  for ( int k = 0; k < t_c->a->polls && t_c->r->alive && !( t_c->m->actuator && safetyActuatorsHeld() ); ++k ) {
 
     bool     ok;
     uint64_t t0  = i2cbusNowUs();
@@ -255,6 +258,7 @@ static void codePhases( code_test_t * t_c ) {
   if ( codeRunHas( r, VM_FN_DETECT ) ) cJSON_AddItemToObject( t_c->res, "detect", codeCall( t_c, VM_FN_DETECT, "detect", &ok ) );
   else cJSON_AddNullToObject( t_c->res, "detect" );
   if ( r->alive ) cJSON_AddItemToObject( t_c->res, "init", codeCall( t_c, VM_FN_INIT, "init", &ok ) );
+  else cJSON_AddItemToObject( t_c->res, "init", cJSON_Duplicate( cJSON_GetObjectItem( t_c->res, "detect" ), true ) );  // drv_detect stopped it: init could not run, for the same reason
   if ( ok && r->alive && codeRunHas( r, VM_FN_WRITE ) ) {
 
     cJSON_AddItemToObject( t_c->res, "write", codeCall( t_c, VM_FN_WRITE, "write", &ok ) );

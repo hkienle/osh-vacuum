@@ -81,24 +81,26 @@ fit are lost.
 |---|---|
 | `bad_json` | The line is not a JSON object (no `req` in the response). |
 | `unknown_cmd` | `cmd` is not a command of this build (`sim.*` exist only in the simulator). |
-| `bad_args` | An argument is missing, of the wrong type or out of range; also a transfer chunk out of order, a handle used for the wrong direction, an `xfer.put` size above 65 536. `msg` names the argument. |
+| `bad_args` | An argument is missing, of the wrong type or out of range; also a transfer chunk out of order, a handle used for the wrong direction, an `xfer.put` size above 196 608 or a `sha256` that is not 64 lower-case hex digits, `wasm` with a declarative driver, a code package without a valid `wasm` handle. `msg` names the argument. |
 | `busy` | Another link has control; both transfer slots hold unfinished uploads; `graph.param` while a new graph waits for its first tick; more than 16 overrides; simulator tables full. |
 | `not_found` | No such configuration, driver, node, port, parameter or transfer handle; no graph running. |
 | `exists` | `cfg.rename` to an id in use; `drv.install` of a version not newer than the registered one without `force`. |
 | `in_use` | `cfg.delete` of the active configuration; `drv.remove` of a driver the running graph uses; `i2c.xfer` / `drv.test` on an address a running node owns; `spi.xfer`, `uart.xfer` / `drv.test` on a chip select, IO2 or the J40 UART a running node owns. |
-| `too_large` | A request line over 2048 bytes; a result that does not fit one line; `xfer.data` beyond the announced size; a download over 256 kB. |
+| `too_large` | A request line over 2048 bytes; a result that does not fit one line; `xfer.data` beyond the announced size; a download over 256 kB; an upload larger than the consuming command takes ("Larger than this command takes (16384 bytes)"; the slot is freed). |
 | `crc` | A staged upload does not match its CRC (the slot is freed; send it again). |
 | `expired` | A transfer handle that existed but is gone: 30 s without access, consumed, dropped or evicted. |
 | `invalid_graph` | Validation failed. `details` is the problem list (see CONFIG-FORMAT.md); `msg` is the first problem's text. |
-| `invalid_driver` | A driver file does not load. `details` is a list of `{rule: "driver", severity, path, col?, msg}`. |
+| `invalid_driver` | A driver file does not load. `details` is a list of `{rule: "driver", severity, path, col?, msg}`. For a code package also a module whose SHA-256 differs from `code.wasm_sha256` (path `/code/wasm_sha256`) or that the VM refuses (path `/code`, `msg` the reason, e.g. `start function not allowed`). |
 | `i2c` | A raw bus transaction failed. `details` is `{code: "nack" \| "bus" \| "timeout", addr: "0x44"}`. |
 | `refused` | A safety or ownership rule: writing the INA237 (0x45) or the multiplexer, deleting or re-keying `default`, removing a bundled driver. |
-| `storage` | File system error, store full (16 configurations, 48 drivers), or settings applied but not stored. |
-| `unsupported` | Reserved; no command returns it at present. |
+| `storage` | File system error, store full (16 configurations, 48 drivers), not enough room for a code package ("Not enough storage: 213000 bytes needed, 180000 free"), or settings applied but not stored. |
+| `unsupported` | A code package on a firmware that has no VM and does not have the package compiled in (`drv.check`, `drv.test`, `drv.install`). |
 | `internal` | A bug or memory exhausted; also logged. |
 
-The codes `nack`, `bus`, `timeout`, `check`, `range` and `budget` appear only inside node and driver error objects
-(`err.code` of `node` events, `graph.status`, `drv.test`), never as a top-level `err.code`.
+The codes `nack`, `bus`, `timeout`, `check`, `range`, `budget`, `trap` and `stopped` appear only inside node and
+driver error objects (`err.code` of `node` events, `graph.status`, `drv.test`), never as a top-level `err.code`.
+Code blocks (DRIVERS.md "Code") add `trap` (a crashed call) and `stopped` (three traps or exhausted budgets in a
+row), and use `budget` for a call over its instruction or import-time budget.
 
 ## Commands
 
@@ -109,7 +111,7 @@ content of `r`.
 
 | `cmd` | C | Arguments | Result and notes |
 |---|---|---|---|
-| `hello` | | `control?` bool (false); `client?` text, ignored | `{proto: 1, fw, build, board, name, mac, caps, cfg_formats: [1], drv_caps: 1, catalog_hash, limits, safe_mode, boot_note, control}`. `caps` is `["ble", "values"]`, with `"sim"` after `"ble"` in the simulator; `"values"`: the device has set values and a hardware profile (`values.*`, `hw.*`). `catalog_hash` is 8 hex digits. `boot_note` is text or `null`. `control`: this link holds control now. |
+| `hello` | | `control?` bool (false); `client?` text, ignored | `{proto: 1, fw, build, board, name, mac, caps, code?, cfg_formats: [1], drv_caps: 1, catalog_hash, limits, safe_mode, boot_note, control}`. `caps` is `["ble", "values"]`, with `"sim"` after `"ble"` in the simulator and `"code"` at the end when the firmware runs code blocks in its VM; `"values"`: the device has set values and a hardware profile (`values.*`, `hw.*`). `code` comes with `"code"`: `{abi: 1, budgets: {"drv_detect": [2000000, 150], "drv_init": [20000000, 2000], "drv_poll": [2000000, 150], "drv_write": [2000000, 150], "drv_stop": [500000, 100], "drv_safe": [500000, 100]}}`, instructions and import-time milliseconds per call. `catalog_hash` is 8 hex digits. `boot_note` is text or `null`. `control`: this link holds control now. |
 | `ping` | | – | `{ms}` (device uptime). |
 | `sys.get` | | – | `{name, protect: {current_a, cells, cell_min_v, ntc_max_c}, power: {sleep_after_min}, ble: {mode}, chip: {model, mac, cpu_mhz}, flash_mb, psram_mb, reset_reason, fw, storage?: {total, used}}`; `cells` is a number or `"auto"`. |
 | `sys.set` | C | Any subset of the settings, beside `cmd`: `name` (1–24 printable ASCII), `protect.current_a` 1–24, `protect.cells` `"auto"` or 3–7, `protect.cell_min_v` 2.5–3.7, `protect.ntc_max_c` 40–120, `power.sleep_after_min` 0–240 (0 = never), `ble.mode` `always` \| `button` \| `off` | `{name, protect, power, ble}` as in `sys.get`. Every field is checked before anything changes (`bad_args`). `storage` = applied but not stored. |
@@ -118,9 +120,10 @@ content of `r`.
 | `sys.factory_reset` | C | `confirm` = `"erase"` | `{}`; erases all stored files (configurations, drivers, settings), then reboots. |
 | `sys.log` | | `n?` 1–64 (20) | `{lines: [{ms, lvl, msg}], truncated?}`, oldest first, as many of the newest n as fit. `lvl` is `error`, `warn` or `info`. |
 
-The `limits` object of `hello`: `line` 2048, `chunk` 1024, `xfer` 65536 (largest upload), `nodes` 64, `links` 160,
-`driver_nodes` 8, `pixels` 256, `configs` 16, `config_bytes` 32768, `drivers` 48 (installed), `driver_bytes` 16384,
-`overrides` 16, `in_flight` 4.
+The `limits` object of `hello`: `line` 2048, `chunk` 1024, `xfer` 196608 (largest upload: a code module), `nodes` 64,
+`links` 160, `driver_nodes` 8, `pixels` 256, `configs` 16, `config_bytes` 32768, `drivers` 48 (installed),
+`driver_bytes` 16384, `overrides` 16, `in_flight` 4, `wasm_bytes` 196608 (one module), `code_packages` 4 and
+`code_nodes` 6 (per configuration).
 
 The device also goes to sleep by itself after `power.sleep_after_min` without motor, brush, button or link activity.
 
@@ -174,7 +177,7 @@ runs with: its **set value** (settable parameters only), else the document's val
 | `graph.get` | | – | `{x, size, crc, g, preview}`: the newest graph (also one queued but not yet ticking) as a configuration document, with live parameter changes. `not_found` when no graph exists. |
 | `graph.load` | C | `x`, `dry?` bool (false) | `{g, problems}`: validate, compile and hot swap; the running graph becomes a **preview**. On errors nothing changes (`invalid_graph`). With `dry` the document is only validated and the result is always `ok`: `{problems}` with errors and warnings. |
 | `graph.param` | C | `node`, `param`, `value` | `{g}`: live parameter change. Non-structural parameters change in place (same `g`); structural ones (`rebuild`) recompile (new `g`). Makes the graph a preview. `not_found`, `invalid_graph` (problem `param` or `expr`), `busy` while a swap is pending. |
-| `graph.status` | | – | `{g, nodes: [{id, state, err?: {seq, op, code, msg}, period_ms?, resources: [...]}], truncated?}`. `state`: `ok`, `init`, `missing`, `error`, `overrun`, `disarmed`. `period_ms` is the achieved poll period of I/O nodes. |
+| `graph.status` | | – | `{g, nodes: [{id, state, err?: {seq, op, code, msg}, period_ms?, code?: {insns, host_ms, backend}, resources: [...]}], truncated?}`. `state`: `ok`, `init`, `missing`, `error`, `overrun`, `disarmed`. `period_ms` is the achieved poll period of I/O nodes. `code` (code blocks): the most instructions and import time (ms) one poll or write used over the last 10 s, and `backend` `"wasm"` \| `"native"`. |
 
 A new generation runs from the next control tick (within 10 ms). Responses carry the generation it will have; a
 `live.read` sent in the same instant may still see the previous one. Generations count from 1 at every boot.
@@ -219,12 +222,12 @@ with `in_use` what a running node owns: its chip select, IO2 (as chip select, D/
 
 | `cmd` | C | Arguments | Result and notes |
 |---|---|---|---|
-| `drv.list` | | `from?` 0–1000 (0) | An **array** `[{id, version, name, category, source: "bundled" \| "installed", in_use}]` starting at index `from`, as many as fit one line (about 1900 bytes). There is no `truncated` flag: ask again with `from` + the count received until an empty array comes back. |
-| `drv.read` | | `id` | `{x, size, crc}` of the driver file (the installed copy, else the bundled one). |
-| `drv.check` | | `x` | `{ok, problems: [{rule, severity, path, col?, msg}], tests: [{name, pass, msg}], truncated?}`. Loads the file without registering it and runs its test vectors; the response is `ok: true` even for a bad file, `r.ok` says whether it passed. |
-| `drv.test` | C | `x` or `id`, `addr` (I2C drivers), `mux_ch?`, `cs?` (SPI drivers without D/C: `"io10"` \| `"io2"`, the driver's default), `params?` object, `inputs?` object, `polls?` 1–20 (3), `trace?` bool (false) | `{detect, init, write?, polls, trace, truncated?}`, see below. A failing device is a result, not an error. `refused` for 0x45 or the multiplexer, `in_use` if a running node owns the address or one of the driver's `aux` addresses (J40: the chip select, IO2 or the UART), `refused` for an actuator while actuators are held (STOP, a fault, an unarmed preview, the device menu), `not_found`, `invalid_driver` (also an actuator whose test vectors fail), `bad_args` (params or inputs). |
-| `drv.install` | C | `x`, `force?` bool (false) | `{id, version, replaced, reloaded?}`. Stored in `/drv`; posts `catalog.changed`. If the running graph used the driver, it is recompiled with the new version (`graph.changed` with `by: "driver"`) and `reloaded` says whether that worked. An actuator is installed only if its test vectors pass, safe bytes included: else `invalid_driver` naming the failing test (path `/tests/k`). `exists` without `force` if the registered version is equal or newer; `storage` if 48 drivers are installed, or if the file could not be stored (the driver then runs until the next reboot). |
-| `drv.remove` | C | `id` | `{}`; a bundled version of the same id becomes active again; posts `catalog.changed`. `refused` for bundled drivers, `in_use`. |
+| `drv.list` | | `from?` 0–1000 (0) | An **array** `[{id, version, name, category, source: "bundled" \| "installed", in_use, code?, bytes?}]` starting at index `from`, as many as fit one line (about 1900 bytes). There is no `truncated` flag: ask again with `from` + the count received until an empty array comes back. Code packages carry `code` (`"wasm"` \| `"native"`: the back end that runs them) and, when installed, `bytes` (the module's size). |
+| `drv.read` | | `id`, `part?` `"manifest"` \| `"wasm"` (`"manifest"`) | `{x, size, crc}` of the driver file (the installed copy, else the bundled one). `part: "wasm"`: `{x, size, crc, sha256}` of an installed package's module; `not_found` ("has no module on the device") for a declarative driver or a native package, `storage` if the module cannot be read, `bad_args` for another `part`. |
+| `drv.check` | | `x`, `wasm?` | `{ok, problems: [{rule, severity, path, col?, msg}], tests: [{name, pass, msg}], code?, truncated?}`. Loads the file without registering it and runs its test vectors; the response is `ok: true` even for a bad file, `r.ok` says whether it passed. A code package needs its module as `wasm` (see below) and adds `code: {bytes, sha256, exports: ["drv_init", …], use: {"drv_init": {insns, host_ms}, …}}`, the most each function used across the vectors; a module that loads but cannot be instantiated is a problem at `/code` (`ok` false, no vectors run). A module that does not match `code.wasm_sha256` or that the VM refuses is the error `invalid_driver`, not a result. |
+| `drv.test` | C | `x` or `id`, `wasm?` (with a code package's `x`), `addr` (I2C drivers), `mux_ch?`, `cs?` (SPI drivers without D/C: `"io10"` \| `"io2"`, the driver's default), `params?` object, `inputs?` object, `polls?` 1–20 (3), `trace?` bool (false) | `{detect, init, write?, polls, trace, code?, truncated?}`, see below. A failing device is a result, not an error. `refused` for 0x45 or the multiplexer, `in_use` if a running node owns the address or one of the driver's `aux` addresses (J40: the chip select, IO2 or the UART), `refused` for an actuator while actuators are held (STOP, a fault, an unarmed preview, the device menu), `not_found`, `invalid_driver` (also an actuator whose test vectors fail), `bad_args` (params or inputs), `unsupported`. |
+| `drv.install` | C | `x`, `wasm?` (a code package's module), `force?` bool (false) | `{id, version, replaced, reloaded?}`. Stored in `/drv`; posts `catalog.changed`. If the running graph used the driver, it is recompiled with the new version (`graph.changed` with `by: "driver"`) and `reloaded` says whether that worked. An actuator is installed only if its test vectors pass, safe bytes included: else `invalid_driver` naming the failing test (path `/tests/k`). `exists` without `force` if the registered version is equal or newer; `storage` if 48 drivers are installed (packages included), if a code package does not fit (free space below module + manifest + 8 kB; the files it replaces count as free), or if the file could not be stored (the driver then runs until the next reboot). A code package's module is written first (`/drv/<id>.wasm`), then its manifest (`/drv/<id>.json`); its store is kept. |
+| `drv.remove` | C | `id` | `{}`; a bundled version of the same id becomes active again; posts `catalog.changed`. A code package's module (`/drv/<id>.wasm`, removed last) and its store (`/kv/<id>.json`) go too. `refused` for bundled drivers, `in_use`. |
 
 `drv.test` runs the driver from RAM against the real bus, blocking the link task for its duration (polls are spaced
 by the driver's poll period, at most 500 ms). `detect` is `null` without a detect sequence, else `{ok, err?}`; `init`
@@ -237,27 +240,53 @@ are objects `{seq, op, code, msg}`. `trace` (empty unless `trace` is true) lists
 `flush: true`. A J40 driver's UART is opened for the test and closed afterwards. The deinit sequence runs at the
 end, untraced; an actuator then sends its safe bytes (traced, phase `safe`). The trace is cut to fit one line (`truncated`).
 
+For a code package `drv.test` runs the functions instead of sequences, in the `drvvm` task while the link task waits
+(the app allows 30 s): `drv_detect` if exported (else `detect` is `null`), `drv_init`, `drv_write` with `inputs` if
+exported, the polls (spaced by `period_ms`, at most 500 ms), then `drv_stop`, untraced. An actuator then gets its
+safe bytes and `drv_safe` (both traced, phase `safe`). A trap or an exhausted budget is a sequence error with code
+`trap` or `budget` and ends the run (no more polls); when `drv_detect` ends it that way, `init` repeats that error,
+since `drv_init` could not run. A hold that starts during the run (STOP, a fault, the link lost) ends the polls and
+refuses the code's sends until the safe bytes. A logic block (`bus` `none`) needs no `addr` and its trace is
+empty. Text outputs are strings. The result adds `code: {backend: "wasm" | "native", use: {"drv_init": {insns,
+host_ms}, …}, log: [line, …], log_dropped}`: what each function used, and the block's log lines (at most 16; the
+rest are counted in `log_dropped`). The run uses a scratch store that starts empty.
+
+**Code packages** (DRIVERS.md "Code") travel as two uploads: the manifest as `x` and the module as `wasm`, a second
+transfer handle. `wasm` is required with a code manifest given as `x` and refused with a declarative one (both
+`bad_args`); with `id` the installed module is used. The module is checked against `code.wasm_sha256` and, when the
+VM runs it, loaded once; `unsupported` when the firmware has no VM and the package is not compiled in. The last module
+`drv.check`, `drv.test` or `drv.install` consumed stays in RAM, so `xfer.put` with its `sha256` can answer `have`
+(see [Transfers](#transfers)). `graph.load` refuses more than 4 code packages or 6 code blocks in a configuration
+(rule `limits`; code blocks also count towards the 8 driver nodes), and a native package used twice
+(`<type> runs natively and can be used once`). At boot a `/drv/<id>.wasm` without its manifest is deleted; in safe
+mode installed packages are not loaded, like installed drivers.
+
 ## Transfers
 
-Documents larger than a line (configurations, drivers, the catalog, the running graph) travel through two transfer
-slots. Uploads are staged with `xfer.put` / `xfer.data` and then named by handle `x` in a consuming command;
-downloads are offered by `catalog.get`, `cfg.read`, `graph.get` and `drv.read` and read with `xfer.read`.
+Documents larger than a line (configurations, drivers, code modules, the catalog, the running graph) travel through
+two transfer slots. Uploads are staged with `xfer.put` / `xfer.data` and then named by handle `x` (a code module:
+`wasm`) in a consuming command; downloads are offered by `catalog.get`, `cfg.read`, `graph.get` and `drv.read` and
+read with `xfer.read`.
 
 | `cmd` | Arguments | Result and notes |
 |---|---|---|
-| `xfer.put` | `size` 0–65536, `crc` (CRC-32, 1–8 hex digits) | `{x, chunk: 1024}`. `busy` if both slots hold unfinished uploads. |
+| `xfer.put` | `size` 0–196608, `crc` (CRC-32, 1–8 hex digits), `sha256?` (64 lower-case hex digits) | `{x, chunk: 1024, have?}`. `busy` if both slots hold unfinished uploads. `have: true`: the device already holds these bytes and the slot is complete; skip `xfer.data` and pass `x` on. It answers so when `sha256`, `size` and `crc` match the last module consumed by `drv.check`, `drv.test` or `drv.install` (kept in RAM), or an installed `/drv/<id>.wasm`. |
 | `xfer.data` | `x`, `o` (offset), `d` (Base64 of ≤ 1024 bytes) | `{o}` = bytes received. `o` must equal the bytes received so far (`bad_args`); `too_large` past `size`. |
 | `xfer.read` | `x`, `o?` (0) | `{d, o, done}`: Base64 of up to 1024 bytes from `o`, the next offset, and whether the end was reached. Any order, repeatable. |
 | `xfer.drop` | `x` | `{}`: frees the slot. |
 
 - Handles are positive integers counted from 1 at every boot; `x` may be a number or a decimal string.
 - The consuming commands `graph.load`, `cfg.write`, `drv.install`, `drv.check` and `drv.test` check that the upload
-  is complete (`bad_args`) and matches its CRC (`crc`), and free the slot in either case.
+  is complete (`bad_args`) and matches its CRC (`crc`), and free the slot in either case. An upload larger than the
+  command takes gives `too_large` and is freed as well.
+- A code package's `wasm` handle is freed by `drv.check`, `drv.test` and `drv.install` in every case, also when the
+  manifest is refused before the module is reached (it does not load, or `drv.install` finds 48 drivers installed).
 - A slot expires **30 s after its last access**. When a slot is needed, finished downloads are evicted first, then the
   least recently used download; unfinished uploads are never evicted. A handle that existed but is gone gives
   `expired`, one never issued `not_found`.
-- Uploads are limited to 65 536 bytes (configurations to 32 768, drivers to 16 384 by their own rules); downloads to
-  262 144 bytes.
+- Uploads are limited to 196 608 bytes (a code module). Each consuming command keeps its own cap: configurations
+  32 768 bytes (`graph.load`, `cfg.write`), driver files and package manifests 16 384, modules 196 608. Downloads are
+  limited to 262 144 bytes.
 
 ## Telemetry
 
@@ -440,11 +469,11 @@ the port's own business.
 | Group | Function | Expected semantics |
 |---|---|---|
 | Time | `halNowMs`, `halNowUs` | Monotonic time since boot. |
-| | `halDelayMs` | Blocks the calling task (driver waits in the io task, `drv.test` in the link task, 5 ms rail settle at boot). |
+| | `halDelayMs` | Blocks the calling task (driver waits in the io task, `drv.test` in the link task, code blocks' `cz_delay_us` in the `drvvm` task, 5 ms rail settle at boot). Must not return early: the ESP32 port tops up the last tick with a busy wait. |
 | | `halDelayUs` | Short busy wait. |
 | Sync | `halMutexCreate`, `halMutexLock`, `halMutexUnlock` | Blocking mutex (the graph lock, the I2C bus lock). The ESP32 port uses recursive mutexes. |
 | | `halCriticalEnter`, `halCriticalExit` | Very short sections shared between tasks (never with ISRs doing I/O); the ESP32 port uses one spinlock. |
-| Memory | `halMemAlloc`, `halMemFree` | `HAL_MEM_FAST` internal RAM, `HAL_MEM_BIG` PSRAM; may fall back; NULL on failure. Called at boot and from the link task only. |
+| Memory | `halMemAlloc`, `halMemFree` | `HAL_MEM_FAST` internal RAM, `HAL_MEM_BIG` PSRAM; may fall back; NULL on failure. Called at boot and from the link and `drvvm` tasks only (the VM takes its modules and instances from PSRAM, at most 4 MiB). |
 | Rails | `halRailSet`, `halRailGet` | 3V3_EXT and 5V_EXT load switches. |
 | Outputs | `halMotorEnable`, `halBrushEnable` | MOT_EN and BRUSH_EN. |
 | | `halOutputsKill` | Both low immediately; ISR-safe. |
@@ -459,11 +488,12 @@ the port's own business.
 | I2C | `halI2cXfer` | One transaction: write, repeated START, read; no data = address probe. Returns `ERR_OK`, `ERR_NACK`, `ERR_BUS` or `ERR_TIMEOUT`, and must time out rather than hang. Called only under the core's bus lock. |
 | | `halI2cSetSpeed`, `halI2cRecover`, `halI2cLineLevels` | Clock in Hz; nine clocks + STOP; line levels (true = high). |
 | SPI (J40) | `halSpiXfer` | One transaction with the chip select (IO10 or IO2) low and IO2 as D/C when asked: any length (the port splits it for DMA, CS stays low), zeros out when there is no send buffer. `ERR_OK`, `ERR_BUS` or `ERR_TIMEOUT`. Called only under the core's SPI lock. |
+| | `halSpiXferEx` | As `halSpiXfer`; with `keepCs` the chip select stays low after the transfer until the next transfer without it, or `halSpiRelease` (code blocks, `CZ_SPI_KEEP_CS`). |
 | | `halSpiRelease` | Frees the bus; its pins and IO2 float again (the core calls it when no running node uses SPI). |
 | UART (J40) | `halUartOpen`, `halUartClose` | Opening routes the TXD0 / RXD0 pads from the debug console to this UART (baud, data bits, parity, stop bits, RS-485 direction on IO2, high while sending); closing gives them back. Open again = reconfigure. |
 | | `halUartWrite`, `halUartRead`, `halUartFlushRx` | Write returns once the bytes are out (bounded wait); read never blocks; flush drops what came. |
 | Files | `halFsRead` | `ERR_NOT_FOUND`; `ERR_TOO_LARGE` if the file is longer than the buffer. |
-| | `halFsWrite` | Atomic (temp file + rename). Paths: `/cfg/<id>.json`, `/cfg/active`, `/drv/<id>.json`, `/sys/settings.json`. |
+| | `halFsWrite` | Atomic (temp file + rename). Paths: `/cfg/<id>.json`, `/cfg/active`, `/drv/<id>.json`, `/drv/<id>.wasm` (a code package's module), `/kv/<id>.json` (a code package's store), `/sys/settings.json`. |
 | | `halFsRemove`, `halFsList`, `halFsFree`, `halFsFormat` | Remove; list file names (without directory) with sizes; total and used bytes; erase everything. |
 | Link | `halLinkWrite` | Returns the bytes accepted; **never blocks** (the core sends the rest later). |
 | | `halLinkConnected` | USB: a host is attached; Bluetooth: connected with TX notifications on. |
@@ -477,8 +507,9 @@ the port's own business.
 
 `core_platform_t` (`include/caznic/core.h`): `drivers` / `driverCount` (bundled driver files as `core_file_t`
 `{name, text, len}`), `defaultConfig` (the built-in default configuration; may be NULL, then the device boots an
-empty graph with a boot note), `fwVersion`, `build`, `board` (reported by `hello`) and `sim` (adds `"sim"` to `caps`;
-the platform registers its own commands with `protoAddCommands` after `coreInit`).
+empty graph with a boot note), `fwVersion`, `build`, `board` (reported by `hello`), `sim` (adds `"sim"` to `caps`;
+the platform registers its own commands with `protoAddCommands` after `coreInit`) and `vmTask` (true when a `drvvm`
+task calls `drvvmStep`; otherwise code-block jobs run inline where they are posted, as on the host).
 
 `coreInit` runs the boot sequence: boot-loop guard and safe mode, services (3V3_EXT on), settings, catalog (native
 nodes, bundled drivers, installed drivers unless in safe mode), link layer, configuration with its fallbacks, then it
@@ -492,7 +523,8 @@ lifts the boot inhibit of the power outputs. It always returns `ERR_OK`; problem
 | `safetyStep` | 10 ms | `safety` (22, core 1) | Fault bookkeeping, supervised limits, stop latch. |
 | `controlStep` | 10 ms | `control` (20, core 1) | Feeds the watchdog, buttons, graph tick, motor, brush, status LED. |
 | `ioStep` | 5 ms | `io` (10, core 1) | Bus power check, battery, NTC and chip temperature, driver I/O, LED strip. |
-| `linkStep` | 5 ms | `link` (8, core 0) | Requests, preview revert, telemetry and events, transfer expiry, freeing replaced graphs, flushing output, reboot / sleep / boot-counter housekeeping. |
+| `linkStep` | 5 ms | `link` (8, core 0) | Requests, preview revert, telemetry and events, transfer expiry, freeing replaced graphs, flushing output, reboot / sleep / boot-counter housekeeping, writing code-package stores. |
+| `drvvmStep` | 2 ms | `drvvm` (10, core 1, stack 24 kB), only with `vmTask` | Code blocks: runs every queued VM job (start, poll, write, safe, stop of code nodes; `drv.check` and `drv.test` runs). |
 | `safetyWatchdog` | 100 ms | `esp_timer` callback | Cuts the outputs if `controlStep` was silent for 300 ms; resets after 2 s. |
 
 On the device each step runs in its own FreeRTOS task at a fixed rate (`xTaskDelayUntil`; a step that overran is
@@ -506,13 +538,18 @@ simulator commands, `safetyWatchdog` (every 20th slot), then a requested reset.
 - Each step function is always called from the same single task; different steps and `safetyWatchdog` may run
   concurrently. On a single-threaded platform mutexes and critical sections may be no-ops (as in `hal_host.c`).
 - Shared state is protected inside the core: the graph lock between the control tick, the io task and link-side
-  readers and changes; the bus lock around every I2C transaction (io task, sense task, and the link task for `i2c.*`
-  and `drv.test`); critical sections for the event queue, the log ring, the receive rings, virtual buttons and the
-  graph hand-over to the io task.
+  readers and changes; the bus lock around every I2C transaction (io task, sense task, the `drvvm` task for code
+  blocks, and the link task for `i2c.*` and `drv.test`); critical sections for the event queue, the log ring, the
+  receive rings, virtual buttons and the graph hand-over to the io task.
 - Must never block: `halLinkWrite`, and everything `safetyStep` and `controlStep` call (outputs, rails, motor signal
   and UART, buttons, status LED). The tick never allocates and never touches the bus. `halI2cXfer` and file
-  functions may take milliseconds; they run in the io and link tasks, which have the lowest priorities.
+  functions may take milliseconds; they run in the io, `drvvm` and link tasks, which have the lowest priorities.
 - `linkRxBytes` copies the bytes (4 kB ring per link); a full ring drops the excess.
+- Code blocks run only inside jobs: the io task posts start, poll, write, safe and stop jobs and picks up the result
+  in a later step; the link task posts `drv.check` and `drv.test` runs and waits for them. On the device the `drvvm`
+  task runs the jobs one after another. It shares the io task's priority and core and relies on FreeRTOS time
+  slicing, so a long VM call cannot starve the io task (the ESP32 build fails without `configUSE_TIME_SLICING`). On
+  the host jobs run inline.
 
 ### A first `hello`
 

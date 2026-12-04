@@ -100,4 +100,8 @@ void spibusRelease( void ) {
   halMutexUnlock( m_lock );
 }
 
+void spibusLock( void ) { halMutexLock( m_lock ); }
+
+void spibusUnlock( void ) { halMutexUnlock( m_lock ); }
+
 uint32_t spibusErrors( void ) { return m_errors; }

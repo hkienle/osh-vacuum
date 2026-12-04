@@ -384,6 +384,7 @@ All tasks live in `firmware/main/tasks.c` and contain no logic beyond calling a 
 | `sense` | 15 | 1 | 10 ms | `senseStep()`: battery and motor current (INA237, 20 Hz). Its own task, so a module init on the bus (up to about a second) never delays current sensing; the bus is locked per transfer, not per sequence | 3 k |
 | `io` | 10 | 1 | 5 ms scheduler slot | `ioStep()`: NTC (10 Hz), driver init/poll/write per schedule, display flush (≤ 10 Hz), LED strip refresh when dirty (≤ 50 Hz) | 8 k |
 | `link` | 8 | 0 | 5 ms | `linkStep()`: RX lines → dispatch, telemetry and event TX, storage writes | 16 k |
+| `drvvm` | 10 | 1 | 2 ms | `drvvmStep()` (M23): runs the queued code-block jobs (start, poll, write, safe, stop; `drv.check` and `drv.test` runs). Shares io's priority and core and is time-sliced with it, so a long VM call never starves io | 24 k |
 | NimBLE host, esp_timer | default | 0 | – | – | – |
 | esp_timer watchdog (100 ms) | – | – | 100 ms | If `control` has not ticked for 300 ms → `halOutputsKill()` | – |
 
@@ -414,7 +415,10 @@ Timing rules:
 - No allocation inside `runtimeTick()` or in ISR context. Compiling a graph allocates once; the old graph is freed
   after the swap.
 - Static limits (compile-time constants in `caznic/limits.h`): 64 nodes, 160 links, 8 I2C driver instances, 256 LED
-  pixels, 32 kB per configuration, 16 kB per driver file, 48 installed drivers, 16 configurations.
+  pixels, 32 kB per configuration, 16 kB per driver file, 48 installed drivers, 16 configurations; since M23 also 6
+  code blocks and 4 code packages per configuration and 196 608 bytes per code module.
+- Code blocks (M23, §5.10): the VM's modules and instances live in PSRAM, at most 4 MiB together (`kVmHeapMax`);
+  each instance has exactly 128 kB of linear memory. Allocations happen in the boot, link and `drvvm` tasks only.
 
 ### 3.6 Flash layout and storage
 
@@ -451,7 +455,8 @@ flasher from the flash size it detects (the largest layout that fits; 32 MB chip
   `--flash-size`. The flashers then write every image unchanged (`flashSize: 'keep'`, espflash raw segments).
 - The partition tables come from `tools/esp-image.mjs`, which writes them as `gen_esp32part.py` does. Each run checks
   it against the build: the 16 MB table and bootloader must come out byte for byte as ESP-IDF built them, every layout
-  must fit its chip, and the app must fit the smallest slot (1.5 MB; the app is 0.8 MB at M16).
+  must fit its chip, and the app must fit the smallest slot (1.5 MB; the app is 0.8 MB at M16, and WAMR adds about
+  93 kB at M23).
 - The module also needs 8 MB of octal PSRAM (`CONFIG_SPIRAM_MODE_OCT`, `R8` modules such as N8R8): without it the
   firmware stops at boot. Quad-PSRAM (`R2`) and PSRAM-less modules are not supported.
 
@@ -464,6 +469,8 @@ which matters because the battery can be pulled at any time.
 /cfg/<id>.values.json set values of configuration <id>: {"<node>.<param>": value} (§4.7.1)
 /cfg/active           text file: id of the active configuration
 /drv/<id>.json        drivers installed at runtime (bundled drivers live in the firmware image, read-only)
+/drv/<id>.wasm        the module of an installed code package (M23; written before its manifest, removed after it)
+/kv/<id>.json         the store of a code package: {key: base64}, at most 1024 bytes of values (M23)
 /sys/settings.json    device settings: name, protection limits, power, Bluetooth mode (§3.8, §6.5)
 /sys/hardware.json    the hardware profile ("My vacuum"): {"<type>.<param>": value} (§4.7.1)
 /sys/remember.json    values Remember and Timer keep through power-off: {"<config>.<node>": number} (§4.7.1)
@@ -1514,6 +1521,35 @@ vector into the file, open a pull request with the single file.
 9. `drivers_get {id}` → the finished file; the AI writes it into `drivers/` of the repository for a pull request.
    (People use Export in the Drivers panel, which opens a save dialog; that is not an MCP tool.)
 
+A code package follows the same steps with `drivers_build` between writing and validating; DRIVERS.md "Code" lists
+them (§5.10).
+
+### 5.10 Code blocks (M23)
+
+Where the declarative format cannot drive a device, or a block needs real computation, a package of C sources builds
+to a WebAssembly module (proposal §1). The guide for authors, people and AI alike, is DRIVERS.md
+["Code"](DRIVERS.md#code) (`drivers_guide {section: "code"}`); the protocol is in PROTOCOL.md.
+
+- **VM**: WAMR 2.4.6, the fast interpreter with instruction metering, vendored in `firmware/components/wamr` with one
+  patch (it writes the remaining instruction count back, so the count used can be read). One engine runs in the
+  ESP32 firmware, the host tests and `caznic-tool`, and the Emscripten simulator. The 26 `cz` imports are raw natives
+  that check every pointer themselves. Each instance has exactly 128 kB of linear memory; every call has an
+  instruction budget and an import-time budget (`hello.code.budgets`).
+- **Where it runs**: all VM work runs as jobs in the `drvvm` task (§3.4). The io task's hooks post a job and return
+  `ERR_PENDING` until its result is there, so the io schedule never waits for code; outputs reach the graph one tick
+  later. A trap or an exhausted budget puts the node in `error`, sends an actuator's safe bytes and starts a fresh
+  instance after 5 s; three in a row stop the node (`stopped`) until the next graph swap. While an actuator is held,
+  code can only read.
+- **Packages** travel as manifest plus module (the module's SHA-256 is in the manifest and checked on the device), are
+  stored as `/drv/<id>.json` and `/drv/<id>.wasm`, and keep a small store in `/kv/<id>.json`. A configuration holds at
+  most 4 packages and 6 code blocks.
+- **Native back end**: bundled, reviewed packages (`drivers/<id>/` with `"native": true`) compile into the firmware
+  from the same sources (`native_packages.cmake`) and run without the VM, with the import-time budget only and one
+  instance per package. M23 bundles none.
+- **Building**: `@caznic/sdk` builds with clang and wasm-ld of LLVM 21 compiled to WebAssembly (`@yowasp/clang`), so
+  Node and the desktop app (`drivers_build`) give byte-identical modules. `caznic-tool driver check|test|build`
+  checks packages on the host, on either back end.
+
 ---
 
 ## 6. Link protocol
@@ -2064,11 +2100,12 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `i2c_transfer` | Raw write / read to a free address | `addr`, `write`? hex, `read`? n, `mux_ch`? |
 | `spi_transfer` | Raw SPI transaction on J40 to a free chip select | `cs`?, `write`? hex, `read`? n, `duplex`?, `hz`?, `mode`?, `dc`? |
 | `uart_transfer` | Raw send / receive on the J40 UART when no module holds it | `baud`, `format`?, `rs485`?, `send`? hex, `receive`? n, `until`?, `timeout_ms`?, `flush`? |
-| `drivers_guide` | Driver format reference, examples, JSON Schema | `section`? |
-| `drivers_list` · `drivers_get` | Installed and bundled drivers; one driver's JSON | `id` |
-| `drivers_validate` | Check a driver and run its test vectors (no device needed) | `json` |
-| `drivers_test` | Run a driver from RAM on the device with a bus trace | `json` or `id`, `addr` (I2C), `mux_ch`?, `cs`? (J40 SPI), `params`?, `polls`?, `as_test_vector`? |
-| `drivers_install` · `drivers_remove` | Install on the device and in the local library; remove | `json` / `id` |
+| `drivers_guide` | Driver format reference, examples, JSON Schema; section `code`: custom blocks in C (M23) | `section`? |
+| `drivers_list` · `drivers_get` | Installed and bundled drivers; one driver's JSON (a code package also its module's hash and size, and its sources when the app's library has exactly that build) | `id` |
+| `drivers_build` | Compile a code package to WebAssembly and keep it in the app's library as a bundle; returns the compiler's diagnostics. Desktop app only (M23) | `files` or `id` |
+| `drivers_validate` | Check a driver and run its test vectors (no device needed; a code package needs a device or the simulator) | `json`, `bundle` or `id` |
+| `drivers_test` | Run a driver from RAM on the device with a bus trace. An actuator asks the user first | `json`, `bundle` or `id`, `addr` (I2C), `mux_ch`?, `cs`? (J40 SPI), `params`?, `inputs`?, `polls`?, `as_test_vector`? |
+| `drivers_install` · `drivers_remove` | Install on the device and in the local library; remove. Installing a code package, or a driver that moves or commands something, asks the user | `json`, `bundle` or `id` / `id` |
 | `firmware_info` | Firmware bundled with the app vs. on the device | – |
 | `firmware_flash` | Flash the bundled firmware. Asks the user to confirm in the app | `port`, `erase`? |
 | `simulator_set` | Simulator only: plant values, fake devices, injected values, faults | see `sim.*` |
@@ -2544,6 +2581,15 @@ which is everything, by design.
 Order rationale: the firmware core comes first because everything else is checked against it; the simulator (M6)
 exists before any UI so the app is never developed against a mock; the ESP32 port (M7) is done while the core is
 fresh, and CI keeps it compiling from then on.
+
+**After M15.** Later milestones follow `PROPOSAL-code-drivers-buses-screens.md` §6; its status line says which are
+done. M17–M22 are done. **M23, custom blocks: runtime, is done**: the spike (clang in the WebView, WAMR under
+Emscripten), WAMR 2.4.6 with metering, the `drvvm` task and the iosched hand-off, package transfer with hash, the
+native back end, `caznic-tool driver`, and from M24's list already `drivers_build` and the guide's code section
+(§5.10, DRIVERS.md "Code"). Verified without hardware by `test_vm` (module rules, budgets, traps), `test_code_*`
+(loader, nodes, vectors, back-end parity, end to end), `test_kvstore` and `test_proto_code`, SDK reproducibility
+(`caznic-driver build --check`) and the app's Vitest cases; on hardware by HARDWARE-SMOKE-TEST.md §17. Next: M24
+(code examples `icm20948_fusion`, `bno085`, `pid`) and M25 (review pass).
 
 ---
 

@@ -65,7 +65,7 @@ CZ_IMPORT( out_color ) void cz_out_color( int p, uint32_t c );
 CZ_IMPORT( out_text ) void cz_out_text( int p, const char * s );  // cut to CZ_TEXT_MAX - 1 bytes
 CZ_IMPORT( out_invalid ) void cz_out_invalid( int p );
 CZ_IMPORT( param ) float cz_param( int i );  // num, bool 0/1, color, enum: its numeric value or option index
-CZ_IMPORT( param_text ) int cz_param_text( int i, char * buf, size_t n );  // text and enum params; returns the full length
+CZ_IMPORT( param_text ) int cz_param_text( int i, char * buf, size_t n );  // text params (an enum traps: cz_param gives its index); returns the full length
 
 // ---------------------------------------------------------------- time and the rest
 CZ_IMPORT( micros ) uint64_t cz_micros( void );

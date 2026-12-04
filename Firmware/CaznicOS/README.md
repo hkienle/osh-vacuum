@@ -39,3 +39,16 @@ manifest into both shells.
 
 MIT, see [LICENSE](LICENSE). Third-party code keeps its own licence (`firmware/components/core/third_party/cjson`,
 `sim/third_party/unity`, both MIT).
+
+Code blocks (M23) bring more third-party code:
+
+- **WAMR** 2.4.6, the WebAssembly runtime of code blocks, in the firmware, the simulator and `caznic-tool`:
+  Apache-2.0 WITH LLVM-exception, vendored in `firmware/components/wamr` (its `LICENSE` kept as published).
+- **musl** float math, compiled into every code module: MIT, in `sdk/runtime/musl` (its `COPYRIGHT` kept).
+- **compiler-rt builtins** (`libclang_rt.builtins`), linked into every code module: Apache-2.0 WITH LLVM-exception.
+  The LLVM exception lets the modules carry these parts without the licence's notice conditions.
+- **clang, lld and LLVM 21** as WebAssembly (`@yowasp/clang`), the compiler of `@caznic/sdk`, shipped with the
+  desktop app: Apache-2.0 WITH LLVM-exception for the LLVM parts (the npm package itself states ISC).
+
+The desktop app carries their full licence texts in
+`shells/desktop/src-tauri/resources/THIRD-PARTY-NOTICES.txt`.

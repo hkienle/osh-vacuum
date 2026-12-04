@@ -69,6 +69,7 @@ struct code_run {
   // the bus: the real one (codeRunSetup binds it), or a transcript or traced bus set by the owner
   drv_bus_t *   via;
   drv_bus_t     real;
+  bool          actuator;
   volatile bool held;     // an actuator held by safety (§2.5 hold table); set by the io task at any time
   // log: a token bucket, and an optional sink (drv.test)
   void ( *logSink )( code_run_t * t_r, const char * t_line );

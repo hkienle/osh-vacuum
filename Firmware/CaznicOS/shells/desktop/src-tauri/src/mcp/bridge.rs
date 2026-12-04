@@ -18,6 +18,9 @@ const TOOLS_WAIT: Duration = Duration::from_secs(5);
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 /// Flashing waits for the user's confirmation and then writes several megabytes.
 const FLASH_TIMEOUT: Duration = Duration::from_secs(180);
+/// Driver packages: the first build loads the compiler (about 100 MB), a code package's test runs on the device for up
+/// to 30 s after its upload, and an install uploads the module and waits for the user's confirmation.
+const DRIVER_TIMEOUT: Duration = Duration::from_secs(180);
 /// A client counts as connected while it called within this window.
 const CLIENT_WINDOW: Duration = Duration::from_secs(10 * 60);
 
@@ -212,7 +215,11 @@ impl Bridge {
 }
 
 fn timeout_for(tool: &str) -> Duration {
-    if tool == "firmware_flash" { FLASH_TIMEOUT } else { CALL_TIMEOUT }
+    match tool {
+        "firmware_flash" => FLASH_TIMEOUT,
+        "drivers_build" | "drivers_test" | "drivers_install" => DRIVER_TIMEOUT,
+        _ => CALL_TIMEOUT,
+    }
 }
 
 fn unix_ms() -> u64 {
@@ -309,5 +316,12 @@ pub mod tests {
     #[test]
     fn gives_flashing_more_time() {
         assert!(timeout_for("firmware_flash") > timeout_for("graph_connect"));
+    }
+
+    #[test]
+    fn gives_driver_builds_tests_and_installs_more_time() {
+        for tool in ["drivers_build", "drivers_test", "drivers_install"] {
+            assert!(timeout_for(tool) > timeout_for("drivers_validate"), "{tool}");
+        }
     }
 }

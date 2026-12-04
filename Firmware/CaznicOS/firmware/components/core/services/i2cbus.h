@@ -41,6 +41,12 @@ int  i2cbusMux( void );  // -1 when the configuration has none
 // or ERR_TIMEOUT with SDA or SCL held low the bus is recovered as by i2cbusRecover() (at most once per second).
 err_t i2cbusXfer( int t_muxCh, uint8_t t_addr, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn );
 
+// A code block's transfer (drv_coderun): the lock stays taken across its hold check and the transfer, so a hold that
+// sets its flag before it takes this lock for the safe bytes is either seen by the check or sent after the transfer.
+// The lock is recursive: the transfer inside takes it again.
+void i2cbusLock( void );
+void i2cbusUnlock( void );
+
 // True if t_addr may never be written from outside the core: the on-board INA237 (0x45) and the multiplexer.
 bool i2cbusProtected( uint8_t t_addr );
 

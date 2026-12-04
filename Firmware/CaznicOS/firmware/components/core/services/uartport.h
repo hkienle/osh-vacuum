@@ -41,6 +41,12 @@ bool uartportIsOpen( void );
 // Sends t_n bytes; returns once they left the wire. ERR_BUS if the port is closed or not every byte was sent.
 err_t uartportWrite( const uint8_t * t_buf, size_t t_n );
 
+// A code block's write (drv_coderun): the lock stays taken across its hold check and the write, so a hold that
+// sets its flag before it takes this lock for the safe bytes is either seen by the check or sent after the write.
+// The lock is recursive: the write inside takes it again.
+void uartportLock( void );
+void uartportUnlock( void );
+
 // Receives into t_buf until t_n bytes arrived, or with t_until 0–255 until that byte arrived (it is stored too) or
 // t_n bytes did, giving up after t_timeoutUs: ERR_TIMEOUT then. *t_got is the number of bytes stored either way.
 // ERR_BUS if the port is closed. Blocks (io task, link task).

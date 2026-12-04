@@ -40,6 +40,12 @@ err_t spibusXferEx( const spibus_dev_t * t_dev, const uint8_t * t_tx, uint8_t * 
 // when a drv_* function returns, so a block cannot keep the bus.
 void spibusEndKeep( void );
 
+// A code block's transfer (drv_coderun): the lock stays taken across its hold check and the transfer, so a hold that
+// sets its flag before it takes this lock for the safe bytes is either seen by the check or sent after the transfer.
+// The lock is recursive: the transfer inside takes it again.
+void spibusLock( void );
+void spibusUnlock( void );
+
 // Frees the bus when it was used: its pins and IO2 float again (a configuration without SPI modules is running).
 void spibusRelease( void );
 

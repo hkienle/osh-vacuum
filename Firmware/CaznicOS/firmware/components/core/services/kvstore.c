@@ -175,14 +175,12 @@ static kv_store_t * newStore( const char * t_id, bool t_scratch ) {
   return s;
 }
 
-kv_store_t * kvstoreOpen( const char * t_id ) {
+static void flushAll( void );
 
-  if ( !t_id || !t_id[0] || strlen( t_id ) > kKvIdMax ) {
+static kv_store_t * openOnce( const char * t_id ) {
 
-    return NULL;
-  }
   halMutexLock( m_lock );
-  for ( int k = 0; k < kKvStores; ++k ) {
+  for ( int k = 0; t_id && k < kKvStores; ++k ) {
 
     kv_store_t * s = m_stores[k];
     if ( s && !s->scratch && 0 == strcmp( s->id, t_id ) ) {
@@ -192,8 +190,8 @@ kv_store_t * kvstoreOpen( const char * t_id ) {
       return s;
     }
   }
-  kv_store_t * s = newStore( t_id, false );
-  if ( s ) {
+  kv_store_t * s = newStore( t_id ? t_id : "", !t_id );
+  if ( s && t_id ) {
 
     load( s );  // under the lock: a second open of the same id must not read the file twice
   }
@@ -201,13 +199,30 @@ kv_store_t * kvstoreOpen( const char * t_id ) {
   return s;
 }
 
-kv_store_t * kvstoreOpenScratch( void ) {
+// Closed stores keep their slot until their changes are written (kvstoreStep, up to kKvFlushMs later): when no slot
+// is left (a graph swapped for one with other packages), they are written now, which frees them, and the open tried
+// again.
+static kv_store_t * openOrFlush( const char * t_id ) {
 
-  halMutexLock( m_lock );
-  kv_store_t * s = newStore( "", true );
-  halMutexUnlock( m_lock );
+  kv_store_t * s = openOnce( t_id );
+  if ( !s ) {
+
+    flushAll();
+    s = openOnce( t_id );
+  }
   return s;
 }
+
+kv_store_t * kvstoreOpen( const char * t_id ) {
+
+  if ( !t_id || !t_id[0] || strlen( t_id ) > kKvIdMax ) {
+
+    return NULL;
+  }
+  return openOrFlush( t_id );
+}
+
+kv_store_t * kvstoreOpenScratch( void ) { return openOrFlush( NULL ); }
 
 static void release( int t_k ) {
 

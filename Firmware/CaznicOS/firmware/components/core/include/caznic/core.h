@@ -43,7 +43,7 @@ void controlStep( void );  // buttons, graph tick (runtimeTick), motor, brush, s
 void senseStep( void );    // current sense (INA237): its own task, so a slow module init on the bus never starves it
 void ioStep( void );       // NTC, chip temperature, driver I/O, display flush, LED strip refresh
 void linkStep( void );     // RX lines → commands, telemetry and events, storage writes, housekeeping
-void drvvmStep( void );    // code blocks (M23): runs the queued VM jobs; the drvvm task, 10 ms, only with vmTask
+void drvvmStep( void );    // code blocks (M23): runs the queued VM jobs; the drvvm task, 2 ms, only with vmTask
 
 // Called by a 100 ms timer independent of the tasks: cuts the power outputs if controlStep stalled for 300 ms.
 void safetyWatchdog( void );
