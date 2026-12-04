@@ -1,0 +1,41 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "max31855", "version": "1.0.0",
+  "name": "MAX31855", "summary": "K-type thermocouple, −200 to 1350 °C (SPI on J40)", "category": "sensor",
+  "vendor": "Analog Devices", "search": ["thermocouple", "temperature", "Thermoelement", "Temperatur"],
+  "links": { "product": "https://www.adafruit.com/product/269", "datasheet": "https://www.analog.com/en/products/max31855.html" },
+  "spi": { "hz": 1000000, "mode": 0, "cs": "io10", "current_ma": 2 },
+  "outputs": [
+    { "id": "temperature", "name": "Temperature", "type": "num", "unit": "°C", "range": [-200, 1350], "decimals": 1, "widget": "thermo" },
+    { "id": "cold_junction", "name": "Board temperature", "type": "num", "unit": "°C", "range": [-55, 125], "decimals": 1, "expert": true,
+      "info": "The chip's own temperature (cold junction)." },
+    { "id": "fault", "name": "Probe fault", "type": "bool", "widget": "toggle",
+      "info": "The thermocouple is open or shorted to GND or 3.3 V." }
+  ],
+  "detect": [
+    { "r": 4, "to": "d" },
+    { "check": "u32be(d,0) != 0xFFFFFFFF && bits(u32be(d,0),17,1) == 0 && bits(u32be(d,0),3,1) == 0", "else": "no MAX31855 answers" }
+  ],
+  "init": [],
+  "poll": { "every_ms": 250, "ops": [
+    { "r": 4, "to": "d" },
+    { "set": {
+        "raw": "u32be(d,0)",
+        "fault": "bits(raw,16,1)",
+        "temperature": "bits(raw,16,1) ? nan : sx(bits(raw,18,14),14) * 0.25",
+        "cold_junction": "sx(bits(raw,4,12),12) * 0.0625" } }
+  ] },
+  "tests": [
+    { "name": "25 °C",
+      "detect": ["r 01 90 17 80"],
+      "init": [],
+      "poll": ["r 01 90 17 80"],
+      "expect": { "temperature": 25, "cold_junction": 23.5, "fault": false } },
+    { "name": "−10.25 °C",
+      "poll": ["r FF 5C 14 00"],
+      "expect": { "temperature": -10.25, "cold_junction": 20, "fault": false } },
+    { "name": "open probe",
+      "poll": ["r 00 01 16 01"],
+      "expect": { "temperature": null, "cold_junction": 22, "fault": true } }
+  ]
+}

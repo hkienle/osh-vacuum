@@ -1,0 +1,31 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "st25dv16k", "version": "1.0.1",
+  "name": "ST25DV16K", "summary": "NFC tag: detects a phone held against it", "category": "input",
+  "vendor": "STMicroelectronics",
+  "links": { "product": "https://www.adafruit.com/product/4701", "datasheet": "https://www.st.com/resource/en/datasheet/st25dv04k.pdf" },
+  "i2c": { "addr": ["0x53"], "aux": ["0x57"], "current_ma": 1 },
+  "outputs": [
+    { "id": "field", "name": "Phone near", "type": "bool", "widget": "toggle",
+      "info": "True while an NFC reader (a phone) powers the tag with its RF field." }
+  ],
+  "detect": [ { "w": "00 17", "r": 1, "to": "ref", "at": "0x57" }, { "check": "u8(ref,0) == 0x26 || u8(ref,0) == 0x51" } ],
+  "init": [
+    { "w": "00 17", "r": 1, "to": "ref", "at": "0x57" },
+    { "check": "u8(ref,0) == 0x24 || u8(ref,0) == 0x26 || u8(ref,0) == 0x50 || u8(ref,0) == 0x51", "else": "not an ST25DV tag" }
+  ],
+  "poll": { "every_ms": 200, "ops": [
+    { "w": "20 02", "r": 1, "to": "eh" },
+    { "set": { "field": "bits(u8(eh,0),2,1)" } }
+  ] },
+  "tests": [
+    { "name": "phone held against the tag",
+      "detect": ["w@57 00 17", "r@57 26"],
+      "init": ["w@57 00 17", "r@57 26"],
+      "poll": ["w 20 02", "r 04"],
+      "expect": { "field": true } },
+    { "name": "no field",
+      "poll": ["w 20 02", "r 00"],
+      "expect": { "field": false } }
+  ]
+}

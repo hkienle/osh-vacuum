@@ -1,0 +1,45 @@
+# CaznicOS firmware (PLAN §8.8): ESP-IDF 6.0.1 build for the ESP32-S3, size report, and the images with the flash
+# manifest the apps ship (artifact).
+name: CaznicOS firmware
+
+on:
+  push:
+    paths: ['Firmware/CaznicOS/**', '.github/workflows/caznicos-firmware.yml']
+  pull_request:
+    paths: ['Firmware/CaznicOS/**', '.github/workflows/caznicos-firmware.yml']
+
+concurrency:
+  group: caznicos-firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: Firmware/CaznicOS
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.0.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: bash
+        run: firmware/build.sh
+
+      - name: Size report
+        shell: bash
+        run: firmware/build.sh size
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Images and manifest
+        run: node tools/copy-firmware.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caznicos-firmware
+          path: Firmware/CaznicOS/shells/web/public/firmware/
+          if-no-files-found: error

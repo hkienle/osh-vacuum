@@ -1,0 +1,357 @@
+/* Dashboard widgets: small, flat, ink on surface; the accent only for "on" and filled amounts. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+/* Arcs and circles (gauge, dial) */
+
+.track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 4;
+}
+
+.fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4;
+}
+
+.gauge {
+  width: 112px;
+  height: 98px;
+  align-self: center;
+}
+
+.gaugeValue {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  fill: var(--text);
+}
+
+.gaugeValue[data-invalid='true'] {
+  fill: var(--text-faint);
+}
+
+.gaugeUnit {
+  font-family: var(--font-ui);
+  font-size: 6px;
+  fill: var(--text-muted);
+}
+
+.dial {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+
+.dial .track {
+  stroke-width: 2;
+}
+
+.pointer {
+  stroke: var(--text);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  transition: transform var(--t-value);
+}
+
+.pointer[data-invalid='true'] {
+  stroke: var(--text-faint);
+}
+
+/* Thermo tube */
+
+.tube {
+  position: relative;
+  width: 8px;
+  height: 48px;
+  flex: none;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.tubeFill {
+  position: absolute;
+  inset: auto 0 0 0;
+  background: var(--ink);
+  transition: height var(--t-value);
+}
+
+/* Slider */
+
+.sliderTrack {
+  position: relative;
+  height: 2px;
+  margin: var(--s2) 6px;
+  background: var(--line-strong);
+}
+
+.sliderKnob {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 16px;
+  transform: translate(-50%, -50%);
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  transition: left var(--t-value);
+}
+
+/* Lamp (bool) and pads (touch) */
+
+.lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.lampDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+}
+
+.lamp[data-on='true'] .lampDot {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.lamp[data-invalid='true'] {
+  color: var(--text-faint);
+}
+
+.lamp[data-invalid='true'] .lampDot {
+  border-color: var(--text-faint);
+}
+
+.pad {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  width: 32px;
+  height: 32px;
+  padding: 2px 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  transition: background var(--t-fast);
+}
+
+.pad[data-on='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.pad[data-invalid='true'],
+.pads[data-invalid='true'] .pad {
+  border-color: var(--line);
+}
+
+.pads {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: var(--s1);
+}
+
+.pads .pad {
+  width: auto;
+  height: 28px;
+}
+
+/* Colour */
+
+.swatch {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.swatch[data-invalid='true'] {
+  background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px);
+}
+
+/* Spark line */
+
+.spark {
+  width: 100%;
+  height: 28px;
+}
+
+.sparkLine {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+
+/* IMU cube: CSS 3D, ink outlines, the top face in accent so "up" is obvious */
+
+.imu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.scene {
+  width: 72px;
+  height: 72px;
+  perspective: 320px;
+  display: grid;
+  place-items: center;
+}
+
+.scene[data-invalid='true'] {
+  opacity: 0.35;
+}
+
+.cube {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  transform-style: preserve-3d;
+  transition: transform var(--t-value);
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  opacity: 0.92;
+}
+
+.face[data-face='front'] {
+  transform: translateZ(20px);
+}
+
+.face[data-face='back'] {
+  transform: rotateY(180deg) translateZ(20px);
+}
+
+.face[data-face='right'] {
+  transform: rotateY(90deg) translateZ(20px);
+}
+
+.face[data-face='left'] {
+  transform: rotateY(-90deg) translateZ(20px);
+}
+
+.face[data-face='top'] {
+  transform: rotateX(90deg) translateZ(20px);
+  background: var(--accent);
+}
+
+.face[data-face='bottom'] {
+  transform: rotateX(-90deg) translateZ(20px);
+}
+
+.angles {
+  white-space: pre;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* Display mirror: a small dark screen, the same in both themes */
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s2) var(--s3);
+  background: var(--line-strong);
+  color: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  border-radius: var(--radius);
+}
+
+.screenLine {
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: clip;
+}
+
+.screenBar {
+  height: 4px;
+  margin-top: var(--s1);
+  border: 1px solid currentColor;
+}
+
+.screenBar > span {
+  display: block;
+  height: 100%;
+  background: currentColor;
+}
+
+/* Pixel display mirror (RGB matrix): dots on a dark panel, the same in both themes */
+
+.matrix {
+  display: grid;
+  gap: 3px;
+  padding: var(--s2);
+  background: var(--matrix-bg);
+  border-radius: var(--radius);
+}
+
+.matrixPx {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--matrix-off);
+}
+
+/* control: the dashboard button, held while pressed */
+.holdButton {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--frame);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  transition:
+    background var(--t-fast),
+    transform var(--t-fast);
+}
+
+.holdButton:disabled {
+  cursor: not-allowed;
+  color: var(--text-faint);
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.holdButton[data-lit='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  transform: translateY(1px);
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+}

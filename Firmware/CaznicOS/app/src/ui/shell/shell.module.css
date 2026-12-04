@@ -1,0 +1,585 @@
+/* The frame around every tab: header (never changes), content, footer (PLAN §9.5 "Frame"). */
+
+.frame {
+  display: grid;
+  grid-template-rows: var(--header-h) 1fr var(--footer-h);
+  height: 100%;
+}
+
+.content {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  transition: opacity var(--t-fast);
+}
+
+.content[data-dimmed='true'] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- Header */
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: 0 var(--s3) 0 var(--s4);
+  border-bottom: 1px solid var(--rule);
+  background: var(--bg);
+  min-width: 0;
+}
+
+/* Nothing in the header gives way by squeezing into its neighbour: only the tabs shrink (and scroll), see below. */
+.header > * {
+  flex-shrink: 0;
+}
+
+.brand {
+  font-family: var(--font-label);
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.brand b {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.tabs {
+  display: flex;
+  align-self: stretch;
+  gap: var(--s1);
+  flex-shrink: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  position: relative;
+  border: none;
+  background: transparent;
+  padding: 0 var(--s2);
+  font-family: var(--font-label);
+  font-size: var(--fs-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  transition: color var(--t-fast);
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-selected='true'] {
+  color: var(--text);
+}
+
+.tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: var(--s2);
+  right: var(--s2);
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
+}
+
+.spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.divider {
+  width: 1px;
+  align-self: stretch;
+  margin: var(--s3) 0;
+  background: var(--line);
+}
+
+/* Config switcher trigger */
+
+.switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  height: var(--control-h);
+  max-width: 220px;
+  padding: 0 var(--s2) 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  transition: border-color var(--t-fast);
+}
+
+.switcher:hover {
+  border-color: var(--focus-line);
+}
+
+.switcherName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.menu {
+  z-index: 50;
+  min-width: 240px;
+  padding: var(--s1);
+  background: var(--raised);
+  border: 1px solid var(--frame);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-float);
+}
+
+.menuLabel {
+  padding: var(--s2) var(--s2) var(--s1);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--control-h);
+  padding: 0 var(--s2);
+  border-radius: 1px;
+  outline: none;
+  cursor: pointer;
+}
+
+.menuItem[data-highlighted] {
+  background: var(--bg);
+}
+
+.menuItem[data-disabled] {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.menuItemName {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuSeparator {
+  height: 1px;
+  margin: var(--s1) 0;
+  background: var(--line);
+}
+
+.check {
+  width: 14px;
+  flex: none;
+  color: var(--accent);
+}
+
+/* Battery */
+
+.battery {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  white-space: nowrap;
+}
+
+.batteryCells {
+  width: 36px;
+}
+
+/*
+ * Narrower windows: the header keeps STOP, the configuration actions, the tabs and the state of the link, and drops
+ * details that a tooltip still shows (battery voltage and cells, the device name), then the wordmark. Only below
+ * that do the tabs scroll.
+ */
+@media (max-width: 1180px) {
+  .header {
+    gap: var(--s3);
+  }
+
+  .batteryVolts {
+    display: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .batteryCells,
+  .divider {
+    display: none;
+  }
+
+  /* still the link chip's accessible name */
+  .linkName {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .tab {
+    padding: 0 var(--s1);
+  }
+}
+
+@media (max-width: 900px) {
+  .brand {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .header {
+    gap: var(--s2);
+  }
+
+  /* The tabs may scroll now; fading the right edge shows that there is more. */
+  .tabs {
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+}
+
+/*
+ * Phone: two lines. First the tabs and STOP (faults get a line of their own below), a rule, then the configuration
+ * (its name gives way) and the device state.
+ */
+@media (max-width: 640px) {
+  .frame {
+    grid-template-rows: auto minmax(0, 1fr) var(--footer-h);
+  }
+
+  .header {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding: 0 var(--s3);
+  }
+
+  .spacer {
+    display: none;
+  }
+
+  .tabs {
+    order: 1;
+    flex: 1 1 0;
+    height: 44px;
+    mask-image: none;
+  }
+
+  .stop {
+    order: 2;
+    min-width: 72px;
+    padding: 0 var(--s3);
+  }
+
+  .fault {
+    order: 3;
+    flex-basis: 100%;
+    padding-bottom: var(--s2);
+    white-space: normal;
+  }
+
+  .header::after {
+    content: '';
+    order: 4;
+    flex-basis: calc(100% + 2 * var(--s3));
+    height: 1px;
+    margin: 0 calc(-1 * var(--s3));
+    background: var(--line);
+  }
+
+  .configGroup {
+    order: 5;
+    flex: 1 1 0;
+    height: 44px;
+  }
+
+  .configGroup > * {
+    flex-shrink: 0;
+  }
+
+  .configGroup .switcher {
+    flex-shrink: 1;
+    min-width: 64px;
+  }
+
+  .deviceGroup {
+    order: 6;
+  }
+
+  /* the footer: the activity gets the room; the version gives way (the Firmware tab names the versions) */
+  .footer {
+    gap: var(--s2);
+    padding: 0 var(--s2) 0 var(--s3);
+  }
+
+  .version {
+    display: none;
+  }
+
+  /* the badge's dot says it; the info dot next to it explains */
+  .badgeText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+/* Smallest phones (320 px): Revert and Apply need the row, the battery is on the dashboard in large print anyway. */
+@media (max-width: 359px) {
+  .deviceGroup .battery {
+    display: none;
+  }
+}
+
+/* Link chip */
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  height: var(--control-h);
+  max-width: 200px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+  white-space: nowrap;
+  transition: border-color var(--t-fast);
+}
+
+.link:hover {
+  border-color: var(--focus-line);
+}
+
+.link[data-state='reconnecting'] {
+  border-color: var(--warn);
+  color: var(--warn-text);
+}
+
+.link[data-state='lost'] {
+  border-color: var(--error);
+  color: var(--error-text);
+}
+
+.linkName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.linkDot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.link[data-state='viewonly'] {
+  border-color: var(--warn);
+  color: var(--warn-text);
+}
+
+.link[data-state='viewonly'] .linkDot {
+  background: var(--warn);
+}
+
+.link[data-state='reconnecting'] .linkDot {
+  background: var(--warn);
+  animation: blink 1s steps(2) infinite;
+}
+
+.link[data-state='lost'] .linkDot {
+  background: var(--error);
+}
+
+.aiChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--frame);
+  border-radius: 11px;
+  font-family: var(--font-label);
+  font-size: 10px;
+  letter-spacing: var(--tracking-label);
+}
+
+.aiChip[data-busy='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* STOP: always at the far right */
+
+.stop {
+  height: 36px;
+  min-width: 88px;
+  padding: 0 var(--s4);
+  border: 2px solid var(--error);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--error-text);
+  font-family: var(--font-label);
+  font-weight: 500;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+
+.stop:hover:not(:disabled),
+.stop[data-latched='true'] {
+  background: var(--error);
+  color: var(--raised);
+}
+
+.stop:disabled {
+  opacity: 0.35;
+}
+
+.fault {
+  font-family: var(--font-label);
+  font-size: var(--fs-label);
+  letter-spacing: var(--tracking-label);
+  color: var(--error-text);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- Footer */
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: 0 var(--s3) 0 var(--s4);
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  min-width: 0;
+}
+
+.activity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+}
+
+.activityLine {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.source {
+  font-family: var(--font-label);
+  font-size: 10px;
+  letter-spacing: var(--tracking-label);
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+}
+
+.source[data-source='ai'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.command {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* Simple mode names the command in words ("Set module parameters"), not as a tool id. */
+.command[data-plain='true'] {
+  font-family: inherit;
+  color: var(--text);
+}
+
+.summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+
+.result[data-ok='false'] {
+  color: var(--error-text);
+}
+
+.result[data-ok='true'] {
+  color: var(--ok-text);
+}
+
+.version {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Appearance: two rows, label left, choice right */
+.appearance {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3) var(--s4);
+  padding: var(--s3) var(--s4);
+}
+
+.activityPanel {
+  width: min(720px, calc(100vw - 32px));
+  max-height: 50vh;
+  overflow: auto;
+  padding: var(--s2) 0;
+}
+
+.activityRow {
+  display: grid;
+  grid-template-columns: 64px 52px minmax(120px, auto) 1fr auto;
+  align-items: center;
+  gap: var(--s2);
+  padding: 2px var(--s3);
+  font-size: 12px;
+}
+
+.activityRow .summary {
+  white-space: nowrap;
+}
+
+.time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.25;
+  }
+}

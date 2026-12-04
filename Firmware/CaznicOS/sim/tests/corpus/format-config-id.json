@@ -1,0 +1,25 @@
+{
+  "caznic": 1,
+  "id": "Bad Id",
+  "name": "Configuration id with blanks",
+  "nodes": [
+    {
+      "id": "c",
+      "type": "const_num",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "_expect": {
+    "errors": [
+      "format"
+    ],
+    "warnings": [
+      "no_motor"
+    ],
+    "device_only": true
+  }
+}

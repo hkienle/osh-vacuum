@@ -1,0 +1,200 @@
+/* Floating layers: tooltip, info bubble, popover, dialog, drawer, toast. The only places with a shadow. */
+
+.tooltip {
+  z-index: 60;
+  max-width: 280px;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--radius);
+  background: var(--line-strong);
+  color: var(--bg);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: pre-line;
+  animation: fadeIn var(--t-fast);
+}
+
+.infoDot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid var(--text-faint);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: help;
+  transition: border-color var(--t-fast), color var(--t-fast);
+}
+
+.infoDot:hover,
+.infoDot:focus-visible {
+  border-color: var(--focus-line);
+  color: var(--text);
+}
+
+.popover {
+  z-index: 50;
+  min-width: 200px;
+  background: var(--raised);
+  border: 1px solid var(--frame);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-float);
+  animation: fadeIn var(--t-fast);
+}
+
+/* Dialog */
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--scrim);
+  animation: fadeIn var(--t-fast);
+}
+
+.dialog {
+  position: fixed;
+  z-index: 41;
+  top: 50%;
+  left: 50%;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  background: var(--surface);
+  border: 1px solid var(--frame);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-float);
+  padding: var(--s6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  animation: fadeIn var(--t-fast);
+}
+
+.dialog.wide {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.dialogTitle {
+  margin: 0;
+}
+
+.dialogBody {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.requestedBy {
+  align-self: flex-start;
+}
+
+/* Drawer: slides from the right edge, below the header. */
+
+.drawer {
+  position: fixed;
+  z-index: 41;
+  top: var(--header-h);
+  right: 0;
+  bottom: 0;
+  width: min(560px, 100vw);
+  background: var(--surface);
+  border-left: 1px solid var(--frame);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  animation: slideIn var(--t-fast);
+}
+
+.drawerScrim {
+  position: fixed;
+  inset: var(--header-h) 0 0 0;
+  z-index: 40;
+  background: transparent;
+}
+
+/* Toasts */
+
+.toasts {
+  position: fixed;
+  z-index: 70;
+  right: var(--s4);
+  bottom: calc(var(--footer-h) + var(--s3));
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: var(--s1) var(--s3);
+  /* Never wider than the window, so a narrow window still shows the whole message. */
+  width: min(340px, calc(100vw - 2 * var(--s4)));
+  overflow-wrap: anywhere;
+  padding: var(--s2) var(--s3);
+  background: var(--raised);
+  border: 1px solid var(--frame);
+  border-left-width: 3px;
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-float);
+  animation: fadeIn var(--t-fast);
+}
+
+.toast[data-kind='error'] {
+  border-left-color: var(--error);
+}
+
+.toast[data-kind='success'] {
+  border-left-color: var(--ok);
+}
+
+.toastTitle {
+  font-weight: 500;
+}
+
+.toastDetail {
+  grid-column: 1;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.toastActions {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  display: flex;
+  gap: var(--s1);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+.disabledTrigger {
+  display: inline-flex;
+}

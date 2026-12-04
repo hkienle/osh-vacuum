@@ -1,0 +1,24 @@
+{
+  "caznic": 2,
+  "id": "format-version",
+  "name": "Format version 2",
+  "nodes": [
+    {
+      "id": "c",
+      "type": "const_num",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "_expect": {
+    "errors": [
+      "format"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

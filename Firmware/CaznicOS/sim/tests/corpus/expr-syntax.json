@@ -1,0 +1,28 @@
+{
+  "caznic": 1,
+  "id": "expr-syntax",
+  "name": "Formula with an unknown name",
+  "nodes": [
+    {
+      "id": "e",
+      "type": "expression",
+      "params": {
+        "expr": "a * speed"
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "_expect": {
+    "errors": [
+      "expr"
+    ],
+    "warnings": [
+      "no_motor"
+    ],
+    "device_only": true
+  }
+}

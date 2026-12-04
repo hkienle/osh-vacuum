@@ -1,0 +1,13 @@
+.sliderRow {
+  display: flex;
+  flex-wrap: wrap;  /* too narrow for both: the number goes below the slider */
+  align-items: center;
+  gap: var(--s3);
+  flex: 1;
+  min-width: 0;
+}
+
+.expr {
+  flex: 1;
+  font-size: 12px;
+}

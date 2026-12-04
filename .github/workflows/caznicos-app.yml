@@ -1,0 +1,78 @@
+# CaznicOS app (PLAN §8.8): the WebAssembly simulator (artifact), lint, type check, unit tests of the shared app and
+# both shells plus the app's integration tests against the simulator, the static web build for caznic.xyz (artifact),
+# and the end-to-end tests of that build in Chromium (PLAN §10.2; report and traces as an artifact when they fail).
+name: CaznicOS app
+
+on:
+  push:
+    paths: ['Firmware/CaznicOS/**', '.github/workflows/caznicos-app.yml']
+  pull_request:
+    paths: ['Firmware/CaznicOS/**', '.github/workflows/caznicos-app.yml']
+
+concurrency:
+  group: caznicos-app-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: Firmware/CaznicOS
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 7.0.1
+          actions-cache-folder: emsdk-cache
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Firmware/CaznicOS/package-lock.json
+
+      - run: npm ci
+
+      - name: WebAssembly simulator
+        run: npm run sim:build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caznicos-sim
+          path: Firmware/CaznicOS/sim/js/wasm/
+          if-no-files-found: error
+
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test --workspaces --if-present
+      - run: npm run test:tools
+
+      - name: Web build
+        run: npm run build -w @caznic/web
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caznicos-web
+          path: Firmware/CaznicOS/shells/web/dist/
+          if-no-files-found: error
+
+      - name: End-to-end tests
+        working-directory: Firmware/CaznicOS/shells/web
+        run: |
+          npx playwright install --with-deps chromium
+          PW_PREBUILT=1 npx playwright test
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: caznicos-e2e-report
+          path: |
+            Firmware/CaznicOS/shells/web/playwright-report/
+            Firmware/CaznicOS/shells/web/test-results/
+          if-no-files-found: ignore

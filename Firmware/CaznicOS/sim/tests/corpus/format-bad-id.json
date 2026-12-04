@@ -1,0 +1,24 @@
+{
+  "caznic": 1,
+  "id": "format-bad-id",
+  "name": "Node id with capitals",
+  "nodes": [
+    {
+      "id": "Speed",
+      "type": "const_num",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "_expect": {
+    "errors": [
+      "format"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

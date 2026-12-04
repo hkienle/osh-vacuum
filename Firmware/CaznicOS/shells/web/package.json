@@ -1,0 +1,35 @@
+{
+  "name": "@caznic/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CaznicOS web shell for caznic.xyz: Web Serial, Web Bluetooth, browser flashing, offline PWA.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "node ../../tools/ensure-sim.mjs && vite",
+    "build": "node ../../tools/ensure-sim.mjs && tsc --noEmit -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@caznic/app": "*",
+    "@caznic/sim": "*",
+    "esptool-js": "^0.7.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^22.20.7",
+    "@types/w3c-web-serial": "^1.0.9",
+    "@types/web-bluetooth": "^0.0.22",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.1",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

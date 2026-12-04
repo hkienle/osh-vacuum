@@ -1,0 +1,37 @@
+{
+  "caznic": 1,
+  "id": "param-list",
+  "name": "Too many levels",
+  "nodes": [
+    {
+      "id": "l",
+      "type": "levels",
+      "params": {
+        "levels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "_expect": {
+    "errors": [
+      "param"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

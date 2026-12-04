@@ -1,0 +1,27 @@
+{
+  "caznic": 1,
+  "id": "param-range",
+  "name": "Parameter out of range",
+  "nodes": [
+    {
+      "id": "o",
+      "type": "oscillator",
+      "params": {
+        "period_s": 0
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "_expect": {
+    "errors": [
+      "param"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

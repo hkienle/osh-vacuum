@@ -1,0 +1,32 @@
+{
+  "caznic": 1,
+  "id": "format-duplicate-id",
+  "name": "Duplicate node id",
+  "nodes": [
+    {
+      "id": "c",
+      "type": "const_num",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "c",
+      "type": "const_bool",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "_expect": {
+    "errors": [
+      "format"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

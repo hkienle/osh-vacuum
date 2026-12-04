@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- App icon source: the favicon's dot on the macOS icon grid (824 px tile, 100 px margin). `npx tauri icon` renders the rest. -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#111111"/>
+  <circle cx="512" cy="512" r="196" fill="#FF4F00"/>
+</svg>

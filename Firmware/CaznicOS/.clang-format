@@ -1,0 +1,18 @@
+# CaznicOS C style (house style of the V2 firmware): 2 spaces, spaces inside parentheses,
+# pointer star separated on both sides, 120 columns.
+Language: Cpp
+BasedOnStyle: LLVM
+IndentWidth: 2
+ColumnLimit: 120
+SpacesInParentheses: true
+SpaceInEmptyParentheses: false
+PointerAlignment: Middle
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortBlocksOnASingleLine: Empty
+AllowShortCaseLabelsOnASingleLine: true
+AlignConsecutiveMacros: Consecutive
+AlignTrailingComments: true
+BreakBeforeBraces: Attach
+IndentCaseLabels: true
+SortIncludes: Never

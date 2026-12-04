@@ -1,0 +1,48 @@
+# CaznicOS core (PLAN §8.8): the portable firmware core on the host – unit tests, sanitizers, driver and
+# configuration checks, and the generated node catalog.
+name: CaznicOS core
+
+on:
+  push:
+    paths: ['Firmware/CaznicOS/**', '.github/workflows/caznicos-core.yml']
+  pull_request:
+    paths: ['Firmware/CaznicOS/**', '.github/workflows/caznicos-core.yml']
+
+concurrency:
+  group: caznicos-core-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: Firmware/CaznicOS
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # check-drivers compares driver versions with the base branch
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Unit tests (warnings as errors)
+        run: sim/run-tests.sh
+
+      - name: Unit tests with AddressSanitizer and UndefinedBehaviorSanitizer
+        run: sim/run-tests.sh --asan
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Firmware/CaznicOS/package-lock.json
+
+      - run: npm ci
+
+      - name: Drivers and example configurations
+        run: node tools/check-drivers.mjs --base "origin/${{ github.base_ref || github.event.repository.default_branch }}"
+
+      - name: Generated node catalog is up to date
+        run: node tools/gen-catalog.mjs --check

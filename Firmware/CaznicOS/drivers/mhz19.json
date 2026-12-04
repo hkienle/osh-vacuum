@@ -1,0 +1,35 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "mhz19", "version": "1.0.0",
+  "name": "MH-Z19", "summary": "CO₂ concentration (UART on J40)", "category": "sensor",
+  "vendor": "Winsen", "search": ["co2", "carbon dioxide", "air quality", "Kohlendioxid", "Luftqualität"],
+  "links": { "datasheet": "https://www.winsen-sensor.com/d/files/infrared-gas-sensor/mh-z19b-co2-ver1_0.pdf" },
+  "uart": { "baud": 9600, "format": "8N1", "current_ma": 60 },
+  "params": [
+    { "id": "abc", "name": "Self-calibration", "type": "bool", "default": true,
+      "info": "Takes the lowest value of each day as fresh outdoor air (400 ppm). Switch off where the room never gets aired." }
+  ],
+  "outputs": [
+    { "id": "co2", "name": "CO₂", "type": "num", "unit": "ppm", "range": [0, 5000], "decimals": 0, "widget": "gauge" }
+  ],
+  "init": [ { "tx": "FF 01 79 {abc ? 0xA0 : 0} 00 00 00 00 {abc ? 0xE6 : 0x86}" } ],
+  "poll": { "every_ms": 2000, "ops": [
+    { "rx_flush": true },
+    { "tx": "FF 01 86 00 00 00 00 00 79" },
+    { "rx": 9, "to": "r", "timeout_ms": 100 },
+    { "check": "u8(r,0) == 0xFF && u8(r,1) == 0x86", "else": "the answer does not start with FF 86" },
+    { "check": "(256 - (u8(r,1) + u8(r,2) + u8(r,3) + u8(r,4) + u8(r,5) + u8(r,6) + u8(r,7)) % 256) % 256 == u8(r,8)", "else": "checksum error" },
+    { "set": { "co2": "u16be(r,2)" } }
+  ] },
+  "tests": [
+    { "name": "800 ppm",
+      "init": ["tx FF 01 79 A0 00 00 00 00 E6"],
+      "poll": ["tx FF 01 86 00 00 00 00 00 79", "rx FF 86 03 20 3C 00 00 00 1B"],
+      "expect": { "co2": 800 } },
+    { "name": "self-calibration off, 410 ppm",
+      "params": { "abc": false },
+      "init": ["tx FF 01 79 00 00 00 00 00 86"],
+      "poll": ["tx FF 01 86 00 00 00 00 00 79", "rx FF 86 01 9A 3C 00 00 00 A3"],
+      "expect": { "co2": 410 } }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "name": "@caznic/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CaznicOS code blocks: caznic_driver.h, the wasm32 build (clang and lld as WebAssembly), bundles and module rules.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./src/index.mjs"
+    }
+  },
+  "types": "./index.d.ts",
+  "bin": {
+    "caznic-driver": "./bin/caznic-driver.mjs"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "gen": "node scripts/gen-files.mjs",
+    "spike": "node spike/run.mjs"
+  },
+  "dependencies": {
+    "@yowasp/clang": "21.1.4-3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^22.20.7",
+    "typescript": "~5.9.3"
+  }
+}

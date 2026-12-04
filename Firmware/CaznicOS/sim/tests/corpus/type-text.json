@@ -1,0 +1,37 @@
+{
+  "caznic": 1,
+  "id": "type-text",
+  "name": "Text into a bool",
+  "nodes": [
+    {
+      "id": "t",
+      "type": "const_text",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "x",
+      "type": "not",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [
+    [
+      "t.out",
+      "x.in"
+    ]
+  ],
+  "_expect": {
+    "errors": [
+      "type"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

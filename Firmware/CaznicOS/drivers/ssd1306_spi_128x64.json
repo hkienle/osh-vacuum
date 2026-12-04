@@ -1,0 +1,37 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "ssd1306_spi_128x64", "version": "1.0.0",
+  "name": "OLED 128×64 (SPI)", "summary": "Monochrome display on J40's SPI bus, D/C on IO2", "category": "display",
+  "vendor": "Adafruit (SSD1306)", "search": ["oled", "screen", "Bildschirm", "Anzeige"],
+  "links": { "product": "https://www.adafruit.com/product/326" },
+  "spi": { "hz": 8000000, "mode": 0, "dc": "io2", "current_ma": 20 },
+  "params": [
+    { "id": "contrast", "name": "Brightness", "type": "num", "min": 0, "max": 255, "step": 1, "default": 207, "live": true, "setting": true },
+    { "id": "flip", "name": "Rotate 180°", "type": "bool", "default": false,
+      "info": "J40 has no reset line: tie the display's RST to 3.3 V through 10 kΩ with 1 µF to GND, unless the board resets itself." }
+  ],
+  "display": {
+    "width": 128, "height": 64, "layout": "pages", "max_fps": 15,
+    "flush": [
+      { "w": "21 00 7F 22 00 07" },
+      { "fb": {} }
+    ]
+  },
+  "init": [
+    { "w": "AE D5 80 A8 3F D3 00 40 8D 14 20 00 DA 12 81 {contrast} D9 F1 DB 40 A4 A6 2E" },
+    { "w": "{flip ? 0xA0 : 0xA1} {flip ? 0xC0 : 0xC8}" },
+    { "w": "AF" }
+  ],
+  "write": { "min_ms": 100, "ops": [ { "w": "81 {contrast}" } ] },
+  "deinit": [ { "w": "AE" } ],
+  "tests": [
+    { "name": "init sequence",
+      "init": ["c AE D5 80 A8 3F D3 00 40 8D 14 20 00 DA 12 81 CF D9 F1 DB 40 A4 A6 2E", "c A1 C8", "c AF"],
+      "expect": {} },
+    { "name": "rotated, dimmed",
+      "params": { "contrast": 16, "flip": true },
+      "init": ["c AE D5 80 A8 3F D3 00 40 8D 14 20 00 DA 12 81 10 D9 F1 DB 40 A4 A6 2E", "c A0 C0", "c AF"],
+      "write": ["c 81 10"],
+      "expect": {} }
+  ]
+}

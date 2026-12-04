@@ -1,0 +1,27 @@
+{
+  "caznic": 1,
+  "id": "unknown-driver",
+  "name": "Driver not installed",
+  "nodes": [
+    {
+      "id": "w",
+      "type": "drv:does_not_exist",
+      "params": {
+        "addr": "0x10"
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "_expect": {
+    "errors": [
+      "unknown_type"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

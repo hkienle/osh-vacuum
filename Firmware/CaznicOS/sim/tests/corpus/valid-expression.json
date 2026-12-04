@@ -1,0 +1,41 @@
+{
+  "caznic": 1,
+  "id": "valid-expression",
+  "name": "Valid: expression",
+  "nodes": [
+    {
+      "id": "a",
+      "type": "const_num",
+      "params": {
+        "value": 2
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "e",
+      "type": "expression",
+      "params": {
+        "expr": "a * 2 + clamp(b, 0, 1)"
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [
+    [
+      "a.out",
+      "e.a"
+    ]
+  ],
+  "_expect": {
+    "errors": [],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

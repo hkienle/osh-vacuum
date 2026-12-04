@@ -1,0 +1,81 @@
+// node_list.def – Every native node type, in palette order (PLAN §4.5). X-macro: NODE( <type> ) refers to the
+// descriptor-carrying definition `const node_type_t g_node_<type>` in one of the files of this directory.
+// Adding a native node type = one file in nodes/ (or nodes/native/ for a Qwiic device) + one line here.
+
+// Inputs (on-board)
+NODE( button )
+NODE( battery )
+NODE( ntc )
+NODE( chip_temp )
+NODE( device )
+NODE( ctl_switch )
+NODE( ctl_slider )
+NODE( ctl_choice )
+NODE( ctl_button )
+
+// Outputs (on-board)
+NODE( motor )
+NODE( brush )
+NODE( led_strip )
+NODE( status_led )
+
+// Qwiic devices with a native driver (nodes/native/); JSON drivers follow them in the catalog
+NODE( is31fl3741 )
+
+// Logic
+NODE( if_num )
+NODE( compare )
+NODE( in_range )
+NODE( logic )
+NODE( not )
+NODE( gate )
+NODE( select )
+NODE( choose_num )
+NODE( toggle )
+NODE( edge )
+NODE( changed )
+NODE( counter )
+NODE( levels )
+NODE( hold )
+NODE( remember )
+NODE( fallback )
+NODE( previous )
+
+// Math
+NODE( map_range )
+NODE( math )
+NODE( aggregate )
+NODE( clamp )
+NODE( smooth )
+NODE( ramp )
+NODE( deadband )
+NODE( accumulate )
+NODE( expression )
+NODE( pid )
+NODE( rate )
+NODE( peak )
+
+// Time
+NODE( delay )
+NODE( pulse )
+NODE( timer )
+NODE( sequence )
+NODE( oscillator )
+
+// Color & Text
+NODE( gradient )
+NODE( hsv )
+NODE( select_color )
+NODE( if_color )
+NODE( choose_color )
+NODE( format )
+NODE( select_text )
+NODE( if_text )
+NODE( choose_text )
+
+// Constants
+NODE( const_num )
+NODE( const_bool )
+NODE( const_color )
+NODE( const_text )
+NODE( start )

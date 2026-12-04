@@ -1,0 +1,59 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "seesaw_neoslider", "version": "1.0.4",
+  "name": "NeoSlider", "summary": "Slide potentiometer with 4 RGB pixels", "category": "input",
+  "vendor": "Adafruit", "links": { "product": "https://www.adafruit.com/product/5295" },
+  "i2c": { "addr": ["0x30", "0x31", "0x32", "0x33", "0x34", "0x35", "0x36", "0x37", "0x38", "0x39", "0x3A", "0x3B", "0x3C", "0x3D", "0x3E", "0x3F"], "current_ma": 45 },
+  "params": [
+    { "id": "reverse", "name": "Reverse direction", "type": "bool", "default": false }
+  ],
+  "outputs": [
+    { "id": "position", "name": "Position", "type": "num", "unit": "%", "range": [0, 100], "decimals": 0, "widget": "slider" }
+  ],
+  "inputs": [
+    { "id": "color", "name": "Pixel color", "type": "color", "default": "#000000" }
+  ],
+  "seq": {
+    "pixels": [
+      { "w": "0E 04 00 00 {g(color)} {r(color)} {b(color)} {g(color)} {r(color)} {b(color)} {g(color)} {r(color)} {b(color)} {g(color)} {r(color)} {b(color)}" },
+      { "w": "0E 05" }
+    ]
+  },
+  "detect": [
+    { "w": "00 01" }, { "wait": 0.5 }, { "r": 1, "to": "id" },
+    { "check": "u8(id,0) == 0x55 || u8(id,0) == 0x46 || (u8(id,0) >= 0x84 && u8(id,0) <= 0x89) || (u8(id,0) >= 0x90 && u8(id,0) <= 0x93)" },
+    { "w": "00 02" }, { "wait": 0.5 }, { "r": 4, "to": "v" },
+    { "check": "u16be(v,0) == 5295" }
+  ],
+  "init": [
+    { "w": "00 7F FF" }, { "wait": 50 },
+    { "w": "00 01" }, { "wait": 0.5 }, { "r": 1, "to": "id" },
+    { "check": "u8(id,0) == 0x55 || u8(id,0) == 0x46 || (u8(id,0) >= 0x84 && u8(id,0) <= 0x89) || (u8(id,0) >= 0x90 && u8(id,0) <= 0x93)", "else": "not a seesaw device" },
+    { "w": "0E 01 0E" }, { "w": "0E 02 01" }, { "w": "0E 03 00 0C" },
+    { "call": "pixels" }
+  ],
+  "poll": { "every_ms": 20, "ops": [
+    { "w": "09 19" }, { "wait": 2 }, { "r": 2, "to": "a" },
+    { "set": { "raw": "u16be(a,0) / 1023 * 100" } },
+    { "set": { "position": "reverse ? 100 - raw : raw" } }
+  ] },
+  "write": { "min_ms": 40, "ops": [ { "call": "pixels" } ] },
+  "deinit": [ { "w": "0E 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00" }, { "w": "0E 05" } ],
+  "tests": [
+    { "name": "slider at mid position",
+      "detect": ["w 00 01", "r 55", "w 00 02", "r 14 AF 5A 21"],
+      "init": ["w 00 7F FF", "w 00 01", "r 55", "w 0E 01 0E", "w 0E 02 01", "w 0E 03 00 0C",
+               "w 0E 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "w 0E 05"],
+      "poll": ["w 09 19", "r 02 00"],
+      "expect": { "position": [50.05, 0.1] } },
+    { "name": "reversed, at the end stop",
+      "params": { "reverse": true },
+      "poll": ["w 09 19", "r 03 FF"],
+      "expect": { "position": [0, 0.001] } },
+    { "name": "orange pixels",
+      "inputs": { "color": "#FF8000" },
+      "write": ["w 0E 04 00 00 80 FF 00 80 FF 00 80 FF 00 80 FF 00", "w 0E 05"],
+      "poll": ["w 09 19", "r 00 00"],
+      "expect": { "position": [0, 0.001] } }
+  ]
+}

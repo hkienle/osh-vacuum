@@ -1,0 +1,40 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "st7735_160x128", "version": "1.0.0",
+  "name": "Colour TFT 160×128", "summary": "1.8 inch colour display on J40's SPI bus, D/C on IO2", "category": "display",
+  "vendor": "Adafruit (ST7735R)", "search": ["tft", "lcd", "screen", "colour", "color", "Farbdisplay", "Bildschirm"],
+  "links": { "product": "https://www.adafruit.com/product/358" },
+  "spi": { "hz": 12000000, "mode": 0, "dc": "io2", "current_ma": 50 },
+  "params": [
+    { "id": "flip", "name": "Rotate 180°", "type": "bool", "default": false,
+      "info": "J40 has no reset line: tie RST to 3.3 V through 10 kΩ with 1 µF to GND, and LITE (backlight) to 3.3 V." }
+  ],
+  "display": {
+    "width": 160, "height": 128, "layout": "rgb565", "fg": "#FFFFFF", "bg": "#000000", "max_fps": 5,
+    "flush": [
+      { "w": "2A" }, { "w": "00 00 00 9F", "dc": 1 },
+      { "w": "2B" }, { "w": "00 00 00 7F", "dc": 1 },
+      { "w": "2C" },
+      { "fb": {} }
+    ]
+  },
+  "init": [
+    { "w": "01" }, { "wait": 150 },
+    { "w": "11" }, { "wait": 150 },
+    { "w": "3A" }, { "w": "05", "dc": 1 },
+    { "w": "36" }, { "w": "{flip ? 0x68 : 0xA8}", "dc": 1 },
+    { "w": "20" },
+    { "w": "13" }, { "wait": 10 },
+    { "w": "29" }, { "wait": 100 }
+  ],
+  "deinit": [ { "w": "28" }, { "w": "10" } ],
+  "tests": [
+    { "name": "init sequence",
+      "init": ["c 01", "c 11", "c 3A", "d 05", "c 36", "d A8", "c 20", "c 13", "c 29"],
+      "expect": {} },
+    { "name": "rotated",
+      "params": { "flip": true },
+      "init": ["c 01", "c 11", "c 3A", "d 05", "c 36", "d 68", "c 20", "c 13", "c 29"],
+      "expect": {} }
+  ]
+}

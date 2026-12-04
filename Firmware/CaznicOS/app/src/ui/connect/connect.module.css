@@ -1,0 +1,313 @@
+/* Connect screen (PLAN §9.5 "Connect"): three equal tiles, the simulator link, and on desktop the MCP block. */
+
+.screen {
+  height: 100%;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  padding: 12vh var(--s6) var(--s8);
+}
+
+.column {
+  width: min(760px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s6);
+}
+
+.brand {
+  font-family: var(--font-label);
+  font-size: 13px;
+  letter-spacing: 0.24em;
+  font-weight: 500;
+}
+
+.brand b {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s3);
+}
+
+@media (max-width: 640px) {
+  .tiles {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 168px;
+  padding: var(--s4);
+  border: 1px solid var(--frame);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  text-align: left;
+  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+  box-shadow: var(--shadow-card);
+}
+
+.tile:hover:not(:disabled):not([data-busy='true']) {
+  background: var(--ink);
+  color: var(--ink-text);
+}
+
+.tile:hover:not(:disabled) .tileVerb {
+  color: inherit;
+}
+
+.tile:disabled {
+  border-color: var(--line);
+  color: var(--text-faint);
+}
+
+.tile[data-busy='true'] {
+  border-color: var(--accent);
+  cursor: progress;
+}
+
+.tileHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.tileName {
+  font-family: var(--font-label);
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  font-weight: 400;
+  text-transform: uppercase;
+}
+
+.tileVerb {
+  color: var(--text-muted);
+}
+
+.tileInfo {
+  position: absolute;
+  top: var(--s3);
+  right: var(--s3);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.step[data-state='done'] {
+  color: var(--text-muted);
+}
+
+.step[data-state='active'] {
+  color: var(--accent);
+}
+
+.step[data-state='todo'] {
+  color: var(--text-muted);
+}
+
+.devices {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+}
+
+.device {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 36px;
+  padding: 0 var(--s3);
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+}
+
+.device:last-child {
+  border-bottom: none;
+}
+
+.device:hover {
+  background: var(--bg);
+}
+
+.deviceName {
+  flex: 1;
+  font-weight: 500;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  flex-wrap: wrap;
+}
+
+.sim {
+  align-self: flex-start;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line);
+}
+
+.sim:hover {
+  text-decoration-color: var(--focus-line);
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3);
+  border: 1px solid var(--error);
+  border-radius: var(--radius-l);
+  background: var(--error-soft);
+}
+
+.errorText {
+  flex: 1;
+}
+
+.errorHint {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* MCP block (desktop) */
+
+.mcp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--line);
+}
+
+.mcpUrl {
+  font-family: var(--font-mono);
+  padding: 0 var(--s2);
+  height: var(--control-h);
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  user-select: all;
+}
+
+.clients {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--s2);
+}
+
+.client {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px var(--s2);
+  min-height: 40px;
+  padding: var(--s1) var(--s2) var(--s1) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+}
+
+.clientActions {
+  display: inline-flex;
+  gap: var(--s1);
+}
+
+.clientNote {
+  grid-column: 1 / -1;
+  padding-bottom: 2px;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.clientName {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  font-weight: 500;
+}
+
+/* Flash flow */
+
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s2);
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+  text-align: left;
+}
+
+.choice[data-selected='true'] {
+  border-color: var(--focus-line);
+  box-shadow: inset 0 0 0 1px var(--focus-line);
+}
+
+.port {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.manual {
+  margin: 0;
+  padding-left: var(--s4);
+  color: var(--text-muted);
+}
+
+.tileWrap {
+  position: relative;
+  display: flex;
+}
+
+.tileWrap > .tile {
+  flex: 1;
+}
+
+.choiceTitle {
+  color: var(--text);
+}
+
+.flashError {
+  color: var(--error-text);
+}

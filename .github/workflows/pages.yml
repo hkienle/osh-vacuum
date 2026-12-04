@@ -4,7 +4,7 @@ on:
   push:
     branches: [gh_pages_deploy]
     paths:
-      - 'Firmware/ui/**'
+      - 'Firmware/v1/ui/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -27,10 +27,10 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: Firmware/ui/package-lock.json
+          cache-dependency-path: Firmware/v1/ui/package-lock.json
 
       - name: Build hosted UI
-        working-directory: Firmware/ui
+        working-directory: Firmware/v1/ui
         env:
           VITE_DEFAULT_TRANSPORT: ble
           VITE_WIFI_TRANSPORT: 'false'
@@ -40,7 +40,7 @@ jobs:
 
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: Firmware/ui/dist
+          path: Firmware/v1/ui/dist
 
   deploy:
     needs: build

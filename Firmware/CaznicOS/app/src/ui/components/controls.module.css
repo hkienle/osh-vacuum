@@ -1,0 +1,540 @@
+/* Buttons, segmented controls, toggles and the parameter fields (PLAN §9.4). */
+
+/* ---------------------------------------------------------------- Button */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s1);
+  height: var(--control-h);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--focus-line);
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.button:disabled {
+  color: var(--text-faint);
+  background: transparent;
+}
+
+.small {
+  height: var(--control-h-s);
+  padding: 0 var(--s2);
+  font-size: 12px;
+}
+
+.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: var(--glow);
+}
+
+.primary:hover:not(:disabled) {
+  border-color: var(--accent);
+  filter: brightness(1.06);
+}
+
+.primary:disabled {
+  background: transparent;
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.quiet {
+  border-color: transparent;
+  background: transparent;
+}
+
+.quiet:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--line);
+}
+
+.danger {
+  color: var(--error-text);
+  border-color: var(--error);
+  background: transparent;
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--error);
+  border-color: var(--error);
+  color: var(--raised);
+}
+
+.icon {
+  width: var(--control-h);
+  padding: 0;
+}
+
+.icon.small {
+  width: var(--control-h-s);
+}
+
+.mono {
+  font-family: var(--font-label);
+  font-size: var(--fs-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------------- Segmented */
+
+.segmented {
+  display: inline-flex;
+  height: var(--control-h);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  padding: 1px;
+}
+
+.segmented.small {
+  height: var(--control-h-s);
+  padding: 1px;
+}
+
+.segment {
+  border: none;
+  background: transparent;
+  padding: 0 var(--s2);
+  min-width: 28px;
+  border-radius: calc(var(--radius) - 1px);
+  font-family: var(--font-label);
+  font-size: var(--fs-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  transition: background var(--t-fast), color var(--t-fast);
+}
+
+.segmented[data-keep-case] .segment {
+  text-transform: none;
+}
+
+.segment:hover:not(:disabled):not([data-active='true']) {
+  color: var(--text);
+}
+
+.segment[data-active='true'] {
+  background: var(--ink);
+  color: var(--ink-text);
+}
+
+/* ---------------------------------------------------------------- Toggle */
+
+.toggle {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  flex: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--raised);
+  padding: 0;
+  transition: background var(--t-fast);
+}
+
+.toggle::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  transition: transform var(--t-fast), background var(--t-fast);
+}
+
+.toggle[data-on='true'] {
+  background: var(--ink);
+}
+
+.toggle[data-on='true']::after {
+  transform: translateX(16px);
+  background: var(--ink-text);
+}
+
+.toggle:disabled {
+  opacity: 0.4;
+}
+
+/* ---------------------------------------------------------------- Text-like inputs */
+
+.input {
+  height: var(--control-h);
+  min-width: 0;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--t-fast);
+}
+
+.input:hover:not(:disabled) {
+  border-color: var(--text-muted);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--focus-line);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.input.small {
+  height: var(--control-h-s);
+  font-size: 12px;
+}
+
+/* NumberField: a value you can scrub sideways, type into, or step with arrows. */
+.number {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  min-width: 76px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+  transition: border-color var(--t-fast);
+}
+
+.number.small {
+  height: var(--control-h-s);
+  min-width: 64px;
+}
+
+.number:hover {
+  border-color: var(--text-muted);
+}
+
+.number[data-editing='true'] {
+  cursor: text;
+  border-color: var(--focus-line);
+}
+
+.number[data-invalid='true'] {
+  border-color: var(--error);
+}
+
+.number[data-disabled='true'] {
+  cursor: default;
+  color: var(--text-faint);
+}
+
+.numberText {
+  flex: 1;
+  padding: 0 var(--s2);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.numberInput {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: transparent;
+  padding: 0 var(--s2);
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.numberFill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--ink);
+  pointer-events: none;
+}
+
+/* Slider: thin track, square thumb */
+.slider {
+  position: relative;
+  flex: 1;
+  min-width: 80px;
+  height: var(--control-h);
+  display: flex;
+  align-items: center;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.sliderTrack {
+  position: relative;
+  height: 2px;
+  width: 100%;
+  background: var(--line);
+}
+
+.sliderRange {
+  position: absolute;
+  height: 100%;
+  background: var(--ink);
+}
+
+.sliderThumb {
+  display: block;
+  width: 12px;
+  height: 12px;
+  background: var(--ink);
+  border-radius: calc(var(--radius) / 2);
+  transition: transform var(--t-fast);
+}
+
+.sliderThumb:hover {
+  transform: scale(1.15);
+}
+
+.sliderThumb:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+/* Select (Radix) */
+.selectTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  height: var(--control-h);
+  min-width: 96px;
+  max-width: 100%;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-family: var(--font-label);
+  font-size: var(--fs-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+/* A long value stays on one line and ends in an ellipsis instead of wrapping inside the field. */
+.selectValue {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectTrigger[data-keep-case],
+.selectContent[data-keep-case] .selectItem {
+  text-transform: none;
+}
+
+.selectTrigger.small {
+  height: var(--control-h-s);
+}
+
+.selectTrigger:hover {
+  border-color: var(--text-muted);
+}
+
+.selectContent {
+  z-index: 50;
+  min-width: var(--radix-select-trigger-width);
+  background: var(--raised);
+  border: 1px solid var(--frame);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-float);
+  padding: var(--s1);
+}
+
+.selectItem {
+  display: flex;
+  align-items: center;
+  height: var(--control-h-s);
+  padding: 0 var(--s2);
+  border-radius: max(1px, calc(var(--radius-l) - var(--s1)));
+  font-family: var(--font-label);
+  font-size: var(--fs-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  outline: none;
+  cursor: pointer;
+}
+
+.selectItem[data-highlighted] {
+  background: var(--ink);
+  color: var(--ink-text);
+}
+
+.selectItem[data-state='checked'] {
+  font-weight: 500;
+}
+
+/* Colour */
+.color {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.swatch {
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+}
+
+.swatch::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.swatch::-webkit-color-swatch {
+  border: none;
+  border-radius: 1px;
+}
+
+.swatch::-moz-color-swatch {
+  border: none;
+}
+
+/* List of numbers as chips (speed levels) */
+.list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+}
+
+.chipRemove {
+  width: 18px;
+  height: var(--control-h);
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 0;
+}
+
+.chipRemove:hover {
+  color: var(--error-text);
+}
+
+/* ---------------------------------------------------------------- Field */
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(96px, 40%) 1fr;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--control-h);
+}
+
+.field[data-stacked='true'] {
+  grid-template-columns: 1fr;
+  gap: var(--s1);
+}
+
+.fieldLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.fieldLabelText {
+  min-width: 0;
+  overflow-wrap: break-word; /* a long name wraps onto a second line instead of losing its end */
+}
+
+.fieldControl {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.fieldError {
+  grid-column: 2;
+  color: var(--error-text);
+  font-size: 12px;
+}
+
+.fieldNote {
+  grid-column: 2;
+  margin-top: calc(-1 * var(--s1));
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.field[data-stacked='true'] .fieldError,
+.field[data-stacked='true'] .fieldNote {
+  grid-column: 1;
+  margin-top: 0;
+}
+
+.pin {
+  border: none;
+  background: transparent;
+  padding: 0;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity var(--t-fast), color var(--t-fast);
+}
+
+.field:hover .pin,
+.pin:focus-visible,
+.pin[data-pinned='true'] {
+  opacity: 1;
+}
+
+.pin[data-pinned='true'] {
+  color: var(--text);
+}
+
+.colorText {
+  width: 84px;
+}
+
+.color[data-size='s'] .swatch {
+  width: var(--control-h-s);
+  height: var(--control-h-s);
+}
+
+.color[data-size='s'] .colorText {
+  width: 72px;
+}

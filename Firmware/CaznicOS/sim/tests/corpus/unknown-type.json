@@ -1,0 +1,24 @@
+{
+  "caznic": 1,
+  "id": "unknown-type",
+  "name": "Unknown type",
+  "nodes": [
+    {
+      "id": "w",
+      "type": "warp_drive",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "_expect": {
+    "errors": [
+      "unknown_type"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

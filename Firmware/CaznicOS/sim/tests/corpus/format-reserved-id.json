@@ -1,0 +1,24 @@
+{
+  "caznic": 1,
+  "id": "format-reserved-id",
+  "name": "Reserved node id",
+  "nodes": [
+    {
+      "id": "system",
+      "type": "const_num",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "_expect": {
+    "errors": [
+      "format"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

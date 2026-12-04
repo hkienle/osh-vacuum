@@ -1,0 +1,54 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "seesaw_encoder", "version": "1.0.3",
+  "name": "Rotary encoder", "summary": "Rotary encoder with push button and RGB pixel", "category": "input",
+  "vendor": "Adafruit", "links": { "product": "https://www.adafruit.com/product/4991" },
+  "i2c": { "addr": ["0x36", "0x37", "0x38", "0x39", "0x3A", "0x3B", "0x3C", "0x3D"], "current_ma": 15 },
+  "outputs": [
+    { "id": "position", "name": "Position", "type": "num", "unit": "steps", "decimals": 0, "widget": "dial",
+      "info": "One step per detent, counting up clockwise; starts at 0 when the device starts." },
+    { "id": "button", "name": "Button", "type": "bool", "widget": "toggle" }
+  ],
+  "inputs": [
+    { "id": "color", "name": "Pixel color", "type": "color", "default": "#000000" }
+  ],
+  "seq": {
+    "pixel": [ { "w": "0E 04 00 00 {g(color)} {r(color)} {b(color)}" }, { "w": "0E 05" } ]
+  },
+  "detect": [
+    { "w": "00 01" }, { "wait": 0.5 }, { "r": 1, "to": "id" },
+    { "check": "u8(id,0) == 0x55 || u8(id,0) == 0x46 || (u8(id,0) >= 0x84 && u8(id,0) <= 0x89) || (u8(id,0) >= 0x90 && u8(id,0) <= 0x93)" },
+    { "w": "00 02" }, { "wait": 0.5 }, { "r": 4, "to": "v" },
+    { "check": "u16be(v,0) == 4991" }
+  ],
+  "init": [
+    { "w": "00 7F FF" }, { "wait": 50 },
+    { "w": "00 01" }, { "wait": 0.5 }, { "r": 1, "to": "id" },
+    { "check": "u8(id,0) == 0x55 || u8(id,0) == 0x46 || (u8(id,0) >= 0x84 && u8(id,0) <= 0x89) || (u8(id,0) >= 0x90 && u8(id,0) <= 0x93)", "else": "not a seesaw device" },
+    { "w": "01 03 01 00 00 00" }, { "w": "01 0B 01 00 00 00" }, { "w": "01 05 01 00 00 00" },
+    { "w": "0E 01 06" }, { "w": "0E 02 01" }, { "w": "0E 03 00 03" },
+    { "call": "pixel" }
+  ],
+  "poll": { "every_ms": 20, "ops": [
+    { "w": "11 30" }, { "wait": 0.5 }, { "r": 4, "to": "p" },
+    { "w": "01 04" }, { "wait": 0.5 }, { "r": 4, "to": "gp" },
+    { "set": { "position": "-s32be(p,0)", "button": "!(u8(gp,0) & 1)" } }
+  ] },
+  "write": { "min_ms": 40, "ops": [ { "call": "pixel" } ] },
+  "deinit": [ { "w": "0E 04 00 00 00 00 00" }, { "w": "0E 05" } ],
+  "tests": [
+    { "name": "five steps clockwise, button pressed",
+      "detect": ["w 00 01", "r 55", "w 00 02", "r 13 7F 5A 21"],
+      "init": ["w 00 7F FF", "w 00 01", "r 55", "w 01 03 01 00 00 00", "w 01 0B 01 00 00 00", "w 01 05 01 00 00 00",
+               "w 0E 01 06", "w 0E 02 01", "w 0E 03 00 03", "w 0E 04 00 00 00 00 00", "w 0E 05"],
+      "poll": ["w 11 30", "r FF FF FF FB", "w 01 04", "r FE FF FF FF"],
+      "expect": { "position": [5, 0], "button": true } },
+    { "name": "back past zero, button released",
+      "poll": ["w 11 30", "r 00 00 00 03", "w 01 04", "r 01 00 00 00"],
+      "expect": { "position": [-3, 0], "button": false } },
+    { "name": "green pixel",
+      "inputs": { "color": "#00FF00" },
+      "write": ["w 0E 04 00 00 FF 00 00", "w 0E 05"],
+      "expect": {} }
+  ]
+}

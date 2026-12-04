@@ -1,0 +1,36 @@
+{
+  "$schema": "../../../schema/package-1.schema.json",
+  "driver": 1, "id": "demo_counter", "version": "1.0.0",
+  "name": "Demo counter", "summary": "Counts its steps, scales a number and labels the count", "category": "logic",
+  "search": ["demo", "example", "counter", "Beispiel", "Zähler"],
+  "bus": "none",
+  "period_ms": 20,
+  "params": [
+    { "id": "gain", "name": "Gain", "type": "num", "default": 1, "min": -100, "max": 100, "step": 0.1, "live": true,
+      "info": "Out is In times this." },
+    { "id": "prefix", "name": "Label prefix", "type": "text", "default": "n=", "max_len": 8 }
+  ],
+  "inputs": [
+    { "id": "in", "name": "In", "type": "num", "default": 0 },
+    { "id": "reset", "name": "Reset", "type": "bool", "default": false, "info": "Holds the count at 0." },
+    { "id": "fault", "name": "Fault", "type": "num", "default": 0, "expert": true,
+      "info": "Test failures: 1 endless loop, 2 bad memory read, 3 too long in delays, 4 range error." }
+  ],
+  "outputs": [
+    { "id": "out", "name": "Out", "type": "num" },
+    { "id": "count", "name": "Count", "type": "num", "decimals": 0 },
+    { "id": "label", "name": "Label", "type": "text" },
+    { "id": "even", "name": "Even", "type": "bool" },
+    { "id": "writes", "name": "Writes", "type": "num", "decimals": 0, "expert": true },
+    { "id": "last", "name": "Last count", "type": "num", "decimals": 0, "info": "The count when the block last stopped." }
+  ],
+  "code": { "abi": 1, "wasm_sha256": "8e9054f6bb7d44ce65c8ec908381f12ef3faccd86ff1a806ca27e29c93fe1afc" },
+  "tests": [
+    { "name": "counts and scales", "params": { "gain": 2 }, "steps": [
+      { "inputs": { "in": 1.5 }, "after_ms": 60,
+        "expect": { "out": 3, "count": 3, "label": "n=3", "even": false, "writes": 1, "last": null } },
+      { "inputs": { "reset": true }, "after_ms": 20, "expect": { "count": 0, "writes": 2 } },
+      { "inputs": { "reset": false }, "after_ms": 40, "expect": { "count": 2, "label": "n=2", "even": true, "writes": 3 } }
+    ] }
+  ]
+}

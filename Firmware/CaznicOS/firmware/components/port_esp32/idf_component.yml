@@ -1,0 +1,5 @@
+# Managed components used by the port (downloaded by the ESP-IDF component manager on the first build).
+dependencies:
+  idf: ">=6.0"
+  espressif/led_strip: "^3.0.3"     # WS2812 over RMT, as in the V2 test suite
+  joltwallet/littlefs: "^1.23.4"    # power-loss safe file system for the "storage" partition (PLAN §3.6)

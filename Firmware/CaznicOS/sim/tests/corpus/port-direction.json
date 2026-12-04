@@ -1,0 +1,37 @@
+{
+  "caznic": 1,
+  "id": "port-direction",
+  "name": "Link from an input",
+  "nodes": [
+    {
+      "id": "a",
+      "type": "math",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "b",
+      "type": "math",
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [
+    [
+      "a.a",
+      "b.a"
+    ]
+  ],
+  "_expect": {
+    "errors": [
+      "port"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

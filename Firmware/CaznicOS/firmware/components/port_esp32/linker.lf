@@ -1,0 +1,6 @@
+# The fault ISR (hal_power.c) is registered with ESP_INTR_FLAG_IRAM, so it also runs while flash is busy (a LittleFS
+# write). It calls the handler the core registered with halFaultSetHandler(); that function must be in IRAM too.
+[mapping:caznic_fault_handler]
+archive: libcore.a
+entries:
+    safety:onFaultIsr (noflash)

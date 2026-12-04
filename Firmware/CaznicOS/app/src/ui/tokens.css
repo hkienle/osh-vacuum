@@ -1,0 +1,205 @@
+/*
+ * Design tokens (PLAN §9.3). Every colour, size and duration in the UI comes from here; components never contain
+ * literal colours. Two designs share every component: Classic (the default: hard lines, mono labels, one orange
+ * accent) and Modern (soft lines, rounded shapes, Jost, the caznic purple). Each comes light and dark; ui/shell/theme.ts
+ * sets <html data-design data-theme>. Dark follows the system on first start; both choices live in the footer.
+ */
+
+:root {
+  /* Surfaces */
+  --bg: #ecece7;
+  --surface: #f5f5f1;
+  --raised: #ffffff;
+  --line: #d2d2cb;
+  --line-strong: #111111;
+
+  /* The roles the strongest neutral plays in Classic; Modern points some of them elsewhere */
+  --rule: var(--line-strong); /* structural lines: under the header, above the controls */
+  --frame: var(--line-strong); /* the outline of floating layers and framed tiles */
+  --focus-line: var(--line-strong); /* a control's border on hover and focus */
+  --ink: var(--line-strong); /* fills that mean "on" or "chosen": segment, toggle, slider, meters */
+  --ink-text: var(--bg); /* text and knobs on --ink */
+
+  /* Text */
+  --text: #111111;
+  --text-muted: #686862; /* ≥ 4.5:1 on every surface: the lightest colour for text that carries information */
+  --text-faint: #a3a39c; /* disabled controls and decoration only, never for information */
+
+  /* The one loud colour, and status colours (never decorative) */
+  --accent: #ff4f00;
+  --accent-ink: #ffffff;
+  --accent-soft: rgb(255 79 0 / 0.12);
+  --ok: #1f9d55;
+  --warn: #d99a00;
+  --error: #e0261c;
+  /* The status colours as text (small text needs 4.5:1; the fills above stay bright) */
+  --ok-text: #147a42;
+  --warn-text: #8a5f00;
+  --error-text: #c41f16;
+  --error-soft: rgb(224 38 28 / 0.1);
+  --warn-soft: rgb(217 154 0 / 0.14);
+
+  /* Port types: colour and shape together */
+  --port-num: #111111;
+  --port-bool: #2f6bff;
+  --port-color: #d6337f;
+  --port-text: #1f9d55;
+
+  /* Board view: rings drawn on the dark PCB render, the same in both themes */
+  --board-ring: rgb(255 255 255 / 0.9);
+  --board-ring-faint: rgb(255 255 255 / 0.55);
+
+  /* Pixel display mirror: an unlit matrix, the same in both themes */
+  --matrix-bg: #111111;
+  --matrix-off: rgb(255 255 255 / 0.08);
+  /* Monochrome display mirror (OLED): lit pixels on black, the same in both themes */
+  --screen-bg: #0b0b0b;
+  --screen-lit: #dff0ff;
+
+  /* Floating layers only */
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.12);
+  --scrim: rgb(17 17 17 / 0.28);
+  /* Depth of cards and the primary button: Classic is flat */
+  --shadow-card: none;
+  --glow: none;
+
+  /* Type: labels are set in --font-label, values (numbers, ids) always in --font-mono */
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-label: var(--font-mono);
+  --fs-label: 10.5px;
+  --lh-label: 14px;
+  --fs-body: 13px;
+  --lh-body: 18px;
+  --fs-title: 15px;
+  --lh-title: 20px;
+  --fs-readout-m: 20px;
+  --fs-readout-l: 32px;
+  --fs-readout-xl: 56px;
+  --tracking-label: 0.08em;
+
+  /* Grid and shape: 4 px base */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s6: 24px;
+  --s8: 32px;
+  --radius: 2px; /* controls */
+  --radius-l: 2px; /* cards, menus, dialogs */
+  --control-h: 28px;
+  --control-h-s: 24px;
+  --header-h: 56px;
+  --footer-h: 32px;
+
+  /* Motion */
+  --t-fast: 120ms ease-out;
+  --t-value: 80ms linear;
+
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #101010;
+  --surface: #181817;
+  --raised: #20201f;
+  --line: #30302d;
+  --line-strong: #edede8;
+
+  --text: #edede8;
+  --text-muted: #8c8c85;
+  --text-faint: #5a5a55;
+
+  --accent: #ff5a14;
+  --accent-ink: #101010;
+  --accent-soft: rgb(255 90 20 / 0.16);
+  --ok: #35c46f;
+  --warn: #f0b429;
+  --error: #ff5247;
+  --ok-text: #35c46f;
+  --warn-text: #f0b429;
+  --error-text: #ff5247;
+  --error-soft: rgb(255 82 71 / 0.14);
+  --warn-soft: rgb(240 180 41 / 0.16);
+
+  --port-num: #edede8;
+  --port-bool: #5c8dff;
+  --port-color: #f0569c;
+  --port-text: #35c46f;
+
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.5);
+  --scrim: rgb(0 0 0 / 0.5);
+
+  color-scheme: dark;
+}
+
+/* Modern: the caznic.xyz look. Thin, low-contrast lines; depth from soft shadows; purple for what is chosen. */
+:root[data-design='modern'] {
+  --bg: #f3f4f9;
+  --surface: #fafafc;
+  --raised: #ffffff;
+  --line: #e0e2eb;
+  --line-strong: #11131d;
+
+  --rule: var(--line);
+  --frame: var(--line);
+  --focus-line: var(--accent);
+  --ink: var(--accent);
+  --ink-text: var(--accent-ink);
+
+  --text: #11131d;
+  --text-muted: #5a5e72;
+  --text-faint: #a9adbc;
+
+  /* hsl(259 48% 52%): the caznic purple, a step darker so white text on it and it as text stay readable */
+  --accent: #6f4abf;
+  --accent-ink: #ffffff;
+  --accent-soft: rgb(111 74 191 / 0.1);
+
+  --port-num: #11131d;
+
+  --shadow-float: 0 12px 32px rgb(17 19 29 / 0.12), 0 2px 6px rgb(17 19 29 / 0.06);
+  --shadow-card: 0 1px 2px rgb(17 19 29 / 0.04), 0 2px 10px rgb(17 19 29 / 0.04);
+  --glow: 0 4px 16px rgb(111 74 191 / 0.3);
+  --scrim: rgb(17 19 29 / 0.3);
+
+  --font-ui: 'Jost', ui-sans-serif, system-ui, sans-serif;
+  --font-label: var(--font-ui);
+  --fs-label: 11px;
+  --tracking-label: 0.12em;
+
+  --radius: 8px;
+  --radius-l: 14px;
+}
+
+/* Every colour the Modern light set changes is set again here: this block must win over it, not merge with it. */
+:root[data-design='modern'][data-theme='dark'] {
+  --bg: #08080d;
+  --surface: #0d0e14;
+  --raised: #13151d;
+  --line: #212430;
+  --line-strong: #f8fafc;
+
+  --text: #f8fafc;
+  --text-muted: #9498a8;
+  --text-faint: #4f525f;
+
+  /* The caznic neon, hsl(259 52% 64%), with dark text on it */
+  --accent: #9172d3;
+  --accent-ink: #08080d;
+  --accent-soft: rgb(145 114 211 / 0.16);
+
+  --port-num: #f8fafc;
+
+  --shadow-float: 0 16px 40px rgb(0 0 0 / 0.6);
+  --shadow-card: none;
+  --glow: 0 0 24px rgb(145 114 211 / 0.35);
+  --scrim: rgb(0 0 0 / 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms linear;
+    --t-value: 0ms linear;
+  }
+}

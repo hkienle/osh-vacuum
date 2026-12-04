@@ -1,0 +1,27 @@
+{
+  "caznic": 1,
+  "id": "param-unknown",
+  "name": "Unknown parameter",
+  "nodes": [
+    {
+      "id": "c",
+      "type": "const_num",
+      "params": {
+        "valu": 3
+      },
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "links": [],
+  "_expect": {
+    "errors": [
+      "param"
+    ],
+    "warnings": [
+      "no_motor"
+    ]
+  }
+}

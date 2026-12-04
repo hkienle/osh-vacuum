@@ -1,0 +1,31 @@
+{
+  "name": "@caznic/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CaznicOS desktop app (Tauri v2): native USB and Bluetooth, native flashing, MCP server for AI clients.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "node ../../tools/ensure-sim.mjs && vite",
+    "build": "node ../../tools/ensure-sim.mjs && node ../../tools/ensure-firmware.mjs && tsc --noEmit -p tsconfig.json && vite build",
+    "tauri": "tauri",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:native": "cargo test --manifest-path src-tauri/Cargo.toml"
+  },
+  "dependencies": {
+    "@caznic/app": "*",
+    "@caznic/sim": "*",
+    "@tauri-apps/api": "^2.13.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/node": "^22.20.7",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

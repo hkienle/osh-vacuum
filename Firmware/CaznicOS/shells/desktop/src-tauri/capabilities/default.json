@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The main window: core IPC and events only. Files, links, Bluetooth, USB and MCP go through the app's own commands; no plugin is reachable from the webview.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

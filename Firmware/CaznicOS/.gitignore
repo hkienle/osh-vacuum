@@ -1,0 +1,29 @@
+# Dependencies and caches
+node_modules/
+.pnpm-store/
+.vite/
+*.tsbuildinfo
+
+# Build output
+dist/
+build/
+build-*/
+/sim/out/
+/sim/js/wasm/
+/firmware/managed_components/
+/firmware/sdkconfig
+/firmware/sdkconfig.old
+/shells/desktop/src-tauri/target/
+/shells/desktop/src-tauri/gen/
+/shells/*/public/firmware/
+/shells/desktop/src-tauri/resources/firmware/
+
+# Test output
+test-results/
+playwright-report/
+coverage/
+
+# Editors and OS
+.DS_Store
+.vscode/
+.idea/
