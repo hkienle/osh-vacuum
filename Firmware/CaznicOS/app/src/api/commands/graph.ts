@@ -9,7 +9,7 @@ import { ConfigDoc, ConfigLink, ConfigNode, GraphLoadResult } from '../../protoc
 import * as graph from '../../model/graph';
 import { tidyLayout } from '../../model/layout';
 import { migrateConfig } from '../../model/migrate';
-import { hasErrors, validateConfig } from '../../model/validate';
+import { hasErrors, mergeProblems, validateConfig } from '../../model/validate';
 import { typesCompatible } from '../../model/ports';
 import { linksHiddenBy } from '../../model/wiring';
 import { getSession } from '../../device/session';
@@ -53,7 +53,7 @@ export const graphCommands = {
       const document = input.include_ui ? state.graph.doc : stripUi(state.graph.doc);
       return {
         config: document,
-        problems: [...state.graph.problems, ...state.graph.deviceProblems],
+        problems: mergeProblems(state.graph.problems, state.graph.deviceProblems),
         preview: state.graph.preview,
         unsaved: isUnsaved(),
         nodes: state.device.nodeStatus,

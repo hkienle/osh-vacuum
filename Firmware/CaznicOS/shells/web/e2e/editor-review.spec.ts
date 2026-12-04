@@ -280,7 +280,8 @@ test('the device menu keeps showing its display choice with one display left', a
   await expect(deviceMenu.getByRole('combobox', { name: 'Menu display' })).toHaveText(/Side screen/);
 });
 
-test('servo angles and display brightness carry their units', async ({ page }) => {
+// The OLED brightness stays the controller's raw 0–255 (stored configurations keep their values), so it has no unit.
+test('servo angles carry their unit, display brightness its raw range', async ({ page }) => {
   await useMode(page, 'simple');
   await openEditor(page, [
     { id: 'servos', type: 'drv:pca9685_servo', at: [0, 0], label: 'Servos' },
@@ -290,8 +291,7 @@ test('servo angles and display brightness carry their units', async ({ page }) =
   await select(page, 'screen');
   const brightness = inspector(page).getByRole('region', { name: 'Parameters' });
   await expect(brightness).toContainText('Brightness');
-  await expect(brightness).toContainText('%');
-  await expect(brightness.getByRole('spinbutton', { name: 'Brightness' })).toHaveAttribute('aria-valuenow', '81');
+  await expect(brightness.getByRole('spinbutton', { name: 'Brightness' })).toHaveAttribute('aria-valuenow', '207');
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -370,7 +370,8 @@ test('on a phone the Expert bus tools and a failed driver test fit the window', 
   await connect(page);
   await page.getByRole('banner').getByRole('button', { name: /^Caznic-/ }).click();
   await page.getByRole('tab', { name: 'Bus' }).click();
-  const transfer = page.locator('section', { has: page.getByRole('heading', { name: 'Raw transfer' }) });
+  // the innermost section: the Device panel's own content is a section too (display: contents)
+  const transfer = page.locator('section', { has: page.getByRole('heading', { name: 'Raw transfer' }) }).last();
   await expect(transfer.getByRole('button', { name: 'Send' })).toBeVisible();
   expect(await pastRightEdge(transfer)).toEqual([]);
 

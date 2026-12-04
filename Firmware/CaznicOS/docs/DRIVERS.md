@@ -44,7 +44,7 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 | Key | Required | Content |
 |---|---|---|
 | `driver` | yes | Format version, `1`. |
-| `requires` | | Interpreter level the file needs (default 1). A device with a lower level refuses the file. |
+| `requires` | | Interpreter level the file needs (default 1). A device with a lower level refuses the file. Level 2 brought the `actuator` block, and an actuator must say `"requires": 2`. |
 | `id` | yes | `[a-z][a-z0-9_]{1,23}`, equal to the file name. The node type is `drv:<id>`. |
 | `version` | yes | Semantic version (`1.2.0`, `1.3.0-beta.1`). Bump it with every change. |
 | `name` · `summary` | yes | Shown in the palette: name ≤ 24 characters, one functional line ≤ 60 characters. |
@@ -388,6 +388,8 @@ the outputs are held (proposal §2.5).
 - `safe`: 1–4 byte templates the device itself sends to hold the actuator: a write on I2C and SPI (with D/C low, a
   command, on a driver with a D/C line: `c …` in the test vector), a send on the UART. They may use parameters only
   (no inputs, outputs or vars), so they are known before anything runs.
+- An actuator says `"requires": 2`: a level-1 firmware ignores the `actuator` block it does not know and would run
+  the driver with no hold, so it must refuse the file instead.
 - An actuator needs a `write` sequence, is never a display, and needs a test vector with a `safe` transcript. It is
   installed (`drv.install`) and tested on a device (`drv.test`) only when its test vectors pass.
 - **When it is held**: STOP, a protection fault, the boot, an unarmed preview, the device menu, a preview whose app

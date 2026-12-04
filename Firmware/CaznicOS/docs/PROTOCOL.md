@@ -114,7 +114,7 @@ content of `r`.
 
 | `cmd` | C | Arguments | Result and notes |
 |---|---|---|---|
-| `hello` | | `control?` bool (false); `client?` text, ignored | `{proto: 1, fw, build, board, name, mac, caps, code?, cfg_formats: [1], drv_caps: 1, catalog_hash, limits, safe_mode, boot_note, control}`. `caps` is `["ble", "values"]`, with `"sim"` after `"ble"` in the simulator and `"code"` at the end when the firmware runs code blocks in its VM; `"values"`: the device has set values and a hardware profile (`values.*`, `hw.*`). `code` comes with `"code"`: `{abi: 1, budgets: {"drv_detect": [2000000, 150], "drv_init": [20000000, 2000], "drv_poll": [2000000, 150], "drv_write": [2000000, 150], "drv_stop": [500000, 100], "drv_safe": [500000, 100]}}`, instructions and import-time milliseconds per call. `catalog_hash` is 8 hex digits. `boot_note` is text or `null`. `control`: this link holds control now. |
+| `hello` | | `control?` bool (false); `client?` text, ignored | `{proto: 1, fw, build, board, name, mac, caps, code?, cfg_formats: [1], drv_caps: 2, catalog_hash, limits, safe_mode, boot_note, control}`. `caps` is `["ble", "values"]`, with `"sim"` after `"ble"` in the simulator and `"code"` at the end when the firmware runs code blocks in its VM; `"values"`: the device has set values and a hardware profile (`values.*`, `hw.*`). `code` comes with `"code"`: `{abi: 1, budgets: {"drv_detect": [2000000, 150], "drv_init": [20000000, 2000], "drv_poll": [2000000, 150], "drv_write": [2000000, 150], "drv_stop": [500000, 100], "drv_safe": [500000, 100]}}`, instructions and import-time milliseconds per call. `catalog_hash` is 8 hex digits. `boot_note` is text or `null`. `control`: this link holds control now. |
 | `ping` | | – | `{ms}` (device uptime). |
 | `sys.get` | | – | `{name, protect: {current_a, cells, cell_min_v, ntc_max_c}, power: {sleep_after_min}, ble: {mode}, chip: {model, mac, cpu_mhz}, flash_mb, psram_mb, reset_reason, fw, storage?: {total, used}}`; `cells` is a number or `"auto"`. |
 | `sys.set` | C | Any subset of the settings, beside `cmd`: `name` (1–24 printable ASCII), `protect.current_a` 1–24, `protect.cells` `"auto"` or 3–7, `protect.cell_min_v` 2.5–3.7, `protect.ntc_max_c` 40–120, `power.sleep_after_min` 0–240 (0 = never), `ble.mode` `always` \| `button` \| `off` | `{name, protect, power, ble}` as in `sys.get`. Every field is checked before anything changes (`bad_args`). `storage` = applied but not stored. |
@@ -463,7 +463,7 @@ The staged document is a two-node configuration (`const_num` 21 into `math` mult
   frame fields) do not bump it; clients ignore unknown fields and event kinds. A breaking change bumps it. The app
   supports the current and the previous `proto`.
 - `cfg_formats` lists the configuration format versions the firmware reads (`[1]`); `drv_caps` is the driver
-  interpreter level (a driver's `requires` must not exceed it).
+  interpreter level, 2 (a driver's `requires` must not exceed it; an actuator requires 2).
 - `fw` is a semantic version; `catalog_hash` (CRC-32 of the catalog JSON) changes whenever a node type is added,
   replaced or removed, so apps can cache the catalog per hash.
 

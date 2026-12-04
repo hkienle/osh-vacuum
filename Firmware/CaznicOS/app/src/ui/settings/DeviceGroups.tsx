@@ -7,7 +7,7 @@ import { useState } from 'react';
 import s from './settings.module.css';
 import { useStore } from '../../state/store';
 import { act } from '../../api';
-import { askUser } from '../../state/confirm';
+import { SAFE_LIMITS } from '../../api/commands/device';
 import { Button, Field, NumberField, Select, TextField } from '../components';
 import { INFO } from '../strings';
 import { useExpert, useHasControl, useOnline } from '../hooks';
@@ -30,8 +30,8 @@ export function deviceNameProblem(name: string): string | null {
   return DEVICE_NAME.test(name) ? null : 'Use at most 24 characters: plain letters (no accents), digits, spaces and punctuation.';
 }
 
-/** The firmware's defaults (services/storage.c); going past them protects less. */
-const SAFE = { current_a: 20, cell_min_v: 3.0, ntc_max_c: 80 };
+/** The firmware's defaults (services/storage.c); going past them protects less, and device.set_settings asks first. */
+const SAFE = SAFE_LIMITS;
 
 const BLE_OPTIONS = [
   { value: 'always', label: 'Visible always' },
@@ -54,23 +54,6 @@ function useDeviceState() {
 }
 
 const set = (change: Change) => void act('device.set_settings', change);
-
-/**
- * Asks before a limit is set past its default, then stores it. The app logic (device.set_settings) is to ask this
- * itself, for an AI as well; this copy goes once it does, or the person is asked twice.
- */
-async function setLimit(change: Change, what: string, past: boolean): Promise<void> {
-  if (past) {
-    const ok = await askUser({
-      title: `Protect less than the default?`,
-      body: `${what} goes past the default the board was designed for. Only do this if the motor, battery and wiring are rated for it.`,
-      confirm: 'Change',
-      danger: true,
-    });
-    if (!ok) return;
-  }
-  set(change);
-}
 
 export function useSafetySection(): SectionView {
   const { settings, disabled, status } = useDeviceState();
@@ -108,7 +91,7 @@ function safetyRows(protect: SysGetResult['protect'], disabled: boolean): Settin
             max={24}
             step={0.5}
             unit="A"
-            onChange={(v) => void setLimit({ protect: { current_a: v } }, `A current limit of ${v} A`, v > SAFE.current_a)}
+            onChange={(v) => set({ protect: { current_a: v } })}
             aria-label="Current limit"
           />
         </Field>
@@ -143,7 +126,7 @@ function safetyRows(protect: SysGetResult['protect'], disabled: boolean): Settin
             max={3.7}
             step={0.05}
             unit="V/cell"
-            onChange={(v) => void setLimit({ protect: { cell_min_v: v } }, `A cut-off of ${v} V per cell`, v < SAFE.cell_min_v)}
+            onChange={(v) => set({ protect: { cell_min_v: v } })}
             aria-label="Stop below"
           />
         </Field>
@@ -162,7 +145,7 @@ function safetyRows(protect: SysGetResult['protect'], disabled: boolean): Settin
             max={120}
             step={1}
             unit="°C"
-            onChange={(v) => void setLimit({ protect: { ntc_max_c: v } }, `A temperature limit of ${v} °C`, v > SAFE.ntc_max_c)}
+            onChange={(v) => set({ protect: { ntc_max_c: v } })}
             aria-label="Temperature limit"
           />
         </Field>

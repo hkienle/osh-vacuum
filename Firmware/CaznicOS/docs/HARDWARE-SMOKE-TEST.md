@@ -37,15 +37,16 @@ Chrome or Edge; desktop app: `npm run dev:desktop`).
 - USB: *Connect* → pick `Caznic-XXXX`. The header shows the device, battery and the link chip.
 - Bluetooth: disconnect USB in the app, *Bluetooth* → `Caznic-XXXX`. Same screens, values update.
 - Leave it connected for five minutes: the link chip stays green, no reconnects in the log.
-- Bluetooth modes (Settings → Device, over USB): rename the device → a phone's Bluetooth scan shows the new name.
-  *Button*: the device disappears from the scan; with no display in the configuration, hold PLUS and MINUS together
+- Bluetooth modes (Settings → Device → *Bluetooth*, over USB): rename the device → a phone's Bluetooth scan shows the
+  new name. *Visible for 2 minutes after PLUS + MINUS*: the device disappears from the scan; with no display in the configuration, hold PLUS and MINUS together
   for 2 s → it appears for 2 minutes. With an OLED (§6) in the configuration the same chord opens the device menu
   instead and the device stays hidden; its row *Bluetooth visible* (TRIG) makes it appear for 2 minutes.
-  *Off*: an open Bluetooth connection ends and the device is not found. Set *Always* again afterwards.
+  *Never (USB only)*: an open Bluetooth connection ends and the device is not found. Set *Visible always* again
+  afterwards.
 
 ## 3. On-board sensors (Dashboard)
 
-- Battery voltage within 1 % of the supply; percentage plausible for the cell count (Settings → Protection).
+- Battery voltage within 1 % of the supply; percentage plausible for the cell count (Settings → Safety → *Battery cells*).
 - NTC temperature plausible (room temperature, rises when warmed with a finger).
 - STAT LED on.
 
@@ -117,7 +118,8 @@ reaches zero.
 
 ## 10. Over-current
 
-Settings → Protection → current limit 2 A, run → cut within the INA237 alert, the fault is shown, *Reset* clears it.
+Footer → *Expert* (the limits are read-only in Simple), Settings → Safety → *Current limit* 2 A, run → cut within the
+INA237 alert, the fault is shown, *Reset* clears it.
 
 ## 11. Brush
 
@@ -134,7 +136,7 @@ Hold PLUS + MINUS while powering up: the app shows *Safe mode*; outputs stay off
 
 ## 14. Sleep
 
-Leave the board idle for the sleep time (Settings → Power): it sleeps; a button wakes it and the press counts.
+Leave the board idle for the sleep time (Settings → Device → *Sleep after*): it sleeps; a button wakes it and the press counts.
 
 ## 15. Xiaomi UART (experimental)
 
@@ -170,7 +172,8 @@ the ESC's input.
 
 ## 16. Actuators (servos, relays)
 
-Only with a PCA9685 servo board (Qwiic, 0x40) and one servo on channel 1, with its own 5 V supply; a Modbus relay
+Only with a PCA9685 servo board (Qwiic, 0x40) and one servo on output 0 (the driver's *Servo 1*), with its own 5 V
+supply; a Modbus relay
 board on J40 is optional. Nothing here may move unexpectedly: if it does, press STOP and note what happened.
 
 1. *Configuration* tab → On the bus → scan: the PCA9685 appears at 0x40 as *PCA9685 servos*. Add it and connect a
@@ -188,14 +191,15 @@ board on J40 is optional. Nothing here may move unexpectedly: if it does, press 
 5. Plug in an OLED (§6, e.g. the SSD1306 at 0x3D), add it from On the bus, and wait until it shows its screen: the
    device menu opens only on a display that works. Hold PLUS + MINUS 2 s (device menu): limp while the menu is open,
    back after leaving it (if still armed). Unplug the OLED while the menu is open: the menu closes.
-6. Close the app during an armed preview: limp at once and disarmed, also when a second app (for example on a phone)
+6. Close the app during an armed preview: limp within 3 s (over USB the device notices the closed app after 3 s
+   without a request; over Bluetooth at once) and disarmed, also when a second app (for example on a phone)
    stays connected; the preview reverts after 10 s, and then the stored configuration decides (one with the servo
    board moves it, as it runs without the app).
 7. Relay board (optional): an RS-485 adapter on the J40 UART with DE on IO2 (pull-down), board address 1. Add
    *Modbus relay board*: the app asks before using the J40 UART and warns about the boot text. Relays follow
    *Relay 1…4* only while armed; STOP switches them all off; *Relay 1 on…4 on* go invalid while held (reading the
    coils is a request, so it would send).
-8. Sleep (Settings → Power) and reset: the servo is limp and the relays are off before the board goes down.
+8. Sleep (Settings → Device → *Sleep after*) and reset: the servo is limp and the relays are off before the board goes down.
 
 ## 17. Code blocks
 
@@ -208,7 +212,8 @@ node sdk/bin/caznic-driver.mjs bundle sdk/examples/demo_servo -o demo_servo.czpk
 node sdk/bin/caznic-driver.mjs bundle sdk/examples/demo_counter -o demo_counter.czpkg
 ```
 
-1. Device panel → *Drivers* → *Load driver or package* → `demo_servo.czpkg` → *Install*. The dialog says what it
+1. Footer → *Expert* (loading a file is an Expert tool), Device panel → *Drivers* → *Load driver or package* →
+   `demo_servo.czpkg` → *Install*. The dialog says what it
    moves and how the device holds it, then "Demo servo runs its own code and can command the module at I2C address
    0x40, 0x41, 0x42, 0x43, 0x44, 0x46 or 0x47 on Qwiic: it decides itself what it sends there." and "If its code
    fails or runs too long, the device stops its traffic and sends the safe bytes." Confirm.
@@ -247,8 +252,8 @@ the first check on real parts, and a good run is worth keeping as a test vector 
 **ICM-20948** (Adafruit 4554 or SparkFun, 0x69; 0x68 by jumper) on Qwiic, lying flat with the X arrow forward, away
 from motors and steel; no *ICM-20948* node in the graph:
 
-1. *Drivers* lists *ICM-20948 fusion* as bundled, native. Add it at 0x69: the node is *ok*, the inspector shows
-   10 ms, back end native and about 1 ms of import time; a scan now shows 0x0C too (the compass through bypass).
+1. *Drivers* lists *ICM-20948 fusion* as bundled, native. Add it at 0x69: the node is *ok*; in *Expert* the inspector
+   shows 10 ms, back end native and about 1 ms of import time; a scan now shows 0x0C too (the compass through bypass).
 2. Flat and still: *Roll* and *Pitch* 0 ± 2°, *az* about +1.00 g, *Compass* on, the field 25–65 µT in total
    (central Europe: *mz* about −44 µT, the horizontal part about 20 µT). *gx*–*gz* have the gyroscope's offset
    subtracted: after a second still they read 0 ± 0.2 °/s. Note what they read in the very first poll (the raw offset

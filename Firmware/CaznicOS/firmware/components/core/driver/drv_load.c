@@ -804,6 +804,12 @@ static void readActuator( drv_build_t * t_b ) {
   }
   onlyKeys( t_b, a, "/actuator", " moves safe " );
   m->actuator       = true;
+  // A level-1 firmware ignores unknown top-level keys: without this it would run the driver with no hold and no
+  // safe bytes. Code packages need the "code" capability, which no such firmware has.
+  if ( !m->isCode && jsonNum( t_b->root, "requires", 1 ) < kDrvCapsActuator ) {
+
+    drvFail( t_b, "/requires", 0, "an actuator driver says \"requires\": %d, so a firmware without the hold refuses it", kDrvCapsActuator );
+  }
   const char * what = needString( t_b, a, "moves", "/actuator/moves", 40, true );
   if ( what && strlen( what ) < 3 ) {
 

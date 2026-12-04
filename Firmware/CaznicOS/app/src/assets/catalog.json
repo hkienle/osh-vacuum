@@ -17,7 +17,7 @@
       "click",
       "long press"
     ],
-    "info": "Also pressed by the virtual buttons on the dashboard. A press is accepted after 20 ms.",
+    "info": "Also pressed by the virtual buttons on the dashboard. A press is accepted after 20 ms. While PLUS and MINUS are held together to open the device menu, they fire no Long press, and a press the menu takes over ends without Released or Click.",
     "outputs": [
       {
         "id": "down",
@@ -3324,7 +3324,7 @@
     "category": "math",
     "expert": true,
     "summary": "Drives an output so a measurement follows a setpoint, e.g. a constant motor speed.",
-    "info": "Output = Kp · error + Ki · ∫error dt − Kd · d(measurement)/dt, limited to Min…Max. Error = setpoint − measurement (Reverse: measurement − setpoint).",
+    "info": "Output = Kp · error + Ki · ∫error dt − Kd · d(measurement)/dt, limited to Min…Max, with error = setpoint − measurement. Reverse inverts the controller's action (all three terms change sign). The Error output is always setpoint − measurement.",
     "search": [
       "pid",
       "regler",
@@ -5890,7 +5890,7 @@
     ],
     "driver": {
       "id": "max31855",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "sensor",
       "vendor": "Analog Devices",
       "links": {
@@ -5970,7 +5970,7 @@
     "rev": 1,
     "name": "MH-Z19",
     "category": "device",
-    "summary": "CO₂ concentration (UART on J40)",
+    "summary": "CO₂ concentration (UART on J40, 5 V supply)",
     "search": [
       "co2",
       "carbon dioxide",
@@ -5980,7 +5980,7 @@
     ],
     "driver": {
       "id": "mhz19",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "sensor",
       "vendor": "Winsen",
       "links": {
@@ -5989,7 +5989,7 @@
       "uart": {
         "baud": 9600,
         "format": "8N1",
-        "current_ma": 60
+        "current_ma": 1
       },
       "commands": true
     },
@@ -6005,7 +6005,8 @@
           5000
         ],
         "decimals": 0,
-        "widget": "gauge"
+        "widget": "gauge",
+        "info": "Settles 3 minutes after power-on. The sensor runs from 5 V (5V_EXT, about 60 mA, peaks of 150 mA); its UART uses 3.3 V levels, so it takes next to nothing from 3V3_EXT."
       }
     ],
     "params": [
@@ -6039,7 +6040,7 @@
     ],
     "driver": {
       "id": "modbus_relay4",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "actuator",
       "vendor": "generic",
       "uart": {
@@ -6340,7 +6341,7 @@
     ],
     "driver": {
       "id": "pca9685_servo",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "actuator",
       "vendor": "NXP",
       "links": {
@@ -6368,24 +6369,44 @@
         "id": "servo1",
         "name": "Servo 1",
         "type": "num",
+        "unit": "°",
+        "range": [
+          0,
+          180
+        ],
         "default": 90
       },
       {
         "id": "servo2",
         "name": "Servo 2",
         "type": "num",
+        "unit": "°",
+        "range": [
+          0,
+          180
+        ],
         "default": 90
       },
       {
         "id": "servo3",
         "name": "Servo 3",
         "type": "num",
+        "unit": "°",
+        "range": [
+          0,
+          180
+        ],
         "default": 90
       },
       {
         "id": "servo4",
         "name": "Servo 4",
         "type": "num",
+        "unit": "°",
+        "range": [
+          0,
+          180
+        ],
         "default": 90
       }
     ],
@@ -13355,7 +13376,7 @@
     ],
     "driver": {
       "id": "icm20948_fusion",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "sensor",
       "vendor": "TDK InvenSense",
       "links": {
@@ -13417,7 +13438,7 @@
           360
         ],
         "decimals": 1,
-        "info": "Clockwise from magnetic north to the sensor's X axis. Without a compass reading it follows the gyroscope alone and drifts slowly."
+        "info": "Clockwise from magnetic north to the sensor's X axis. Without a compass reading it follows the gyroscope alone and drifts slowly: the gyroscope's offset is learned whenever the sensor lies still for a second, and kept for the next start."
       },
       {
         "id": "compass",
@@ -13517,7 +13538,8 @@
           -500,
           500
         ],
-        "decimals": 0
+        "decimals": 0,
+        "info": "Rotation rate, the learned offset subtracted: about 0 while the sensor lies still."
       },
       {
         "id": "gy",
@@ -13604,7 +13626,7 @@
         "min": 0.01,
         "max": 1,
         "step": 0.01,
-        "info": "How hard gravity and the compass pull the gyroscope's estimate back (Madgwick's β). Higher corrects drift sooner but lets vibration and magnetic disturbance through; lower is smoother."
+        "info": "How hard gravity (roll and pitch) and the compass (only the heading) pull the gyroscope's estimate back (Madgwick's β). Higher corrects drift sooner but lets vibration and magnetic disturbance through; lower is smoother."
       },
       {
         "id": "accel_range",

@@ -170,7 +170,7 @@ describe('app against the simulated device', () => {
     await until(() => getState().device.nodeStatus[air]?.state === 'missing', 10_000);
   }, 25_000);
 
-  it('holds an actuator in an unarmed preview, asks before arming it and holds it again on STOP', async () => {
+  it('holds an actuator in an unarmed preview, asks before arming it, holds it on STOP and after the reset', async () => {
     const state = (id: string) => getState().device.nodeStatus[id]?.state;
     await run('simulator.set', { add_device: { driver: 'modbus_relay4' } });
     const { id } = await run('graph.add_node', { type: 'drv:modbus_relay4' });
@@ -184,6 +184,12 @@ describe('app against the simulated device', () => {
     await until(() => state(id) === 'disarmed', 5000);
     await until(async () => (await liveValue(`${id}.on1`)) === null, 5000);  // its poll would send: no relay states while held
     await run('device.reset_stop', {});
+    // STOP ended the arm: after the reset the relays stay held until someone arms again, and arming asks again.
+    await new Promise((r) => setTimeout(r, 300));
+    expect(state(id)).toBe('disarmed');
+    expect(getState().device.sys?.safety.armed).toBe(false);
+    await run('device.arm_outputs', { armed: true });
+    expect(asked).toEqual(['Use the J40 UART?', 'Arm the outputs?', 'Arm the outputs?']);
     await until(() => state(id) === 'ok', 5000);
   }, 25_000);
 

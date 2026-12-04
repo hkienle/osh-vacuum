@@ -455,8 +455,8 @@ flasher from the flash size it detects (the largest layout that fits; 32 MB chip
   `--flash-size`. The flashers then write every image unchanged (`flashSize: 'keep'`, espflash raw segments).
 - The partition tables come from `tools/esp-image.mjs`, which writes them as `gen_esp32part.py` does. Each run checks
   it against the build: the 16 MB table and bootloader must come out byte for byte as ESP-IDF built them, every layout
-  must fit its chip, and the app must fit the smallest slot (1.5 MB; the app is 0.8 MB at M16, and WAMR adds about
-  93 kB at M23).
+  must fit its chip, and the app must fit the smallest slot (1.5 MB; the app is 0.8 MB at M16, 1.04 MB with WAMR at
+  M23, 1.07 MB with the two bundled code drivers at M24 and 1.08 MB after the review pass at M25).
 - The module also needs 8 MB of octal PSRAM (`CONFIG_SPIRAM_MODE_OCT`, `R8` modules such as N8R8): without it the
   firmware stops at boot. Quad-PSRAM (`R2`) and PSRAM-less modules are not supported.
 
@@ -1508,11 +1508,11 @@ then picks it up from the device catalog with no frontend change.
   unless `force: true`.
 - **Automatic install**: when the app loads a configuration that uses `drv:x` and the device lacks it (or has an
   older version than the app bundles), the session installs it first and says so in the activity feed.
-- **Compatibility**: `driver: 1` files stay loadable forever. `hello.drv_caps` reports the interpreter level, still
-  1: level 1 covers everything up to M22, the J40 ops and functions (M21) and the `actuator` block (M22) included. A
-  later new op or function raises it, and a file that needs it says `"requires": 2`; a device with a lower level
-  refuses that file. A device refuses an op it does not know; unknown top-level keys and unknown hint values are
-  ignored.
+- **Compatibility**: `driver: 1` files stay loadable forever. `hello.drv_caps` reports the interpreter level, 2 since
+  M25: level 1 covers the ops and functions up to M21 (the J40 ones included), level 2 the `actuator` block (M22). A
+  device ignores unknown top-level keys, so a level-1 firmware would run an actuator without its hold: an actuator
+  file must say `"requires": 2`, which such a firmware refuses. A later new op or function raises the level again in
+  the same way. A device refuses an op it does not know; unknown hint values are ignored.
 - **Remove**: `drv.remove` deletes the file; refused while the running or active configuration uses it.
 
 ### 5.8 CI for drivers
@@ -1641,7 +1641,7 @@ raised/cleared, stop, reset, inhibit, armed), `motor` (state change), `button` (
 
 | `cmd` | Arguments | Result `r` |
 |---|---|---|
-| `hello` | `client` ("web 1.0.0"), `control` bool | `proto` 1 · `fw` · `build` · `board` "main-pcb-v2" · `name` · `mac` · `caps` (["ble", "values"], "sim" after "ble" in the simulator, "code" at the end with the code-block VM) · `code?` {abi, budgets} with "code" · `cfg_formats` [1] · `drv_caps` 1 · `catalog_hash` · `limits` {line, chunk, nodes, links, …} · `safe_mode` · `boot_note` · `control` |
+| `hello` | `client` ("web 1.0.0"), `control` bool | `proto` 1 · `fw` · `build` · `board` "main-pcb-v2" · `name` · `mac` · `caps` (["ble", "values"], "sim" after "ble" in the simulator, "code" at the end with the code-block VM) · `code?` {abi, budgets} with "code" · `cfg_formats` [1] · `drv_caps` 2 · `catalog_hash` · `limits` {line, chunk, nodes, links, …} · `safe_mode` · `boot_note` · `control` |
 | `ping` | – | `{ms}` |
 | `sys.get` | – | Settings `{name, protect:{current_a, cells, cell_min_v, ntc_max_c}, power:{sleep_after_min}, ble:{mode}}` + chip info, flash/PSRAM size, reset reason, storage usage |
 | `sys.set` C | any subset of the settings | applied + stored |
@@ -2636,7 +2636,14 @@ native back end, `caznic-tool driver`, and from M24's list already `drivers_buil
 (`caznic-driver build --check`) and the app's Vitest cases; on hardware by HARDWARE-SMOKE-TEST.md §17. **M24, custom
 blocks: AI and examples, is done**: `pid` as the SDK example of a logic block, and `bno085` (SH-2 over SHTP) and
 `icm20948_fusion` (Madgwick) as bundled native drivers, each with test vectors that both back ends pass; the catalog
-lists bundled code packages. On hardware by HARDWARE-SMOKE-TEST.md §18. Next: M25 (review pass).
+lists bundled code packages. On hardware by HARDWARE-SMOKE-TEST.md §18. **M25, the review pass, is done**: as M16, in
+both designs, in Simple and Expert. Eight reviews (firmware core, set values and swaps, J40 and actuators, drivers,
+the app's logic, the editor, dashboard and settings, docs and the desktop shell) found about 100 defects; the fixes
+each come with a regression test (`test_swap_values`, `test_actuator_hold`, `test_menu_chord`, `test_drivers_review`,
+the app's `review-fixes` tests and the e2e specs `review` and `editor-review`). Among them: a swap that adds a module
+that moves drops the arm, as do STOP and a latched fault, and an app that is gone; STOP holds an actuator in the
+middle of its sequence; releasing SPI leaves an RS-485 DE line alone; the device menu opens only on a display that
+works; dialogs no longer block STOP. The driver interpreter level is 2, and an actuator file requires it (§5.7).
 
 ---
 

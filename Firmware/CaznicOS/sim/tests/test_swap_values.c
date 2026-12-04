@@ -315,10 +315,14 @@ static void test_stop_drops_the_arm( void ) {
   harnessRun( 50 );
   TEST_ASSERT_FALSE( safetyArmed() );
   expectDisarmEvent( USB );
+  safetyArm( true );  // nothing arms while STOP is latched
+  TEST_ASSERT_FALSE( safetyArmed() );
   ok( "{'cmd':'safety.reset'}" );
   harnessRun( 50 );
   TEST_ASSERT_FALSE( safetyArmed() );
   arm();
+  safetyReset();  // a reset always disarms, so an arm that raced a STOP cannot outlive it
+  TEST_ASSERT_FALSE( safetyArmed() );
 }
 
 // A latched protection fault ends the arm as well.

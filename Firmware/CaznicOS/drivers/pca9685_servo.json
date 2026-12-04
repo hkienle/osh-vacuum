@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "pca9685_servo", "version": "1.0.1",
+  "driver": 1, "requires": 2, "id": "pca9685_servo", "version": "1.0.1",
   "name": "PCA9685 servos", "summary": "Drives 4 hobby servos (50 Hz PWM)", "category": "actuator",
   "vendor": "NXP", "search": ["servo", "pwm", "motor", "lid", "flap", "Klappe"],
   "links": { "product": "https://www.adafruit.com/product/815", "datasheet": "https://www.nxp.com/docs/en/data-sheet/PCA9685.pdf" },

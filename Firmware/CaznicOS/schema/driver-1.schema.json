@@ -177,7 +177,11 @@
     },
     {
       "if": { "required": ["actuator"] },
-      "then": { "required": ["write"], "not": { "required": ["display"] } }
+      "then": {
+        "required": ["write", "requires"],
+        "properties": { "requires": { "minimum": 2, "description": "An actuator says \"requires\": 2, so a firmware without the hold (level 1) refuses it." } },
+        "not": { "required": ["display"] }
+      }
     },
     {
       "if": { "required": ["display"] },

@@ -371,6 +371,7 @@ void safetyStop( void ) {
 
 err_t safetyReset( void ) {
 
+  setArmed( false );  // after a reset a person arms again, also if an arm raced the STOP
   m_stopped = false;
   for ( int f = 0; f < FAULT_COUNT; ++f ) {
 
@@ -416,8 +417,10 @@ void safetySetMenu( bool t_open ) {
 
 bool safetyMenu( void ) { return m_menu; }
 
-// An unattended preview stays disarmed until a controlling session is back (configsSessionBack).
-void safetyArm( bool t_armed ) { setArmed( t_armed && !( m_preview && m_unattended ) ); }
+// An unattended preview stays disarmed until a controlling session is back (configsSessionBack), and nothing arms
+// while STOP or a fault is latched. The link task arms while the safety task may stop: safetyReset disarms as well,
+// so an arm that slips in beside a STOP never outlives the reset.
+void safetyArm( bool t_armed ) { setArmed( t_armed && !safetyBlocked() && !( m_preview && m_unattended ) ); }
 
 bool safetyArmed( void ) { return m_armed; }
 

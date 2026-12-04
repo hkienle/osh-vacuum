@@ -30,7 +30,7 @@ const SettingsInput = z
       })
       .optional(),
     power: z.object({ sleep_after_min: z.number().int().min(0).max(240).optional().describe('0 = never') }).optional(),
-    ble: z.object({ mode: z.enum(['always', 'button', 'off']).optional().describe('always = advertise all the time; button = only for 2 min after PLUS and MINUS are held together for 2 s; off = no Bluetooth') }).optional(),
+    ble: z.object({ mode: z.enum(['always', 'button', 'off']).optional().describe('always = advertise all the time; button = only for 2 min after PLUS and MINUS are held together for 2 s (with a display showing the device menu: after its row "Bluetooth visible"); off = no Bluetooth') }).optional(),
   })
   .describe('Any subset of the device settings');
 

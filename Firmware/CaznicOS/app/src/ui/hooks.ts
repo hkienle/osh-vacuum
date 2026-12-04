@@ -1,7 +1,7 @@
 /** Derived selectors used across screens. Kept here so the derivations are written once. */
 import { useEffect, useMemo, useState } from 'react';
 import { getState, useStore } from '../state/store';
-import { hasErrors } from '../model/validate';
+import { hasErrors, mergeProblems } from '../model/validate';
 import { hasUnsavedEdits } from '../model/graph';
 import { isUnsaved } from '../api/commands/graph';
 import { run, type CommandName, type InputOf, type OutputOf } from '../api';
@@ -18,13 +18,7 @@ export function useProblems() {
   const local = useStore((s) => s.graph.problems);
   const device = useStore((s) => s.graph.deviceProblems);
   return useMemo(() => {
-    const seen = new Set<string>();
-    const all = [...local, ...device].filter((p) => {
-      const key = `${p.rule}|${p.node ?? ''}|${p.msg}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    const all = mergeProblems(local, device);
     return all.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1));
   }, [local, device]);
 }

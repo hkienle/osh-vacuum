@@ -32,7 +32,7 @@
 
 // A flap on I2C 0x40 whose init and write wait between two writes (init well within its 2000 ms budget).
 #define SLOW_ACT                                                                                                     \
-  "{'driver':1,'id':'act','version':'1.0.0','name':'Flap','summary':'Test actuator','category':'actuator',"         \
+  "{'driver':1,'requires':2,'id':'act','version':'1.0.0','name':'Flap','summary':'Test actuator','category':'actuator',"         \
   "'i2c':{'addr':['0x40']},'params':[{'id':'off','name':'Off','type':'num','default':16}],"                       \
   "'inputs':[{'id':'pos','name':'Pos','type':'num','default':5}],'outputs':[{'id':'at','name':'At','type':'num'}]," \
   "'init':[{'w':'00 20'},{'wait':1500},{'w':'01 01'}],"                                                          \
@@ -43,7 +43,7 @@
 
 // A flap whose poll writes two bytes before it reads: no longer a read while held.
 #define WR_ACT                                                                                                       \
-  "{'driver':1,'id':'act','version':'1.0.0','name':'Flap','summary':'Test actuator','category':'actuator',"         \
+  "{'driver':1,'requires':2,'id':'act','version':'1.0.0','name':'Flap','summary':'Test actuator','category':'actuator',"         \
   "'i2c':{'addr':['0x40']},"                                                                                       \
   "'inputs':[{'id':'pos','name':'Pos','type':'num','default':5}],'outputs':[{'id':'at','name':'At','type':'num'}]," \
   "'init':[{'w':'00 20'}],'write':{'min_ms':0,'ops':[{'w':'06 {pos}'}]},"                                         \
@@ -53,13 +53,13 @@
 
 // An SPI flap with a D/C line: its safe bytes are a command.
 #define DC_ACT_HEAD                                                                                                  \
-  "{'driver':1,'id':'sact','version':'1.0.0','name':'Spi flap','summary':'Test actuator','category':'actuator',"    \
+  "{'driver':1,'requires':2,'id':'sact','version':'1.0.0','name':'Spi flap','summary':'Test actuator','category':'actuator',"    \
   "'spi':{'hz':1000000,'dc':'io2'},'inputs':[{'id':'pos','name':'Pos','type':'num','default':5}],"              \
   "'init':[{'w':'01'}],'write':{'min_ms':0,'ops':[{'w':'10 {pos}','dc':1}]},'actuator':{'moves':'the flap','safe':['AA']},"
 
 // An SPI valve whose poll is a write-read: held, it sends nothing.
 #define SPI_ACT                                                                                                      \
-  "{'driver':1,'id':'valve','version':'1.0.0','name':'Spi valve','summary':'Test actuator','category':'actuator',"  \
+  "{'driver':1,'requires':2,'id':'valve','version':'1.0.0','name':'Spi valve','summary':'Test actuator','category':'actuator',"  \
   "'spi':{'hz':1000000},'inputs':[{'id':'pos','name':'Pos','type':'num','default':5}],"                          \
   "'outputs':[{'id':'at','name':'At','type':'num'}],'init':[{'w':'01'}],'write':{'min_ms':0,'ops':[{'w':'10 {pos}'}]}," \
   "'poll':{'every_ms':20,'ops':[{'w':'07','r':1,'to':'p'},{'set':{'at':'u8(p,0)'}}]},"                            \

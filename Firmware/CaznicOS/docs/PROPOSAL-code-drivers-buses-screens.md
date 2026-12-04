@@ -4,7 +4,8 @@
 and the device menu, M19 logic blocks and search words, M20 the node editor (§9), M21 SPI and UART on J40, M22
 actuators (safe bytes, the hold, the arm and install dialogs; a PCA9685 servo board and a Modbus relay board), M23 the
 custom-block runtime (WAMR with metering, packages, native back end, SDK and in-app compiler), M24 the custom-block
-examples (`pid`, and `bno085` and `icm20948_fusion` bundled into the firmware).
+examples (`pid`, and `bno085` and `icm20948_fusion` bundled into the firmware), M25 the review pass (as M16, in both
+designs, in Simple and Expert). Every milestone of this proposal is done.
 
 **What v2 changes:**
 - It folds in Fable's review of v1: blockers B1–B3, important I1–I7, and the proposed cuts.

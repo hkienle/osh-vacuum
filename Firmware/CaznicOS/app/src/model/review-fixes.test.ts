@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import bundled from '../assets/catalog.json';
 import { CatalogIndex } from './catalog';
-import { validateConfig } from './validate';
+import { mergeProblems, validateConfig } from './validate';
 import { removeNodes, renameNode } from './graph';
 import { deriveSettings, pendingPin } from './settings';
 import { parseConfigText } from './migrate';
@@ -130,5 +130,17 @@ describe('what arming covers', () => {
     const beyond = (type: string) => reachesBeyond(catalog.get(type));
     expect(['drv:modbus_relay4', 'drv:pca9685_servo', 'drv:mhz19'].map(beyond)).toEqual([true, true, true]);
     expect(['motor', 'drv:sht40', 'drv:ssd1306_spi_128x64'].map(beyond)).toEqual([false, false, false]);
+  });
+});
+
+describe('app and device problems', () => {
+  it('shows a problem the app found once, in its own words, and keeps what only the device found', () => {
+    const local = [{ rule: 'menu_buttons', severity: 'warning' as const, node: 'b1', port: 'pressed', msg: 'Button PLUS "Pressed" also fires' }];
+    const device = [
+      { rule: 'menu_buttons', severity: 'warning' as const, node: 'b1', port: 'pressed', msg: '"b1.pressed" also reacts' },
+      { rule: 'resource', severity: 'error' as const, node: 'oled', msg: 'only the device knows' },
+      { rule: 'resource', severity: 'error' as const, node: 'oled', msg: 'only the device knows' },
+    ];
+    expect(mergeProblems(local, device).map((p) => p.msg)).toEqual(['Button PLUS "Pressed" also fires', 'only the device knows']);
   });
 });

@@ -62,6 +62,23 @@ export function validateConfig(doc: ConfigDoc, catalog: CatalogIndex, deviceLimi
   return problems;
 }
 
+/**
+ * The app's problems and the device's, each once. The app checks what the device checks, in words for people (module
+ * titles, not ids): a device problem the app found too (same rule, node, port and parameter) is left out, so the same
+ * warning does not show twice in two wordings.
+ */
+export function mergeProblems(local: readonly Problem[], device: readonly Problem[]): Problem[] {
+  const where = (p: Problem) => `${p.rule}|${p.node ?? ''}|${p.port ?? ''}|${p.param ?? ''}`;
+  const known = new Set(local.map(where));
+  const seen = new Set<string>();
+  return [...local, ...device.filter((p) => !known.has(where(p)))].filter((p) => {
+    const key = `${where(p)}|${p.msg}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function hasErrors(problems: readonly Problem[]): boolean {
   return problems.some((p) => p.severity === 'error');
 }

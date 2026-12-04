@@ -1,11 +1,11 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "ssd1306_128x32", "version": "1.1.0",
+  "driver": 1, "id": "ssd1306_128x32", "version": "1.0.1",
   "name": "OLED 128×32", "summary": "Monochrome display, 0.91 inch", "category": "display",
   "vendor": "Adafruit (SSD1306)", "links": { "product": "https://www.adafruit.com/product/4440" },
   "i2c": { "addr": ["0x3C"], "current_ma": 10 },
   "params": [
-    { "id": "contrast", "name": "Brightness", "type": "num", "unit": "%", "min": 0, "max": 100, "step": 1, "default": 56, "live": true, "setting": true },
+    { "id": "contrast", "name": "Brightness", "type": "num", "min": 0, "max": 255, "step": 1, "default": 143, "live": true, "setting": true },
     { "id": "flip", "name": "Rotate 180°", "type": "bool", "default": false }
   ],
   "display": {
@@ -17,20 +17,16 @@
   },
   "detect": [ { "w": "00 E3" } ],
   "init": [
-    { "w": "00 AE D5 80 A8 1F D3 00 40 8D 14 20 00 DA 02 81 {round(clamp(contrast, 0, 100) * 2.55)} D9 F1 DB 40 A4 A6 2E" },
+    { "w": "00 AE D5 80 A8 1F D3 00 40 8D 14 20 00 DA 02 81 {contrast} D9 F1 DB 40 A4 A6 2E" },
     { "w": "00 {flip ? 0xA0 : 0xA1} {flip ? 0xC0 : 0xC8}" },
     { "w": "00 AF" }
   ],
-  "write": { "min_ms": 100, "ops": [ { "w": "00 81 {round(clamp(contrast, 0, 100) * 2.55)}" } ] },
+  "write": { "min_ms": 100, "ops": [ { "w": "00 81 {contrast}" } ] },
   "deinit": [ { "w": "00 AE" } ],
   "tests": [
     { "name": "init sequence",
       "detect": ["w 00 E3"],
       "init": ["w 00 AE D5 80 A8 1F D3 00 40 8D 14 20 00 DA 02 81 8F D9 F1 DB 40 A4 A6 2E", "w 00 A1 C8", "w 00 AF"],
-      "expect": {} },
-    { "name": "full brightness",
-      "params": { "contrast": 100 },
-      "write": ["w 00 81 FF"],
       "expect": {} }
   ]
 }

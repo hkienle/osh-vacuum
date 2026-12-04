@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "modbus_relay4", "version": "1.0.0",
+  "driver": 1, "requires": 2, "id": "modbus_relay4", "version": "1.0.1",
   "name": "Modbus relay board", "summary": "4 relays over RS-485 (Modbus RTU on J40)", "category": "actuator",
   "vendor": "generic", "search": ["relay", "modbus", "rs485", "rs-485", "switch", "Relais", "Schalter"],
   "uart": { "baud": 9600, "format": "8N1", "rs485": true, "current_ma": 10 },

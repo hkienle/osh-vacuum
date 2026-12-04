@@ -1,11 +1,11 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "ssd1306_128x64", "version": "1.1.0",
+  "driver": 1, "id": "ssd1306_128x64", "version": "1.0.1",
   "name": "OLED 128×64", "summary": "Monochrome display, 1.3 inch", "category": "display",
   "vendor": "Adafruit (SSD1306)", "links": { "product": "https://www.adafruit.com/product/938" },
   "i2c": { "addr": ["0x3D", "0x3C"], "current_ma": 20 },
   "params": [
-    { "id": "contrast", "name": "Brightness", "type": "num", "unit": "%", "min": 0, "max": 100, "step": 1, "default": 81, "live": true, "setting": true },
+    { "id": "contrast", "name": "Brightness", "type": "num", "min": 0, "max": 255, "step": 1, "default": 207, "live": true, "setting": true },
     { "id": "flip", "name": "Rotate 180°", "type": "bool", "default": false }
   ],
   "display": {
@@ -17,11 +17,11 @@
   },
   "detect": [ { "w": "00 E3" } ],
   "init": [
-    { "w": "00 AE D5 80 A8 3F D3 00 40 8D 14 20 00 DA 12 81 {round(clamp(contrast, 0, 100) * 2.55)} D9 F1 DB 40 A4 A6 2E" },
+    { "w": "00 AE D5 80 A8 3F D3 00 40 8D 14 20 00 DA 12 81 {contrast} D9 F1 DB 40 A4 A6 2E" },
     { "w": "00 {flip ? 0xA0 : 0xA1} {flip ? 0xC0 : 0xC8}" },
     { "w": "00 AF" }
   ],
-  "write": { "min_ms": 100, "ops": [ { "w": "00 81 {round(clamp(contrast, 0, 100) * 2.55)}" } ] },
+  "write": { "min_ms": 100, "ops": [ { "w": "00 81 {contrast}" } ] },
   "deinit": [ { "w": "00 AE" } ],
   "tests": [
     { "name": "init sequence",
@@ -29,9 +29,9 @@
       "init": ["w 00 AE D5 80 A8 3F D3 00 40 8D 14 20 00 DA 12 81 CF D9 F1 DB 40 A4 A6 2E", "w 00 A1 C8", "w 00 AF"],
       "expect": {} },
     { "name": "rotated, dimmed",
-      "params": { "contrast": 20, "flip": true },
-      "init": ["w 00 AE D5 80 A8 3F D3 00 40 8D 14 20 00 DA 12 81 33 D9 F1 DB 40 A4 A6 2E", "w 00 A0 C0", "w 00 AF"],
-      "write": ["w 00 81 33"],
+      "params": { "contrast": 16, "flip": true },
+      "init": ["w 00 AE D5 80 A8 3F D3 00 40 8D 14 20 00 DA 12 81 10 D9 F1 DB 40 A4 A6 2E", "w 00 A0 C0", "w 00 AF"],
+      "write": ["w 00 81 10"],
       "expect": {} }
   ]
 }
