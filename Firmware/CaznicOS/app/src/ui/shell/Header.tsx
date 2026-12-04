@@ -1,9 +1,12 @@
 /**
  * The header (PLAN §9.5): identical on every tab and in both shells. Left to right in order of permanence:
  * product, tabs, configuration group (switcher, PREVIEW, Revert, Apply), device state (battery, AI, link), STOP.
- * On a phone it takes two lines: the tabs and STOP, then the configuration and the device state.
+ * When room runs short the configuration and device groups give way first (shorter names, PREVIEW as its dot, Revert
+ * and Apply as icons); the tabs only scroll as a last resort. On a phone it takes two lines: the tabs and STOP, then
+ * the configuration and the device state.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Check, RotateCcw } from 'lucide-react';
 import s from './shell.module.css';
 import { useStore, type Tab } from '../../state/store';
 import { act } from '../../api';
@@ -37,15 +40,54 @@ export function Header() {
   );
 }
 
+type Fade = 'start' | 'end' | 'both' | undefined;
+
+/** Which edges of a scrolling row hide more tabs. */
+function fadeOf(el: HTMLElement): Fade {
+  const start = el.scrollLeft > 1;
+  const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+  return start && end ? 'both' : start ? 'start' : end ? 'end' : undefined;
+}
+
+/** Scrolls only the tab row (never the page) so the open tab is wholly in view. */
+function revealSelected(list: HTMLElement): void {
+  const tab = list.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (!tab) return;
+  const left = tab.offsetLeft - list.offsetLeft;
+  if (left < list.scrollLeft) list.scrollLeft = left;
+  else if (left + tab.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = left + tab.offsetWidth - list.clientWidth;
+}
+
 function Tabs() {
   const tab = useStore((st) => st.ui.tab);
   const list = useRef<HTMLElement>(null);
-  // In a narrow window the tab row scrolls; keep the open tab in view (also when an AI switches it).
-  useEffect(() => {
-    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const [fade, setFade] = useState<Fade>();
+  // In a window too narrow for every tab the row scrolls: the open tab stays in view (also when an AI switches it or
+  // the window changes size), and a fade on the edge that hides more says that there is more.
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    revealSelected(el);
+    setFade(fadeOf(el));
   }, [tab]);
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const update = () => {
+      revealSelected(el);
+      setFade(fadeOf(el));
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    const onScroll = () => setFade(fadeOf(el));
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('scroll', onScroll);
+    };
+  }, []);
   return (
-    <nav ref={list} className={s.tabs} role="tablist" aria-label="Views">
+    <nav ref={list} className={s.tabs} role="tablist" aria-label="Views" data-fade={fade}>
       {TABS.map((id) => (
         <button key={id} role="tab" aria-selected={tab === id} className={s.tab} onClick={() => void act('ui.navigate', { tab: id })}>
           {LABEL.tabs[id]}
@@ -70,31 +112,44 @@ function ConfigGroup() {
       <ConfigSwitcher />
       {safeMode && (
         <Tooltip content={safeMode}>
-          <span>
+          <span className={s.badgeWrap}>
             <Badge tone="error" dot>
-              Safe mode
+              <span className={s.badgeText}>Safe mode</span>
             </Badge>
           </span>
         </Tooltip>
       )}
       {(preview || unsaved) && (
-        <span className={s.group}>
+        <span className={s.badgeWrap}>
           <Badge tone="warn" dot>
             <span className={s.badgeText}>{preview ? 'Preview' : 'Unsaved'}</span>
           </Badge>
           <InfoDot text={INFO.preview} side="bottom" />
         </span>
       )}
-      <Tooltip content={INFO.revert}>
-        <Button mono disabled={!online || !control || !(preview || unsaved)} onClick={() => void act('configs.revert', {})}>
-          Revert
+      {/* In a narrower window Revert and Apply are icons; the word stays their accessible name and heads the tooltip. */}
+      <Tooltip content={<ActionTip name="Revert" text={INFO.revert} />}>
+        <Button mono className={s.configAction} disabled={!online || !control || !(preview || unsaved)} onClick={() => void act('configs.revert', {})}>
+          <RotateCcw className={s.actionIcon} size={14} strokeWidth={1.75} aria-hidden />
+          <span className={s.actionText}>Revert</span>
         </Button>
       </Tooltip>
-      <Tooltip content={blocker ?? INFO.apply}>
-        <Button mono variant="primary" disabled={blocker !== null} onClick={() => void act('configs.save', {})}>
-          Apply
+      <Tooltip content={<ActionTip name="Apply" text={blocker ?? INFO.apply} />}>
+        <Button mono variant="primary" className={s.configAction} disabled={blocker !== null} onClick={() => void act('configs.save', {})}>
+          <Check className={s.actionIcon} size={14} strokeWidth={2} aria-hidden />
+          <span className={s.actionText}>Apply</span>
         </Button>
       </Tooltip>
     </div>
+  );
+}
+
+function ActionTip({ name, text }: { name: string; text: string }) {
+  return (
+    <>
+      <strong>{name}</strong>
+      {'\n'}
+      {text}
+    </>
   );
 }

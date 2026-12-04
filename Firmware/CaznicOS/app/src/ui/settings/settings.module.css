@@ -200,6 +200,17 @@
   font-size: 12px;
 }
 
+/* The device name: room for its 24 characters (the field's font is monospaced). */
+.nameField {
+  width: calc(24ch + 2 * var(--s2) + 2px);
+  max-width: 100%;
+}
+
+/* A setting pinned only in the unsaved changes: the device takes values for it after Apply. */
+.applyFirst {
+  color: var(--warn-text);
+}
+
 /* Pin list dialog */
 
 .pinList {

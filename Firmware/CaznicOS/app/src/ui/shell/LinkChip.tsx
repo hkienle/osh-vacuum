@@ -12,7 +12,8 @@ const ICONS: Record<TransportKind, typeof Usb> = { usb: Usb, ble: Bluetooth, sim
 export function LinkChip() {
   const status = useStore((st) => st.connection.status);
   const kind = useStore((st) => st.connection.kind);
-  const name = useStore((st) => st.device.hello?.name ?? st.connection.label);
+  // The stored settings carry the name a rename just set; the hello keeps the name the device had when it connected.
+  const name = useStore((st) => st.device.settings?.name ?? st.device.hello?.name ?? st.connection.label);
   const panelOpen = useStore((st) => st.ui.devicePanel !== null);
   const Icon = kind ? ICONS[kind] : Usb;
 

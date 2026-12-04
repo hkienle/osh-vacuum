@@ -26,15 +26,19 @@ export function ConnectorCard({ place, users, motorNode, pinned }: Props) {
   const expert = useExpert();
   const connector = connectorFor(place);
   if (!connector) return null;
-  const onboard = place in ONBOARD_BUTTONS;
+  const onboard = ONBOARD_BUTTONS[place];
+  const label = onboard?.button.toUpperCase();
+  // An on-board button shares the card of its connector but is named for itself: "TRIG button on the board".
+  const name = label ? `${label} button on the board` : connector.name;
+  const purpose = label ? `The ${label} button on the board. A button on ${connector.ref} works in parallel with it.` : connector.purpose;
 
   return (
-    <div className={s.card} role="dialog" aria-label={connector.name} data-pinned={pinned}>
+    <div className={s.card} role="dialog" aria-label={name} data-pinned={pinned}>
       <header className={s.cardHead}>
-        <span className="title">{onboard ? `${connector.name} (on the board)` : connector.name}</span>
-        {expert && <span className={`label ${s.cardRef}`}>{place}</span>}
+        <span className="title">{name}</span>
+        {expert && !name.includes(`(${place})`) && <span className={`label ${s.cardRef}`}>{place}</span>}
       </header>
-      <p className={s.cardPurpose}>{connector.purpose}</p>
+      <p className={s.cardPurpose}>{purpose}</p>
       {expert && <p className={`muted ${s.cardPart}`}>{connector.part}</p>}
       <Users place={place} users={users} />
       {!onboard && <PinTable connector={connector} expert={expert} motorNode={motorNode} />}

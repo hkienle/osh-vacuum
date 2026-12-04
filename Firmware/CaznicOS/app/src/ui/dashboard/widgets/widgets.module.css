@@ -355,3 +355,7 @@
   margin: 0;
   color: var(--text-muted);
 }
+
+.applyFirst {
+  color: var(--warn-text);
+}

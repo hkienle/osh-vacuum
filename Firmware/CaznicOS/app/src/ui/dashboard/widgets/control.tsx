@@ -11,6 +11,7 @@ import { useLiveValue } from '../../../state/live';
 import { deriveSettings } from '../../../model/settings';
 import { ParamField } from '../../params/ParamField';
 import { useHasControl, useOnline } from '../../hooks';
+import { APPLY_FIRST, useApplyFirst } from '../../settings/apply-first';
 import type { CompositeProps } from './registry';
 
 export function ControlWidget({ card }: CompositeProps) {
@@ -25,12 +26,14 @@ function SettingControl({ card }: CompositeProps) {
   const hasValues = useStore((st) => Boolean(st.device.hello?.caps.includes('values')));
   const online = useOnline();
   const control = useHasControl();
+  const applyFirst = useApplyFirst();
   const field = useMemo(
     () => deriveSettings(doc, catalog, values?.values).flatMap((g) => g.fields).find((f) => f.node === card.node && f.settable),
     [doc, catalog, values, card.node],
   );
   if (!field) return <p className={s.hint}>Pin its value in Settings to change it here.</p>;
   const offline = !(online && hasValues) && Boolean(values);
+  const waits = online && hasValues && applyFirst.has(field.key);
   return (
     <ParamField
       param={field.param}
@@ -38,8 +41,8 @@ function SettingControl({ card }: CompositeProps) {
       value={field.value}
       stacked
       slider
-      disabled={offline || (online && !control)}
-      note={offline ? 'Connect to change it' : undefined}
+      disabled={offline || (online && !control) || waits}
+      note={offline ? 'Connect to change it' : waits ? <span className={s.applyFirst}>{APPLY_FIRST}</span> : undefined}
       onChange={(value) => void act('settings.set', { values: { [field.key]: value } })}
     />
   );

@@ -102,7 +102,7 @@
 }
 
 .stateWord[data-tone='accent'] {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .stateWord[data-tone='warn'] {
@@ -222,14 +222,52 @@
   color: var(--text);
 }
 
-.cardReveal {
+/*
+ * Hidden until the card is hovered or the button has the keyboard: then it takes no room from the title (no width, no
+ * gap) and covers nothing. Touch screens have no hover, so there it always shows. (Three classes: the IconButton's own
+ * size comes later in the bundle.)
+ */
+.card .cardHead .cardReveal {
+  width: 0;
+  margin-left: calc(-1 * var(--s2));
+  overflow: hidden;
   opacity: 0;
-  transition: opacity var(--t-fast);
 }
 
-.card:hover .cardReveal,
-.cardReveal:focus-visible {
+.card:hover .cardHead .cardReveal,
+.card .cardHead .cardReveal:focus-visible {
+  width: var(--control-h-s);
+  margin-left: 0;
   opacity: 1;
+}
+
+@media (hover: none) {
+  .card .cardHead .cardReveal {
+    width: var(--control-h-s);
+    margin-left: 0;
+    opacity: 1;
+  }
+}
+
+/* The Settings card, by module. */
+.settingsGroup {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.settingsGroup + .settingsGroup {
+  padding-top: var(--s3);
+  border-top: 1px solid var(--rule);
+}
+
+.settingsGroupTitle {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.applyFirst {
+  color: var(--warn-text);
 }
 
 .cardBody {
@@ -255,6 +293,10 @@
   border-top: 1px solid var(--rule);
   background: var(--surface);
   overflow-x: auto;
+}
+
+.controlsRow {
+  display: contents;
 }
 
 @media (max-width: 1080px) {
@@ -292,9 +334,27 @@
     padding: var(--s4);
   }
 
+  /* The arm switch must stay in view: it takes the first line, the rest scrolls sideways below it. */
   .controls {
-    gap: var(--s4);
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s4);
+    min-height: auto; /* a fixed minimum would be the grid row's height, and the second line would hang below it */
     padding: var(--s2) var(--s3);
+    overflow-x: visible;
+  }
+
+  .controlsRow {
+    display: flex;
+    flex: 1 1 100%;
+    align-items: center;
+    gap: var(--s4);
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  .controls .controlGroup[data-arm] {
+    order: -1;
+    margin-left: 0;
   }
 }
 

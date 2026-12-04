@@ -2,6 +2,7 @@
 import type { PortDesc, PortValue } from '../../../protocol/messages';
 import { useLiveValue } from '../../../state/live';
 import { formatPortValue } from '../../format';
+import type { MeterAria } from '../../components';
 import type { PortItem } from '../derive';
 
 export interface PortWidgetProps {
@@ -34,6 +35,28 @@ export function fractionOf(port: PortDesc, value: number | null): number | null 
 export function portText(port: PortDesc, value: PortValue | undefined): string | null {
   const text = formatPortValue(value, port.decimals ?? 1);
   return text === '--' ? null : text;
+}
+
+/**
+ * What a level picture (gauge, tube, track) says to a screen reader: a meter with its range, value and unit when there
+ * is a reading in a range, otherwise an image naming the reading ("no reading" while there is none).
+ */
+export function meterProps(port: PortDesc, value: PortValue | undefined): MeterAria {
+  const text = portText(port, value);
+  const spoken = text === null ? 'no reading' : port.unit ? `${text} ${port.unit}` : text;
+  if (typeof value !== 'number' || !Number.isFinite(value) || text === null || !port.range || port.range[0] === port.range[1]) {
+    return { role: 'img', 'aria-label': `${port.name}: ${spoken}` };
+  }
+  const min = Math.min(...port.range);
+  const max = Math.max(...port.range);
+  return {
+    role: 'meter',
+    'aria-label': port.name,
+    'aria-valuemin': min,
+    'aria-valuemax': max,
+    'aria-valuenow': Math.max(min, Math.min(max, value)),
+    'aria-valuetext': spoken,
+  };
 }
 
 /** The port's name above its widget, mono uppercase like every label. */

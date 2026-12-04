@@ -59,7 +59,10 @@ export function useAppSection(): SectionView {
         </Field>
       ),
     },
-    {
+  ];
+  // Following an AI needs an AI connection: only the shells with an MCP host have one.
+  if (mcp) {
+    rows.push({
       key: 'follow_ai',
       label: 'Follow AI',
       words: 'ai mcp claude',
@@ -68,8 +71,8 @@ export function useAppSection(): SectionView {
           <Toggle on={ui.followAi} onChange={(follow) => void act('ui.set_follow_ai', { follow })} aria-label="Follow AI" />
         </Field>
       ),
-    },
-  ];
+    });
+  }
   return {
     id: 'app',
     title: 'App',

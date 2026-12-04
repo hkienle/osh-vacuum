@@ -84,7 +84,7 @@ interface HotspotProps {
 }
 
 function Hotspot({ part, ring, users, open, onEnter, onLeave, onClick }: HotspotProps) {
-  const name = (ONBOARD_BUTTONS[part.ref] ? `${part.label} button` : CONNECTORS[part.ref]?.name) ?? part.label;
+  const name = (ONBOARD_BUTTONS[part.ref] ? `${part.label} button on the board` : CONNECTORS[part.ref]?.name) ?? part.label;
   const usedBy = users.length ? `, used by ${users.map((u) => u.title).join(', ')}` : '';
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {

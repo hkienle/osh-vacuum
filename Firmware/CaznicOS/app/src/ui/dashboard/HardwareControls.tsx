@@ -28,14 +28,17 @@ export function HardwareControls() {
   const used = usedResources(doc, catalog);
   return (
     <footer className={s.controls} aria-label="Hardware controls">
-      <span className="label">Controls</span>
-      <div className={s.buttons}>
-        {BUTTONS.map((b) => (
-          <HardwareButton key={b.id} id={b.id} label={b.label} glyph={b.glyph} inConfig={used.has(`btn:${b.id}`)} />
-        ))}
+      {/* On a phone the arm switch gets a line of its own above this row, which scrolls sideways. */}
+      <div className={s.controlsRow}>
+        <span className="label">Controls</span>
+        <div className={s.buttons}>
+          {BUTTONS.map((b) => (
+            <HardwareButton key={b.id} id={b.id} label={b.label} glyph={b.glyph} inConfig={used.has(`btn:${b.id}`)} />
+          ))}
+        </div>
+        <LedMirror inConfig={[...used].some((r) => r.startsWith('led:'))} />
+        <BrushLamp inConfig={used.has('brush')} />
       </div>
-      <LedMirror inConfig={[...used].some((r) => r.startsWith('led:'))} />
-      <BrushLamp inConfig={used.has('brush')} />
       <ArmSwitch />
     </footer>
   );
