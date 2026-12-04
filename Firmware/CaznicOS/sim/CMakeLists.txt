@@ -52,6 +52,27 @@ target_link_libraries(caznic_core PUBLIC caznic_port_host)  # the core calls the
 set_target_properties(caznic_port_host PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
 target_compile_options(caznic_port_host PRIVATE ${CAZNIC_WARNINGS})
 
+# ---------------------------------------------------------------- WebAssembly simulator
+# With the Emscripten toolchain (sim/wasm/build.sh) only the simulator module is built: an ES module plus its .wasm,
+# loaded by @caznic/sim in a Web Worker (browser) or in-process (Node, Vitest). Tests and caznic-tool are host only.
+if(EMSCRIPTEN)
+  set(CAZNIC_SIM_OUT "${CAZNIC_ROOT}/sim/js/wasm" CACHE PATH "Where the simulator module is written")
+  add_executable(caznic-sim "${CMAKE_CURRENT_LIST_DIR}/wasm/sim_main.c")
+  target_link_libraries(caznic-sim PRIVATE caznic_core caznic_port_host)
+  target_compile_options(caznic-sim PRIVATE ${CAZNIC_WARNINGS})
+  set_target_properties(caznic-sim PROPERTIES SUFFIX ".mjs" RUNTIME_OUTPUT_DIRECTORY "${CAZNIC_SIM_OUT}")
+  target_link_options(caznic-sim PRIVATE
+    -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createCaznicSim
+    -sENVIRONMENT=web,worker,node
+    -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=16MB -sSTACK_SIZE=1MB
+    -sFORCE_FILESYSTEM=1 -lidbfs.js
+    -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,HEAPU8,UTF8ToString,stringToUTF8,lengthBytesUTF8
+    -sEXPORTED_FUNCTIONS=_sim_init,_sim_step,_sim_rx,_sim_rx_buffer,_sim_rx_buffer_size,_sim_speed,_sim_slot_ms,_sim_stop,_malloc,_free
+    -sINCOMING_MODULE_JS_API=wasmBinary,print,printErr
+    -sEXIT_RUNTIME=0 -sINVOKE_RUN=0)
+  return()
+endif()
+
 # ---------------------------------------------------------------- tests
 add_library(caznic_unity STATIC "${CMAKE_CURRENT_LIST_DIR}/third_party/unity/unity.c")
 target_include_directories(caznic_unity PUBLIC "${CMAKE_CURRENT_LIST_DIR}/third_party/unity")

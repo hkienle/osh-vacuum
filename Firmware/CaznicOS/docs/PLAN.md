@@ -204,11 +204,12 @@ Firmware/CaznicOS/
 │   │   └── test_proto.c  test_xfer.c  test_storage.c
 │   ├── tool/caznic_tool.c            CLI: check-driver, check-config, catalog, run (protocol on stdio/TCP)
 │   ├── wasm/
-│   │   ├── sim_main.c                Exported functions: sim_init, sim_step, sim_rx; imported: sim_tx
-│   │   └── build.sh                  Emscripten build → sim/js/dist/caznic-sim.{wasm,mjs}
+│   │   ├── sim_main.c                Exported: sim_init, sim_step, sim_rx (+ RX buffer), sim_speed, sim_stop; TX to Module.onTx
+│   │   └── build.sh                  Emscripten build → sim/js/wasm/caznic-sim.{mjs,wasm} (not checked in)
 │   └── js/                           npm package `@caznic/sim`
 │       ├── package.json
-│       └── src/index.ts              Loads the WASM module in a Web Worker (browser) or in-process (Node/Vitest)
+│       └── src/                      core.ts (typed module), worker.ts + worker-transport.ts (browser, desktop webview),
+│                                     in-process.ts + node.ts (Vitest, scripts), clock.ts (real-time slots)
 │
 ├── app/                              Shared React application, npm package `@caznic/app`
 │   ├── package.json  tsconfig.json  vitest.config.ts
@@ -341,7 +342,7 @@ What the simulator does **not** cover is `port_esp32` (about 1 200 lines of thin
 logic, reuses calls already proven in the test suite on this board (LEDC, UART with inverted RX, PCNT, RMT, ADC, I2C,
 NimBLE NUS, fault ISR), is compile-checked in CI, and is exactly what the hardware smoke test (§10.5) targets.
 
-Toolchain: Apple clang + CMake + Ninja are present (host build). Emscripten is not installed; `brew install emscripten`
+Toolchain: Apple clang + CMake + Ninja are present (host build). Emscripten 7 is installed via `brew install emscripten`
 or `emsdk` (CI: `mymindstorm/setup-emsdk`). If Emscripten causes trouble, the fallback is `caznic-tool run --tcp` plus a
 WebSocket bridge in the Vite dev server; the app-side `Transport` is the only thing that changes.
 
@@ -1766,10 +1767,15 @@ runs in controlled mode (`nodes`, `edges` derived from the working graph by a me
 
 `@caznic/sim` is the firmware core compiled to WebAssembly with `sim/port_host` as its HAL.
 
-- Interface: `sim_init(seed)`, `sim_step(ms)` (advances virtual time, runs safety, control, io, link steps in the
-  same order and ratios as the tasks), `sim_rx(ptr, len)`; the module calls the imported `sim_tx(ptr, len)`.
-  `SimTransport` runs it in a Web Worker with a 10 ms interval and exposes it as a normal `Transport`. In Node
-  (Vitest, Playwright fixtures) it runs in-process with manual time stepping, so tests are deterministic and fast.
+- Interface: `sim_init(fs_root)` (boots `sim_device` with storage below `fs_root`), `sim_step(ms)` (advances virtual
+  time in 5 ms slots: plant, safety, control, io, link in the same order and ratios as the tasks), `sim_rx(n)` (the
+  first `n` bytes of the shared RX buffer), `sim_speed()` (the `sim.time` factor), `sim_stop()`; TX bytes reach
+  JavaScript through `Module.onTx`. `WorkerSimTransport` runs it in a Web Worker on a 10 ms timer (virtual time
+  follows the clock times the speed, with the catch-up rule of `caznic-tool run`) and is a normal `Transport`; both
+  shells offer it as `simProvider()`. `@caznic/sim/node` runs it in-process with manual time (`advance(ms)`) or a
+  real-time timer, for deterministic package tests and for the app's integration tests (§10.2).
+- The build is not checked in: `tools/ensure-sim.mjs` rebuilds it before `dev`, `build` and `test` when the core,
+  the host port, the drivers or the default configuration are newer (`npm run sim:build` forces it).
 - **Plant model** (`plant.c`): battery voltage with sag under load; motor: first-order lag from signal level to rpm
   (time constant and maximum rpm settable), tacho edges derived from rpm, current ≈ k·level², coast-down; NTC and chip
   temperature rising with motor power; fault injection (over-current, rail fault).
@@ -1777,7 +1783,8 @@ runs in controlled mode (`nodes`, `edges` derived from the working graph by a me
   `sim.device.add` answer from the driver's own test vectors (init transcript once, poll transcript in a loop,
   unknown writes acknowledged), so the real interpreter runs real byte sequences. To make sensors move,
   `sim.inject` overrides a driver output after the poll (the fake slider follows a UI slider).
-- Storage is MEMFS persisted to IndexedDB, so a simulated device keeps its configurations across reloads.
+- Storage is IDBFS (`autoPersist`, plus a save when the connection closes), so a simulated device keeps its
+  configurations and installed drivers across reloads.
 - The Connect screen offers the simulator as "Try without a device"; when connected to it, the Device panel shows a
   *Simulator* section (battery, temperature, attached Qwiic devices, fault buttons).
 - The native build of the same code is `caznic-tool run` (protocol on stdio or a TCP port) for debugging and for

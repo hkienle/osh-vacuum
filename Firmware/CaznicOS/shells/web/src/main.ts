@@ -1,12 +1,13 @@
 /**
  * The web shell (caznic.xyz): builds the browser Platform — Web Serial, Web Bluetooth, esptool-js flashing,
- * downloads and file pickers, localStorage preferences — and mounts the shared app. No MCP here (desktop only).
+ * downloads and file pickers, localStorage preferences, the WebAssembly simulator — and mounts the shared app. No MCP
+ * here (desktop only).
  */
 import { mountApp, type Platform } from '@caznic/app';
 import { serialProvider } from './serial-transport';
 import { bleProvider } from './ble-transport';
 import { webFlasher } from './flasher';
-import { simulatorProvider } from './simulator';
+import { simProvider } from '@caznic/sim';
 
 const PREFS_PREFIX = 'caznic:';
 
@@ -60,10 +61,5 @@ function pickFile(accept: string): Promise<string | null> {
   });
 }
 
-/** In development, a scripted demo device stands in for the simulator until the WASM core exists (M6). */
-async function extraTransports() {
-  if (import.meta.env.DEV) return [(await import('./dev-demo')).demoProvider()];
-  return simulatorProvider();
-}
-
-void extraTransports().then((extra) => mountApp(document.getElementById('root')!, platform, { extraTransports: extra }));
+// "Try without a device": the real firmware core as WebAssembly, its storage kept in IndexedDB.
+void mountApp(document.getElementById('root')!, platform, { extraTransports: [simProvider()] });

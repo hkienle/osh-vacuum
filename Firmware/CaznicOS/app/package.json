@@ -12,7 +12,7 @@
     "./catalog.json": "./src/assets/catalog.json"
   },
   "scripts": {
-    "test": "vitest run",
+    "test": "node ../tools/ensure-sim.mjs && vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint src"
@@ -33,6 +33,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@caznic/sim": "*",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

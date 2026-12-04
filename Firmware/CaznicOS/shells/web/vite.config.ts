@@ -34,6 +34,8 @@ export default defineConfig({
   ],
   // The entry chunk is mostly react-dom and zod (the App API validates every command); the editor, the dashboard and
   // esptool-js load on demand.
+  // The simulator's worker loads the WebAssembly module on demand, which needs an ES module worker.
+  worker: { format: 'es' },
   build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 700 },
   server: { port: 5180 },
 });

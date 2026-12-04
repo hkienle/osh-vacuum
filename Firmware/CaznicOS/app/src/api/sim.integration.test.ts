@@ -1,0 +1,146 @@
+/**
+ * Simulator integration (PLAN §10.2): the app's real App API, session, client and transfer code against the real
+ * firmware core compiled to WebAssembly, on a virtual board running in real time. Nothing here is mocked.
+ */
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { InProcessSimTransport, readSimWasm } from '@caznic/sim/node';
+import { initApi, run } from './index';
+import { history } from './edit';
+import { getState, initialState, useStore } from '../state/store';
+import { setProviders } from '../device/transports';
+import { getSession } from '../device/session';
+import { useConfirm } from '../state/confirm';
+import type { Platform } from '../platform';
+
+const prefs = new Map<string, unknown>();
+const platform: Platform = {
+  kind: 'web',
+  version: '0.0.0-test',
+  transports: [],
+  flasher: null,
+  mcp: null,
+  files: { save: async () => undefined, open: async () => null },
+  prefs: { get: async <T>(key: string) => prefs.get(key) as T | undefined, set: async (key, value) => void prefs.set(key, value) },
+  openExternal: () => undefined,
+};
+
+initApi(platform);
+
+let wasm: ArrayBuffer;
+let sim: InProcessSimTransport;
+/** Questions the app asked the person during a test, answered with yes (the dialogs themselves are tested elsewhere). */
+const asked: string[] = [];
+useConfirm.subscribe(({ pending }) => {
+  if (!pending) return;
+  asked.push(pending.title);
+  pending.resolve(true);
+});
+
+beforeAll(async () => {
+  wasm = await readSimWasm();
+});
+
+beforeEach(async () => {
+  asked.length = 0;
+  useStore.setState(initialState());
+  history.reset();
+  prefs.clear();
+  sim = new InProcessSimTransport({ wasmBinary: wasm, realTime: true });
+  setProviders([{ id: 'sim', availability: () => ({ ok: true }), pick: async () => sim }]);
+  await run('connection.connect', { transport: 'sim' });
+});
+
+afterEach(async () => {
+  await getSession()?.disconnect();
+});
+
+async function until(condition: () => boolean | Promise<boolean>, timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await condition())) {
+    if (Date.now() > deadline) throw new Error('condition not met in time');
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+async function liveValue(port: string): Promise<unknown> {
+  const { values } = await run('live.read', { ports: [port] });
+  return (values as Record<string, unknown>)[port];
+}
+
+describe('app against the simulated device', () => {
+  it('connects: handshake, the device catalog and the running graph', () => {
+    const state = getState();
+    expect(state.connection.status).toBe('ready');
+    expect(state.device.hello?.caps).toContain('sim');
+    expect(state.catalog.index.get('motor')).toBeDefined();
+    expect(state.catalog.index.get('drv:sht40')).toBeDefined();
+    expect(state.graph.doc.nodes.map((n) => n.id)).toEqual(expect.arrayContaining(['trig', 'speed', 'motor', 'leds']));
+    expect(state.graph.problems.filter((p) => p.severity === 'error')).toEqual([]);
+  });
+
+  it('previews a parameter edit live and stores it on the device with Apply', async () => {
+    await run('graph.set_params', { node: 'speed', params: { levels: [20, 40, 80] } });
+    await until(async () => (await liveValue('speed.value')) === 20);
+    expect(getState().graph.behind).toBe(false);
+    await run('configs.save', {});
+    const stored = await run('configs.get', { id: 'default' });
+    expect(stored.nodes.find((n) => n.id === 'speed')?.params?.levels).toEqual([20, 40, 80]);
+  });
+
+  it('runs the motor while TRIG is held and reports it', async () => {
+    await run('live.button_down', { button: 'trig' });
+    await until(async () => (await liveValue('motor.running')) === true);
+    await until(async () => Number(await liveValue('motor.level')) > 0);
+    await run('live.button_up', { button: 'trig' });
+    await until(async () => Number(await liveValue('motor.level')) === 0);
+  });
+
+  it('stores a new configuration on the device and switches between configurations', async () => {
+    const created = await run('configs.new', { name: 'Bench test', copy: true });
+    await run('configs.save', {});
+    const names = async () => (await run('configs.list', {})).items.map((c) => c.name);
+    expect(await names()).toEqual(expect.arrayContaining(['Default', 'Bench test']));
+    expect(getState().configs.active).toBe(created.id);
+    await run('configs.activate', { id: 'default' });
+    expect(getState().configs.active).toBe('default');
+    await run('configs.delete', { id: created.id });
+    expect(await names()).not.toContain('Bench test');
+    expect(asked).toEqual(['Delete "Bench test"?']);
+  });
+
+  it('finds an attached fake Qwiic device on the bus', async () => {
+    await run('simulator.set', { add_device: { driver: 'sht40', addr: '0x44' } });
+    const scan = await run('i2c.scan', {});
+    const sht = scan.found.find((f) => f.addr === '0x44');
+    expect(sht?.matches).toContain('sht40');
+    // "On the bus" offers it as a module (the device names drivers by id, the graph by node type).
+    const { busEntries } = await import('../ui/editor/Palette');
+    const offered = busEntries(scan.found, getState().catalog.index, getState().graph.doc);
+    expect(offered.map((e) => e.descriptor.type)).toContain('drv:sht40');
+  });
+
+  it('checks a bundled driver file in the device', async () => {
+    const { driver } = await run('drivers.get', { id: 'sht40' });
+    const result = await run('drivers.validate', { json: JSON.stringify(driver) });
+    expect(result.ok).toBe(true);
+  });
+
+  it('runs a Qwiic module found on the bus, reports it missing when unplugged and recovers when plugged back', async () => {
+    const plug = () => run('simulator.set', { add_device: { driver: 'sht40', addr: '0x44' } });
+    const state = (id: string) => getState().device.nodeStatus[id]?.state;
+    await plug();
+    const { busEntries } = await import('../ui/editor/Palette');
+    const [entry] = busEntries((await run('i2c.scan', {})).found, getState().catalog.index, getState().graph.doc);
+    const { id } = await run('graph.add_node', { type: entry!.descriptor.type, params: entry!.params });
+    await until(() => state(id) === 'ok');
+    await until(async () => typeof (await liveValue(`${id}.temperature`)) === 'number');
+
+    await run('simulator.set', { remove_device: { addr: '0x44' } });
+    await until(() => state(id) === 'missing');
+    await until(async () => (await liveValue(`${id}.temperature`)) === null);
+
+    await plug();
+    await until(() => state(id) === 'ok', 6000);
+    await until(async () => typeof (await liveValue(`${id}.temperature`)) === 'number');
+  }, 15_000);
+});

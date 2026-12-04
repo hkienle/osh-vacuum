@@ -1,0 +1,24 @@
+{
+  "name": "@caznic/sim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CaznicOS simulator: the real firmware core compiled to WebAssembly, offered to the app as a byte transport.",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts"
+  },
+  "scripts": {
+    "build": "node ../../tools/ensure-sim.mjs --force",
+    "test": "node ../../tools/ensure-sim.mjs && vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

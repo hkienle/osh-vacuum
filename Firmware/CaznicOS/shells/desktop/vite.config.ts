@@ -16,5 +16,7 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 5182, strictPort: true },
   // WKWebView on macOS 12+ and WebView2 on Windows both run ES2022.
+  // The simulator's worker loads the WebAssembly module on demand, which needs an ES module worker.
+  worker: { format: 'es' },
   build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 700 },
 });

@@ -7,6 +7,7 @@ import { call } from './ipc';
 import { nativeProvider } from './native-transport';
 import { nativeFlasher } from './flasher';
 import { mcpHost, serveMcp } from './mcp-host';
+import { simProvider } from '@caznic/sim';
 
 const platform: Platform = {
   kind: 'desktop',
@@ -26,6 +27,6 @@ const platform: Platform = {
   openExternal: (url) => void call('open_external', { url }).catch(() => undefined),
 };
 
-// The simulator transport joins both shells with the WASM core (M6).
-await mountApp(document.getElementById('root')!, platform);
+// "Try without a device": the real firmware core as WebAssembly, its storage kept in the webview's IndexedDB.
+await mountApp(document.getElementById('root')!, platform, { extraTransports: [simProvider()] });
 await serveMcp();

@@ -6,8 +6,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "dev": "node ../../tools/ensure-sim.mjs && vite",
+    "build": "node ../../tools/ensure-sim.mjs && tsc --noEmit -p tsconfig.json && vite build",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@caznic/app": "*",
+    "@caznic/sim": "*",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

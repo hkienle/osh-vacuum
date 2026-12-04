@@ -18,7 +18,31 @@ defaults:
     working-directory: Firmware/CaznicOS
 
 jobs:
+  # The simulator is platform independent: built once here, so the bundles need no Emscripten (none on Windows).
+  sim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 7.0.1
+          actions-cache-folder: emsdk-cache
+
+      - name: WebAssembly simulator
+        run: sim/wasm/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caznicos-sim-for-desktop
+          path: Firmware/CaznicOS/sim/js/wasm/
+          if-no-files-found: error
+
   bundle:
+    needs: sim
     strategy:
       fail-fast: false
       matrix:
@@ -40,6 +64,12 @@ jobs:
           cache-dependency-path: Firmware/CaznicOS/package-lock.json
 
       - run: npm ci
+
+      # Downloaded after the checkout, so tools/ensure-sim.mjs finds it newer than the sources and keeps it.
+      - uses: actions/download-artifact@v4
+        with:
+          name: caznicos-sim-for-desktop
+          path: Firmware/CaznicOS/sim/js/wasm/
 
       - name: Format
         run: cargo fmt --manifest-path shells/desktop/src-tauri/Cargo.toml --check

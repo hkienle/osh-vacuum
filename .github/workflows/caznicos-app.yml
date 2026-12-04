@@ -1,5 +1,6 @@
-# CaznicOS app (PLAN §8.8): lint, type check and unit tests of the shared app and both shells, and the static web
-# build for caznic.xyz (artifact).
+# CaznicOS app (PLAN §8.8): the WebAssembly simulator (artifact), lint, type check, unit tests of the shared app and
+# both shells plus the app's integration tests against the simulator, and the static web build for caznic.xyz
+# (artifact).
 name: CaznicOS app
 
 on:
@@ -22,6 +23,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 7.0.1
+          actions-cache-folder: emsdk-cache
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -29,6 +38,16 @@ jobs:
           cache-dependency-path: Firmware/CaznicOS/package-lock.json
 
       - run: npm ci
+
+      - name: WebAssembly simulator
+        run: npm run sim:build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caznicos-sim
+          path: Firmware/CaznicOS/sim/js/wasm/
+          if-no-files-found: error
+
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test --workspaces --if-present
