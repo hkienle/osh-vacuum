@@ -1,0 +1,89 @@
+--- a/core/iwasm/common/wasm_runtime_common.c
++++ b/core/iwasm/common/wasm_runtime_common.c
+@@ -2435,6 +2435,12 @@
+ {
+     exec_env->instructions_to_execute = instructions_to_execute;
+ }
++
++int
++wasm_runtime_get_instruction_count_limit(WASMExecEnv *exec_env)
++{
++    return exec_env->instructions_to_execute;
++}
+ #endif
+ 
+ WASMFuncType *
+--- a/core/iwasm/common/wasm_runtime_common.h
++++ b/core/iwasm/common/wasm_runtime_common.h
+@@ -841,6 +841,10 @@
+ WASM_RUNTIME_API_EXTERN void
+ wasm_runtime_set_instruction_count_limit(WASMExecEnv *exec_env,
+                                          int instructions_to_execute);
++
++/* See wasm_export.h for description */
++WASM_RUNTIME_API_EXTERN int
++wasm_runtime_get_instruction_count_limit(WASMExecEnv *exec_env);
+ #endif
+ 
+ #if WASM_CONFIGURABLE_BOUNDS_CHECKS != 0
+--- a/core/iwasm/include/wasm_export.h
++++ b/core/iwasm/include/wasm_export.h
+@@ -1877,6 +1877,17 @@
+                                          int instruction_count);
+ 
+ /**
++ * Get the instruction count limit of the execution environment: after a
++ * call returned, the part of the limit the call did not use (-1: no limit).
++ * Added by CaznicOS.
++ *
++ * @param exec_env the execution environment
++ * @return the remaining instruction count
++ */
++WASM_RUNTIME_API_EXTERN int
++wasm_runtime_get_instruction_count_limit(wasm_exec_env_t exec_env);
++
++/**
+  * Dump runtime memory consumption, including:
+  *     Exec env memory consumption
+  *     WASM module memory consumption
+--- a/core/iwasm/interpreter/wasm_interp_fast.c
++++ b/core/iwasm/interpreter/wasm_interp_fast.c
+@@ -98,8 +98,17 @@
+     else if (instructions_left > 0)                               \
+         instructions_left--;
+ 
++/* Writes the remaining count back at every exit of the interpreter, so the
++   embedder can tell how many instructions a call used (CaznicOS patch). */
++#define SYNC_INSTRUCTION_LIMIT()                                   \
++    do {                                                           \
++        if (exec_env)                                              \
++            exec_env->instructions_to_execute = instructions_left; \
++    } while (0)
++
+ #else
+ #define CHECK_INSTRUCTION_LIMIT() (void)0
++#define SYNC_INSTRUCTION_LIMIT() (void)0
+ #endif
+ 
+ static inline uint32
+@@ -7787,9 +7796,11 @@
+         FREE_FRAME(exec_env, frame);
+         wasm_exec_env_set_cur_frame(exec_env, (WASMRuntimeFrame *)prev_frame);
+ 
+-        if (!prev_frame->ip)
++        if (!prev_frame->ip) {
+             /* Called from native. */
++            SYNC_INSTRUCTION_LIMIT();
+             return;
++        }
+ 
+         RECOVER_CONTEXT(prev_frame);
+ #if WASM_ENABLE_GC != 0
+@@ -7815,6 +7826,7 @@
+ 
+     got_exception:
+         SYNC_ALL_TO_FRAME();
++        SYNC_INSTRUCTION_LIMIT();
+         return;
+ 
+ #if WASM_ENABLE_LABELS_AS_VALUES == 0

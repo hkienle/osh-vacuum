@@ -5,6 +5,7 @@ cmake_minimum_required(VERSION 3.20)
 project(caznic_sim C)
 
 option(CAZNIC_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(CAZNIC_EM_TESTS "With Emscripten: also build test_vm as a Node program (sim/wasm/test-vm.sh)" OFF)
 
 set(CAZNIC_ROOT "${CMAKE_CURRENT_LIST_DIR}/..")
 get_filename_component(CAZNIC_ROOT "${CAZNIC_ROOT}" ABSOLUTE)
@@ -57,9 +58,25 @@ target_link_libraries(caznic_core PUBLIC caznic_port_host)  # the core calls the
 set_target_properties(caznic_port_host PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
 target_compile_options(caznic_port_host PRIVATE ${CAZNIC_WARNINGS})
 
+# ---------------------------------------------------------------- test support
+# Unity and the shared fixtures: for the host tests, and with Emscripten for CAZNIC_EM_TESTS.
+if(NOT EMSCRIPTEN OR CAZNIC_EM_TESTS)
+  add_library(caznic_unity STATIC "${CMAKE_CURRENT_LIST_DIR}/third_party/unity/unity.c")
+  target_include_directories(caznic_unity PUBLIC "${CMAKE_CURRENT_LIST_DIR}/third_party/unity")
+  target_compile_definitions(caznic_unity PUBLIC UNITY_INCLUDE_DOUBLE UNITY_SUPPORT_64)
+
+  file(GLOB CAZNIC_TEST_SUPPORT CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/tests/support/*.c")
+  add_library(caznic_test_support STATIC ${CAZNIC_TEST_SUPPORT})
+  target_include_directories(caznic_test_support PUBLIC "${CMAKE_CURRENT_LIST_DIR}/tests/support")
+  target_link_libraries(caznic_test_support PUBLIC caznic_core caznic_port_host caznic_unity)
+  target_compile_definitions(caznic_test_support PUBLIC CAZNIC_ROOT="${CAZNIC_ROOT}")
+  target_compile_options(caznic_test_support PRIVATE ${CAZNIC_WARNINGS})
+endif()
+
 # ---------------------------------------------------------------- WebAssembly simulator
 # With the Emscripten toolchain (sim/wasm/build.sh) only the simulator module is built: an ES module plus its .wasm,
-# loaded by @caznic/sim in a Web Worker (browser) or in-process (Node, Vitest). Tests and caznic-tool are host only.
+# loaded by @caznic/sim in a Web Worker (browser) or in-process (Node, Vitest). Tests and caznic-tool are host only,
+# except test_vm with CAZNIC_EM_TESTS.
 if(EMSCRIPTEN)
   set(CAZNIC_SIM_OUT "${CAZNIC_ROOT}/sim/js/wasm" CACHE PATH "Where the simulator module is written")
   add_executable(caznic-sim "${CMAKE_CURRENT_LIST_DIR}/wasm/sim_main.c")
@@ -87,21 +104,18 @@ if(EMSCRIPTEN)
     -sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString,stringToUTF8,lengthBytesUTF8
     -sEXPORTED_FUNCTIONS=_gfx_render,_gfx_screens,_malloc,_free
     -sEXIT_RUNTIME=0 -sINVOKE_RUN=0)
+  # The code-block VM's tests as a Node program (sim/wasm/test-vm.sh): WAMR in the 32-bit build the simulator uses.
+  if(CAZNIC_EM_TESTS)
+    add_executable(test_vm "${CMAKE_CURRENT_LIST_DIR}/tests/test_vm.c")
+    target_link_libraries(test_vm PRIVATE caznic_test_support)
+    target_compile_options(test_vm PRIVATE ${CAZNIC_WARNINGS})
+    set_target_properties(test_vm PROPERTIES SUFFIX ".js")
+    target_link_options(test_vm PRIVATE -sENVIRONMENT=node -sNODERAWFS=1 -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1)
+  endif()
   return()
 endif()
 
 # ---------------------------------------------------------------- tests
-add_library(caznic_unity STATIC "${CMAKE_CURRENT_LIST_DIR}/third_party/unity/unity.c")
-target_include_directories(caznic_unity PUBLIC "${CMAKE_CURRENT_LIST_DIR}/third_party/unity")
-target_compile_definitions(caznic_unity PUBLIC UNITY_INCLUDE_DOUBLE UNITY_SUPPORT_64)
-
-file(GLOB CAZNIC_TEST_SUPPORT CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/tests/support/*.c")
-add_library(caznic_test_support STATIC ${CAZNIC_TEST_SUPPORT})
-target_include_directories(caznic_test_support PUBLIC "${CMAKE_CURRENT_LIST_DIR}/tests/support")
-target_link_libraries(caznic_test_support PUBLIC caznic_core caznic_port_host caznic_unity)
-target_compile_definitions(caznic_test_support PUBLIC CAZNIC_ROOT="${CAZNIC_ROOT}")
-target_compile_options(caznic_test_support PRIVATE ${CAZNIC_WARNINGS})
-
 enable_testing()
 file(GLOB CAZNIC_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/tests/test_*.c")
 foreach(test_src ${CAZNIC_TESTS})

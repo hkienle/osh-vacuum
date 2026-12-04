@@ -2,7 +2,7 @@
 /**
  * Makes sure the WebAssembly simulator (sim/js/wasm/caznic-sim.{mjs,wasm}) and the display renderer
  * (sim/js/wasm/caznic-gfx.mjs) exist and are newer than their sources: the
- * firmware core, the host port, sim/wasm, the bundled drivers and the default configuration. Rebuilds with
+ * firmware core with WAMR, the host port, sim/wasm, the bundled drivers and the default configuration. Rebuilds with
  * sim/wasm/build.sh when needed; `--force` always rebuilds.
  *
  * Without Emscripten an existing build is kept (with a warning when it is stale); a missing one is an error.
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outputs = ['sim/js/wasm/caznic-sim.wasm', 'sim/js/wasm/caznic-gfx.mjs'].map((file) => join(root, file));
-const sources = ['firmware/components/core', 'sim/port_host', 'sim/wasm', 'sim/CMakeLists.txt', 'sim/embed_assets.cmake', 'drivers', 'configs/default.json'];
+const sources = ['firmware/components/core', 'firmware/components/wamr', 'sim/port_host', 'sim/wasm', 'sim/CMakeLists.txt', 'sim/embed_assets.cmake', 'drivers', 'configs/default.json'];
 
 /** Newest modification time below `path` (a file or a directory tree). */
 function newest(path) {
