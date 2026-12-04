@@ -966,7 +966,7 @@ A VL6180X distance sensor sets the speed: the closer the hand, the faster. TRIG 
     { "id": "idle",   "type": "fallback", "params": { "value": 0 }, "ui": { "x": 560, "y": 260 } },
     { "id": "smooth", "type": "smooth", "params": { "time_ms": 200 }, "ui": { "x": 780, "y": 260 } },
     { "id": "motor",  "type": "motor", "ui": { "x": 1020, "y": 60 } },
-    { "id": "leds",   "type": "led_strip", "params": { "count": 10 }, "ui": { "x": 1020, "y": 320 } }
+    { "id": "leds",   "type": "led_strip", "ui": { "x": 1020, "y": 320 } }
   ],
   "links": [
     ["trig.pressed", "run.trigger"], ["run.state", "motor.enable"],
@@ -998,7 +998,7 @@ The rotary encoder sets the speed, its push button toggles start, and the motor 
     { "id": "ok",    "type": "logic", "params": { "op": "and" }, "ui": { "x": 560, "y": 240 } },
     { "id": "tint",  "type": "select_color", "params": { "a": "#FF5A00", "b": "#FF1744" }, "ui": { "x": 560, "y": 420 } },
     { "id": "motor", "type": "motor", "ui": { "x": 820, "y": 60 } },
-    { "id": "leds",  "type": "led_strip", "params": { "count": 10 }, "ui": { "x": 820, "y": 320 } }
+    { "id": "leds",  "type": "led_strip", "ui": { "x": 820, "y": 320 } }
   ],
   "links": [
     ["enc.position", "speed.in"], ["enc.button", "run.trigger"],
@@ -1486,9 +1486,11 @@ then picks it up from the device catalog with no frontend change.
   unless `force: true`.
 - **Automatic install**: when the app loads a configuration that uses `drv:x` and the device lacks it (or has an
   older version than the app bundles), the session installs it first and says so in the activity feed.
-- **Compatibility**: `driver: 1` files stay loadable forever. New ops or functions bump the minor capability number
-  reported in `hello.drv_caps`; a file can require it with `"requires": 2`. Unknown top-level keys and unknown hint
-  values are ignored.
+- **Compatibility**: `driver: 1` files stay loadable forever. `hello.drv_caps` reports the interpreter level, still
+  1: level 1 covers everything up to M22, the J40 ops and functions (M21) and the `actuator` block (M22) included. A
+  later new op or function raises it, and a file that needs it says `"requires": 2`; a device with a lower level
+  refuses that file. A device refuses an op it does not know; unknown top-level keys and unknown hint values are
+  ignored.
 - **Remove**: `drv.remove` deletes the file; refused while the running or active configuration uses it.
 
 ### 5.8 CI for drivers
@@ -1604,10 +1606,10 @@ Up to 4 requests may be in flight per link; responses come in request order.
 (`"o": <offset into the map>`). Optional LED mirror: `{ "t": "led", "px": "<hex RRGGBB per pixel>" }`, ≤ 10 Hz, only
 when changed. Optional display mirror: `{ "t": "disp", "node": "oled", "lines": ["1840 rpm", "", "", ""], "bar": 60 }`.
 
-**Events** (`k`): `node` (state change: `ok`, `init`, `missing`, `error`, `overrun`), `safety` (fault raised/cleared,
-stop, inhibit), `motor` (state change), `button` (`{btn, down, virtual}`), `graph.changed` (`{g, by}`), `sub.map`,
-`cfg.changed` (list changed, active changed, reverted), `catalog.changed` (`{hash}`), `session` (control lost),
-`log` (`{lvl, msg}`).
+**Events** (`k`): `node` (state change: `ok`, `init`, `missing`, `error`, `overrun`, `disarmed`), `safety` (fault
+raised/cleared, stop, reset, inhibit, armed), `motor` (state change), `button` (`{btn, down, virtual}`), `graph.changed`
+(`{g, by}`), `sub.map`, `cfg.changed` (list changed, active changed, reverted, set values, hardware profile),
+`catalog.changed` (`{hash}`), `session` (control lost), `log` (`{lvl, msg}`).
 
 ### 6.3 Commands
 
@@ -1617,7 +1619,7 @@ stop, inhibit), `motor` (state change), `button` (`{btn, down, virtual}`), `grap
 
 | `cmd` | Arguments | Result `r` |
 |---|---|---|
-| `hello` | `client` ("web 1.0.0"), `control` bool | `proto` 1 · `fw` · `build` · `board` "main-pcb-v2" · `name` · `mac` · `caps` (["ble"], plus "sim" in the simulator) · `cfg_formats` [1] · `drv_caps` 1 · `catalog_hash` · `limits` {line, chunk, nodes, links, …} · `safe_mode` · `boot_note` · `control` |
+| `hello` | `client` ("web 1.0.0"), `control` bool | `proto` 1 · `fw` · `build` · `board` "main-pcb-v2" · `name` · `mac` · `caps` (["ble", "values"], "sim" after "ble" in the simulator, "code" at the end with the code-block VM) · `code?` {abi, budgets} with "code" · `cfg_formats` [1] · `drv_caps` 1 · `catalog_hash` · `limits` {line, chunk, nodes, links, …} · `safe_mode` · `boot_note` · `control` |
 | `ping` | – | `{ms}` |
 | `sys.get` | – | Settings `{name, protect:{current_a, cells, cell_min_v, ntc_max_c}, power:{sleep_after_min}, ble:{mode}}` + chip info, flash/PSRAM size, reset reason, storage usage |
 | `sys.set` C | any subset of the settings | applied + stored |
@@ -1701,7 +1703,8 @@ stop, inhibit), `motor` (state change), `button` (`{btn, down, virtual}`), `grap
 | `xfer.drop` | `x` | Frees the buffer |
 
 A consuming command (`graph.load`, `cfg.write`, `drv.install`, `drv.check`, `drv.test`) verifies size and CRC first
-and frees the buffer. At most 2 buffers exist at a time (PSRAM, ≤ 64 kB each).
+and frees the buffer. At most 2 buffers exist at a time (PSRAM): an upload of at most 196 608 bytes (a code module;
+each consuming command checks its own cap), a document the device offers of at most 262 144 bytes.
 
 **Simulator only** (`caps` contains `sim`): `sim.get`, `sim.set {battery_v, ntc_c, motor: {tacho, inertia_s},
 fault: "overcurrent" | "rail_3v3" | null}`, `sim.device.add {driver, addr, mux_ch}`, `sim.device.remove`,

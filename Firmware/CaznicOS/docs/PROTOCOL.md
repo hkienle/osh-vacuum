@@ -92,13 +92,16 @@ fit are lost.
 | `invalid_graph` | Validation failed. `details` is the problem list (see CONFIG-FORMAT.md); `msg` is the first problem's text. |
 | `invalid_driver` | A driver file does not load. `details` is a list of `{rule: "driver", severity, path, col?, msg}`. For a code package also a module whose SHA-256 differs from `code.wasm_sha256` (path `/code/wasm_sha256`) or that the VM refuses (path `/code`, `msg` the reason, e.g. `start function not allowed`). |
 | `i2c` | A raw bus transaction failed. `details` is `{code: "nack" \| "bus" \| "timeout", addr: "0x44"}`. |
+| `bus` | A raw transfer on J40 failed: `spi.xfer`, or `uart.xfer` when the port fails (a device that does not answer in time is a result, not an error); `drv.test` of a UART driver when the J40 UART cannot be opened. `msg` names the cause. |
+| `timeout` | `spi.xfer` did not get the SPI bus or finish the transaction in time. |
 | `refused` | A safety or ownership rule: writing the INA237 (0x45) or the multiplexer, a raw `i2c.xfer`, `spi.xfer` or `uart.xfer` that sends while STOP or a protection fault is latched, `drv.test` of an actuator while actuators are held, deleting or re-keying `default`, removing a bundled driver. |
 | `storage` | File system error, store full (16 configurations, 48 drivers), not enough room for a code package ("Not enough storage: 213000 bytes needed, 180000 free"), or settings applied but not stored. |
 | `unsupported` | A code package on a firmware that has no VM and does not have the package compiled in (`drv.check`, `drv.test`, `drv.install`). |
 | `internal` | A bug or memory exhausted; also logged. |
 
-The codes `nack`, `bus`, `timeout`, `check`, `range`, `budget`, `trap` and `stopped` appear only inside node and
-driver error objects (`err.code` of `node` events, `graph.status`, `drv.test`), never as a top-level `err.code`.
+The codes `nack`, `check`, `range`, `budget`, `trap` and `stopped` appear only inside node and driver error objects
+(`err.code` of `node` events, `graph.status`, `drv.test`), never as a top-level `err.code`. `bus` and `timeout` appear
+there too, and as a top-level `err.code` only from `spi.xfer`, `uart.xfer` and `drv.test` (rows above).
 Code blocks (DRIVERS.md "Code") add `trap` (a crashed call) and `stopped` (three traps or exhausted budgets in a
 row), and use `budget` for a call over its instruction or import-time budget.
 
@@ -354,7 +357,7 @@ they do not know.
 | `button` | `btn`, `down`, `virtual` | A debounced press or release (`trig`, `plus`, `minus`, `boot`), physical or virtual. |
 | `graph.changed` | `g`, `by` | A new generation started. `by`: `load`, `param`, `activate`, `revert`, `save`, `rename`, `driver`, `hardware`, `boot`. Not sent to the link whose `graph.load` or `graph.param` caused it (its response carried `g`); for every other cause all links get it. If two changes are queued before the first is announced, the first is reported with `by: "load"` to all links. |
 | `sub.map` | `g`, `map` | See [Telemetry](#telemetry); only to subscribed links. |
-| `cfg.changed` | `what`, `id`, `reverted?: true` | `what`: `list` (stored set changed), `active` (active configuration changed), `reverted` (a preview was dropped after the app was gone), `values` (the set values of configuration `id` changed), `hardware` (the hardware profile changed; `id` is empty). |
+| `cfg.changed` | `what`, `id?`, `reverted?: true` | `what`: `list` (stored set changed), `active` (active configuration changed), `reverted` (a preview was dropped after the app was gone), `values` (the set values of configuration `id` changed), `hardware` (the hardware profile changed; no `id`). |
 | `catalog.changed` | `hash` | A driver was installed or removed. |
 | `session` | `what: "control_lost"` | Only to the link that lost control to another `hello`. |
 | `log` | `lvl`, `msg` | Every log line of level `error`, `warn` or `info`. |

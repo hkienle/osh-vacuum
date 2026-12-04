@@ -31,7 +31,7 @@ Contents: [Example](#example) · [Top level](#top-level) · [Nodes](#nodes) · [
     { "id": "idle", "type": "fallback", "params": { "value": 0 }, "ui": { "x": 560, "y": 260 } },
     { "id": "smooth", "type": "smooth", "params": { "time_ms": 200 }, "ui": { "x": 780, "y": 260 } },
     { "id": "motor", "type": "motor", "ui": { "x": 1020, "y": 60 } },
-    { "id": "leds", "type": "led_strip", "params": { "count": 10 }, "ui": { "x": 1020, "y": 320 } }
+    { "id": "leds", "type": "led_strip", "ui": { "x": 1020, "y": 320 } }
   ],
   "links": [
     ["trig.pressed", "run.trigger"],
@@ -50,8 +50,9 @@ Contents: [Example](#example) · [Top level](#top-level) · [Nodes](#nodes) · [
 }
 ```
 
-`laser` claims the resource `i2c:-1:0x29` (main bus segment), `leds` claims `led:0+10`, `motor` claims `motor` and
-`trig` claims `btn:trig`. The sensor output is invalid when nothing is in range; `fallback` then supplies 0.
+`laser` claims the resource `i2c:-1:0x29` (main bus segment), `leds` claims `led:0+10` (the LED count is a hardware
+value, 10 by default, see [Hardware values](#hardware-values)), `motor` claims `motor` and `trig` claims `btn:trig`.
+The sensor output is invalid when nothing is in range; `fallback` then supplies 0.
 
 ## Top level
 
@@ -86,7 +87,7 @@ most 32 768 bytes. Any other key is ignored and kept (see [Compatibility](#compa
 
 | Key | Required | Content |
 |---|---|---|
-| `id` | yes | `[a-z][a-z0-9_]{0,15}`, unique in the document. Links and settings refer to it. |
+| `id` | yes | `[a-z][a-z0-9_]{0,15}`, unique in the document; `system` is reserved for the board itself. Links and settings refer to it. |
 | `type` | yes | A native node type (`levels`, `motor`, …) or `drv:<driver id>`. Must exist in the device's catalog. |
 | `params` | | Object of parameter values. Only values that differ from the default need to be written; a missing parameter takes its default. An unknown parameter name is an error. |
 | `ui` | | Editor layout (`x`, `y`, `label`); ignored by the firmware, kept in the document. |
@@ -112,14 +113,20 @@ A node of type `drv:<id>` is an instance of the driver `<id>` (bundled with the 
 
 | Parameter | Type | Default | Content |
 |---|---|---|---|
-| `addr` | `addr` | the driver's first address | I2C address, one of the driver's `i2c.addr` list. Changing it rebuilds the graph. |
-| `mux_ch` | `enum` | -1 | Multiplexer channel 0–3, or -1 for the main segment. Needs `i2c.mux` (rule `i2c_mux`). Rebuilds. |
+| `addr` | `addr` | the driver's first address | I2C drivers: the address, one of the driver's `i2c.addr` list. Changing it rebuilds the graph. |
+| `mux_ch` | `enum` | -1 | I2C drivers: multiplexer channel 0–3, or -1 for the main segment. Needs `i2c.mux` (rule `i2c_mux`). Rebuilds. |
+| `cs` | `enum` | the driver's `spi.cs` | SPI drivers without a D/C line: the chip select, `"io10"` or `"io2"`. Rebuilds. |
+| `screen1`…`screen4` | `enum` | `"lines"`, then `"none"` | Displays only: what each screen shows (DRIVERS.md "Displays"). |
+| `labels1`…`labels4` · `icon1`…`icon4` | `text` · `enum` | `""` · `"warning"` | Displays only: a screen's labels, and its icon. |
+| `decimals` | `enum` | -1 | Displays only: numbers with 0–3 decimals, or -1 as wired. |
 | `text_size` | `enum` | 1 | Displays only: 1 small, 2 large. |
 
-A driver node claims the resource `i2c:<mux_ch>:<addr>`, for example `i2c:-1:0x44` on the main segment or
+An I2C driver node claims the resource `i2c:<mux_ch>:<addr>`, for example `i2c:-1:0x44` on the main segment or
 `i2c:2:0x44` behind channel 2, and the same for each `aux` address of the driver. A device on the main segment is
 visible behind every channel, so a main-segment claim conflicts with the same address on any channel. 0x45 (the
-on-board INA237) and the multiplexer address can never be claimed. A configuration has at most 8 driver nodes.
+on-board INA237) and the multiplexer address can never be claimed. A J40 driver node claims its chip select
+(`spi:cs:io10` or `spi:cs:io2`) or the UART (`uart:j40`), and `pin:io2` when IO2 is a display's D/C line or the RS-485
+direction. A configuration has at most 8 driver nodes (devices on Qwiic and J40 and code blocks together).
 
 ## Links
 
@@ -193,8 +200,8 @@ response lists at most 32 entries.
 
 | Rule | Severity | Raised when |
 |---|---|---|
-| `format` | error | Not JSON or not an object; larger than 32 768 bytes; `caznic` is not 1; `id`, `name` or `note` invalid; `i2c` not an object, `speed` out of range, `mux` not 0x70–0x77 or null; `nodes` / `links` / `settings` not lists; a node id invalid or duplicate; a node without `type`; `params` not an object; a setting without `node` or `param`; `menu` neither `false` nor an object with a string `display`. |
-| `limits` | error | More than 64 nodes, 160 links, 32 settings or 8 driver nodes; LED pixels beyond 256 (highest `first + count`). |
+| `format` | error | Not JSON or not an object; larger than 32 768 bytes; `caznic` is not 1; `id`, `name` or `note` invalid; `i2c` not an object, `speed` out of range, `mux` not 0x70–0x77 or null; `nodes` / `links` / `settings` not lists; a node id invalid, `system` or duplicate; a node without `type`; `params` not an object; a setting without `node` or `param`; `menu` neither `false` nor an object with a string `display`. |
+| `limits` | error | More than 64 nodes, 160 links, 32 settings or 8 driver nodes; LED pixels beyond 256 (highest `first + count`); more than 6 code blocks or 4 different code packages; a package that runs natively used twice. |
 | `unknown_type` | error | The type is not in the catalog; for `drv:*` the driver is not installed. |
 | `param` | error | An unknown parameter name, or a value of the wrong type, out of range, not an option or too long. |
 | `expr` | error | An expression parameter does not compile (unknown identifier, syntax). |
@@ -220,7 +227,10 @@ Resources and their conflicts:
 | `motor`, `brush`, `statled`, `battery`, `ntc` | `motor`, `brush`, `status_led`, `battery`, `ntc` | the same name (one node each) |
 | `btn:<button>` | `button` | the same button |
 | `led:<first>+<count>` | `led_strip` | an overlapping pixel range |
-| `i2c:<mux_ch>:<addr>` | driver nodes | the same address on the same channel, or on any channel when one side is the main segment (-1) |
+| `i2c:<mux_ch>:<addr>` | I2C driver nodes | the same address on the same channel, or on any channel when one side is the main segment (-1) |
+| `spi:cs:io10` · `spi:cs:io2` | SPI driver nodes | the same chip select; `spi:cs:io2` also conflicts with `pin:io2` |
+| `uart:j40` | UART driver nodes | the same name (one UART module) |
+| `pin:io2` | SPI displays (D/C), RS-485 UART drivers | `pin:io2` or `spi:cs:io2` |
 
 ## Limits
 
@@ -229,9 +239,10 @@ Resources and their conflicts:
 | Document | 32 768 bytes |
 | Nodes · links · settings | 64 · 160 · 32 |
 | Driver nodes | 8 |
+| Code blocks · different code packages | 6 · 4 |
 | LED pixels | 256 |
 | Configuration id · name · note | 32 · 40 · 200 characters |
-| Node, port and parameter ids | 16 characters, `[a-z][a-z0-9_]*` |
+| Node, port and parameter ids | 16 characters, `[a-z][a-z0-9_]*`; no node is called `system` |
 | Node type | 31 characters |
 | Text parameter · expression | 32 · 160 characters |
 | `num_list` | 1–8 numbers |
@@ -253,7 +264,7 @@ Resources and their conflicts:
 
 | Path | Content |
 |---|---|
-| `/cfg/<id>.json` | A stored configuration. `cfg.write` stores the uploaded text as it is; `cfg.save` and `cfg.rename` store the device's compact print of the document (whitespace is not kept). |
+| `/cfg/<id>.json` | A stored configuration. `cfg.write` stores the uploaded text as it is, unless it carried hardware values that leave the document (see [Hardware values](#hardware-values)): then it stores the device's compact print of what is left. `cfg.save` and `cfg.rename` store the device's compact print of the document (whitespace is not kept). |
 | `/cfg/active` | The id of the active configuration, as plain text. |
 
 - At most 16 configurations are stored (`storage` error beyond that).
