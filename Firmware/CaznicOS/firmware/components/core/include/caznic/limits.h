@@ -30,6 +30,12 @@ enum {
   kMaxInstalledDrivers = 48,    // drivers stored in /drv
   kMaxCatalogTypes     = 128,   // node types in the catalog (native + bundled + installed)
 
+  // Code blocks (M23 contract §2.8, §2.11)
+  kMaxWasmBytes    = 196608,  // one module (kVmWasmMax)
+  kMaxCodeNodes    = 6,       // code blocks per configuration (they count as driver nodes too)
+  kMaxCodePackages = 4,       // different code packages per configuration
+  kCodeInstallSlack = 8192,   // drv.install keeps this much storage free beyond the module and its manifest
+
   // Timing (PLAN §3.4)
   kTickMs          = 10,    // graph tick period (100 Hz)
   kSenseStepMs     = 10,    // current sense step (the INA237 itself is read every kBatteryPeriodMs)
@@ -41,7 +47,7 @@ enum {
   kLineMax         = 2048,  // maximum line length including the newline
   kXferChunk       = 1024,  // payload bytes per xfer.data / xfer.read chunk
   kXferSlots       = 2,     // staged transfer buffers
-  kXferUploadMax   = 65536, // largest document the app may stage
+  kXferUploadMax   = 196608,// largest upload the app may stage (a code module; each consumer keeps its own cap)
   kXferDownloadMax = 262144,// largest document the device may offer (catalog)
   kXferTtlMs       = 30000, // a staged buffer lives this long after the last access
   kMaxInFlight     = 4,     // requests in flight per link

@@ -45,6 +45,7 @@ typedef struct {
   // J40 (SPI and the J40 UART)
   uint32_t       spiXfers;               // halSpiXfer calls
   uint32_t       spiReleases;            // halSpiRelease calls
+  bool           spiCsKept;              // a halSpiXferEx with keepCs left the chip select low
   bool           j40UartOpen;            // halUartOpen took the J40 pads (the console is off them)
   hal_uart_cfg_t j40Uart;                // its settings
   uint32_t       j40UartOpens;           // halUartOpen calls

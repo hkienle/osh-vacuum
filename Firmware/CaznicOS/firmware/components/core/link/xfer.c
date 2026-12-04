@@ -9,7 +9,9 @@
 #include "base/codec.h"
 #include "base/mem.h"
 #include "caznic/limits.h"
+#include "driver/drv_registry.h"
 #include "hal/hal.h"
+#include "services/storage.h"
 
 typedef struct {
   uint32_t x;  // handle, 0 = free
@@ -24,6 +26,14 @@ typedef struct {
 
 static slot_t   m_slots[kXferSlots];
 static uint32_t m_nextX = 1;
+
+// The last module a command consumed (one entry, PSRAM): a repeated drv.test of the same module skips the upload.
+static struct {
+  uint8_t * buf;
+  size_t    len;
+  uint32_t  crc;
+  char      sha256[kSha256Hex + 1];
+} m_cache;
 
 static void freeSlot( slot_t * t_s ) {
 
@@ -42,6 +52,66 @@ void xferShutdown( void ) {
 
     freeSlot( &m_slots[k] );
   }
+  memFree( m_cache.buf );
+  memset( &m_cache, 0, sizeof m_cache );
+}
+
+void xferCacheKeep( const uint8_t * t_buf, size_t t_len ) {
+
+  uint8_t * copy = memAlloc( t_len + 1, MEM_BIG );
+  memFree( m_cache.buf );
+  memset( &m_cache, 0, sizeof m_cache );
+  if ( copy ) {
+
+    memcpy( copy, t_buf, t_len );
+    m_cache.buf = copy;
+    m_cache.len = t_len;
+    m_cache.crc = codecCrc32( 0, t_buf, t_len );
+    codecSha256Hex( t_buf, t_len, m_cache.sha256 );
+  }
+}
+
+// An installed module with this hash, size and CRC read into t_buf (t_size bytes).
+static bool fromInstalled( const char * t_sha, size_t t_size, uint32_t t_crc, char * t_buf ) {
+
+  for ( size_t k = 0; k < drvRegistryCount(); ++k ) {
+
+    const drv_record_t * r = drvRegistryAt( k );
+    const drv_model_t *  m = r->code == DRV_CODE_WASM ? drvRegistryModel( r->id ) : NULL;
+    uint8_t *            file = NULL;
+    size_t               len  = 0;
+    if ( !m || r->bytes != t_size || 0 != strcmp( m->sha256, t_sha ) ||
+         ERR_OK != storageReadBin( kStorageDrvDir, r->id, ".wasm", t_size, &file, &len ) ) {
+
+      continue;
+    }
+    bool same = len == t_size && codecCrc32( 0, file, len ) == t_crc;
+    if ( same ) {
+
+      memcpy( t_buf, file, len );
+    }
+    memFree( file );
+    if ( same ) {
+
+      return true;
+    }
+  }
+  return false;
+}
+
+// Fills a new upload slot from a source that holds the same bytes; the hash alone is not trusted: size and CRC too.
+static bool fillHave( slot_t * t_s, const char * t_sha ) {
+
+  if ( m_cache.buf && 0 == strcmp( m_cache.sha256, t_sha ) && m_cache.len == t_s->size && m_cache.crc == t_s->crc ) {
+
+    memcpy( t_s->buf, m_cache.buf, m_cache.len );
+  }
+  else if ( !fromInstalled( t_sha, t_s->size, t_s->crc, t_s->buf ) ) {
+
+    return false;
+  }
+  t_s->filled = t_s->size;
+  return true;
 }
 
 // A free slot, or one made free by evicting a download. NULL when only unfinished uploads remain.
@@ -104,6 +174,20 @@ err_t xferPut( size_t t_size, uint32_t t_crc, uint32_t * t_x ) {
   return ERR_OK;
 }
 
+err_t xferPutHave( size_t t_size, uint32_t t_crc, const char * t_sha256, uint32_t * t_x, bool * t_have ) {
+
+  err_t err = xferPut( t_size, t_crc, t_x );
+  *t_have   = false;
+  for ( int k = 0; ERR_OK == err && t_sha256 && k < kXferSlots; ++k ) {
+
+    if ( m_slots[k].x == *t_x ) {
+
+      *t_have = fillHave( &m_slots[k], t_sha256 );
+    }
+  }
+  return err;
+}
+
 err_t xferData( uint32_t t_x, size_t t_off, const char * t_b64, size_t * t_next ) {
 
   err_t    err = ERR_OK;
@@ -146,6 +230,18 @@ err_t xferTake( uint32_t t_x, char ** t_text, size_t * t_len ) {
   }
   freeSlot( s );  // a damaged upload is gone too: the app sends it again
   return good ? ERR_OK : ERR_CRC;
+}
+
+err_t xferTakeMax( uint32_t t_x, size_t t_max, char ** t_text, size_t * t_len ) {
+
+  err_t    err = ERR_OK;
+  slot_t * s   = findSlot( t_x, &err );
+  if ( s && s->upload && s->size > t_max ) {
+
+    freeSlot( s );  // as a damaged upload: gone, the command says why
+    return ERR_TOO_LARGE;
+  }
+  return xferTake( t_x, t_text, t_len );
 }
 
 err_t xferOffer( char * t_text, size_t t_len, uint32_t * t_x, uint32_t * t_crc ) {
@@ -208,7 +304,12 @@ void xferStep( void ) {
 
 bool xferHandleArg( const cJSON * t_args, uint32_t * t_x ) {
 
-  const cJSON * x = cJSON_GetObjectItemCaseSensitive( t_args, "x" );
+  return xferHandleValue( cJSON_GetObjectItemCaseSensitive( t_args, "x" ), t_x );
+}
+
+bool xferHandleValue( const cJSON * t_v, uint32_t * t_x ) {
+
+  const cJSON * x = t_v;
   char *        end;
   if ( cJSON_IsNumber( x ) && x->valuedouble >= 1 && x->valuedouble <= 4294967295.0 ) {
 

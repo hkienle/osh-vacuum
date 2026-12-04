@@ -285,6 +285,82 @@ err_t storageList( const char * t_dir, void ( *t_fn )( void * t_ctx, const char 
   return halFsList( t_dir, listOne, &c );
 }
 
+// ---------------------------------------------------------------- binary files
+
+static bool makeBinPath( const char * t_dir, const char * t_id, const char * t_ext, char * t_out ) {
+
+  return snprintf( t_out, kPathMax, "%s/%s%s", t_dir, t_id, t_ext ) < kPathMax && t_id[0] && !strchr( t_id, '/' );
+}
+
+err_t storageReadBin( const char * t_dir, const char * t_id, const char * t_ext, size_t t_max, uint8_t ** t_buf,
+                      size_t * t_len ) {
+
+  char path[kPathMax];
+  *t_buf = NULL;
+  *t_len = 0;
+  if ( !makeBinPath( t_dir, t_id, t_ext, path ) ) {
+
+    return ERR_BAD_ARGS;
+  }
+  uint8_t * buf = memAlloc( t_max ? t_max : 1, MEM_BIG );
+  if ( !buf ) {
+
+    return ERR_NO_MEMORY;
+  }
+  size_t n   = 0;
+  err_t  err = halFsRead( path, buf, t_max, &n );
+  if ( ERR_OK != err ) {
+
+    memFree( buf );
+    return err;
+  }
+  *t_buf = buf;
+  *t_len = n;
+  return ERR_OK;
+}
+
+err_t storageWriteBin( const char * t_dir, const char * t_id, const char * t_ext, const uint8_t * t_buf, size_t t_len ) {
+
+  char path[kPathMax];
+  return makeBinPath( t_dir, t_id, t_ext, path ) ? halFsWrite( path, t_buf, t_len ) : ERR_BAD_ARGS;
+}
+
+err_t storageRemoveBin( const char * t_dir, const char * t_id, const char * t_ext ) {
+
+  char path[kPathMax];
+  return makeBinPath( t_dir, t_id, t_ext, path ) ? halFsRemove( path ) : ERR_BAD_ARGS;
+}
+
+typedef struct {
+  const char * name;
+  size_t       size;
+  bool         found;
+} size_ctx_t;
+
+static void sizeOne( void * t_ctx, const char * t_name, size_t t_size ) {
+
+  size_ctx_t * c = t_ctx;
+  if ( 0 == strcmp( t_name, c->name ) ) {
+
+    c->size  = t_size;
+    c->found = true;
+  }
+}
+
+err_t storageSizeBin( const char * t_dir, const char * t_id, const char * t_ext, size_t * t_size ) {
+
+  char name[kPathMax];
+  *t_size = 0;
+  if ( snprintf( name, sizeof name, "%s%s", t_id, t_ext ) >= (int)sizeof name || !t_id[0] || strchr( t_id, '/' ) ) {
+
+    return ERR_BAD_ARGS;
+  }
+  size_ctx_t c   = { name, 0, false };
+  err_t      err = halFsList( t_dir, sizeOne, &c );
+  *t_size        = c.size;
+  return ERR_OK != err ? err : c.found ? ERR_OK : ERR_NOT_FOUND;
+}
+
 err_t storageActiveGet( char * t_id, size_t t_size ) {
 
   char   buf[48];

@@ -38,6 +38,12 @@ if(ESP_PLATFORM)
   # one of those snprintf calls (clang on the host does not have this warning).
   target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wextra -Werror -Wno-format-truncation)
   target_compile_definitions(${COMPONENT_LIB} PUBLIC CJSON_NESTING_LIMIT=${CAZNIC_JSON_DEPTH})
+  # Bundled code packages with code.native (M23): compiled into the image, plus the table drv_native.c reads.
+  # (The host build calls this from sim/CMakeLists.txt.)
+  if(NOT CMAKE_BUILD_EARLY_EXPANSION)
+    include("${CMAKE_CURRENT_LIST_DIR}/driver/native_packages.cmake")
+    caznic_native_packages(${COMPONENT_LIB})
+  endif()
 else()
   add_library(caznic_cjson STATIC ${CAZNIC_CJSON_SOURCES})
   target_include_directories(caznic_cjson PUBLIC "${CMAKE_CURRENT_LIST_DIR}/third_party/cjson")

@@ -5,6 +5,7 @@
 
 #include "base/json.h"
 #include "base/mem.h"
+#include "driver/drv_code.h"
 #include "graph/runtime.h"
 #include "link/cmds.h"
 #include "link/configs.h"
@@ -139,6 +140,14 @@ static cJSON * nodeStatus( const node_ctx_t * t_n ) {
   if ( t_n->periodMs ) {
 
     cJSON_AddNumberToObject( item, "period_ms", t_n->periodMs );
+  }
+  drv_code_stats_t st;
+  if ( drvCodeStats( t_n, &st ) ) {  // a code block: what its polls and writes cost over the last 10 s (M23)
+
+    cJSON * code = cJSON_AddObjectToObject( item, "code" );
+    cJSON_AddNumberToObject( code, "insns", st.insns );
+    cJSON_AddNumberToObject( code, "host_ms", st.hostMs );
+    cJSON_AddStringToObject( code, "backend", DRV_CODE_NATIVE == st.backend ? "native" : "wasm" );
   }
   cJSON * res = cJSON_AddArrayToObject( item, "resources" );
   for ( uint8_t k = 0; k < t_n->resCount; ++k ) {

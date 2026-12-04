@@ -7,8 +7,8 @@
 #include "base/err.h"
 #include "graph/node.h"
 
-// The eight palette categories, in palette order (PLAN §4.5).
-enum { kCategoryCount = 8 };
+// The nine palette categories, in palette order (PLAN §4.5; "custom": code logic blocks, M23 contract §2.9).
+enum { kCategoryCount = 9 };
 extern const char * const g_nodeCategories[kCategoryCount];
 
 // True if t_unit (UTF-8) is one of the units of PLAN §4.2, or empty.

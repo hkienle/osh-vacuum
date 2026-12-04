@@ -95,7 +95,7 @@ static bool recoverIfStuck( err_t t_err ) {
 
 err_t i2cbusXfer( int t_muxCh, uint8_t t_addr, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn ) {
 
-  if ( t_muxCh >= kI2cMuxChans || ( t_muxCh >= 0 && segmentMux() < 0 ) || t_wn > kI2cXferMax || t_rn > kI2cXferMax ) {
+  if ( t_muxCh >= kI2cMuxChans || ( t_muxCh >= 0 && segmentMux() < 0 ) || t_wn > kI2cXferBig || t_rn > kI2cXferBig ) {
 
     return ERR_BAD_ARGS;
   }

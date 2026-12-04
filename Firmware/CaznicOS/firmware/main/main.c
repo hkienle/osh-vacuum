@@ -45,6 +45,7 @@ static void platformDescribe( core_platform_t * t_platform, char * t_build, size
     .build     = t_build,
     .board     = kBoard,
     .sim       = false,
+    .vmTask    = true,  // the drvvm task runs the code-block jobs (tasks.c)
   };
   assetsFill( t_platform );
 }

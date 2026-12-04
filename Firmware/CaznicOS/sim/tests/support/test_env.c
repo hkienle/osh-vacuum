@@ -13,6 +13,7 @@
 #include "base/log.h"
 #include "base/mem.h"
 #include "hal_host.h"
+#include "vm/drvvm.h"
 
 void testEnvBase( void ) {
 
@@ -74,6 +75,45 @@ char * testDriverAs( const char * t_relPath, const char * t_version, char * t_wa
     *t_len = len;
   }
   return out;
+}
+
+bool testCodeReady( const char * t_what ) {
+
+  char         missing[512] = "";
+  char         path[1024];
+  const char * at = t_what ? t_what : "";
+  if ( !vmAvailable() ) {
+
+    snprintf( missing, sizeof missing, "no VM in this build" );
+  }
+  while ( !missing[0] && *at ) {
+
+    size_t n = strcspn( at, " " );
+    snprintf( path, sizeof path, "%s/%.*s", CAZNIC_ROOT, (int)n, at );
+    FILE * f = n ? fopen( path, "rb" ) : NULL;
+    if ( n && !f ) {
+
+      snprintf( missing, sizeof missing, "missing %.*s", (int)n, at );
+    }
+    if ( f ) {
+
+      fclose( f );
+    }
+    at += n + ( at[n] ? 1 : 0 );
+  }
+  if ( !missing[0] ) {
+
+    return true;
+  }
+  const char * require = getenv( "CAZNIC_REQUIRE_CODE" );
+  char         msg[600];
+  snprintf( msg, sizeof msg, "needs wasm: %s", missing );
+  if ( require && 0 == strcmp( require, "1" ) ) {
+
+    TEST_FAIL_MESSAGE( msg );
+  }
+  TEST_IGNORE_MESSAGE( msg );
+  return false;
 }
 
 const char * testScratchDir( const char * t_name ) {

@@ -10,7 +10,9 @@
 #include "base/log.h"
 #include "base/mem.h"
 #include "caznic/limits.h"
+#include "driver/drv_code.h"
 #include "driver/drv_registry.h"
+#include "driver/drv_work.h"
 #include "graph/catalog.h"
 #include "graph/iosched.h"
 #include "graph/layers.h"
@@ -28,6 +30,7 @@
 #include "services/brush.h"
 #include "services/buttons.h"
 #include "services/i2cbus.h"
+#include "services/kvstore.h"
 #include "services/spibus.h"
 #include "services/uartport.h"
 #include "services/leds.h"
@@ -37,8 +40,9 @@
 #include "services/safety.h"
 #include "services/statled.h"
 #include "services/storage.h"
+#include "vm/drvvm.h"
 
-enum { kBootProblems = 8 };
+enum { kBootProblems = 8, kOrphansMax = 8 };
 
 static uint32_t m_busRailGen;  // 3V3_EXT generation the I2C devices were set up for
 
@@ -109,8 +113,42 @@ static void installStored( void * t_ctx, const char * t_id, size_t t_size ) {
   }
 }
 
-// Native node types, bundled drivers, then the installed ones (not in safe mode). A driver that fails to load is
-// skipped and logged (PLAN §3.7 step 7).
+typedef struct {
+  char ids[kOrphansMax][kDrvIdMax + 1];
+  int  count;
+} orphans_t;
+
+static void noteModule( void * t_ctx, const char * t_name, size_t t_size ) {
+
+  orphans_t * o = t_ctx;
+  size_t      n = strlen( t_name );
+  (void)t_size;
+  if ( o->count < kOrphansMax && n > 5 && n - 5 <= kDrvIdMax && 0 == strcmp( t_name + n - 5, ".wasm" ) ) {
+
+    memcpy( o->ids[o->count], t_name, n - 5 );
+    o->ids[o->count++][n - 5] = 0;
+  }
+}
+
+// A module without its manifest (drv.install writes the module first, drv.remove deletes it last) is deleted at boot
+// (M23 contract §2.11). The names are collected first: no file is removed while the directory is being listed.
+static void dropOrphanModules( void ) {
+
+  orphans_t o = { .count = 0 };
+  size_t    n = 0;
+  halFsList( kStorageDrvDir, noteModule, &o );
+  for ( int k = 0; k < o.count; ++k ) {
+
+    if ( ERR_NOT_FOUND == storageSizeBin( kStorageDrvDir, o.ids[k], ".json", &n ) ) {
+
+      logWrite( HAL_LOG_WARN, "Boot: module %s.wasm without its manifest deleted", o.ids[k] );
+      storageRemoveBin( kStorageDrvDir, o.ids[k], ".wasm" );
+    }
+  }
+}
+
+// Native node types, bundled drivers and code packages, then the installed ones (not in safe mode). A driver that
+// fails to load is skipped and logged (PLAN §3.7 step 7).
 static void initCatalog( bool t_safeMode ) {
 
   problem_t  items[kBootProblems];
@@ -121,11 +159,24 @@ static void initCatalog( bool t_safeMode ) {
   nodesRegister( &problems );
   drvRegistryInit();
   drvRegistryLoadBundled( p->drivers, p->driverCount, &problems );
+  drvRegistryLoadNative( &problems );
   logProblems( "Boot", &problems );
+  dropOrphanModules();
   if ( !t_safeMode ) {
 
     storageList( kStorageDrvDir, installStored, NULL );
   }
+}
+
+// Code blocks (M23): the VM, the work queue, the pool of instances and the stores of the packages. Jobs run inline
+// during the boot (installed packages are checked before any task runs); coreInit switches to the drvvm task's queue
+// at its end.
+static void initCode( void ) {
+
+  vmInit();
+  drvWorkInit( false, false );
+  drvCodeInit();
+  kvstoreInit();
 }
 
 // The link layer: frames, transfers, sessions, telemetry, stored configurations.
@@ -152,6 +203,7 @@ err_t coreInit( const core_platform_t * t_platform ) {
   deviceSetSafeMode( safe );
   initServices();
   deviceLoadSettings();
+  initCode();
   initCatalog( safe );
   initLink();
   runtimeInit();
@@ -167,6 +219,7 @@ err_t coreInit( const core_platform_t * t_platform ) {
     buttonsWake( btn );  // the press that woke the device counts (PLAN §3.7 step 10)
   }
   safetyBootDone();
+  drvWorkInit( t_platform->vmTask, t_platform->vmTask );  // from now on the drvvm task runs the jobs (device)
   menuSetFirmware( t_platform->fwVersion );
   logWrite( HAL_LOG_INFO, "CaznicOS %s started%s", t_platform->fwVersion ? t_platform->fwVersion : "", safe ? " in safe mode" : "" );
   return ERR_OK;
@@ -179,6 +232,11 @@ void coreShutdown( void ) {
   frameShutdown();
   runtimeShutdown();
   layersShutdown();
+  drvWorkInit( false, false );  // queued jobs are dropped: drvCodeReset frees what they would have freed
+  drvCodeReset();               // after the graphs: their nodes no longer hold pool entries
+  kvstoreFlush();
+  kvstoreInit();
+  vmShutdown();
   catalogShutdown();
   drvRegistryInit();
   motorInit();
@@ -213,6 +271,8 @@ static void checkBusPower( void ) {
 
 void senseStep( void ) { batteryStep(); }
 
+void drvvmStep( void ) { drvWorkStep(); }
+
 void ioStep( void ) {
 
   checkBusPower();
@@ -228,6 +288,7 @@ void linkStep( void ) {
   configsStep();
   telemetryStep();
   xferStep();
+  kvstoreStep( halNowUs() );
   runtimeCollect();
   frameFlush();
   deviceStep( frameIdle() );

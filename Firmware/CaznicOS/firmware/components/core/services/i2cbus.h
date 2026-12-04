@@ -14,7 +14,8 @@ enum {
   kI2cMuxChans = 4,     // PCA9546
   kI2cMuxFirst = 0x70,  // addresses a PCA9546 can have (A0–A2)
   kI2cMuxLast  = 0x77,
-  kI2cXferMax  = 64,    // bytes per write or read of one transaction
+  kI2cXferMax  = 64,    // bytes per write or read of one transaction of declarative drivers and i2c.xfer
+  kI2cXferBig  = 256,   // bytes per write or read of one transaction of code blocks (CZ_XFER_MAX)
   kI2cInaAddr  = 0x45,  // the on-board INA237 current sensor (never a driver's address)
 };
 
@@ -35,6 +36,7 @@ int  i2cbusMux( void );  // -1 when the configuration has none
 // t_muxCh 0–3 is a multiplexer channel (ERR_BAD_ARGS without a multiplexer), -1 = the main segment. With a
 // multiplexer the segment is selected before every transaction (main segment = all channels off; a select that fails
 // fails the transaction, except a NACK of the main-segment select: no multiplexer answering means no channel is on).
+// Each direction carries at most kI2cXferBig bytes (callers keep their own, smaller caps).
 // Returns ERR_OK, ERR_NACK, ERR_BUS, ERR_TIMEOUT or ERR_BAD_ARGS. Errors count towards i2cbusErrors(). After ERR_BUS
 // or ERR_TIMEOUT with SDA or SCL held low the bus is recovered as by i2cbusRecover() (at most once per second).
 err_t i2cbusXfer( int t_muxCh, uint8_t t_addr, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn );

@@ -118,6 +118,9 @@ static void carry( node_ctx_t * t_old, node_ctx_t * t_new ) {
   t_new->ioLastWriteMs = t_old->ioLastWriteMs;
   t_new->ioWritePending = t_old->ioWritePending;
   t_new->ioRestart    = t_old->ioRestart;
+  t_new->ioBusy       = t_old->ioBusy;   // a code block's pending job (its pool entry is in the state)
+  t_new->ioClaim      = t_old->ioClaim;
+  // ioOff and ioTraps are not carried: a new configuration gives a stopped code block another chance (§2.10)
   t_old->carried      = true;
   t_new->carried      = true;
   for ( uint8_t k = 0; k < t_new->desc->paramCount; ++k ) {  // changed live parameters: tell the node

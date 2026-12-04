@@ -1,0 +1,25 @@
+{
+  "$schema": "../../../../schema/package-1.schema.json",
+  "driver": 1, "id": "t_sum", "version": "1.0.0",
+  "name": "Test sum", "summary": "Adds two inputs and counts its polls (test fixture)",
+  "bus": "none", "category": "logic", "period_ms": 20,
+  "inputs": [
+    { "id": "a", "name": "A", "type": "num", "default": 0 },
+    { "id": "b", "name": "B", "type": "num", "default": 0 }
+  ],
+  "outputs": [
+    { "id": "sum", "name": "Sum", "type": "num" },
+    { "id": "polls", "name": "Polls", "type": "num" }
+  ],
+  "safe": { "a": 0 },
+  "code": { "abi": 1, "wasm_sha256": "f72896fd7305c01eaf09f4b17197fd041cb1f084723576513ebdddf1dff9aa7a" },
+  "tests": [
+    { "name": "adds and counts",
+      "steps": [
+        { "inputs": { "a": 1, "b": 2 }, "after_ms": 20, "expect": { "sum": 3, "polls": 1 } },
+        { "inputs": { "b": 5 }, "after_ms": 40, "expect": { "sum": 6, "polls": 3 } },
+        { "inputs": { "a": null }, "after_ms": 20, "expect": { "sum": 5, "polls": 4 } },
+        { "after_ms": 0, "expect": { "sum": [5, 0.001], "polls": 4 } }
+      ] }
+  ]
+}

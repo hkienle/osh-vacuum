@@ -24,6 +24,10 @@ typedef struct {
   const cJSON * inputs;  // object or NULL
   int           polls;   // 1…kDrvTestPollsMax
   bool          trace;
+  // code packages (M23 contract §2.8)
+  const uint8_t * wasm;     // the uploaded module; NULL: /drv/<id>.wasm (or the compiled-in package)
+  size_t          wasmLen;
+  uint8_t         backend;  // drv_backend_t; DRV_CODE_NONE: the model's (drvCodeVecBackend)
 } drv_test_args_t;
 
 // Runs the test and fills t_r with {detect, init: {ok, err?}, polls: [{outputs, ms}], trace: [...]}. detect is null
@@ -31,4 +35,7 @@ typedef struct {
 // and x? on SPI, tx?, rx? or flush on UART, and bytes when the data is longer than the 64 bytes shown. The deinit
 // sequence runs at the end (not traced). A UART driver opens the J40 UART for the run and closes it after. ERR_BAD_ARGS (t_msg: params or inputs) or ERR_NO_MEMORY; a failing device is
 // a result, not an error. Blocks the calling task for the duration (io-style waits).
+// Code packages run the same phases with their functions (detect and write when exported, drv_stop instead of
+// deinit) in one drv_work job, on a scratch store, and add code: {backend, use: {fn: {insns, host_ms}}, log: [≤16],
+// log_dropped}. Code logic has no bus: its trace stays empty and its polls are spaced by period_ms (capped).
 err_t drvTestRun( const drv_model_t * t_m, const drv_test_args_t * t_args, cJSON * t_r, char * t_msg, size_t t_size );

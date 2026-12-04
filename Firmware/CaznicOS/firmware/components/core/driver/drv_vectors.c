@@ -10,17 +10,10 @@
 #include "base/json.h"
 #include "base/mem.h"
 #include "driver/drv_bench.h"
+#include "driver/drv_codevec.h"
 #include "services/i2cbus.h"
 
-typedef struct {
-  const cJSON * last;      // line taken last
-  const cJSON * next;      // next transcript line
-  int           line;      // 1-based number of the next line
-  const char *  phase;
-  uint8_t       mainAddr;
-  bool          failed;
-  char          msg[128];
-} script_t;
+typedef drv_script_t script_t;
 
 // Transcript lines: I2C "w 00 4D", "w@0C 10", "r 66 66 93", "r@0C 01"; SPI "w …" (no D/C line), "c …" / "d …" (D/C low / high),
 // "x …" (full duplex, followed by the "r" line clocked in), "r …"; UART "tx …", "rx …" (what the device sends).
@@ -28,7 +21,7 @@ typedef enum { LINE_W = 0, LINE_R, LINE_C, LINE_D, LINE_X, LINE_TX, LINE_RX } li
 
 static const char * const kLineNames[] = { "w", "r", "c", "d", "x", "tx", "rx" };
 
-enum { kScriptLineMax = 128 };
+enum { kScriptLineMax = 256 };  // a code block moves up to CZ_XFER_MAX bytes per direction
 
 typedef struct {
   uint8_t kind;  // line_kind_t
@@ -234,6 +227,45 @@ static err_t scriptIo( drv_bus_t * t_bus, drv_io_t * t_io ) {
   return !rn || takeRead( s, -1, t_io->r, rn ) ? ERR_OK : ERR_BUS;
 }
 
+// cz_uart_available: the length of the next line if it is "rx", without taking it.
+static size_t scriptAvailable( drv_bus_t * t_bus ) {
+
+  script_t * s = t_bus->ctx;
+  line_t     l;
+  if ( !s->next || !cJSON_IsString( s->next ) || !parseLine( s->next->valuestring, &l ) ) {
+
+    return 0;
+  }
+  return LINE_RX == l.kind ? l.n : 0;
+}
+
+void drvScriptBus( drv_script_t * t_s, drv_bus_t * t_bus, const cJSON * t_lines, const char * t_phase, uint8_t t_addr ) {
+
+  *t_s   = ( drv_script_t ){ .next = t_lines ? t_lines->child : NULL, .line = 1, .phase = t_phase, .mainAddr = t_addr };
+  *t_bus = ( drv_bus_t ){ .xfer = scriptXfer, .io = scriptIo, .available = scriptAvailable, .ctx = t_s, .virtualTime = true };
+}
+
+bool drvScriptEnd( const drv_script_t * t_s, err_t t_err, const char * t_why, char * t_msg, size_t t_size ) {
+
+  if ( t_s->failed ) {
+
+    snprintf( t_msg, t_size, "%s", t_s->msg );  // the transcript's reason wins: it says what the device saw
+    return false;
+  }
+  if ( ERR_OK != t_err ) {
+
+    snprintf( t_msg, t_size, "%s: %s", t_s->phase, t_why );
+    return false;
+  }
+  if ( t_s->next ) {
+
+    snprintf( t_msg, t_size, "%s: line %d \"%.40s\" was not used", t_s->phase, t_s->line,
+              cJSON_IsString( t_s->next ) ? t_s->next->valuestring : "?" );
+    return false;
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------- vectors
 
 // Runs one phase against its transcript (t_seq kDrvNone: an actuator's safe bytes); false with a message on any
@@ -241,29 +273,21 @@ static err_t scriptIo( drv_bus_t * t_bus, drv_io_t * t_io ) {
 static bool runPhase( drv_bench_t * t_b, const cJSON * t_vec, const char * t_phase, uint16_t t_seq, char * t_msg, size_t t_size ) {
 
   const cJSON * lines = cJSON_GetObjectItemCaseSensitive( t_vec, t_phase );
-  script_t      s     = { .next = lines ? lines->child : NULL, .line = 1, .phase = t_phase, .mainAddr = t_b->inst.addr };
-  drv_bus_t     bus   = { .xfer = scriptXfer, .io = scriptIo, .ctx = &s, .virtualTime = true };
+  script_t      s;
+  drv_bus_t     bus;
   node_err_t    err;
+  char          why[sizeof err.msg + sizeof err.code + sizeof err.op + 8];
   if ( !lines ) {
 
     return true;
   }
+  drvScriptBus( &s, &bus, lines, t_phase, t_b->inst.addr );
   err_t rc = kDrvNone == t_seq ? drvExecSafe( &t_b->inst, &bus, &err ) : drvExecRun( &t_b->inst, t_seq, &bus, &err );
-  if ( !s.failed && ERR_OK != rc ) {
+  if ( ERR_OK != rc ) {
 
-    snprintf( t_msg, t_size, "%s: %s (%s, %s)", t_phase, err.msg, err.code, err.op );
-    return false;
+    snprintf( why, sizeof why, "%s (%s, %s)", err.msg, err.code, err.op );
   }
-  if ( !s.failed && s.next ) {
-
-    snprintf( t_msg, t_size, "%s: line %d \"%.40s\" was not used", t_phase, s.line, cJSON_IsString( s.next ) ? s.next->valuestring : "?" );
-    return false;
-  }
-  if ( s.failed ) {
-
-    snprintf( t_msg, t_size, "%s", s.msg );
-  }
-  return !s.failed;
+  return drvScriptEnd( &s, rc, why, t_msg, t_size );
 }
 
 // Compares one expected output; false with a message.
@@ -357,6 +381,10 @@ int drvVectorsRun( const drv_model_t * t_m, drv_vector_result_t * t_out, int t_c
 
   int           failed = 0, n = 0;
   const cJSON * it;
+  if ( t_m->isCode ) {
+
+    return drvCodeVecRun( t_m, NULL, t_out, t_cap, t_count );
+  }
   cJSON_ArrayForEach( it, t_m->tests ) {
 
     drv_vector_result_t res;
@@ -376,6 +404,10 @@ int drvVectorsFirstFailure( const drv_model_t * t_m, drv_vector_result_t * t_out
 
   int           k = 0;
   const cJSON * it;
+  if ( t_m->isCode ) {
+
+    return drvCodeVecFirstFailure( t_m, NULL, t_out );
+  }
   cJSON_ArrayForEach( it, t_m->tests ) {
 
     runVector( t_m, it, t_out );

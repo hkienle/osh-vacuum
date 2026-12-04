@@ -10,7 +10,7 @@
 #include "base/mem.h"
 #include "graph/params.h"
 
-const char * const g_nodeCategories[kCategoryCount] = { "input", "output", "device",     "logic",
+const char * const g_nodeCategories[kCategoryCount] = { "input", "output", "device",     "logic",   "custom",
                                                         "math",  "time",   "color_text", "constant" };
 
 // Units of PLAN §4.2 (UTF-8).

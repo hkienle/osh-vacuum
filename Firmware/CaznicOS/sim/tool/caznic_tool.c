@@ -7,14 +7,18 @@
 #include "base/json.h"
 #include "base/log.h"
 #include "base/mem.h"
+#include "driver/drv_coderun.h"
 #include "driver/drv_registry.h"
+#include "driver/drv_work.h"
 #include "embedded_assets.h"
 #include "graph/catalog.h"
 #include "graph/runtime.h"
 #include "hal_host.h"
 #include "nodes/nodes.h"
 #include "services/i2cbus.h"
+#include "services/kvstore.h"
 #include "tool.h"
+#include "vm/drvvm.h"
 
 typedef struct {
   const char * name;
@@ -25,6 +29,7 @@ typedef struct {
 static const tool_cmd_t kCommands[] = {
   { "check-config", toolCheckConfig, "check-config [--json] <file>...  validate configurations like graph.load" },
   { "check-driver", toolCheckDriver, "check-driver [--json] <file>...  load driver files and run their test vectors" },
+  { "driver", toolPkg, "driver check|test|build <dir> [--json] [--backend wasm|native|both] [--bundle <file>]  code packages" },
   { "catalog", toolCatalog, "catalog [--md]                    print the node catalog (JSON or Markdown)" },
   { "run", toolRun, "run [--tcp <port>] [--fs <dir>] [--fast]  run the simulated device on stdin/stdout or TCP" },
 };
@@ -58,6 +63,9 @@ bool toolInit( void ) {
   }
   runtimeInit();
   i2cbusInit();
+  vmInit();
+  drvWorkInit( false, false );  // code jobs run inline in the tool
+  kvstoreInit();
   drvRegistryInit();
   problemsInit( &problems, items, 8 );
   if ( 0 != drvRegistryLoadBundled( g_embeddedDrivers, g_embeddedDriverCount, &problems ) ) {
@@ -73,6 +81,9 @@ bool toolInit( void ) {
 void toolShutdown( void ) {
 
   runtimeShutdown();
+  codeModReset();
+  kvstoreInit();
+  vmShutdown();
   catalogShutdown();
 }
 

@@ -27,7 +27,14 @@ extern const proto_cmd_t g_cmdJ40[];    // cmd_j40.c: spi.xfer, uart.xfer
 extern const size_t      g_cmdJ40Count;
 
 // Takes the staged upload named by the argument "x" (consuming commands). *t_text is a terminated memAlloc block.
+// Configurations: at most kMaxConfigBytes, else too_large (each consumer keeps its own cap, M23 contract §2.8).
 err_t cmdTakeDocument( proto_req_t * t_req, char ** t_text, size_t * t_len );
+
+// As cmdTakeDocument with another cap (manifests: kMaxDriverBytes).
+err_t cmdTakeDocumentMax( proto_req_t * t_req, size_t t_max, char ** t_text, size_t * t_len );
+
+// Takes upload t_x (already parsed, e.g. the "wasm" argument) with a cap; reports the failure like cmdTakeDocument.
+err_t cmdTakeUpload( proto_req_t * t_req, uint32_t t_x, size_t t_max, char ** t_text, size_t * t_len );
 
 // Starts the command's problem list (32 entries, shared by all commands: call once per command, link task only).
 void cmdProblemsInit( problems_t * t_list );

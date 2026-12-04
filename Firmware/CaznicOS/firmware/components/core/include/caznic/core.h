@@ -25,6 +25,7 @@ typedef struct {
   const char *        build;           // build id (date or commit)
   const char *        board;           // "main-pcb-v2"
   bool                sim;             // true in simulator builds: `hello.caps` contains "sim", sim.* commands exist
+  bool                vmTask;          // a drvvm task calls drvvmStep (the device); else code jobs run inline (M23)
 } core_platform_t;
 
 // Boot sequence PLAN §3.7 steps 4–9 (the platform did step 1–3: halInit, safety task). Returns ERR_OK; boot problems
@@ -42,6 +43,7 @@ void controlStep( void );  // buttons, graph tick (runtimeTick), motor, brush, s
 void senseStep( void );    // current sense (INA237): its own task, so a slow module init on the bus never starves it
 void ioStep( void );       // NTC, chip temperature, driver I/O, display flush, LED strip refresh
 void linkStep( void );     // RX lines → commands, telemetry and events, storage writes, housekeeping
+void drvvmStep( void );    // code blocks (M23): runs the queued VM jobs; the drvvm task, 10 ms, only with vmTask
 
 // Called by a 100 ms timer independent of the tasks: cuts the power outputs if controlStep stalled for 300 ms.
 void safetyWatchdog( void );

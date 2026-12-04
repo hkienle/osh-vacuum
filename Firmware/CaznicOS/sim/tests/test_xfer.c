@@ -1,5 +1,6 @@
 // test_xfer.c – Staged transfers (PLAN §6.3 "Transfer"): uploads in order with CRC check, downloads in chunks, the two
-// slots with eviction of downloads, expiry after 30 s, handle rules and the "x" argument.
+// slots with eviction of downloads, expiry after 30 s, handle rules and the "x" argument. M23: binary uploads up to
+// 196608 bytes, per-consumer caps (xferTakeMax), and "have" from the cache of the last consumed module.
 #include <string.h>
 
 #include "base/codec.h"
@@ -171,9 +172,103 @@ static void test_handle_argument( void ) {
   }
 }
 
+// Uploads t_n bytes in chunks; returns the handle.
+static uint32_t upload( const uint8_t * t_data, size_t t_n ) {
+
+  uint32_t x    = 0;
+  size_t   next = 0;
+  TEST_ASSERT_EQUAL( ERR_OK, xferPut( t_n, crcOf( t_data, t_n ), &x ) );
+  for ( size_t off = 0; off < t_n; off += kXferChunk ) {
+
+    size_t n = t_n - off < kXferChunk ? t_n - off : kXferChunk;
+    TEST_ASSERT_EQUAL( ERR_OK, xferData( x, off, b64( t_data + off, n ), &next ) );
+  }
+  return x;
+}
+
+static void test_binary_uploads_and_caps( void ) {
+
+  TEST_ASSERT_EQUAL_INT( 196608, kXferUploadMax );
+  static uint8_t data[3000];
+  for ( size_t k = 0; k < sizeof data; ++k ) {
+
+    data[k] = (uint8_t)( k * 7 );  // zeros included
+  }
+  uint32_t x    = upload( data, sizeof data );
+  char *   text = NULL;
+  size_t   len  = 0;
+  TEST_ASSERT_EQUAL( ERR_TOO_LARGE, xferTakeMax( x, sizeof data - 1, &text, &len ) );
+  TEST_ASSERT_EQUAL( ERR_EXPIRED, xferTake( x, &text, &len ) );  // the slot is freed (a used handle)
+  x = upload( data, sizeof data );
+  TEST_ASSERT_EQUAL( ERR_OK, xferTakeMax( x, sizeof data, &text, &len ) );
+  TEST_ASSERT_EQUAL_size_t( sizeof data, len );
+  TEST_ASSERT_EQUAL_MEMORY( data, text, sizeof data );
+  memFree( text );
+  TEST_ASSERT_EQUAL( ERR_OK, xferPut( kXferUploadMax, 0, &x ) );  // the largest module fits
+  TEST_ASSERT_EQUAL( ERR_OK, xferDrop( x ) );
+}
+
+static void test_have_from_cache( void ) {
+
+  static const uint8_t mod[] = { 0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2A };
+  char                 sha[kSha256Hex + 1];
+  uint32_t             x    = 0;
+  bool                 have = true;
+  codecSha256Hex( mod, sizeof mod, sha );
+  TEST_ASSERT_EQUAL( ERR_OK, xferPutHave( sizeof mod, crcOf( mod, sizeof mod ), sha, &x, &have ) );
+  TEST_ASSERT_FALSE( have );  // nothing kept yet
+  TEST_ASSERT_EQUAL( ERR_OK, xferDrop( x ) );
+  xferCacheKeep( mod, sizeof mod );
+  TEST_ASSERT_EQUAL( ERR_OK, xferPutHave( sizeof mod, crcOf( mod, sizeof mod ), sha, &x, &have ) );
+  TEST_ASSERT_TRUE( have );
+  char * text = NULL;
+  size_t len  = 0;
+  TEST_ASSERT_EQUAL( ERR_OK, xferTake( x, &text, &len ) );  // complete without xferData
+  TEST_ASSERT_EQUAL_size_t( sizeof mod, len );
+  TEST_ASSERT_EQUAL_MEMORY( mod, text, sizeof mod );
+  memFree( text );
+  // size, CRC and hash must all match
+  TEST_ASSERT_EQUAL( ERR_OK, xferPutHave( sizeof mod + 1, crcOf( mod, sizeof mod ), sha, &x, &have ) );
+  TEST_ASSERT_FALSE( have );
+  TEST_ASSERT_EQUAL( ERR_OK, xferDrop( x ) );
+  TEST_ASSERT_EQUAL( ERR_OK, xferPutHave( sizeof mod, crcOf( mod, sizeof mod ) ^ 1u, sha, &x, &have ) );
+  TEST_ASSERT_FALSE( have );
+  TEST_ASSERT_EQUAL( ERR_OK, xferDrop( x ) );
+  TEST_ASSERT_EQUAL( ERR_OK, xferPutHave( sizeof mod, crcOf( mod, sizeof mod ), NULL, &x, &have ) );
+  TEST_ASSERT_FALSE( have );
+  TEST_ASSERT_EQUAL( ERR_OK, xferDrop( x ) );
+  sha[0] = '0' == sha[0] ? '1' : '0';
+  TEST_ASSERT_EQUAL( ERR_OK, xferPutHave( sizeof mod, crcOf( mod, sizeof mod ), sha, &x, &have ) );
+  TEST_ASSERT_FALSE( have );
+  TEST_ASSERT_EQUAL( ERR_OK, xferDrop( x ) );
+  static const uint8_t other[] = { 1, 2, 3 };
+  xferCacheKeep( other, sizeof other );  // one entry: the newest replaces it
+  codecSha256Hex( mod, sizeof mod, sha );
+  TEST_ASSERT_EQUAL( ERR_OK, xferPutHave( sizeof mod, crcOf( mod, sizeof mod ), sha, &x, &have ) );
+  TEST_ASSERT_FALSE( have );
+  TEST_ASSERT_EQUAL( ERR_OK, xferDrop( x ) );
+}
+
+static void test_handle_value( void ) {
+
+  uint32_t x = 0;
+  cJSON *  v = cJSON_CreateNumber( 5 );
+  TEST_ASSERT_TRUE( xferHandleValue( v, &x ) );
+  TEST_ASSERT_EQUAL( 5, x );
+  cJSON_Delete( v );
+  v = cJSON_CreateString( "9" );
+  TEST_ASSERT_TRUE( xferHandleValue( v, &x ) );
+  TEST_ASSERT_EQUAL( 9, x );
+  cJSON_Delete( v );
+  TEST_ASSERT_FALSE( xferHandleValue( NULL, &x ) );
+}
+
 int main( void ) {
 
   UNITY_BEGIN();
+  RUN_TEST( test_binary_uploads_and_caps );
+  RUN_TEST( test_have_from_cache );
+  RUN_TEST( test_handle_value );
   RUN_TEST( test_upload_in_chunks );
   RUN_TEST( test_bad_chunks_and_crc );
   RUN_TEST( test_download );

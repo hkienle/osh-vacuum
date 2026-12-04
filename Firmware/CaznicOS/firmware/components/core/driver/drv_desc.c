@@ -1,13 +1,14 @@
 // drv_desc.c – Node type descriptor of a driver (PLAN §4.5 "Devices", §5.4 step 7): the driver's ports and
 // parameters plus the instance parameters (I2C: addr, mux_ch; SPI: cs unless IO2 is D/C; UART: none) and the screens'
 // parameters for displays, the display inputs, the `driver` block and the bus resources. Checked with the same rules
-// as native descriptors.
+// as native descriptors. Code packages (M23 contract §2.9) add a `code` block; logic packages are category "custom".
 #include <stdio.h>
 #include <string.h>
 
 #include "base/json.h"
 #include "driver/drv_build.h"
 #include "driver/drv_display.h"
+#include "driver/drv_load.h"
 #include "graph/descriptor.h"
 
 static void copyIf( cJSON * t_dst, const cJSON * t_src, const char * t_key ) {
@@ -292,18 +293,34 @@ static cJSON * displayInputs( const drv_model_t * t_m ) {
   return list;
 }
 
+// The `code` block of a package: {abi, backend, bytes, sha256, period_ms} (bytes 0 and sha256 "" when native).
+static cJSON * codeBlock( const drv_model_t * t_m ) {
+
+  bool    native = DRV_CODE_NATIVE == t_m->backend;
+  cJSON * c      = cJSON_CreateObject();
+  cJSON_AddNumberToObject( c, "abi", 1 );
+  cJSON_AddStringToObject( c, "backend", native ? "native" : "wasm" );
+  cJSON_AddNumberToObject( c, "bytes", native ? 0 : t_m->wasmBytes );
+  cJSON_AddStringToObject( c, "sha256", native ? "" : t_m->sha256 );
+  cJSON_AddNumberToObject( c, "period_ms", t_m->periodMs );
+  return c;
+}
+
 static cJSON * driverBlock( const cJSON * t_root, const drv_model_t * t_m ) {
 
   static const char * const kBus[] = { "i2c", "spi", "uart" };
   cJSON *                   d      = cJSON_CreateObject();
-  cJSON *                   bus    = cJSON_Duplicate( jsonGet( t_root, kBus[t_m->bus] ), true );
+  cJSON *                   bus    = DRV_BUS_NONE == t_m->bus ? NULL : cJSON_Duplicate( jsonGet( t_root, kBus[t_m->bus] ), true );
   cJSON_DeleteItemFromObjectCaseSensitive( bus, "speed" );
   cJSON_AddStringToObject( d, "id", t_m->id );
   cJSON_AddStringToObject( d, "version", t_m->version );
   cJSON_AddStringToObject( d, "kind", t_m->kind );
   copyIf( d, t_root, "vendor" );
   copyIf( d, t_root, "links" );
-  jsonAdd( d, kBus[t_m->bus], bus );
+  if ( bus ) {
+
+    jsonAdd( d, kBus[t_m->bus], bus );
+  }
   if ( t_m->isDisplay ) {
 
     cJSON * disp = cJSON_AddObjectToObject( d, "display" );
@@ -316,9 +333,25 @@ static cJSON * driverBlock( const cJSON * t_root, const drv_model_t * t_m ) {
   }
   if ( t_m->commands ) {
 
-    cJSON_AddBoolToObject( d, "commands", true );  // sends bytes on J40: commands whatever is attached
+    cJSON_AddBoolToObject( d, "commands", true );  // sends bytes on J40 (or runs opaque code): commands the device
+  }
+  if ( t_m->isCode ) {
+
+    jsonAdd( d, "code", codeBlock( t_m ) );
   }
   return d;
+}
+
+void drvModelSetBackend( drv_model_t * t_m, uint8_t t_backend, uint32_t t_bytes ) {
+
+  t_m->backend   = t_backend;
+  t_m->wasmBytes = DRV_CODE_NATIVE == t_backend ? 0 : t_bytes;
+  cJSON * d      = jsonGet( t_m->descriptor, "driver" ) ? (cJSON *)jsonGet( t_m->descriptor, "driver" ) : NULL;
+  if ( d && t_m->isCode ) {
+
+    cJSON_DeleteItemFromObjectCaseSensitive( d, "code" );
+    jsonAdd( d, "code", codeBlock( t_m ) );
+  }
 }
 
 // I2C: the address on its segment (and the aux addresses). SPI: the chip select, and IO2 as D/C. UART: the J40
@@ -357,7 +390,7 @@ static cJSON * describe( const cJSON * t_root, const drv_model_t * t_m ) {
 
   cJSON * d = cJSON_CreateObject();
   cJSON_AddStringToObject( d, "name", t_m->name );
-  cJSON_AddStringToObject( d, "category", "device" );
+  cJSON_AddStringToObject( d, "category", DRV_BUS_NONE == t_m->bus ? "custom" : "device" );
   copyIf( d, t_root, "summary" );
   copyIf( d, t_root, "info" );
   copyIf( d, t_root, "search" );

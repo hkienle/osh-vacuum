@@ -22,6 +22,7 @@ void        halCriticalEnter( void );      // short section shared with other ta
 void        halCriticalExit( void );
 
 // ---------------------------------------------------------------- memory (PLAN §3.5)
+// Allocations happen in the boot, link and drvvm tasks only (never in a tick, the io task's hooks or an ISR).
 enum { HAL_MEM_FAST = 1, HAL_MEM_BIG = 2 };  // internal RAM vs. PSRAM; the host maps both to malloc
 void * halMemAlloc( size_t t_size, uint32_t t_caps );
 void   halMemFree( void * t_ptr );
@@ -84,6 +85,9 @@ typedef struct {
 // One transaction with CS low: clocks out t_n bytes of t_tx (zeros when NULL) and stores the t_n bytes clocked in at
 // t_rx (dropped when NULL). Any length; the port splits it for DMA. Returns ERR_OK, ERR_BUS or ERR_TIMEOUT.
 err_t halSpiXfer( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n );
+// The same; with t_keepCs the chip select stays low after the transfer (code blocks, CZ_SPI_KEEP_CS) until the next
+// transfer without it, or halSpiRelease.
+err_t halSpiXferEx( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n, bool t_keepCs );
 void  halSpiRelease( void );  // frees the bus; its pins and IO2 float again
 
 // ---------------------------------------------------------------- UART on J40 (TXD0 / RXD0 pads, IO2 RS-485 DE)

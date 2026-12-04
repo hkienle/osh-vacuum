@@ -133,6 +133,57 @@ static void checkNodes( validator_t * t_v ) {
   }
 }
 
+// ---------------------------------------------------------------- code blocks
+
+// "wasm" or "native" for a code package's node type (its descriptor's driver.code), NULL for any other type. The
+// graph layer reads the descriptor, not the driver model, which belongs to a higher layer.
+static const char * codeBackend( const catalog_entry_t * t_e ) {
+
+  const cJSON * code = t_e && t_e->isDriver ? jsonGet( jsonGet( t_e->json, "driver" ), "code" ) : NULL;
+  return code ? jsonStr( code, "backend", "" ) : NULL;
+}
+
+// M23 contract §2.8: at most kMaxCodeNodes code blocks of at most kMaxCodePackages packages (the VM's instance and
+// module limits), and a package that runs natively once (its globals are its one instance).
+static void checkCode( validator_t * t_v ) {
+
+  const catalog_entry_t * pkgs[kMaxNodes];
+  bool                    told[kMaxNodes] = { false };
+  uint16_t                count = 0, nodes = 0;
+  for ( uint16_t k = 0; k < t_v->cfg->nodeCount; ++k ) {
+
+    const cfg_node_t * n       = &t_v->cfg->nodes[k];
+    const char *       backend = codeBackend( n->entry );
+    uint16_t           j       = 0;
+    if ( !backend ) {
+
+      continue;
+    }
+    nodes++;
+    while ( j < count && pkgs[j] != n->entry ) {
+
+      j++;
+    }
+    if ( j == count ) {
+
+      pkgs[count++] = n->entry;
+    }
+    else if ( 0 == strcmp( backend, "native" ) && !told[j] ) {
+
+      told[j] = true;
+      report( t_v, SEV_ERROR, "limits", n->id, "%.31s runs natively and can be used once", n->type );
+    }
+  }
+  if ( nodes > kMaxCodeNodes ) {
+
+    report( t_v, SEV_ERROR, "limits", NULL, "More than %d code blocks (%u)", kMaxCodeNodes, nodes );
+  }
+  if ( count > kMaxCodePackages ) {
+
+    report( t_v, SEV_ERROR, "limits", NULL, "More than %d code packages (%u)", kMaxCodePackages, count );
+  }
+}
+
 // ---------------------------------------------------------------- links
 
 static const port_desc_t * linkOutput( const config_t * t_c, const cfg_link_t * t_l ) {
@@ -482,6 +533,7 @@ bool validateConfig( const config_t * t_cfg, problems_t * t_problems ) {
   v->cfg = t_cfg;
   v->p   = t_problems;
   checkNodes( v );
+  checkCode( v );
   checkLinks( v );
   checkCycles( v );
   resourcesCheck( v->res, v->resCount, t_cfg->mux, t_problems );

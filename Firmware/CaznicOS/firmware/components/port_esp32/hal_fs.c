@@ -17,7 +17,7 @@
 
 enum { kPathMax = 96 };
 
-static const char * const kDirs[] = { "/cfg", "/drv", "/sys" };
+static const char * const kDirs[] = { "/cfg", "/drv", "/kv", "/sys" };
 
 // Maps a core path to the VFS path; refuses relative paths and "..".
 static bool mapPath( const char * t_path, char * t_out, size_t t_size ) {
