@@ -40,14 +40,15 @@ export function mcpHost(): McpHost {
 /** Starts answering MCP calls. Call after `mountApp`, which creates the App API. */
 export async function serveMcp(): Promise<void> {
   await listen<CallEvent>('mcp:call', (event) => void answer(event.payload));
-  // A call the server gave up on (timeout) must not finish later: withdraw the question it may be waiting on.
-  await listen<{ callId: number }>('mcp:cancel', () => mcpBridge.cancelPending());
+  // A call the server gave up on (timeout) must not run or finish later: drop it from the queue, or withdraw the
+  // question it waits on. Only that call; the others go on.
+  await listen<{ callId: number }>('mcp:cancel', (event) => mcpBridge.cancel(event.payload.callId));
   await call('mcp_set_manifest', { tools: mcpBridge.manifest() });
 }
 
 async function answer({ callId, name, args }: CallEvent): Promise<void> {
   try {
-    const result = await mcpBridge.call(name, args);
+    const result = await mcpBridge.call(name, args, callId);
     await call('mcp_result', { callId, ok: true, result: result ?? null });
   } catch (error) {
     await call('mcp_result', { callId, ok: false, error: toToolError(error) });

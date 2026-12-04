@@ -15,7 +15,6 @@ import { applyAppearance } from './ui/shell/theme';
 import { restoreWorkspace, watchWorkspace } from './state/workspace';
 import { watchDrafts } from './device/drafts';
 import { App } from './ui/shell/AppFrame';
-import { dismissAiQuestion } from './state/confirm';
 
 export type * from './platform';
 export { getRegistry } from './api';
@@ -69,11 +68,11 @@ function watchMcp(platform: Platform): void {
 /** For the desktop MCP host: tool list and execution with source "ai". */
 export const mcpBridge = {
   manifest: () => getRegistry().manifest(),
-  call: (tool: string, input: unknown) => {
+  call: (tool: string, input: unknown, callId?: number) => {
     const command = getRegistry().commandForTool(tool);
     if (!command) return Promise.reject(new Error(`Unknown tool ${tool}`));
-    return getRegistry().execute(command, input, 'ai');
+    return getRegistry().execute(command, input, 'ai', callId);
   },
-  /** An MCP call timed out on the server side: a question it is still waiting on must not be answered later. */
-  cancelPending: () => dismissAiQuestion(),
+  /** An MCP call timed out on the server side: it must not run or go on later (see `Registry.cancel`). */
+  cancel: (callId: number) => getRegistry().cancel(callId),
 };

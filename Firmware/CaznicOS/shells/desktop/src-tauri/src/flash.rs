@@ -1,9 +1,9 @@
 //! Native flashing (PLAN §8.6): writes the firmware bundled under `resources/firmware/` (manifest.json plus images,
 //! put there by tools/copy-firmware.mjs) with espflash. The UI flow is shared with the web shell (§7.8).
 //!
-//! Every image is checked against its SHA-256 before the chip is touched. Only an ESP32-S3 is accepted. The manifest
-//! has one layout per flash size (16, 8 and 4 MB, PLAN §3.6): the largest one that fits the detected flash is written;
-//! a smaller chip, or one whose size cannot be read, is refused. Progress goes to the webview as `FlashProgress`
+//! Every image is checked against its SHA-256 before the chip is touched. Only an ESP32-S3 with 8 MB of PSRAM is
+//! accepted. The manifest has one layout per flash size (16, 8 and 4 MB, PLAN §3.6): the largest one that fits the
+//! detected flash is written; a smaller chip, or one whose size cannot be read, is refused. Progress goes to the webview as `FlashProgress`
 //! (app/src/platform.ts).
 
 use std::collections::HashMap;
@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use espflash::connection::{Connection, ResetAfterOperation, ResetBeforeOperation};
 use espflash::flasher::Flasher;
 use espflash::image_format::Segment;
+use espflash::target::efuse::esp32s3 as efuse;
 use espflash::target::{Chip, ProgressCallbacks};
 use serde::{Deserialize, Serialize};
 use serialport::{SerialPortType, UsbPortInfo};
@@ -250,15 +251,32 @@ fn usb_info(port: &str) -> UsbPortInfo {
     })
 }
 
-/// Refuses anything but an ESP32-S3 and returns its flash size in bytes, if the chip tells it.
+/// Refuses anything but an ESP32-S3 with 8 MB of PSRAM and returns its flash size in bytes, if the chip tells it.
 fn check_chip(flasher: &mut Flasher) -> Result<Option<u32>, String> {
     let chip = flasher.chip();
     if chip != Chip::Esp32s3 {
         return Err(format!("CaznicOS needs an ESP32-S3; this board has an {chip}."));
     }
+    let read = |flasher: &mut Flasher, field| {
+        chip.read_efuse_le::<u32>(flasher.connection(), field)
+            .map_err(|e| format!("Could not read the PSRAM size: {e}"))
+    };
+    let capacity = (read(flasher, efuse::PSRAM_CAP_3)? << 2) | read(flasher, efuse::PSRAM_CAP)?;
+    check_psram(capacity)?;
     let size = flasher.flash_detect().map_err(|e| format!("Could not read the flash size: {e}"))?;
     Ok(size.map(|s| s.size()))
 }
+
+/// The firmware needs 8 MB of octal PSRAM (PLAN §3.6) and stops at boot without it. `capacity` is the ESP32-S3's
+/// eFuse PSRAM_CAP with its high bit, as esptool reads it: 1 is the 8 MB octal PSRAM in the package of R8 and R8V
+/// modules; 0 none, 2 is 2 MB quad (R2), 3 is 16 MB, 4 is 4 MB. PSRAM outside the package is not recorded in eFuse and
+/// counts as none.
+fn check_psram(capacity: u32) -> Result<(), String> {
+    if capacity == 1 { Ok(()) } else { Err(NO_PSRAM.into()) }
+}
+
+const NO_PSRAM: &str =
+    "This board has no 8 MB PSRAM. CaznicOS needs an ESP32-S3 module with 8 MB of octal PSRAM, such as N8R8 or N16R8.";
 
 /// The index of the largest layout (sizes in MB) that fits the flash. An unknown size is refused like a small one: a
 /// layout larger than the chip would not boot.
@@ -436,6 +454,23 @@ mod tests {
         assert!(pick_layout(&sizes, None).unwrap_err().contains("could not be read"));
         let error = pick_layout(&sizes, Some(2 * MIB)).unwrap_err();
         assert!(error.contains("at least 4 MB") && error.contains("has 2 MB"), "{error}");
+    }
+
+    #[test]
+    fn accepts_only_8_mb_of_psram_in_the_package() {
+        assert_eq!(check_psram(1), Ok(()));
+        for capacity in [0, 2, 3, 4, 5] {
+            assert_eq!(check_psram(capacity), Err(NO_PSRAM.to_owned()), "{capacity}");
+        }
+        assert!(NO_PSRAM.contains("N8R8"));
+    }
+
+    #[test]
+    fn reads_the_psram_capacity_from_the_s3_efuse() {
+        // Block 1, word 4, bits 3-4, and the high bit in word 5, bit 19 (esptool's get_psram_cap).
+        let (low, high) = (efuse::PSRAM_CAP, efuse::PSRAM_CAP_3);
+        assert_eq!((low.block, low.bit_start, low.bit_count), (1, 4 * 32 + 3, 2));
+        assert_eq!((high.block, high.bit_start, high.bit_count), (1, 5 * 32 + 19, 1));
     }
 
     #[test]

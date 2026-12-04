@@ -9,6 +9,7 @@ import { z } from 'zod';
 import type { Platform } from '../platform';
 import { AppError, toAppError } from '../protocol/errors';
 import { getState, useStore, type ActivityEntry, type ActivitySource } from '../state/store';
+import { dismissAiQuestion, setQuestionOwner } from '../state/confirm';
 import { getSession } from '../device/session';
 import { noteAiEdit } from './edit';
 import { namesFor, type Names } from './names';
@@ -69,6 +70,8 @@ export class Registry {
   private readonly commands = new Map<string, CommandDef>();
   private tail: Promise<unknown> = Promise.resolve();
   private seq = 0;
+  /** MCP calls by their id: waiting in the queue, running, or dropped because the server gave up on them. */
+  private readonly calls = new Map<number, 'queued' | 'running' | 'dropped'>();
 
   constructor(private readonly platform: Platform) {}
 
@@ -83,8 +86,11 @@ export class Registry {
     return this.commands.has(name);
   }
 
-  /** Validates the input, checks preconditions, runs the command (queued unless read-only) and logs it. */
-  async execute(name: string, rawInput: unknown, source: ActivitySource = 'you'): Promise<unknown> {
+  /**
+   * Validates the input, checks preconditions, runs the command (queued unless read-only) and logs it. `callId` is
+   * the MCP server's id of an AI call, so that `cancel` can find it.
+   */
+  async execute(name: string, rawInput: unknown, source: ActivitySource = 'you', callId?: number): Promise<unknown> {
     const def = this.commands.get(name);
     if (!def) throw new AppError('unknown_cmd', `Unknown command "${name}"`);
     const parsed = def.input.safeParse(rawInput ?? {});
@@ -92,11 +98,23 @@ export class Registry {
       const issue = parsed.error.issues[0];
       throw new AppError('bad_args', `${name}: ${issue?.path.join('.') || 'input'} ${issue?.message ?? 'is invalid'}`);
     }
-    const run = () => this.runOne(def, parsed.data, source);
-    if (def.readOnly || def.urgent) return run();
+    if (def.readOnly || def.urgent) return this.runOne(def, parsed.data, source);
+    if (callId !== undefined) this.calls.set(callId, 'queued');
+    const run = () => this.runQueued(def, parsed.data, source, callId);
     const result = this.tail.then(run, run);
     this.tail = result.catch(() => undefined);
     return result;
+  }
+
+  /**
+   * The MCP server gave up on a call (it timed out, and the AI may already have tried again). If it still waits in
+   * the queue, behind a question the person has not answered yet, it never runs; if it runs, its own open question is
+   * withdrawn (answered no). Questions of other calls stay.
+   */
+  cancel(callId: number): void {
+    const state = this.calls.get(callId);
+    if (state === 'queued') this.calls.set(callId, 'dropped');
+    else if (state === 'running') dismissAiQuestion(callId);
   }
 
   /** Tool list for the MCP server (desktop shell). */
@@ -127,8 +145,23 @@ export class Registry {
 
   // -------------------------------------------------------------------------------------------------------------------
 
-  private async runOne(def: CommandDef, input: unknown, source: ActivitySource): Promise<unknown> {
+  /** A queued command's turn. Queued commands run one at a time, so a question asked now belongs to this call. */
+  private async runQueued(def: CommandDef, input: unknown, source: ActivitySource, callId: number | undefined): Promise<unknown> {
+    if (callId === undefined) return this.runOne(def, input, source);
+    const dropped = this.calls.get(callId) === 'dropped';
+    this.calls.set(callId, 'running');
+    setQuestionOwner(callId);
     try {
+      return await this.runOne(def, input, source, dropped);
+    } finally {
+      setQuestionOwner(undefined);
+      this.calls.delete(callId);
+    }
+  }
+
+  private async runOne(def: CommandDef, input: unknown, source: ActivitySource, dropped = false): Promise<unknown> {
+    try {
+      if (dropped) throw new AppError('cancelled', 'Cancelled: the AI stopped waiting while it was queued');
       checkNeeds(def.needs);
       const before = getState();
       const result = await def.run({ source, platform: this.platform }, input);
@@ -163,6 +196,7 @@ export class Registry {
       summary,
       plain,
       ok: !error,
+      ...(error?.code === 'cancelled' ? { cancelled: true } : {}),
       ...(error ? { error: error.toJSON() } : {}),
     };
     useStore.setState((state) => ({ activity: appendActivity(state.activity, entry) }));

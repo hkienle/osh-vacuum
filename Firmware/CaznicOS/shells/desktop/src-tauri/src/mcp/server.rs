@@ -128,13 +128,13 @@ pub fn url(addr: SocketAddr) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::mcp::bridge::tests::{FakeWebview, tool};
     use reqwest::header::{ACCEPT, CONTENT_TYPE, HOST, ORIGIN};
 
     /// A bridge whose webview answers every call with `{"echo": <tool name>}`.
-    fn answering_bridge() -> Arc<Bridge> {
+    pub fn answering_bridge() -> Arc<Bridge> {
         let webview = FakeWebview::default();
         let bridge = Arc::new(Bridge::new(Box::new(webview.clone())));
         bridge.set_tools(vec![tool("device_status"), tool("graph_get")]);

@@ -1,18 +1,23 @@
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlashProgress } from '@caznic/app';
-import { pickLayout, webFlasher } from './flasher';
+import { NO_PSRAM, pickLayout, webFlasher } from './flasher';
 import { stubBrowser } from './test/browser-fakes';
 
-/** A scripted esptool-js: an ESP32-S3 with 16 MB unless a test says otherwise. */
+/** A scripted esptool-js: an ESP32-S3 with 16 MB flash and 8 MB PSRAM (N16R8) unless a test says otherwise. */
 const esp = vi.hoisted(() => {
   const loader = {
     main: vi.fn(async () => 'ESP32-S3 (QFN56) (revision v0.2)'),
+    chip: { getChipFeatures: vi.fn(async (): Promise<string[]> => ['Wi-Fi', 'BLE', 'Embedded PSRAM 8MB (AP_3v3)']) },
     detectFlashSize: vi.fn(async () => '16MB'),
     flashSizeBytes: vi.fn((size: string) => Number.parseInt(size, 10) * 1024 * 1024),
     eraseFlash: vi.fn(async () => undefined),
+    // Like esptool-js with compress: each file is deflated first, and progress counts the deflated bytes.
     writeFlash: vi.fn(async (opts: { fileArray: { data: Uint8Array }[]; reportProgress(i: number, written: number, total: number): void }) => {
-      opts.fileArray.forEach((file, i) => opts.reportProgress(i, file.data.length, file.data.length));
+      opts.fileArray.forEach((file, i) => {
+        const deflated = Math.ceil(file.data.length / 2);
+        for (const sent of [0, deflated / 2, deflated]) opts.reportProgress(i, sent, deflated);
+      });
     }),
     after: vi.fn(async () => undefined),
   };
@@ -67,8 +72,13 @@ function serveFirmware(body: object | null) {
 async function flash(erase = false) {
   const stages: FlashProgress['stage'][] = [];
   const messages: string[] = [];
-  await webFlasher().flash({ erase }, (p) => (stages.push(p.stage), p.message && messages.push(p.message)));
-  return Object.assign(stages, { messages });
+  const writing: number[] = [];
+  await webFlasher().flash({ erase }, (p) => {
+    stages.push(p.stage);
+    if (p.message) messages.push(p.message);
+    if (p.stage === 'write') writing.push(p.fraction);
+  });
+  return Object.assign(stages, { messages, writing });
 }
 
 beforeEach(() => {
@@ -95,6 +105,31 @@ describe('browser flasher', () => {
     const stages = await flash(true);
     expect(esp.loader.eraseFlash).toHaveBeenCalled();
     expect(stages.indexOf('erase')).toBeLessThan(stages.indexOf('write'));
+  });
+
+  it('moves the progress evenly to the end, by each file’s share of its deflated bytes', async () => {
+    const stages = await flash();
+    // Bootloader 3 bytes, app 4 bytes: half of each file counts by its real size.
+    expect(stages.writing).toEqual([0, 1.5 / 7, 3 / 7, 3 / 7, 5 / 7, 1]);
+  });
+
+  it.each([
+    ['N8, no PSRAM', ['Wi-Fi', 'BLE', 'Embedded Flash 8MB (GD)']],
+    ['N8R2, 2 MB quad PSRAM', ['Wi-Fi', 'BLE', 'Embedded PSRAM 2MB (AP_3v3)']],
+    ['an unknown PSRAM', ['Wi-Fi', 'BLE', 'Unknown Embedded PSRAM (AP_1v8)']],
+  ])('refuses %s before writing anything', async (_board, features) => {
+    esp.loader.chip.getChipFeatures.mockResolvedValueOnce(features);
+    await expect(flash()).rejects.toThrow(NO_PSRAM);
+    expect(NO_PSRAM).toMatch(/8 MB of octal PSRAM, such as N8R8 or N16R8/);
+    expect(esp.loader.writeFlash).not.toHaveBeenCalled();
+    expect(esp.loader.eraseFlash).not.toHaveBeenCalled();
+    expect(esp.transport.disconnect).toHaveBeenCalled();
+  });
+
+  it('refuses a chip whose PSRAM cannot be read', async () => {
+    esp.loader.chip.getChipFeatures.mockRejectedValueOnce(new Error('read_reg failed'));
+    await expect(flash()).rejects.toThrow(/PSRAM size of this chip could not be read/);
+    expect(esp.loader.writeFlash).not.toHaveBeenCalled();
   });
 
   it('refuses a chip that is not an ESP32-S3 and lets go of the port', async () => {

@@ -2,8 +2,9 @@
  * Browser flashing with esptool-js over Web Serial (PLAN §7.8). The site serves firmware/manifest.json and the images
  * under firmware/<version>/ (copied there by tools/copy-firmware.mjs); each image is checked against its SHA-256.
  *
- * Only an ESP32-S3 is accepted. The manifest has one layout per flash size (16, 8 and 4 MB, PLAN §3.6): the flasher
- * writes the largest that fits the flash it detects, and refuses a smaller chip or one whose size it cannot read.
+ * Only an ESP32-S3 with 8 MB of PSRAM is accepted. The manifest has one layout per flash size (16, 8 and 4 MB,
+ * PLAN §3.6): the flasher writes the largest that fits the flash it detects, and refuses a smaller chip or one whose
+ * size it cannot read.
  * "Update" writes the images and keeps the storage partition; "Erase everything" wipes the chip first.
  */
 import type { ESPLoader, IEspLoaderTerminal } from 'esptool-js';
@@ -50,6 +51,7 @@ export function webFlasher(): Flasher {
         progress('detect', 0);
         const chip = await loader.main();
         if (!/ESP32-S3/i.test(chip)) throw new Error(`This is a ${chip}. CaznicOS needs an ESP32-S3.`);
+        await checkPsram(loader);
         const size = await loader.detectFlashSize();
         // An unknown size is refused too: a layout larger than the chip would not boot.
         if (!size) throw new Error('The flash size of this chip could not be read, so CaznicOS cannot pick its layout.');
@@ -63,7 +65,10 @@ export function webFlasher(): Flasher {
           await loader.eraseFlash();
         }
         const files = layout.parts.map((part) => ({ address: part.offset, data: images.get(part.file)! }));
-        const total = files.reduce((sum, img) => sum + img.data.length, 0);
+        const sizes = files.map((file) => file.data.length);
+        const total = sizes.reduce((a, b) => a + b, 0);
+        // With compress, esptool-js counts the deflated bytes of each file: its share of the file, weighted by the
+        // file's real size, is what moves the bar evenly.
         const done = files.map(() => 0);
         await loader.writeFlash({
           fileArray: files,
@@ -72,9 +77,9 @@ export function webFlasher(): Flasher {
           flashSize: 'keep',
           eraseAll: false,
           compress: true,
-          reportProgress: (index, written) => {
-            done[index] = written;
-            progress('write', done.reduce((a, b) => a + b, 0) / total, note);
+          reportProgress: (index, written, size) => {
+            done[index] = size > 0 ? Math.min(written / size, 1) : 1;
+            progress('write', done.reduce((sum, part, i) => sum + part * sizes[i]!, 0) / total, note);
           },
         });
         progress('reset', 0);
@@ -86,6 +91,20 @@ export function webFlasher(): Flasher {
     },
   };
 }
+
+/**
+ * The firmware needs 8 MB of octal PSRAM (PLAN §3.6) and stops at boot without it. esptool-js reads the PSRAM in the
+ * chip's package from eFuse ("Embedded PSRAM 8MB" for R8 modules); PSRAM outside the package is not recorded there and
+ * counts as none.
+ */
+async function checkPsram(loader: ESPLoader): Promise<void> {
+  const features = await loader.chip.getChipFeatures(loader).catch(() => {
+    throw new Error('The PSRAM size of this chip could not be read, so CaznicOS cannot check it.');
+  });
+  if (!features.some((feature) => /^Embedded PSRAM 8MB\b/.test(feature))) throw new Error(NO_PSRAM);
+}
+
+export const NO_PSRAM = 'This board has no 8 MB PSRAM. CaznicOS needs an ESP32-S3 module with 8 MB of octal PSRAM, such as N8R8 or N16R8.';
 
 /** The largest layout that fits `flashBytes` of flash. */
 export function pickLayout(layouts: FirmwareLayout[], flashBytes: number): FirmwareLayout {

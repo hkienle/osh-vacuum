@@ -64,7 +64,7 @@ function FlashFlow({ open, onOpenChange }: { open: boolean; onOpenChange(open: b
       open={open}
       onOpenChange={(next) => !flash.running && onOpenChange(next)}
       title={manifest ? `Install CaznicOS ${manifest.version}` : 'Install CaznicOS'}
-      description="For the Caznic main board V2: an ESP32-S3 with 16, 8 or 4 MB flash, detected when installing. Other chips are refused."
+      description="For the Caznic main board V2: an ESP32-S3 with 8 MB of octal PSRAM and 16, 8 or 4 MB flash (such as N8R8 or N16R8), detected when installing. Other chips are refused."
       actions={
         done ? (
           <Button variant="primary" onClick={connect}>Connect</Button>

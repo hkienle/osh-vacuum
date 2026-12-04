@@ -1937,14 +1937,17 @@ runs in controlled mode (`nodes`, `edges` derived from the working graph by a me
   0x0 and `<n>mb/partition-table.bin` 0x8000, shared `ota_data_initial.bin` 0xf000 and `caznicos.bin` 0x20000
   (§3.6). Flashers load and check every image of every layout before touching the chip, and refuse an image whose
   SHA-256 differs from the manifest. A manifest without layouts counts as no firmware.
-- Flow (the same component drives the native flasher on desktop): pick port → detect chip (must be ESP32-S3) and its
-  flash size (picks the layout; the progress line says "8 MB flash") → choose *Update* (keeps configurations) or
-  *Erase everything* → write with progress → reset → connect automatically.
+- Flow (the same component drives the native flasher on desktop): pick port → detect chip (must be ESP32-S3 with 8 MB
+  of octal PSRAM, §3.6, read from eFuse) and its flash size (picks the layout; the progress line says "8 MB flash") →
+  choose *Update* (keeps configurations) or *Erase everything* → write with progress → reset → connect automatically.
 - `esptool-js` works over Web Serial in Chromium browsers and has a reset strategy for USB-Serial-JTAG (verified in its
   documentation). End-to-end flashing of this board from the browser is **to verify** on hardware; the flow therefore
   always offers the manual fallback with a picture: hold BOOT, press RESET, release BOOT, pick the port again.
-- "Blank or other ESP32": only an ESP32-S3 with ≥ 4 MB flash whose size can be read is accepted; anything else gets a
-  clear refusal ("CaznicOS needs at least 4 MB of flash; this board has 2 MB.").
+- "Blank or other ESP32": only an ESP32-S3 with 8 MB of octal PSRAM and ≥ 4 MB flash whose size can be read is
+  accepted; anything else gets a clear refusal ("CaznicOS needs at least 4 MB of flash; this board has 2 MB.", "This
+  board has no 8 MB PSRAM. CaznicOS needs an ESP32-S3 module with 8 MB of octal PSRAM, such as N8R8 or N16R8."). The
+  PSRAM is the one in the chip's package as eFuse records it (`PSRAM_CAP` = 8 MB, esptool's "Embedded PSRAM 8MB"):
+  N8 (none) and R2 modules (2 MB quad) are refused, and so is PSRAM outside the package, which eFuse does not record.
 
 ### 7.9 Simulator
 
@@ -2034,20 +2037,27 @@ MCP client ──HTTP (streamable)──▶ rmcp server (127.0.0.1:47821/mcp)
   it changes, the webview sends `[{name, title, description, inputSchema, annotations}]`. (M14: works with `rmcp` 3.12.
   The list is fixed for an app version, so `tools.listChanged` is not announced; `tools/list` waits up to 5 s for a
   window that is still starting.)
-- A call waits on a oneshot channel with a timeout (30 s; 180 s for `firmware_flash`). If the webview is not ready the
-  call fails with a clear message. Results are returned as `structuredContent` plus the same JSON as text; failures
-  set `isError` and carry `{code, message, hint}`.
+- A call waits on a oneshot channel with a timeout (30 s; 180 s for `firmware_flash`, `drivers_build`, `drivers_test`
+  and `drivers_install`). If the webview is not ready the call fails with a clear message. A call that timed out is
+  cancelled by its id ("mcp:cancel"): the webview drops it if it still waits in the command queue, or withdraws the
+  question it waits on, so it never runs later. Results are returned as `structuredContent` plus the same JSON as
+  text; failures set `isError` and carry `{code, message, hint}`.
 - **Network exposure**: binds to `127.0.0.1` only; validates the `Origin` and `Host` headers (DNS-rebinding
   protection required by the MCP transport specification); default port 47821, next free port if taken, shown in the
   UI. Optional bearer token (Q7).
-- **Visibility**: every MCP call appears in the activity feed with its arguments and result; changed nodes flash
-  once; a header chip shows "AI connected" and pulses on activity; with *Follow AI* on (default), the UI switches to
-  the tab the call affects. The STOP button always wins.
+- **Visibility**: every MCP call appears in the activity feed with the command's title, a one-line summary and, if it
+  failed, the error (a no to a question shows as cancelled, not failed); changed nodes flash once; a header chip shows
+  "AI connected" and pulses on activity; with *Follow AI* on (default), the UI switches to the tab the call affects.
+  The STOP button always wins.
 - The server `instructions` tell a model how to work: read `device_status` and `graph_get` first, edit with small
   graph commands, check `problems` after each edit, read live values to verify, and ask the user before `configs_save`
   if they did not request persistence.
 - `mcp-stdio` sub-command of the app binary: a stdio ↔ HTTP proxy for clients that can only launch local commands
-  (Claude Desktop). It starts the app if it is not running.
+  (Claude Desktop). It starts the app if it is not running. When the app quits or restarts while the client stays
+  connected, a request that found nobody at the address or a server that does not know the session (404) has not run:
+  the proxy reads the address again (starting the app when it is closed), replays the client's `initialize` and
+  `notifications/initialized` for a new session and sends the request once more. A request whose connection broke
+  while it ran is not repeated.
 
 ### 8.4 MCP tool list
 
@@ -2071,6 +2081,7 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `catalog_list` | Node types: type, name, category, summary | `category`?, `query`? |
 | `catalog_get` | Full descriptor(s): ports, parameters with ranges and info | `types` |
 | `configs_list` | Stored configurations and the active one | – |
+| `configs_new` | Start a new working configuration under a new id, empty or a copy of the current one; Apply stores it | `name`, `copy`? |
 | `configs_get` | A stored configuration as JSON | `id` |
 | `configs_activate` | Switch the device to a stored configuration; asks the user first when unsaved edits would be lost | `id` |
 | `configs_save` | Apply: store the working graph. Replacing another stored configuration asks the user | `id`?, `name`? (new id = save as) |
@@ -2080,12 +2091,17 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `graph_get` | Working graph, problems, node states | `include_ui`? |
 | `graph_set` | Replace the whole working graph | `json` |
 | `graph_add_node` | Add a node | `type`, `id`?, `params`?, `label`?, `near`? |
+| `graph_insert_between` | Put a new node into an existing link (from → node → to), using its first fitting input and output | `type`, `from`, `to`, `params`? |
+| `graph_insert_node` | Put an existing node into a link (a node dropped onto a wire); optionally move it | `node`, `from`, `to`, `x`?, `y`? |
 | `graph_remove_nodes` | Remove nodes and their links | `nodes` |
+| `graph_duplicate_nodes` | Copy nodes with their parameters and the links between them; the copies get new ids and are selected | `nodes` |
 | `graph_set_params` | Set parameters of a node | `node`, `params` |
 | `graph_connect` · `graph_disconnect` | Link / unlink two ports | `from`, `to` |
 | `graph_rename_node` | Change id and/or label | `node`, `id`?, `label`? |
+| `graph_rename_config` | Name (and optionally id and note) of the working configuration; stored with `configs_save` | `name`, `id`?, `note`? |
 | `graph_layout` | Tidy the canvas automatically | `nodes`? |
 | `graph_pin_settings` | Choose which parameters appear in the Settings tab | `settings` list |
+| `graph_set_menu` | Turn the device menu (PLUS + MINUS held 2 s) on or off and choose the display it opens on | `on`, `display`? (default: the first display) |
 | `graph_validate` | Validate the working graph (local + device); `device_behind` says the device runs an older graph | – |
 | `graph_send` | Send the whole working graph to the device (after a reconnect, or when `device_behind`) | – |
 | `graph_undo` · `graph_redo` | History | – |
@@ -2098,6 +2114,7 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `live_override` · `live_clear_overrides` | Force a port value for a limited time | `port`, `value`, `duration_ms` |
 | `i2c_scan` | Addresses on the bus and matching drivers | `detect`? |
 | `i2c_transfer` | Raw write / read to a free address | `addr`, `write`? hex, `read`? n, `mux_ch`? |
+| `i2c_recover` | Clock a stuck bus free; reports whether SDA and SCL are high again | – |
 | `spi_transfer` | Raw SPI transaction on J40 to a free chip select | `cs`?, `write`? hex, `read`? n, `duplex`?, `hz`?, `mode`?, `dc`? |
 | `uart_transfer` | Raw send / receive on the J40 UART when no module holds it | `baud`, `format`?, `rs485`?, `send`? hex, `receive`? n, `until`?, `timeout_ms`?, `flush`? |
 | `drivers_guide` | Driver format reference, examples, JSON Schema; section `code`: custom blocks in C (M23) | `section`? |
@@ -2108,6 +2125,7 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `drivers_install` · `drivers_remove` | Install on the device and in the local library; remove. Installing a code package, or a driver that moves or commands something, asks the user | `json`, `bundle` or `id` / `id` |
 | `firmware_info` | Firmware bundled with the app vs. on the device | – |
 | `firmware_flash` | Flash the bundled firmware. Asks the user to confirm in the app | `port`, `erase`? |
+| `simulator_get` | Simulator only: battery, temperature, motor model, fault and the attached fake modules (Qwiic, J40 SPI and UART) | – |
 | `simulator_set` | Simulator only: plant values, fake devices, injected values, faults | see `sim.*` |
 
 No MCP resources: everything an AI needs is a tool (`drivers_guide` with section "schema", `catalog_get`, `graph_get`),
