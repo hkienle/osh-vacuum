@@ -270,6 +270,10 @@ err_t halSpiXferEx( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t *
   }
   m_board.spiXfers++;
   m_board.spiCsKept = t_keepCs;
+  if ( t_dev->dc >= 0 || HAL_SPI_CS_IO2 == t_dev->cs ) {
+
+    m_board.j40Io2 = t_dev->dc >= 0 ? HOST_IO2_DC : HOST_IO2_CS;  // as hal_spi.c routes it
+  }
   m_nowUs += 20 + ( (uint64_t)t_n * 8u * 1000000u + t_dev->hz - 1 ) / t_dev->hz;
   if ( t_rx ) {
 
@@ -287,6 +291,10 @@ void halSpiRelease( void ) {
 
   m_board.spiReleases++;
   m_board.spiCsKept = false;
+  if ( HOST_IO2_CS == m_board.j40Io2 || HOST_IO2_DC == m_board.j40Io2 ) {
+
+    m_board.j40Io2 = HOST_IO2_FLOAT;  // only what SPI drove: an RS-485 direction line stays with the UART
+  }
 }
 
 static unsigned uartBits( const hal_uart_cfg_t * t_c ) { return 1u + t_c->dataBits + ( 'N' != t_c->parity ) + t_c->stopBits; }
@@ -297,6 +305,10 @@ err_t halUartOpen( const hal_uart_cfg_t * t_cfg ) {
        !strchr( "NEO", t_cfg->parity ) || !t_cfg->parity || t_cfg->stopBits < 1 || t_cfg->stopBits > 2 ) {
 
     return ERR_BAD_ARGS;
+  }
+  if ( t_cfg->rs485 || HOST_IO2_DE == m_board.j40Io2 ) {
+
+    m_board.j40Io2 = t_cfg->rs485 ? HOST_IO2_DE : HOST_IO2_FLOAT;
   }
   m_board.j40Uart     = *t_cfg;
   m_board.j40UartOpen = true;
@@ -309,6 +321,10 @@ void halUartClose( void ) {
 
   m_board.j40UartOpen = false;
   m_j40RxHead = m_j40RxCount = 0;
+  if ( HOST_IO2_DE == m_board.j40Io2 ) {
+
+    m_board.j40Io2 = HOST_IO2_FLOAT;
+  }
 }
 
 size_t halUartWrite( const uint8_t * t_buf, size_t t_n ) {

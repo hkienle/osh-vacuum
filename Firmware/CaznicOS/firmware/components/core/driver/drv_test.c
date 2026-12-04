@@ -1,6 +1,8 @@
 // drv_test.c – drv.test: a bench instance on the real bus (drvBusI2c) with a trace hook that records every transaction
 // of the phases detect, init, write and poll, and an actuator's safe bytes at the end. Code packages run the same
-// phases with their functions in one drv_work job (M23 contract §2.8).
+// phases with their functions in one drv_work job (M23 contract §2.8). A hold that begins during the test (STOP, link
+// lost) ends an actuator's run at its next op (drvBusFor watches it) and its polls, and skips deinit: only the safe
+// bytes follow.
 #include "driver/drv_test.h"
 
 #include <math.h>
@@ -139,11 +141,13 @@ static cJSON * runSeq( drv_bench_t * t_b, uint16_t t_seq, drv_bus_t * t_bus, tra
   return seqResult( err, &ne, t_ok );
 }
 
+static bool actuatorHeld( const drv_model_t * t_m ) { return t_m->actuator && safetyActuatorsHeld(); }
+
 static void runPolls( drv_bench_t * t_b, const drv_test_args_t * t_args, drv_bus_t * t_bus, trace_t * t_t, cJSON * t_r ) {
 
   cJSON *  polls = cJSON_AddArrayToObject( t_r, "polls" );
   uint32_t gapMs = t_b->m->pollEveryMs < kDrvTestGapMaxMs ? t_b->m->pollEveryMs : kDrvTestGapMaxMs;
-  for ( int k = 0; k < t_args->polls; ++k ) {
+  for ( int k = 0; k < t_args->polls && !actuatorHeld( t_b->m ); ++k ) {
 
     bool     ok;
     uint64_t t0 = i2cbusNowUs();
@@ -233,7 +237,7 @@ static void codePolls( code_test_t * t_c ) {
   uint32_t gapMs = t_c->m->periodMs < kDrvTestGapMaxMs ? t_c->m->periodMs : kDrvTestGapMaxMs;
   // A trapped instance runs nothing more; an actuator held by safety meanwhile (STOP, link lost) goes on to its safe
   // bytes at once (its sends would be refused anyway).
-  for ( int k = 0; k < t_c->a->polls && t_c->r->alive && !( t_c->m->actuator && safetyActuatorsHeld() ); ++k ) {
+  for ( int k = 0; k < t_c->a->polls && t_c->r->alive && !actuatorHeld( t_c->m ); ++k ) {
 
     bool     ok;
     uint64_t t0  = i2cbusNowUs();
@@ -415,7 +419,10 @@ err_t drvTestRun( const drv_model_t * t_m, const drv_test_args_t * t_args, cJSON
     else cJSON_AddArrayToObject( t_r, "polls" );
     bus.trace   = NULL;
     bus.traceIo = NULL;
-    drvExecRun( &b.inst, DRV_SEQ_DEINIT, &bus, &(node_err_t){ 0 } );
+    if ( !actuatorHeld( t_m ) ) {
+
+      drvExecRun( &b.inst, DRV_SEQ_DEINIT, &bus, &(node_err_t){ 0 } );
+    }
     if ( t_m->actuator ) {  // an actuator ends held, as the scheduler leaves it (proposal §2.5); traced
 
       bus.trace   = t_args->trace ? traceHook : NULL;

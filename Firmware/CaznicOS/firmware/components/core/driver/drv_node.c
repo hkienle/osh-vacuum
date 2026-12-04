@@ -355,8 +355,9 @@ static void publish( node_ctx_t * t_n, const drv_inst_t * t_inst ) {
   runtimeUnlock();
 }
 
-// A held actuator's bus refuses every op that sends (proposal §2.5); a poll refused that way leaves no outputs, since
-// the values from before the hold are no longer true.
+// A held actuator's bus refuses every op that sends (proposal §2.5), and a hold that begins during the run ends it
+// (drvBusFor watches it); a run refused either way leaves no outputs, since the values from before the hold are no
+// longer true. Only a hold refuses.
 static err_t run( node_ctx_t * t_n, const drv_inst_t * t_inst, uint16_t t_seq ) {
 
   const drv_state_t * s = t_n->state;
@@ -364,7 +365,7 @@ static err_t run( node_ctx_t * t_n, const drv_inst_t * t_inst, uint16_t t_seq ) 
   drvBusFor( &bus, t_inst->m, s->muxCh, s->cs );
   bus.held  = t_n->ioHeld;
   err_t err = drvExecRun( t_inst, t_seq, &bus, &t_n->ioErr );
-  if ( ERR_REFUSED == err && t_n->ioHeld ) {
+  if ( ERR_REFUSED == err ) {
 
     drvInstReset( t_inst );  // outputs invalid (vars restart too: the node starts again after the hold)
   }

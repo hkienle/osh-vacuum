@@ -1,5 +1,5 @@
 // cmd_j40.c – SPI and the UART on J40 from the app (proposal §2.4): raw spi.xfer and uart.xfer to what no running
-// node owns, and the ownership check drv.test uses for SPI and UART drivers.
+// node owns, the ownership check drv.test uses for SPI and UART drivers, and the hold rule of every raw transfer.
 #include <stdio.h>
 #include <string.h>
 
@@ -9,6 +9,7 @@
 #include "hal/hal.h"
 #include "graph/runtime.h"
 #include "link/cmds.h"
+#include "services/safety.h"
 #include "services/spibus.h"
 #include "services/uartport.h"
 
@@ -61,6 +62,16 @@ err_t cmdJ40Free( proto_req_t * t_req, const drv_model_t * t_m, uint8_t t_cs ) {
     if ( ERR_OK == err && t_m->uart.rs485 ) err = freeOrFail( t_req, "pin:io2", "IO2 (RS-485 direction)" );
   }
   return err;
+}
+
+err_t cmdRawMaySend( proto_req_t * t_req, bool t_sends ) {
+
+  if ( t_sends && safetyBlocked() ) {
+
+    return protoFail( t_req, ERR_REFUSED, "Actuators are held (%s): arm the outputs or reset STOP first",
+                      safetyStateName() );  // drv.test's words
+  }
+  return ERR_OK;
 }
 
 bool cmdArgCs( proto_req_t * t_req, uint8_t t_default, uint8_t * t_cs ) {
@@ -127,7 +138,8 @@ static err_t cmdSpi( proto_req_t * t_req ) {
 
     return protoFail( t_req, ERR_BAD_ARGS, "with \"duplex\" the reply is as long as \"w\": leave \"r\" out" );
   }
-  err_t err = freeOrFail( t_req, cs ? "spi:cs:io2" : "spi:cs:io10", cs ? "IO2" : "The chip select IO10" );
+  err_t err = cmdRawMaySend( t_req, wn > 0 );  // a read clocks out zeros only
+  if ( ERR_OK == err ) err = freeOrFail( t_req, cs ? "spi:cs:io2" : "spi:cs:io10", cs ? "IO2" : "The chip select IO10" );
   if ( ERR_OK == err && dc >= 0 ) err = freeOrFail( t_req, "pin:io2", "IO2 (D/C)" );
   if ( ERR_OK != err ) {
 
@@ -179,7 +191,8 @@ static err_t cmdUart( proto_req_t * t_req ) {
 
     rn = kRawMax;
   }
-  err_t err = freeOrFail( t_req, "uart:j40", "The J40 UART" );
+  err_t err = cmdRawMaySend( t_req, txn > 0 );
+  if ( ERR_OK == err ) err = freeOrFail( t_req, "uart:j40", "The J40 UART" );
   if ( ERR_OK == err && rs485 ) err = freeOrFail( t_req, "pin:io2", "IO2 (RS-485 direction)" );
   if ( ERR_OK != err ) {
 

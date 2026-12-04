@@ -88,7 +88,9 @@ err_t halSpiXfer( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t
 // The same; with t_keepCs the chip select stays low after the transfer (code blocks, CZ_SPI_KEEP_CS) until the next
 // transfer without it, or halSpiRelease.
 err_t halSpiXferEx( const hal_spi_dev_t * t_dev, const uint8_t * t_tx, uint8_t * t_rx, size_t t_n, bool t_keepCs );
-void  halSpiRelease( void );  // frees the bus; its pins and IO2 float again
+// Frees the bus; its pins float again (MISO pulled up: an empty bus reads FF). IO2 too, if SPI drove it (chip select
+// or D/C) and it is not the direction line of an open RS-485 J40 UART.
+void  halSpiRelease( void );
 
 // ---------------------------------------------------------------- UART on J40 (TXD0 / RXD0 pads, IO2 RS-485 DE)
 // Opening routes the pads from the debug console (UART0) to this UART; closing gives them back. The device log

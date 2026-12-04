@@ -32,16 +32,33 @@ static void consoleBack( void ) {
   uart_set_pin( CONSOLE_UART, PIN_J40_TXD, PIN_J40_RXD, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE );
 }
 
+static void io2Float( void ) {
+
+  gpio_reset_pin( PIN_J40_IO2 );
+  gpio_set_direction( PIN_J40_IO2, GPIO_MODE_INPUT );
+  gpio_set_pull_mode( PIN_J40_IO2, GPIO_FLOATING );
+}
+
+// Deletes the driver and hands the pads back to the console.
+static void release( void ) {
+
+  uart_driver_delete( J40_UART );
+  m_open = false;
+  if ( m_cfg.rs485 ) {
+
+    io2Float();
+  }
+  consoleBack();
+}
+
+bool portUartRs485( void ) { return m_open && m_cfg.rs485; }
+
 err_t halUartOpen( const hal_uart_cfg_t * t_cfg ) {
 
   if ( !t_cfg || t_cfg->baud < kMinBaud || t_cfg->baud > kMaxBaud || ( 7 != t_cfg->dataBits && 8 != t_cfg->dataBits ) ||
        ( 1 != t_cfg->stopBits && 2 != t_cfg->stopBits ) ) {
 
     return ERR_BAD_ARGS;
-  }
-  if ( m_open ) {
-
-    halUartClose();
   }
   uart_config_t uc = {
     .baud_rate  = (int)t_cfg->baud,
@@ -55,31 +72,48 @@ err_t halUartOpen( const hal_uart_cfg_t * t_cfg ) {
 
     portSpiForgetIo2();  // IO2 becomes the RS-485 direction line
   }
-  esp_err_t err = uart_driver_install( J40_UART, kRxBuffer, kTxBuffer, 0, NULL, 0 );
+  // An open port is reconfigured in place: the pads stay with UART1, so no console text reaches the module between
+  // the old settings and the new ones.
+  bool      was = m_open;
+  esp_err_t err = ESP_OK;
+  if ( was ) {
+
+    uart_wait_tx_done( J40_UART, pdMS_TO_TICKS( 50 ) );
+    if ( m_cfg.rs485 && !t_cfg->rs485 ) {
+
+      io2Float();  // no longer the direction line
+    }
+  }
+  else {
+
+    err = uart_driver_install( J40_UART, kRxBuffer, kTxBuffer, 0, NULL, 0 );
+  }
   if ( ESP_OK == err ) {
 
     err = uart_param_config( J40_UART, &uc );
   }
   if ( ESP_OK == err ) {
 
-    ESP_LOGI( kTag, "J40 UART in use: the console moves to the app's log" );
     err = uart_set_pin( J40_UART, PIN_J40_TXD, PIN_J40_RXD, t_cfg->rs485 ? PIN_J40_IO2 : UART_PIN_NO_CHANGE,
                         UART_PIN_NO_CHANGE );
+  }
+  if ( ESP_OK == err && !was ) {
+
+    ESP_LOGI( kTag, "J40 UART in use: the console moves to the app's log" );  // the pads are UART1's: not on J40
   }
   if ( ESP_OK == err ) {
 
     err = uart_set_mode( J40_UART, t_cfg->rs485 ? UART_MODE_RS485_HALF_DUPLEX : UART_MODE_UART );
   }
+  m_cfg  = *t_cfg;
+  m_open = true;
   if ( ESP_OK != err ) {
 
-    uart_driver_delete( J40_UART );
-    consoleBack();
+    release();
     ESP_LOGE( kTag, "J40 UART did not start (%s)", esp_err_to_name( err ) );
     return ERR_BUS;
   }
   uart_flush_input( J40_UART );
-  m_cfg  = *t_cfg;
-  m_open = true;
   return ERR_OK;
 }
 
@@ -90,15 +124,7 @@ void halUartClose( void ) {
     return;
   }
   uart_wait_tx_done( J40_UART, pdMS_TO_TICKS( 50 ) );
-  uart_driver_delete( J40_UART );
-  m_open = false;
-  if ( m_cfg.rs485 ) {
-
-    gpio_reset_pin( PIN_J40_IO2 );
-    gpio_set_direction( PIN_J40_IO2, GPIO_MODE_INPUT );
-    gpio_set_pull_mode( PIN_J40_IO2, GPIO_FLOATING );
-  }
-  consoleBack();
+  release();
   ESP_LOGI( kTag, "J40 UART released: the console is back" );
 }
 

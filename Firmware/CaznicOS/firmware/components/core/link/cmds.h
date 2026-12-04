@@ -59,6 +59,11 @@ err_t cmdI2cError( proto_req_t * t_req, err_t t_err, uint8_t t_addr );
 
 // ---------------------------------------------------------------- J40 helpers (cmd_j40.c)
 
+// Raw transfers (i2c.xfer, spi.xfer, uart.xfer) that t_send bytes of their own: ERR_REFUSED (reported) while STOP or
+// a protection fault is latched, since what no node owns may still be an actuator. Reads stay allowed, and so does
+// everything during an unarmed preview (the bus tools serve editing).
+err_t cmdRawMaySend( proto_req_t * t_req, bool t_sends );
+
 // Optional "cs": "io10" | "io2" (0 | 1); t_default when absent.
 bool cmdArgCs( proto_req_t * t_req, uint8_t t_default, uint8_t * t_cs );
 
