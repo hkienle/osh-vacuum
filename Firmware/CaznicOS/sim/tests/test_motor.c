@@ -596,6 +596,7 @@ static uint8_t displayMode( void ) {
 // The device menu does not open while the motor runs (the display says why), and keeps it off while open.
 static void test_the_device_menu_and_the_motor( void ) {
 
+  harnessReplay( "ssd1306_128x64", 0, -1, 0x3D );  // the menu opens only on a display that works
   harnessLoad( "{'caznic':1,'id':'t','name':'T','nodes':[{'id':'trig','type':'button'},{'id':'on','type':'toggle'},"
                "{'id':'speed','type':'const_num','params':{'value':50}},{'id':'motor','type':'motor'},"
                "{'id':'d','type':'drv:ssd1306_128x64'}],"

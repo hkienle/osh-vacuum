@@ -286,6 +286,7 @@ static void test_the_device_menu_keeps_what_it_changes( void ) {
     "{'id':'k','type':'const_num','params':{'value':42}},"
     "{'id':'m','type':'math','params':{'op':'multiply','b':2}},{'id':'d','type':'drv:ssd1306_128x64'}],"
     "'links':[['k.out','m.a']],'settings':[{'node':'k','param':'value'}]}";
+  harnessReplay( "ssd1306_128x64", 0, -1, 0x3D );  // the menu opens only on a display that works
   control();
   cJSON_Delete( withDoc( "{'cmd':'cfg.write','x':%u,'activate':true}", kWithDisplay ) );
   harnessRun( 20 );

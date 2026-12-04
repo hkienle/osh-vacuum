@@ -78,9 +78,25 @@ static const scr_view_t * view( const char * t_node ) {
   return &v;
 }
 
+// Loads a configuration whose displays work: the menu opens only on a display in state ok, which the io task (not run
+// here) would set once the device answered.
+static void load( const char * t_json ) {
+
+  graphEnvLoad( t_json );
+  const graph_t * g = runtimeGraph();
+  for ( uint16_t k = 0; k < g->count; ++k ) {
+
+    scr_view_t v;
+    if ( drvNodeView( &g->nodes[k], &v ) ) {
+
+      nodeSetState( &g->nodes[k], NODE_OK, NULL );
+    }
+  }
+}
+
 static void test_the_chord_opens_and_closes_the_menu( void ) {
 
-  graphEnvLoad( HEAD NODES "}" );
+  load( HEAD NODES "}" );
   ticks( 2 );
   TEST_ASSERT_EQUAL_UINT8( SCR_VIEW_SCREEN, view( "d" )->mode );
   hold( BTN_PLUS, true );
@@ -124,7 +140,7 @@ static void test_the_chord_opens_and_closes_the_menu( void ) {
 
 static void test_keys_edit_a_setting_and_hand_it_to_the_link_task( void ) {
 
-  graphEnvLoad( HEAD NODES "}" );
+  load( HEAD NODES "}" );
   chord();
   TEST_ASSERT_TRUE( menuOpen() );
   click( BTN_TRIG );  // edit Level
@@ -183,7 +199,7 @@ static void test_keys_edit_a_setting_and_hand_it_to_the_link_task( void ) {
 
 static void test_close_and_idle( void ) {
 
-  graphEnvLoad( HEAD NODES "}" );
+  load( HEAD NODES "}" );
   chord();
   click( BTN_MINUS );
   click( BTN_MINUS );
@@ -202,7 +218,7 @@ static void test_close_and_idle( void ) {
   // A new graph closes it.
   chord();
   TEST_ASSERT_TRUE( menuOpen() );
-  graphEnvLoad( HEAD NODES "}" );
+  load( HEAD NODES "}" );
   ticks( 1 );
   TEST_ASSERT_FALSE( menuOpen() );
   TEST_ASSERT_FALSE( safetyInhibited() );
@@ -210,17 +226,17 @@ static void test_close_and_idle( void ) {
 
 static void test_the_configuration_turns_it_off_or_chooses_the_display( void ) {
 
-  graphEnvLoad( HEAD NODES ",'menu':false}" );
+  load( HEAD NODES ",'menu':false}" );
   chord();
   TEST_ASSERT_FALSE( menuOpen() );
-  graphEnvLoad( HEAD "'nodes':[{'id':'d1','type':'drv:ssd1306_128x64'},{'id':'d2','type':'drv:ssd1306_128x32'}],"
-                "'links':[],'menu':{'display':'d2'}}" );
+  load( HEAD "'nodes':[{'id':'d1','type':'drv:ssd1306_128x64'},{'id':'d2','type':'drv:ssd1306_128x32'}],"
+        "'links':[],'menu':{'display':'d2'}}" );
   chord();
   TEST_ASSERT_TRUE( menuOpen() );
   TEST_ASSERT_EQUAL_UINT8( SCR_VIEW_SCREEN, view( "d1" )->mode );
   TEST_ASSERT_EQUAL_UINT8( SCR_VIEW_MENU, view( "d2" )->mode );
   // Without a display there is no menu.
-  graphEnvLoad( HEAD "'nodes':[{'id':'c','type':'const_num'}],'links':[]}" );
+  load( HEAD "'nodes':[{'id':'c','type':'const_num'}],'links':[]}" );
   chord();
   TEST_ASSERT_FALSE( menuOpen() );
 }
@@ -228,7 +244,7 @@ static void test_the_configuration_turns_it_off_or_chooses_the_display( void ) {
 // The dashboard choice shows its options and steps through them; the slider uses its own range, step and unit.
 static void test_controls_show_options_and_their_range( void ) {
 
-  graphEnvLoad( HEAD "'nodes':[{'id':'mode','type':'ctl_choice','params':{'value':2}},"
+  load( HEAD "'nodes':[{'id':'mode','type':'ctl_choice','params':{'value':2}},"
                      "{'id':'bright','type':'ctl_slider','params':{'value':75,'min':10,'max':80,'step':5}},"
                      "{'id':'d','type':'drv:ssd1306_128x64'}],'links':[],"
                      "'settings':[{'node':'mode','param':'value','label':'Mode'},{'node':'bright','param':'value'}]}" );

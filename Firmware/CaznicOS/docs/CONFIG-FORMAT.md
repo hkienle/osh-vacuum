@@ -66,7 +66,7 @@ The sensor output is invalid when nothing is in range; `fallback` then supplies 
 | `nodes` | yes | List of node objects (may be empty). |
 | `links` | yes | List of links (may be empty). |
 | `settings` | | Parameters pinned to the Settings tab, in order. |
-| `menu` | | The device menu: `false` turns it off; `{ "display": "<node id>" }` names the display it opens on. Without it the menu is on, on the first display. See [Device menu](#device-menu). |
+| `menu` | | The device menu: `false` turns it off; `{ "display": "<node id>" }` names the display it opens on. Without it the menu is on, on the first display that works. See [Device menu](#device-menu). |
 
 Lengths of `name` and `note` count characters (Unicode code points), not bytes. The document is UTF-8 JSON of at
 most 32 768 bytes. Any other key is ignored and kept (see [Compatibility](#compatibility)).
@@ -137,7 +137,8 @@ direction. A configuration has at most 8 driver nodes (devices on Qwiic and J40 
 A link is a list of exactly two strings, `"<node>.<output port>"` then `"<node>.<input port>"`; each part has 1–16
 characters. The first end must name an output, the second an input. An output may feed any number of inputs; an
 input takes at most one link (rule `fan_in`). An unconnected input uses its port default (for some ports a parameter
-of the node). A loop must pass through a `previous` node (rule `cycle`), which delays its value by one tick.
+of the node). A loop must pass through a `previous` (Previous value) or `remember` (Remember) node, the types whose
+descriptor says `"breaks_loops": true`, which delay their value by one tick (rule `cycle`).
 
 Port types must be equal or implicitly convertible (rule `type`):
 
@@ -172,15 +173,23 @@ Only parameters that change live can have one (no `rebuild`, no `hardware`, no `
 "menu": { "display": "oled" }
 ```
 
-With a display in the configuration, PLUS and MINUS held together for 2 s (without TRIG) open the device menu on it,
-and close it again. It lists the settings that are a number, on/off or a choice (with their labels), then Info
-(battery, temperature, firmware) and Close. PLUS / MINUS move, a TRIG click edits a value and confirms it, a held
-PLUS / MINUS repeats, a long MINUS goes back; 20 s without a press close it. While it is open the motor and the
-actuators are off and the graph's Button nodes see the three buttons released. A confirmed value becomes a set value
-(as from the Settings tab); the document does not change. It does not open while the motor runs.
+With a display in the configuration that works (state ok), PLUS and MINUS held together for 2 s (without TRIG) open
+the device menu on it, and close it again. It lists the settings that are a number, on/off or a choice (with their
+labels), then *Bluetooth visible* (only when the Bluetooth mode is "button": a TRIG click makes the device visible for
+2 minutes; the value shows On / Off), Info (battery, temperature, firmware) and Close. PLUS / MINUS move, a TRIG click
+edits a value and confirms it, a held PLUS / MINUS repeats, a long MINUS goes back; 20 s without a press close it.
+While it is open the motor and the actuators are off and the graph's Button nodes see the three buttons released.
+A confirmed value becomes a set value (as from the Settings tab); the document does not change. It does not open
+while the motor runs.
 
-`"menu": false` turns it off; `{ "display": "<id>" }` chooses the display node (default: the first display that
-draws). Anything else is a `format` error.
+While PLUS and MINUS are held for the menu, their Button nodes fire no `long`, and the press the menu takes over ends
+without `click`, `long` or `released`; `pressed` and `down` still react when the buttons go down (rule
+`menu_buttons`). Without a display that works (none in the configuration, missing, failed, or `"menu": false`) the
+chord does not open the menu, the buttons stay with the graph, and in Bluetooth's "button" mode the chord makes the
+device visible for 2 minutes instead. A display that stops working while the menu is open closes it.
+
+`"menu": false` turns it off; `{ "display": "<id>" }` chooses the display node (default, and when the named one does
+not work: the first display that works). Anything else, `true` included, is a `format` error.
 
 ## Hardware values
 
@@ -208,7 +217,7 @@ response lists at most 32 entries.
 | `port` | error | A link is not two `"node.port"` strings, or names a node, output or input that does not exist (not repeated for nodes of an unknown type). |
 | `type` | error | The output's type cannot feed the input's type. |
 | `fan_in` | error | An input has more than one link (reported once, at its first link). |
-| `cycle` | error | A feedback loop without a `previous` node; `node` names one node on the loop. |
+| `cycle` | error | A feedback loop without a `previous` or `remember` node (a type with `breaks_loops`); `node` names one node on the loop. |
 | `resource` | error | A resource claimed twice, or the address 0x45 or the multiplexer address claimed. |
 | `i2c_mux` | error | A driver node sets `mux_ch` but the configuration has no `i2c.mux`. |
 | `setting` | error | A pinned setting names a missing node or parameter. |
@@ -216,8 +225,8 @@ response lists at most 32 entries.
 | `no_motor` | warning | There is no `motor` node. |
 | `motor_always_on` | warning | `motor.enable` is unconnected and `motor.speed` is fed by a constant. |
 | `rail_budget` | warning | The drivers' declared `current_ma` add up to more than 250 mA on 3V3_EXT. |
-| `menu_display` | warning | `menu.display` names no display node of the configuration. |
-| `menu_buttons` | warning | The menu is on, there is a display, and a PLUS or MINUS `button` node's `pressed` is linked: holding both for the menu fires it too (use `click`). |
+| `menu_display` | warning | `menu.display` names no display node of the configuration (the menu then opens on the first display that works). |
+| `menu_buttons` | warning | The menu is on, there is a display, and a PLUS or MINUS `button` node's `pressed` or `down` is linked: both react as soon as the buttons go down, so holding them for the menu runs that step too (use `click` or `long`, which the Button node holds back for the menu). One warning per link. |
 | `i2c_speed` | warning | The bus (configured clock, lowered to the slowest device) is slower than a driver node needs to keep its sequences within their time budgets. |
 
 Resources and their conflicts:

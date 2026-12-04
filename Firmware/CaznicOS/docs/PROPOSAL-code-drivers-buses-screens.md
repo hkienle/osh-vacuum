@@ -410,10 +410,14 @@ The guide and the arm dialog say this.
 ### 3.3 The device menu
 
 - **Opening and closing.** Hold PLUS + MINUS for 2 s: a menu opens on the display chosen in the configuration (the
-  first display by default). The same chord closes it, as does 20 s without a press.
+  first display by default), if that display works; otherwise on the first display that works. Without one the chord
+  does not open the menu and the buttons stay with the graph; a display that stops working closes it. The same chord
+  closes it, as does 20 s without a press.
 - **Contents.** The menu is built automatically from the configuration's **settings** (§5) that are num, bool or enum
   (I7; lists such as speed levels come later), in the Settings order and with the same names, units and ranges.
-  Below them are "Info" (battery, temperature, firmware) and "Close".
+  Below them are "Bluetooth visible" (only in Bluetooth's "button" mode: it makes the device visible for 2 minutes,
+  because the chord that would do that opens the menu when there is a display), "Info" (battery, temperature,
+  firmware) and "Close".
 - **Navigation is fixed** (simple to learn, one rule everywhere):
   - PLUS / MINUS move the cursor;
   - TRIG click edits the value and confirms it;
@@ -425,8 +429,9 @@ The guide and the arm dialog say this.
 - **Recognising the chord.** It is recognised when PLUS and MINUS are both down for 2 s. Single presses are not
   delayed.
 - **Configurations with a device menu** step speeds on `click` (on release). `in_button.c` already suppresses `click`
-  after a long press.
-  - Validation warns when `pressed` of PLUS or MINUS is wired while the device menu is on.
+  after a long press. While PLUS and MINUS are held for the menu they fire no `long`, and the press the menu takes
+  over ends without `click`, `long` or `released`.
+  - Validation warns when `pressed` or `down` of PLUS or MINUS is wired while the device menu is on.
   - The default configuration moves to `click`.
 - **All three buttons for 1 s is still STOP** (PLAN §3.8d), and it wins over the chord.
 - **While the menu is open,** PLUS, MINUS and TRIG belong to the menu, and the graph's Button nodes see them released.

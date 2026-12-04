@@ -2,12 +2,16 @@
 //
 // - Opening and closing: PLUS and MINUS held together (without TRIG) for kMenuChordMs. The same chord closes it, as
 //   do kMenuIdleMs without a press. While the motor runs it does not open; the display says so for a moment.
-// - Where: on the display the configuration names ("menu": {"display": "<node>"}), else on the first display that
-//   draws. "menu": false turns it off.
+// - Where: on a display node of the running graph that works (state ok): the one the configuration names ("menu":
+//   {"display": "<node>"}), else the first in the configuration. Without one the chord does not open it (the buttons
+//   stay with the graph, and Bluetooth's "button" mode takes the chord, link/device.c); a display that stops working
+//   closes it. "menu": false turns it off.
 // - While it is open, PLUS, MINUS and TRIG belong to it: the graph's Button nodes see them released until all three
 //   are let go after it closed. Motor and actuators are off (a safety inhibit), and its title says so.
+// - While PLUS and MINUS are held for it, the Button nodes of PLUS and MINUS hold `long` back, and the press the menu
+//   takes over ends without `click`, `long` or `released` (nodes/in_button.c, menuHasChord).
 // - Rows: the configuration's settings that are a number, on/off or a choice, in their order and with their labels,
-//   then Info (battery, temperature, firmware) and Close.
+//   then "Bluetooth visible" (only in Bluetooth's "button" mode), Info (battery, temperature, firmware) and Close.
 // - Keys: PLUS / MINUS move; a TRIG click edits a value and confirms it; while editing PLUS / MINUS change it (held:
 //   repeated); a long MINUS goes back (from Info to the list, from the list out of the menu).
 // - A confirmed value becomes a set value of the configuration (graph/layers.h), as from the Settings tab: the link
@@ -52,12 +56,22 @@ void menuSetFirmware( const char * t_version );
 // graph closes the menu.
 void menuStep( const graph_t * t_graph, uint32_t t_nowMs );
 
-// True while the menu (or its note) is on the display node t_node; then t_view gets the menu or the note. The first
-// display that asks takes the menu when the configuration names none.
+// True while the menu (or its note) is on the display node t_node; then t_view gets the menu or the note.
 bool menuShows( const char * t_node, scr_view_t * t_view );
 
 // True while the menu is open.
 bool menuOpen( void );
+
+// True while PLUS and MINUS are held together (without TRIG) and the chord is the menu's: it is open, or a display it
+// can open on is there. Control task after menuStep (the Button nodes); the link task reads it too (Bluetooth).
+bool menuHasChord( void );
+
+// Link task: Bluetooth's mode is "button" (the menu then has a "Bluetooth visible" row), and the device is visible now
+// (the row's value).
+void menuSetBluetooth( bool t_buttonMode, bool t_visible );
+
+// Link task: true once after the "Bluetooth visible" row was clicked; the caller then makes the device visible.
+bool menuTakeBluetooth( void );
 
 // Link task, under the runtime lock: takes the oldest confirmed value. False when none waits.
 bool menuTakeSet( menu_set_t * t_out );

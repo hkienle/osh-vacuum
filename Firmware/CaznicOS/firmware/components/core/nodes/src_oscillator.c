@@ -61,12 +61,20 @@ static float oscillatorShape( uint8_t t_wave, float t_p ) {
   }
 }
 
+// The period in whole milliseconds, at least one tick. The phase is the remainder of the integer time: a float of the
+// elapsed milliseconds would lose resolution after hours (steps of 256 ms after 30 days).
+static uint32_t periodMs( const node_ctx_t * t_n ) {
+
+  float ms = roundf( paramNum( t_n, "period_s" ) * 1000.0f );
+  return ms >= (float)kTickMs ? ( ms < 4.0e9f ? (uint32_t)ms : 4000000000u ) : (uint32_t)kTickMs;
+}
+
 static void oscillatorTick( node_ctx_t * t_n ) {
 
-  const oscillator_state_t * st       = t_n->state;
-  float                      periodMs = paramNum( t_n, "period_s" ) * 1000.0f;
-  float                      phase    = fmodf( (float)( tickMs( t_n ) - st->startMs ), periodMs ) / periodMs;
-  float                      lo       = paramNum( t_n, "min" );
+  const oscillator_state_t * st     = t_n->state;
+  uint32_t                   period = periodMs( t_n );
+  float                      phase  = (float)( ( tickMs( t_n ) - st->startMs ) % period ) / (float)period;
+  float                      lo     = paramNum( t_n, "min" );
   outNum( t_n, OUT_OUT, lo + oscillatorShape( st->wave, phase ) * ( paramNum( t_n, "max" ) - lo ) );
   outBool( t_n, OUT_SQUARE, phase < 0.5f );
 }

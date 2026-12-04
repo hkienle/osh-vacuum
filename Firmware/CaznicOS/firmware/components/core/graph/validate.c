@@ -352,7 +352,7 @@ static void checkCycles( validator_t * t_v ) {
 
     int k = cycleNode( t_v->cfg, order, placed );
     report( t_v, SEV_ERROR, "cycle", k >= 0 ? t_v->cfg->nodes[k].id : NULL,
-            "Feedback loop without a \"Previous value\" module" );
+            "Feedback loop without a \"Previous value\" or \"Remember\" module" );
   }
 }
 
@@ -449,7 +449,8 @@ static bool isDisplay( const cfg_node_t * t_n ) {
 }
 
 // The device menu (graph/menu.h): its display must be a display; with a display, PLUS + MINUS held for 2 s open the
-// menu, so a step wired to `pressed` of PLUS or MINUS also fires when the menu opens (`click` does not).
+// menu. `pressed` and `down` of PLUS or MINUS react as soon as the buttons go down, so a step wired to them also runs
+// for the chord; `click` and `long` do not (the Button node holds them back for the menu).
 static void warnMenu( validator_t * t_v ) {
 
   const config_t * c        = t_v->cfg;
@@ -475,7 +476,8 @@ static void warnMenu( validator_t * t_v ) {
 
     const cfg_link_t * l = &c->links[j];
     const cfg_node_t * n = l->from >= 0 ? &c->nodes[l->from] : NULL;
-    if ( !n || 0 != strcmp( n->type, "button" ) || 0 != strcmp( l->fromPort, "pressed" ) ) {
+    if ( !n || 0 != strcmp( n->type, "button" ) ||
+         ( 0 != strcmp( l->fromPort, "pressed" ) && 0 != strcmp( l->fromPort, "down" ) ) ) {
 
       continue;
     }
@@ -483,7 +485,8 @@ static void warnMenu( validator_t * t_v ) {
     if ( 0 == strcmp( which, "plus" ) || 0 == strcmp( which, "minus" ) ) {
 
       report( t_v, SEV_WARNING, "menu_buttons", n->id,
-              "PLUS and MINUS held for 2 s open the device menu, and \"%s.pressed\" fires then too: use \"click\"", n->id );
+              "\"%s.%s\" also reacts to PLUS + MINUS held for the device menu: use \"click\" or \"long\"", n->id,
+              l->fromPort );
     }
   }
 }
