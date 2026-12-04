@@ -27,8 +27,13 @@
 
 enum { kLayerFileMax = 8192, kWhyMax = 96, kValuesNameMax = kCfgIdMax + 8 };
 
-static char m_owner[kCfgIdMax + 1];  // configuration whose set values are loaded
-static uint32_t m_rememberAtMs;  // when the kept values were last stored
+static char     m_owner[kCfgIdMax + 1];  // configuration whose set values are loaded
+static uint32_t m_rememberAtMs;           // when the kept values were last stored
+static bool     m_valuesDirty;            // the set values of m_owner changed since they were stored
+static bool     m_valuesFailed;           // … and their last write failed (values.set answers `storage`)
+static uint32_t m_valuesChangedMs;        // last change
+static uint32_t m_valuesSinceMs;          // first change not stored
+static bool     m_frozen;                 // factory reset: nothing is written until the reboot
 
 // ---------------------------------------------------------------- files
 
@@ -62,6 +67,10 @@ static cJSON * readObject( const char * t_dir, const char * t_name ) {
 // Stores an object; an empty one removes the file.
 static err_t writeObject( const char * t_dir, const char * t_name, const cJSON * t_obj ) {
 
+  if ( m_frozen ) {
+
+    return ERR_OK;  // the storage was erased: nothing goes back into it
+  }
   if ( !t_obj || !t_obj->child ) {
 
     err_t err = storageRemove( t_dir, t_name );
@@ -82,10 +91,48 @@ static err_t writeValues( const char * t_id, const cJSON * t_values ) {
 
 static err_t writeHardware( void ) { return writeObject( kHardwareDir, kHardwareName, layersHardware() ); }
 
+// The set values of m_owner changed in RAM: written kValuesWriteMs after the last change (setvalsStep).
+static void valuesChanged( void ) {
+
+  uint32_t now      = halNowMs();
+  m_valuesSinceMs   = m_valuesDirty ? m_valuesSinceMs : now;
+  m_valuesChangedMs = now;
+  m_valuesDirty     = true;
+}
+
+// Writes the pending set values of m_owner now. A failed write is tried again kValuesWriteMaxMs later.
+static void storeValues( void ) {
+
+  if ( !m_valuesDirty ) {
+
+    return;
+  }
+  m_valuesFailed = m_owner[0] && ERR_OK != writeValues( m_owner, layersValues() );
+  m_valuesDirty  = m_valuesFailed;
+  if ( m_valuesFailed ) {
+
+    m_valuesChangedMs = m_valuesSinceMs = halNowMs();
+    logWrite( HAL_LOG_WARN, "The set values of \"%s\" could not be stored", m_owner );
+  }
+}
+
+static void stepValues( void ) {
+
+  uint32_t now  = halNowMs();
+  uint32_t wait = m_valuesFailed ? kValuesWriteMaxMs : kValuesWriteMs;
+  if ( m_valuesDirty && ( now - m_valuesChangedMs >= wait || now - m_valuesSinceMs >= kValuesWriteMaxMs ) ) {
+
+    storeValues();
+  }
+}
+
 // ---------------------------------------------------------------- loading
 
 void setvalsInit( void ) {
 
+  m_frozen       = false;
+  m_valuesDirty  = false;
+  m_valuesFailed = false;
   layersInit();
   layersSetHardware( readObject( kHardwareDir, kHardwareName ) );
   m_owner[0]     = 0;
@@ -98,6 +145,9 @@ void setvalsInit( void ) {
 void setvalsUse( const char * t_id ) {
 
   char name[kValuesNameMax];
+  storeValues();  // the previous owner's pending changes go to its own file first
+  m_valuesDirty  = false;
+  m_valuesFailed = false;
   strCopy( m_owner, sizeof m_owner, t_id ? t_id : "" );
   valuesName( name, m_owner );
   layersSetValues( m_owner[0] ? readObject( kStorageCfgDir, name ) : NULL );
@@ -132,18 +182,6 @@ static int paramIndexOf( const node_desc_t * t_d, const char * t_id ) {
     }
   }
   return -1;
-}
-
-static bool pinned( const config_t * t_cfg, const char * t_node, const char * t_param ) {
-
-  for ( uint16_t k = 0; k < t_cfg->settingCount; ++k ) {
-
-    if ( 0 == strcmp( t_cfg->settings[k].node, t_node ) && 0 == strcmp( t_cfg->settings[k].param, t_param ) ) {
-
-      return true;
-    }
-  }
-  return false;
 }
 
 // True if t_value fits parameter t_d (reason in t_why otherwise).
@@ -186,7 +224,7 @@ static const param_desc_t * settableIn( const config_t * t_cfg, const char * t_k
 
     snprintf( t_why, t_size, "%s changes the graph's structure: change it in the configuration", t_key );
   }
-  else if ( !pinned( t_cfg, node, param ) ) {
+  else if ( !layersPinned( t_cfg, node, param ) ) {
 
     snprintf( t_why, t_size, "%s is not one of the configuration's settings", t_key );
   }
@@ -206,7 +244,7 @@ static const param_desc_t * hardwareParam( const char * t_type, const char * t_p
   return k >= 0 && e->desc.params[k].hardware ? &e->desc.params[k] : NULL;
 }
 
-bool setvalsMigrate( cJSON * t_root ) {
+bool setvalsMigrate( cJSON * t_root, cJSON ** t_profile ) {
 
   bool    changed = false;
   cJSON * profile = NULL;  // a copy, created on the first new entry
@@ -240,16 +278,22 @@ bool setvalsMigrate( cJSON * t_root ) {
       changed = true;
     }
   }
-  if ( profile ) {
-
-    layersSetHardware( profile );
-    if ( ERR_OK != writeHardware() ) {
-
-      logWrite( HAL_LOG_WARN, "The hardware profile could not be stored" );
-    }
-    eventsPost( EVT_CFG_CHANGED, "hardware", "", 0, 0 );
-  }
+  *t_profile = profile;
   return changed;
+}
+
+void setvalsCommitHardware( cJSON * t_profile ) {
+
+  if ( !t_profile ) {
+
+    return;
+  }
+  layersSetHardware( t_profile );
+  if ( ERR_OK != writeHardware() ) {
+
+    logWrite( HAL_LOG_WARN, "The hardware profile could not be stored" );
+  }
+  eventsPost( EVT_CFG_CHANGED, "hardware", "", 0, 0 );
 }
 
 cJSON * setvalsKeep( const char * t_text, size_t t_len, const char * t_id, bool t_running, bool t_load ) {
@@ -259,7 +303,12 @@ cJSON * setvalsKeep( const char * t_text, size_t t_len, const char * t_id, bool 
   char       name[kValuesNameMax];
   problemsInit( &problems, items, 4 );
   valuesName( name, t_id );
-  bool       running = t_running || 0 == strcmp( m_owner, t_id );
+  bool owner = 0 == strcmp( m_owner, t_id );
+  if ( !owner ) {
+
+    storeValues();  // the owner's pending changes belong to its own file (save as reads them from RAM)
+  }
+  bool          running = t_running || owner;
   cJSON *       own     = running ? NULL : readObject( kStorageCfgDir, name );
   const cJSON * from    = running ? layersValues() : own;
   config_t *    cfg     = configParse( t_text, t_len, &problems );
@@ -295,8 +344,12 @@ cJSON * setvalsKeep( const char * t_text, size_t t_len, const char * t_id, bool 
 
     logWrite( HAL_LOG_WARN, "The set values of \"%s\" could not be stored", t_id );
   }
-  if ( t_load ) {
+  if ( t_load || owner ) {
 
+    // The loaded ones too, when t_id's values are loaded already: the next change must not store dropped ones again.
+    // What was just stored replaces pending changes.
+    m_valuesDirty  = false;
+    m_valuesFailed = false;
     strCopy( m_owner, sizeof m_owner, t_id );
     layersSetValues( kept );
   }
@@ -317,6 +370,10 @@ void setvalsRename( const char * t_from, const char * t_to ) {
   runtimeLock();
   rememberRename( t_from, t_to );
   runtimeUnlock();
+  if ( 0 == strcmp( m_owner, t_from ) ) {
+
+    storeValues();  // the file moves below: it must hold the latest values
+  }
 
   char from[kValuesNameMax];
   valuesName( from, t_from );
@@ -341,6 +398,10 @@ void setvalsDelete( const char * t_id ) {
   char name[kValuesNameMax];
   valuesName( name, t_id );
   storageRemove( kStorageCfgDir, name );
+  if ( 0 == strcmp( m_owner, t_id ) ) {
+
+    m_valuesDirty = false;
+  }
 }
 
 // ---------------------------------------------------------------- commands
@@ -361,10 +422,37 @@ static err_t cmdValuesGet( proto_req_t * t_req ) {
   return ERR_OK;
 }
 
-// Checks every entry of "values" against the running graph before anything changes.
+// During a preview: the stored configuration (whose set values these are), else NULL. A pin only the preview has would
+// leave a set value that runs nowhere after Revert.
+static config_t * storedConfig( void ) {
+
+  char *     text;
+  size_t     len;
+  problems_t none;
+  problemsInit( &none, NULL, 0 );
+  if ( !configsPreview() || !m_owner[0] || ERR_OK != configsReadText( m_owner, &text, &len ) ) {
+
+    return NULL;
+  }
+  config_t * cfg = configParse( text, len, &none );
+  memFree( text );
+  return cfg;
+}
+
+// True unless a preview runs and the stored configuration does not pin t_key.
+static bool storedPins( const config_t * t_stored, const char * t_key ) {
+
+  char node[kIdMax + 1];
+  char param[33];
+  return !t_stored || ( splitKey( t_key, node, sizeof node, param, sizeof param ) && layersPinned( t_stored, node, param ) );
+}
+
+// Checks every entry of "values" against the running graph (and, in a preview, the stored configuration) before
+// anything changes.
 static err_t checkValues( proto_req_t * t_req, const cJSON * t_values ) {
 
-  err_t err = ERR_OK;
+  err_t      err    = ERR_OK;
+  config_t * stored = storedConfig();
   runtimeLock();
   const graph_t * g = runtimeGraph();
   const cJSON *   value;
@@ -378,8 +466,14 @@ static err_t checkValues( proto_req_t * t_req, const cJSON * t_values ) {
       err = d ? protoFail( t_req, ERR_BAD_ARGS, "%s %s", value->string, why ) : protoFail( t_req, ERR_BAD_ARGS, "%s", why );
       break;
     }
+    if ( !storedPins( stored, value->string ) ) {
+
+      err = protoFail( t_req, ERR_BAD_ARGS, "%s is a setting only in the unsaved changes: Apply first", value->string );
+      break;
+    }
   }
   runtimeUnlock();
+  configFree( stored );
   return err;
 }
 
@@ -400,11 +494,13 @@ static void applyKeyValue( const char * t_key, const cJSON * t_value ) {
 // Runs the layer's value of t_key (or the document's value when the layer has none).
 static void applyKey( const char * t_key ) { applyKeyValue( t_key, cJSON_GetObjectItemCaseSensitive( layersValues(), t_key ) ); }
 
-static err_t stored( proto_req_t * t_req, err_t t_err ) {
+// The reply of values.set and values.reset; the file follows (storeValues). `storage` while the last write failed.
+static err_t changed( proto_req_t * t_req ) {
 
+  valuesChanged();
   postValues( "values" );
   cJSON_AddItemToObject( t_req->r, "values", cJSON_Duplicate( layersValues(), true ) );
-  return ERR_OK == t_err ? ERR_OK : protoFail( t_req, ERR_STORAGE, "The values apply now but could not be stored" );
+  return !m_valuesFailed ? ERR_OK : protoFail( t_req, ERR_STORAGE, "The values apply now but could not be stored" );
 }
 
 static err_t cmdValuesSet( proto_req_t * t_req ) {
@@ -436,7 +532,7 @@ static err_t cmdValuesSet( proto_req_t * t_req ) {
   }
   layersSetValues( next );
   cJSON_ArrayForEach( value, values ) { applyKey( value->string ); }
-  return stored( t_req, writeValues( m_owner, layersValues() ) );
+  return changed( t_req );
 }
 
 static err_t cmdValuesReset( proto_req_t * t_req ) {
@@ -449,6 +545,10 @@ static err_t cmdValuesReset( proto_req_t * t_req ) {
   if ( !m_owner[0] ) {
 
     return protoFail( t_req, ERR_REFUSED, "No stored configuration runs; set values belong to one" );
+  }
+  if ( runtimeSwapPending() ) {
+
+    return protoFail( t_req, ERR_BUSY, "A new graph is being started; try again" );  // it was compiled with them
   }
   cJSON * removed = cJSON_CreateArray();
   cJSON * next    = cJSON_Duplicate( layersValues(), true );
@@ -473,13 +573,14 @@ static err_t cmdValuesReset( proto_req_t * t_req ) {
   layersSetValues( next );
   cJSON_ArrayForEach( item, removed ) { applyKey( item->valuestring ); }
   cJSON_Delete( removed );
-  return stored( t_req, writeValues( m_owner, layersValues() ) );
+  return changed( t_req );
 }
 
 // ---------------------------------------------------------------- device menu
 
 // One value the device menu confirmed: kept as a set value of the running configuration, as values.set does. With no
-// stored configuration running it changes the parameter until the next start.
+// stored configuration running, or a setting only an unsaved preview has, it changes the parameter until the next
+// start.
 static void menuValue( const menu_set_t * t_set ) {
 
   cJSON * value = MENU_SET_STR == t_set->kind  ? cJSON_CreateString( t_set->str )
@@ -487,6 +588,9 @@ static void menuValue( const menu_set_t * t_set ) {
                                                  : cJSON_CreateNumber( t_set->num );
   char                 why[kWhyMax];
   int                  node;
+  config_t *           stored = storedConfig();
+  bool                 keep   = storedPins( stored, t_set->key );
+  configFree( stored );
   runtimeLock();
   const graph_t *      g  = runtimeGraph();
   const param_desc_t * d  = value ? settableIn( g ? g->cfg : NULL, t_set->key, &node, why, sizeof why ) : NULL;
@@ -498,7 +602,7 @@ static void menuValue( const menu_set_t * t_set ) {
     cJSON_Delete( value );
     return;
   }
-  if ( !m_owner[0] ) {
+  if ( !m_owner[0] || !keep ) {
 
     applyKeyValue( t_set->key, value );
     cJSON_Delete( value );
@@ -514,10 +618,7 @@ static void menuValue( const menu_set_t * t_set ) {
   cJSON_AddItemToObject( next, t_set->key, value );
   layersSetValues( next );
   applyKey( t_set->key );
-  if ( ERR_OK != writeValues( m_owner, layersValues() ) ) {
-
-    logWrite( HAL_LOG_WARN, "menu: %s applies now but could not be stored", t_set->key );
-  }
+  valuesChanged();
   postValues( "values" );
 }
 
@@ -537,6 +638,9 @@ static void storeRemembered( bool t_now ) {
   if ( ERR_OK != writeObject( kHardwareDir, kRememberName, kept ) ) {
 
     logWrite( HAL_LOG_WARN, "The remembered values could not be stored" );
+    runtimeLock();
+    rememberUnstored();  // tried again kRememberEveryMs later
+    runtimeUnlock();
   }
   cJSON_Delete( kept );
 }
@@ -544,7 +648,9 @@ static void storeRemembered( bool t_now ) {
 void setvalsStep( void ) {
 
   menu_set_t set;
-  for ( ;; ) {
+  // While a new graph waits for its swap the menu's values stay queued: that graph was compiled before them, and
+  // they apply to it once it runs (if it still pins them), so the value the person confirmed is the one that runs.
+  while ( !runtimeSwapPending() ) {
 
     runtimeLock();
     bool have = menuTakeSet( &set );
@@ -555,10 +661,24 @@ void setvalsStep( void ) {
     }
     menuValue( &set );
   }
+  stepValues();
   storeRemembered( false );
 }
 
-void setvalsFlush( void ) { storeRemembered( true ); }
+void setvalsFlush( void ) {
+
+  storeValues();
+  storeRemembered( true );
+}
+
+void setvalsFreeze( void ) {
+
+  m_frozen      = true;
+  m_valuesDirty = false;
+  runtimeLock();
+  rememberFreeze();
+  runtimeUnlock();
+}
 
 static err_t cmdHwGet( proto_req_t * t_req ) {
 

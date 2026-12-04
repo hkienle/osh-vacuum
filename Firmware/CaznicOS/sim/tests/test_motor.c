@@ -504,12 +504,22 @@ static void test_preview_inhibit_and_arm( void ) {
   TEST_ASSERT_EQUAL_INT( NODE_DISARMED, harnessNodeState( "motor" ) );
   GRAPH_EXPECT( "motor.level", "70" );  // what it would do
   GRAPH_EXPECT( "motor.running", "false" );
-  safetyArm( true );
+  safetyArm( true );  // a request held through the inhibit must be seen off first, like after a fault
+  harnessRun( 500 );
+  TEST_ASSERT_FALSE( isRunning() );
+  harnessButton( BTN_TRIG, false );
+  harnessRun( 50 );
+  harnessButton( BTN_TRIG, true );
   TEST_ASSERT_LESS_OR_EQUAL_UINT32( 400, harnessRunUntil( isRunning, 1000 ) );
   TEST_ASSERT_EQUAL_INT( NODE_OK, harnessNodeState( "motor" ) );
   safetyArm( false );
   harnessRunUntil( isStopping, 100 );
-  safetyArm( true );  // the inhibit is no fault: the held request runs again
+  safetyArm( true );
+  harnessRun( 100 );
+  TEST_ASSERT_FALSE( isRunning() );
+  harnessButton( BTN_TRIG, false );
+  harnessRun( 50 );
+  harnessButton( BTN_TRIG, true );
   TEST_ASSERT_LESS_OR_EQUAL_UINT32( 20, harnessRunUntil( isRunning, 100 ) );
   safetySetPreview( false );
   TEST_ASSERT_FALSE( safetyArmed() );

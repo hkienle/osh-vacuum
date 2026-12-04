@@ -18,6 +18,7 @@ typedef struct {
 static entry_t  m_entries[kRememberMax];
 static uint8_t  m_count;
 static bool     m_changed;
+static bool     m_frozen;
 
 static void keyOf( char * t_out, const char * t_cfg, const char * t_node ) {
 
@@ -46,6 +47,7 @@ void rememberInit( void ) {
 
   m_count   = 0;
   m_changed = false;
+  m_frozen  = false;
 }
 
 void rememberLoad( const cJSON * t_stored ) {
@@ -131,7 +133,24 @@ void rememberRename( const char * t_from, const char * t_to ) {
   }
 }
 
-bool rememberChanged( void ) { return m_changed; }
+void rememberPrune( bool ( *t_keep )( const char * t_cfg, const char * t_node, void * t_ctx ), void * t_ctx ) {
+
+  for ( int k = (int)m_count - 1; k >= 0; --k ) {
+
+    char         cfg[kKeyMax + 1];
+    const char * dot = strchr( m_entries[k].key, '.' );  // configuration and node ids have no dots
+    size_t       len = dot ? (size_t)( dot - m_entries[k].key ) : 0;
+    memcpy( cfg, m_entries[k].key, len );
+    cfg[len] = 0;
+    if ( !dot || !t_keep( cfg, dot + 1, t_ctx ) ) {
+
+      removeAt( k );
+      m_changed = true;
+    }
+  }
+}
+
+bool rememberChanged( void ) { return m_changed && !m_frozen; }
 
 cJSON * rememberTake( void ) {
 
@@ -143,3 +162,7 @@ cJSON * rememberTake( void ) {
   m_changed = !root;
   return root;
 }
+
+void rememberUnstored( void ) { m_changed = true; }
+
+void rememberFreeze( void ) { m_frozen = true; }

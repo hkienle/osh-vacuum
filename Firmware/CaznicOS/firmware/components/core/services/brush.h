@@ -1,5 +1,5 @@
-// brush.h – The brush output BRUSH_EN (J22, PLAN §4.5 `brush`): on/off only, gated by safety like the motor. After
-// safety switched it off, the request must be released once before it may switch on again.
+// brush.h – The brush output BRUSH_EN (J22, PLAN §4.5 `brush`): on/off only, gated by safety like the motor. A request
+// seen while safety blocked or inhibited the outputs must be released once before it may switch on again.
 #pragma once
 
 #include <stdbool.h>

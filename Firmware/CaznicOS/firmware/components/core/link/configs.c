@@ -20,6 +20,8 @@
 #include "link/proto.h"
 #include "link/setvals.h"
 #include "link/telemetry.h"
+#include "nodes/nodes.h"
+#include "services/remember.h"
 #include "services/safety.h"
 #include "services/storage.h"
 
@@ -41,6 +43,9 @@ static char     m_active[kCfgIdMax + 1];
 static bool     m_preview;
 static bool     m_revertArmed;
 static uint32_t m_revertAtMs;
+static bool     m_prunePending;              // kept values to prune once generation m_pruneGen runs
+static uint32_t m_pruneGen;
+static char     m_pruneId[kCfgIdMax + 1];    // … against this configuration's stored document ("": stale ids only)
 
 // ---------------------------------------------------------------- cache
 
@@ -114,12 +119,11 @@ void configsInit( void ) {
 
   m_entryCount  = 0;
   m_active[0]   = 0;
-  m_preview     = false;
-  m_revertArmed = false;
+  m_preview      = false;
+  m_revertArmed  = false;
+  m_prunePending = false;
   storageList( kStorageCfgDir, cacheOne, NULL );
 }
-
-// ---------------------------------------------------------------- running a document
 
 static void setActive( const char * t_id, bool t_store ) {
 
@@ -133,17 +137,93 @@ static void setActive( const char * t_id, bool t_store ) {
 void configsSetPreview( bool t_on ) {
 
   m_preview = t_on;
-  safetySetPreview( t_on );
+  safetySetPreview( t_on );  // ending it also ends the arm and the hold of an unattended preview
   if ( !t_on ) {
 
     m_revertArmed = false;
   }
 }
+// ---------------------------------------------------------------- kept values
 
-static err_t runText( const char * t_text, size_t t_len, problems_t * t_problems, uint32_t * t_gen, const char * t_by ) {
+// True if configuration t_id is stored (or is the built-in default).
+static bool storedId( const char * t_id ) {
+
+  const core_file_t * def = devicePlatform()->defaultConfig;
+  return findEntry( t_id ) >= 0 || ( 0 == strcmp( t_id, kBuiltinConfigId ) && def && def->len );
+}
+
+typedef struct {
+  const char *    id;       // the configuration pruned against its document
+  const cJSON *   nodes;    // … its "nodes" (NULL: not readable, its entries stay)
+  const graph_t * running;  // the running graph (its nodes still keep values)
+} prune_t;
+
+static bool keeps( const cJSON * t_nodes, const char * t_node ) {
+
+  const cJSON * n;
+  cJSON_ArrayForEach( n, t_nodes ) {
+
+    if ( 0 == strcmp( jsonStr( n, "id", "" ), t_node ) ) {
+
+      return nodeKeepsValue( jsonStr( n, "type", "" ), jsonGet( n, "params" ) );
+    }
+  }
+  return false;
+}
+
+// An entry stays while its configuration is stored or runs, and, for the pruned configuration, while its node keeps
+// a value in the stored document or in the running graph.
+static bool keepEntry( const char * t_cfg, const char * t_node, void * t_ctx ) {
+
+  const prune_t * p       = t_ctx;
+  const char *    running = p->running && p->running->cfg->id ? p->running->cfg->id : "";
+  bool            runs    = 0 == strcmp( t_cfg, running );
+  if ( !runs && !storedId( t_cfg ) ) {
+
+    return false;  // a preview that was never stored
+  }
+  if ( !p->nodes || 0 != strcmp( t_cfg, p->id ) || keeps( p->nodes, t_node ) ) {
+
+    return true;
+  }
+  return runs && keeps( jsonGet( p->running->cfg->root, "nodes" ), t_node );
+}
+
+// Drops the kept values of nodes that left configuration m_pruneId and of previews that were never stored.
+static void prune( void ) {
+
+  char *  text = NULL;
+  size_t  len  = 0;
+  cJSON * root = m_pruneId[0] && ERR_OK == configsReadText( m_pruneId, &text, &len ) ? jsonParse( text, len ) : NULL;
+  memFree( text );
+  runtimeLock();
+  prune_t p = { .id = m_pruneId, .nodes = jsonGet( root, "nodes" ), .running = runtimeGraph() };
+  rememberPrune( keepEntry, &p );
+  runtimeUnlock();
+  cJSON_Delete( root );
+  m_prunePending = false;
+}
+
+// Prunes once the graph of generation t_gen runs (0: the running one): the nodes that left are stopped then (a Timer
+// keeps its total as it stops) and write no more.
+static void schedulePrune( const char * t_id, uint32_t t_gen ) {
+
+  if ( m_prunePending && 0 != strcmp( m_pruneId, t_id ) ) {
+
+    prune();  // an earlier one still waits: done now, as well as it can be
+  }
+  m_prunePending = true;
+  m_pruneGen     = t_gen ? t_gen : runtimeGeneration();
+  strCopy( m_pruneId, sizeof m_pruneId, t_id );
+}
+
+// ---------------------------------------------------------------- running a document
+
+static err_t runText( const char * t_text, size_t t_len, problems_t * t_problems, uint32_t * t_gen, const char * t_by,
+                      runtime_start_t t_start ) {
 
   uint32_t gen = 0;
-  err_t    err = runtimeLoadText( t_text, t_len, t_problems, &gen );
+  err_t    err = runtimeLoadTextAs( t_text, t_len, t_start, t_problems, &gen );
   if ( ERR_OK == err ) {
 
     telemetryNoteLoad( gen, t_by, -1 );
@@ -163,7 +243,7 @@ err_t configsReload( const char * t_by, problems_t * t_problems, uint32_t * t_ge
 
     return ERR_NOT_FOUND;
   }
-  err_t err = runText( text, strlen( text ), t_problems, t_gen, t_by );
+  err_t err = runText( text, strlen( text ), t_problems, t_gen, t_by, RUNTIME_CARRY );
   memFree( text );
   return err;
 }
@@ -194,7 +274,7 @@ err_t configsLoadFallback( const char * t_why ) {
   problemsInit( &problems, items, kProblemsMax );
   const core_file_t * def = devicePlatform()->defaultConfig;
   setvalsUse( kBuiltinConfigId );
-  err_t err = def && def->len ? runText( def->text, def->len, &problems, NULL, "boot" ) : ERR_NOT_FOUND;
+  err_t err = def && def->len ? runText( def->text, def->len, &problems, NULL, "boot", RUNTIME_FRESH ) : ERR_NOT_FOUND;
   if ( ERR_OK != err ) {
 
     char note[kBootNoteMax];
@@ -203,7 +283,7 @@ err_t configsLoadFallback( const char * t_why ) {
     deviceSetBootNote( note );
     logWrite( HAL_LOG_ERROR, "%s", note );
     setvalsUse( "" );
-    runText( kEmptyConfig, sizeof kEmptyConfig - 1, &problems, NULL, "boot" );
+    runText( kEmptyConfig, sizeof kEmptyConfig - 1, &problems, NULL, "boot", RUNTIME_FRESH );
     setActive( "", false );
   }
   else {
@@ -216,6 +296,7 @@ err_t configsLoadFallback( const char * t_why ) {
     }
   }
   configsSetPreview( false );
+  schedulePrune( "", 0 );
   return err;
 }
 
@@ -229,7 +310,7 @@ void configsBoot( bool t_safeMode ) {
 
     problemsInit( &problems, items, kProblemsMax );
     setvalsUse( "" );
-    runText( kEmptyConfig, sizeof kEmptyConfig - 1, &problems, NULL, "boot" );
+    runText( kEmptyConfig, sizeof kEmptyConfig - 1, &problems, NULL, "boot", RUNTIME_FRESH );
     setActive( "", false );
     configsSetPreview( false );
     return;
@@ -334,23 +415,26 @@ err_t configsCheck( const char * t_text, size_t t_len, problems_t * t_problems )
 static void postCfg( const char * t_what, const char * t_id ) { eventsPost( EVT_CFG_CHANGED, t_what, t_id, 0, 0 ); }
 
 // t_text with its hardware values moved into the profile (setvals.h) as a new memAlloc block; NULL when that changes
-// nothing (or the text is no JSON object: validation reports it).
+// nothing (or the text is no JSON object: validation reports it). The profile changes at once: the document runs
+// migrated whether or not it can be stored again.
 static char * migrated( const char * t_text, size_t t_len ) {
 
-  cJSON * root = jsonParse( t_text, t_len );
-  char *  out  = cJSON_IsObject( root ) && setvalsMigrate( root ) ? jsonPrint( root ) : NULL;
+  cJSON * profile = NULL;
+  cJSON * root    = jsonParse( t_text, t_len );
+  char *  out     = cJSON_IsObject( root ) && setvalsMigrate( root, &profile ) ? jsonPrint( root ) : NULL;
   cJSON_Delete( root );
+  setvalsCommitHardware( profile );
   return out;
 }
 
 // Runs a document with the set values of configuration t_id; the previous set values come back if it does not start.
 static err_t runAs( const char * t_id, const char * t_text, size_t t_len, problems_t * t_problems, uint32_t * t_gen,
-                    const char * t_by ) {
+                    const char * t_by, runtime_start_t t_start ) {
 
   char prev[kCfgIdMax + 1];
   strCopy( prev, sizeof prev, setvalsOwner() );
   setvalsUse( t_id );
-  err_t err = runText( t_text, t_len, t_problems, t_gen, t_by );
+  err_t err = runText( t_text, t_len, t_problems, t_gen, t_by, t_start );
   if ( ERR_OK != err ) {
 
     setvalsUse( prev );
@@ -396,8 +480,11 @@ err_t configsWrite( const char * t_text, size_t t_len, bool t_activate, problems
   strCopy( id, sizeof id, jsonStr( root, "id", "" ) );
   // A new configuration that starts at once was saved from what runs ("save as"): it starts with its set values.
   bool copy = t_activate && findEntry( id ) < 0 && setvalsOwner()[0];
-  // Hardware values move into the profile, after the check, so a refused document changes nothing.
-  char * moved = root && setvalsMigrate( root ) ? jsonPrint( root ) : NULL;
+  // Room first; the hardware values move into the profile only once the document is stored: a refused document
+  // changes nothing.
+  err             = ERR_OK == err ? roomFor( id, t_msg, t_size ) : err;
+  cJSON * profile = NULL;
+  char *  moved   = ERR_OK == err && root && setvalsMigrate( root, &profile ) ? jsonPrint( root ) : NULL;
   cJSON_Delete( root );
   if ( moved ) {
 
@@ -405,8 +492,12 @@ err_t configsWrite( const char * t_text, size_t t_len, bool t_activate, problems
     t_len  = strlen( moved );
   }
   // Stored first, started second: a graph never runs from text that a failed write left only in RAM.
-  err = ERR_OK == err ? roomFor( id, t_msg, t_size ) : err;
   err = ERR_OK == err ? storeText( id, t_text, t_len, t_msg, t_size ) : err;
+  setvalsCommitHardware( ERR_OK == err ? profile : NULL );
+  if ( ERR_OK != err ) {
+
+    cJSON_Delete( profile );
+  }
   if ( ERR_OK == err ) {
 
     postCfg( "list", id );
@@ -415,13 +506,19 @@ err_t configsWrite( const char * t_text, size_t t_len, bool t_activate, problems
   if ( ERR_OK == err && t_activate ) {
 
     problemsClear( t_problems );  // runText validates again and reports the same warnings
-    err = runAs( id, t_text, t_len, t_problems, t_gen, "activate" );
+    // Apply: state carries within the configuration (the latch of motor and brush keeps them off until their run
+    // request was off once, services/motor.c); another id starts fresh (graph/runtime.h).
+    err = runAs( id, t_text, t_len, t_problems, t_gen, "activate", RUNTIME_CARRY );
   }
   if ( ERR_OK == err && t_activate ) {
 
     setActive( id, true );
     configsSetPreview( false );
     postCfg( "active", id );
+  }
+  if ( ERR_OK == err ) {
+
+    schedulePrune( id, *t_gen );
   }
   memFree( moved );
   return err;
@@ -448,13 +545,15 @@ err_t configsActivate( const char * t_id, problems_t * t_problems, uint32_t * t_
       logWrite( HAL_LOG_WARN, "%s", msg );  // runs migrated all the same; the built-in default stays as shipped
     }
   }
-  err = runAs( t_id, text, len, t_problems, t_gen, "activate" );
+  // Every node starts anew: nothing of a dropped preview (or of another configuration) carries into it.
+  err = runAs( t_id, text, len, t_problems, t_gen, "activate", RUNTIME_FRESH );
   memFree( text );
   if ( ERR_OK == err ) {
 
     setActive( t_id, true );
     configsSetPreview( false );
     postCfg( "active", t_id );
+    schedulePrune( t_id, *t_gen );
   }
   return err;
 }
@@ -482,12 +581,24 @@ void configsSessionLost( bool t_revertSoon ) {
     m_revertArmed = true;
     m_revertAtMs  = halNowMs() + kPreviewGraceMs;
   }
+  if ( t_revertSoon && m_preview ) {
+
+    safetySetUnattended( true );  // held and disarmed at once, even if other (viewing) sessions stay
+  }
 }
 
-void configsSessionBack( void ) { m_revertArmed = false; }
+void configsSessionBack( void ) {
+
+  m_revertArmed = false;
+  safetySetUnattended( false );
+}
 
 void configsStep( void ) {
 
+  if ( m_prunePending && (int32_t)( runtimeGeneration() - m_pruneGen ) >= 0 ) {
+
+    prune();
+  }
   if ( !m_revertArmed || (int32_t)( halNowMs() - m_revertAtMs ) < 0 ) {
 
     return;
@@ -507,8 +618,9 @@ void configsStep( void ) {
 
 // ---------------------------------------------------------------- save, rename, delete
 
-// The running document with id and name replaced, as text (memAlloc). *t_changed when id or name differ.
-static char * runningAs( const char * t_id, const char * t_name, bool * t_changed ) {
+// The running document with id and name replaced, as text (memAlloc). *t_changed when id or name differ. *t_profile
+// as setvalsMigrate.
+static char * runningAs( const char * t_id, const char * t_name, bool * t_changed, cJSON ** t_profile ) {
 
   runtimeLock();
   const graph_t * g    = runtimeGraph();
@@ -521,7 +633,7 @@ static char * runningAs( const char * t_id, const char * t_name, bool * t_change
     return NULL;
   }
   const char * name  = t_name ? t_name : jsonStr( root, "name", t_id );
-  bool         moved = setvalsMigrate( root );
+  bool         moved = setvalsMigrate( root, t_profile );
   *t_changed = moved || 0 != strcmp( jsonStr( root, "id", "" ), t_id ) || 0 != strcmp( jsonStr( root, "name", "" ), name );
   cJSON_ReplaceItemInObjectCaseSensitive( root, "name", cJSON_CreateString( name ) );
   cJSON_ReplaceItemInObjectCaseSensitive( root, "id", cJSON_CreateString( t_id ) );
@@ -549,10 +661,16 @@ err_t configsSave( const char * t_id, const char * t_name, uint32_t * t_gen, cJS
     snprintf( t_msg, t_size, "\"id\" must match [a-z0-9-]{1,32}" );
     return ERR_BAD_ARGS;
   }
-  char   saveId[kCfgIdMax + 1];
+  char    saveId[kCfgIdMax + 1];
+  cJSON * profile = NULL;
   strCopy( saveId, sizeof saveId, id );
-  char * text = runningAs( saveId, t_name, &changed );
+  char * text = runningAs( saveId, t_name, &changed, &profile );
   err_t  err  = text ? storeText( saveId, text, strlen( text ), t_msg, t_size ) : ERR_NO_MEMORY;
+  setvalsCommitHardware( ERR_OK == err ? profile : NULL );  // only once stored: a refused Apply changes nothing
+  if ( ERR_OK != err ) {
+
+    cJSON_Delete( profile );
+  }
   if ( ERR_OK == err ) {
 
     // Set values follow to the stored id; those that no longer fit go, and their parameters run the stored value.
@@ -564,7 +682,8 @@ err_t configsSave( const char * t_id, const char * t_name, uint32_t * t_gen, cJS
     problem_t  items[kProblemsMax];
     problems_t problems;
     problemsInit( &problems, items, kProblemsMax );
-    err = runText( text, strlen( text ), &problems, t_gen, "save" );  // graph.get must return what was stored
+    // graph.get must return what was stored. Apply carries state (under another id it starts fresh).
+    err = runText( text, strlen( text ), &problems, t_gen, "save", RUNTIME_CARRY );
   }
   memFree( text );
   if ( ERR_OK == err ) {
@@ -573,6 +692,7 @@ err_t configsSave( const char * t_id, const char * t_name, uint32_t * t_gen, cJS
     configsSetPreview( false );
     postCfg( "active", saveId );
     postCfg( "list", saveId );
+    schedulePrune( saveId, *t_gen );
   }
   return err;
 }
@@ -644,7 +764,8 @@ err_t configsRename( const char * t_id, const char * t_name, const char * t_newI
       problem_t  items[kProblemsMax];
       problems_t problems;
       problemsInit( &problems, items, kProblemsMax );
-      runText( text, strlen( text ), &problems, NULL, "rename" );
+      runtimeRenamed( t_id, newId );  // the same configuration: nodes carry on under the new id
+      runText( text, strlen( text ), &problems, NULL, "rename", RUNTIME_CARRY );
     }
   }
   memFree( text );

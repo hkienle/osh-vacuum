@@ -57,12 +57,17 @@ bool  safetyStopped( void );
 void safetyBootDone( void );               // lifts the boot inhibit (PLAN §3.7 step 9)
 void safetySetPreview( bool t_preview );   // a preview graph runs: outputs inhibited until armed
 bool safetyPreview( void );
-void safetyArm( bool t_armed );            // safety.arm; cleared when the preview ends
+// safety.arm. Cleared (with an `armed` event) when the preview ends, on STOP and on a latched (hard-cut) fault, when
+// the preview's controlling app is gone, and when a new graph adds a module that moves or commands (graph/runtime.h).
+void safetyArm( bool t_armed );
 bool safetyArmed( void );
 void safetySetMenu( bool t_open );         // the device menu is open: outputs inhibited (graph/menu.h)
 bool safetyMenu( void );
 void safetySetLinked( bool t_linked );     // an app session is connected (device node, telemetry)
 bool safetyLinked( void );
+// The session that controlled the preview ended (or the last session): until a controlling session is back or the
+// preview ends, actuators are held, and the arm is dropped at once, even while other sessions stay connected.
+void safetySetUnattended( bool t_on );
 void safetySetShutdown( bool t_on );       // sleep or a reset is coming: actuators are held first (link/device.c)
 
 // ---------------------------------------------------------------- queries (any task)
@@ -71,7 +76,7 @@ bool         safetyOutputsAllowed( void );  // not blocked and not inhibited
 bool         safetyBlocked( void );         // a fault, the stop latch, or a fault line not yet examined
 bool         safetyInhibited( void );       // boot, unarmed preview or device menu (outputs off, nothing is wrong)
 // Driver actuators (proposal §2.5) are held – their safe bytes sent, nothing else – whenever the outputs are not
-// allowed, while a preview runs without an app connected (until it is dropped), and before sleep or a reset.
+// allowed, while a preview runs without its controlling app (until it is dropped), and before sleep or a reset.
 bool         safetyActuatorsHeld( void );
 bool         safetyHardCut( void );         // a latched hard-cut fault is active
 uint32_t     safetyFaults( void );          // bit mask of safety_fault_t

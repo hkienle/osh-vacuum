@@ -1,5 +1,6 @@
 // test_nodes_time.c – Behaviour of the Time node types (PLAN §4.5): delay, timer pulse, oscillator, over virtual time.
 #include "graph_env.h"
+#include "services/remember.h"
 #include "unity.h"
 
 void setUp( void ) { graphEnvSetUp(); }
@@ -99,15 +100,18 @@ static void test_timer_keeps_the_total( void ) {
   graphEnvSingle( "timer", NULL );
   graphEnvSet( "n.run", "true" );
   graphEnvTicks( 6050 );  // 60.5 s: kept at 60 s
-  graphEnvSingle( "timer", NULL );  // a restart while it ran
-  GRAPH_EXPECT( "n.total_s", "60" );
+  float kept = 0;
+  TEST_ASSERT_TRUE( rememberGet( "t", "n", &kept ) );
+  TEST_ASSERT_EQUAL_FLOAT( 60, kept );  // what a power cut now would leave
+  graphEnvSingle( "timer", NULL );  // a restart while it ran: the node stops, which keeps the half minute too
+  GRAPH_EXPECT( "n.total_s", "60.5" );
   GRAPH_EXPECT( "n.run_s", "0" );
   graphEnvSet( "n.run", "true" );
   graphEnvTicks( 150 );
   graphEnvSet( "n.run", "false" );
   graphEnvTicks( 1 );  // the stop keeps it
   graphEnvSingle( "timer", NULL );
-  GRAPH_EXPECT( "n.total_s", "61.5" );
+  GRAPH_EXPECT( "n.total_s", "62" );
   graphEnvSet( "n.reset", "true" );
   graphEnvTicks( 1 );
   graphEnvSingle( "timer", NULL );

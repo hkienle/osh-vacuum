@@ -117,7 +117,7 @@ content of `r`.
 | `sys.set` | C | Any subset of the settings, beside `cmd`: `name` (1–24 printable ASCII), `protect.current_a` 1–24, `protect.cells` `"auto"` or 3–7, `protect.cell_min_v` 2.5–3.7, `protect.ntc_max_c` 40–120, `power.sleep_after_min` 0–240 (0 = never), `ble.mode` `always` \| `button` \| `off` | `{name, protect, power, ble}` as in `sys.get`. Every field is checked before anything changes (`bad_args`). `storage` = applied but not stored. |
 | `sys.reboot` | C | `mode?` `normal` \| `bootloader` \| `safe` (`normal`) | `{}`; reboots once the response has left (at most 500 ms later). |
 | `sys.sleep` | C | – | `{}`; deep sleep after the response; TRIG, PLUS or MINUS wakes the device (a normal boot). |
-| `sys.factory_reset` | C | `confirm` = `"erase"` | `{}`; erases all stored files (configurations, drivers, settings), then reboots. |
+| `sys.factory_reset` | C | `confirm` = `"erase"` | `{}`; erases all stored files (configurations, drivers, settings, kept and set values), then reboots; nothing pending is written back before the reboot. |
 | `sys.log` | | `n?` 1–64 (20) | `{lines: [{ms, lvl, msg}], truncated?}`, oldest first, as many of the newest n as fit. `lvl` is `error`, `warn` or `info`. |
 
 The `limits` object of `hello`: `line` 2048, `chunk` 1024, `xfer` 196608 (largest upload: a code module), `nodes` 64,
@@ -134,8 +134,8 @@ The device also goes to sleep by itself after `power.sleep_after_min` without mo
 | `catalog.get` | | – | `{x, size, crc, hash}`: download handle of the catalog JSON (an array of node type descriptors, up to 256 kB). |
 | `cfg.list` | | – | `{active, items: [{id, name, note?, size, crc, builtin}], truncated?}`. `active` is `null` when none (safe mode). Notes are cut to 80 characters and left out entirely if the list would not fit otherwise. The built-in `default` is listed (`builtin: true`) unless a stored `default` replaces it. |
 | `cfg.read` | | `id` | `{x, size, crc}`; `id` `default` without a stored file gives the built-in document. |
-| `cfg.write` | C | `x` (staged document), `activate?` bool (false) | `{problems, g?, dropped?}`: validated and stored under the document's own `id`; with `activate` then run (`g`) and made active (stored first: if the start fails, the document stays stored but not active). `problems` holds the warnings. Hardware values move into the hardware profile first (see [Settings](#settings-set-values-and-the-hardware-profile)). The configuration's set values are checked against the new document: `dropped` lists those that no longer fit; one equal to the stored value goes silently. A new `id` written with `activate` starts with the set values that ran ("save as"). `invalid_graph`, `storage` (store full or write failed). |
-| `cfg.activate` | C | `id` | `{g, problems}`: runs a stored (or the built-in) configuration, makes it active, ends any preview. |
+| `cfg.write` | C | `x` (staged document), `activate?` bool (false) | `{problems, g?, dropped?}`: validated and stored under the document's own `id`; with `activate` then run (`g`) and made active (stored first: if the start fails, the document stays stored but not active). `problems` holds the warnings. Hardware values move into the hardware profile once the document is stored (see [Settings](#settings-set-values-and-the-hardware-profile)); a refused document changes nothing. The configuration's set values are checked against the new document: `dropped` lists those that no longer fit; one equal to the stored value goes silently. A new `id` written with `activate` starts with the set values that ran ("save as"). `invalid_graph`, `storage` (store full or write failed). |
+| `cfg.activate` | C | `id` | `{g, problems}`: runs a stored (or the built-in) configuration, makes it active, ends any preview. Every module starts anew: no state of a preview or of another configuration carries over. |
 | `cfg.save` | C | `id?`, `name?` (1–40 characters) | `{id, g, dropped?}`: **Apply.** Stores the running graph under `id` (default: the active id), with `name` if given, makes it active and ends the preview. A new `id` is "save as"; the set values come along. Set values are kept as with `cfg.write` (`dropped`). If id or name changed, or values were dropped, the graph is reloaded so `graph.get` returns what was stored (new `g`). `bad_args` when there is no id (safe mode) and none is given. |
 | `cfg.revert` | C | – | `{g, problems}`: discards the preview and runs the stored active configuration. `not_found` when none is active. |
 | `cfg.rename` | C | `id`, `name?`, `new_id?` (at least one) | `{}`. `exists` if `new_id` is taken (`default` counts as taken), `refused` when `default` would get another id. The active pointer follows a renamed active configuration. |
@@ -152,10 +152,12 @@ runs with: its **set value** (settable parameters only), else the document's val
 (hardware parameters only), else the descriptor's default.
 
 - **Set values** are what a person changed while using the vacuum. They belong to one stored configuration
-  (`/cfg/<id>.values.json`, keyed `"<node>.<param>"`), take effect at once, are stored at once and never change the
-  document. Only parameters the configuration pins in `settings` can have one, and only if they change live (no
-  `rebuild`, no `hardware`, no `expr`). A preview runs with the set values of the active configuration; Apply keeps
-  those that still fit (`dropped` in `cfg.write` / `cfg.save`).
+  (`/cfg/<id>.values.json`, keyed `"<node>.<param>"`), take effect at once and never change the document; the file is
+  written about 1 s after the last change, and at once before sleep, a restart, and switching, renaming or deleting
+  the configuration. Only parameters the configuration pins in `settings` can have one, and only if they change live
+  (no `rebuild`, no `hardware`, no `expr`); a set value runs only where the running graph pins its parameter. A preview
+  runs with the set values of the active configuration; Apply keeps those that still fit (`dropped` in `cfg.write` /
+  `cfg.save`).
 - **The hardware profile** holds facts about the vacuum, the same for every configuration (`/sys/hardware.json`, keyed
   `"<type>.<param>"`): parameters with `"hardware": true` in the descriptor. A document that carries such a value
   overrides the profile for that configuration. When a configuration is stored or activated, its hardware values move
@@ -165,8 +167,8 @@ runs with: its **set value** (settable parameters only), else the document's val
 | `cmd` | C | Arguments | Result and notes |
 |---|---|---|---|
 | `values.get` | | – | `{cfg, values}`: the configuration the set values belong to (`null` when none runs: safe mode, fallback) and its set values. |
-| `values.set` | C | `values`: `{"<node>.<param>": value, …}` | `{values}` (all set values now). Every entry is checked against the running graph before anything changes (`bad_args` names the first that does not fit: no such module or parameter, not pinned, a hardware fact, needs a rebuild, out of range). `refused` when no stored configuration runs; `busy` while a new graph starts; `storage` = applied but not stored. |
-| `values.reset` | C | `keys?`: list of `"<node>.<param>"` (all) | `{values}`; the document's value runs again. Unknown keys are ignored. |
+| `values.set` | C | `values`: `{"<node>.<param>": value, …}` | `{values}` (all set values now). Every entry is checked against the running graph before anything changes (`bad_args` names the first that does not fit: no such module or parameter, not pinned, a hardware fact, needs a rebuild, out of range; in a preview also a setting the stored configuration does not pin: "… is a setting only in the unsaved changes: Apply first"). `refused` when no stored configuration runs; `busy` while a new graph starts; `storage` = applied, but the last write of the file failed (tried again). |
+| `values.reset` | C | `keys?`: list of `"<node>.<param>"` (all) | `{values}`; the document's value runs again. Unknown keys are ignored. `busy` while a new graph starts. |
 | `hw.get` | | – | `{params}`: the hardware profile, `{"<type>.<param>": value, …}`. |
 | `hw.set` | C | `params`: `{"<type>.<param>": value or null, …}` | `{params, g?, problems}`: `null` removes an entry (the default applies again). The running configuration restarts with the new profile (`g`, `graph.changed` with `by: "hardware"`); if it does not start with it, nothing changes (`invalid_graph` with the problems). `bad_args` for a parameter that is no hardware fact or a value that does not fit. |
 
@@ -191,7 +193,7 @@ A new generation runs from the next control tick (within 10 ms). Responses carry
 | `input.button` | C | `btn` `trig` \| `plus` \| `minus`, `down` bool | `{}`. A virtual press lasts 1 s unless sent again; released when the session ends. |
 | `override.set` | C | `port` `"node.port"` (output or input), `value` (`null` = invalid), `ttl_ms?` 1–5000 (1000) | `{}`. Forces the port until the TTL runs out; send again to keep it. `not_found`, `bad_args` (value does not fit the type), `busy` (16 overrides). |
 | `override.clear` | C | `port?` (all) | `{cleared}`: false if there was nothing to clear. |
-| `safety.arm` | C | `armed` bool | `{armed}`. Allows motor and brush while a preview runs; cleared when the preview ends. |
+| `safety.arm` | C | `armed` bool | `{armed}`. Allows motor and brush while a preview runs. Cleared (event `safety` `armed`, telemetry `safety.armed`) when the preview ends, on STOP, on a latched protection fault, when the controlling session ends, and when a new preview adds a module that moves or commands; see [Preview](#preview). |
 | `safety.stop` | | – | `{}`. Sets the stop latch (outputs off until `safety.reset`). Accepted from every link, with or without control. |
 | `safety.reset` | C | – | `{state}`: clears the stop latch and latched faults (a cause still present raises them again). `state`: `ok`, `inhibited`, `stopped`, `fault`. |
 
@@ -368,6 +370,14 @@ safety state `inhibited`) until `safety.arm {"armed": true}`. Actuator drivers a
 go out once, they only read, and they report `disarmed` (also on STOP, a fault, in the device menu and, without a
 controlling app, until the preview reverts). A preview ends with `cfg.save` (it is stored and becomes
 active), `cfg.revert`, `cfg.activate` or `cfg.write` with `activate`; arming ends with it.
+
+The arm also ends, with the `armed` event (`on: false`), on STOP and on a latched protection fault (after `safety.reset`
+the user arms again), at once when the controlling session ends (even while other sessions stay; until a `hello` with
+`control: true` arrives, actuators are held and `safety.arm` answers `armed: false`), and when a `graph.load` adds a
+module that moves or commands (motor, brush, a driver with `actuator`, a driver that `commands` and is no display) that
+the running graph did not have under the same id and type. After the inhibit ends (arming, Apply), motor and brush start
+only once their run request was off: a trigger held, or a toggle left on, has to be released first. Apply carries the
+state of the preview's modules into the stored configuration; a revert starts it anew.
 
 If the controlling session ends, or the last session ends, the preview reverts **10 s** later to the stored active
 configuration (`cfg.changed` with `what: "reverted"`, `graph.changed` with `by: "revert"`), unless a `hello` with
