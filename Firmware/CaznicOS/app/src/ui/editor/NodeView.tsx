@@ -10,7 +10,7 @@ import { getState, useStore } from '../../state/store';
 import { useLiveValue } from '../../state/live';
 import { act } from '../../api';
 import { findNode } from '../../model/graph';
-import { paramVisible } from '../../model/catalog';
+import { nodeTitle, paramVisible } from '../../model/catalog';
 import { typesCompatible } from '../../model/ports';
 import type { ConfigNode, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc, PortType } from '../../protocol/messages';
 import { Badge, Tooltip } from '../components';
@@ -70,7 +70,7 @@ export const NodeView = memo(function NodeView({ id, selected }: NodeProps<Modul
 function NodeHeader({ node, descriptor }: { node: ConfigNode; descriptor: NodeTypeDescriptor }) {
   const expert = useExpert();
   const [editing, setEditing] = useState(false);
-  const title = node.ui?.label ?? descriptor.name;
+  const title = nodeTitle(node, descriptor);
   return (
     <div className={s.header} onDoubleClick={() => setEditing(true)}>
       <span className={s.glyph}>

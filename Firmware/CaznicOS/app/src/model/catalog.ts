@@ -93,15 +93,31 @@ export class CatalogIndex {
     return (this.get(node.type)?.resources ?? []).map((template) => expandResource(template, values));
   }
 
-  /** Display title of a node: its label, else the type's name, else its id. */
-  title(node: Pick<ConfigNode, 'id' | 'type' | 'ui'>): string {
-    return node.ui?.label ?? this.get(node.type)?.name ?? node.id;
+  /** Display title of a node: its label, else the type's name with the hardware it picks ("Button · TRIG"), else its id. */
+  title(node: Pick<ConfigNode, 'id' | 'type' | 'ui' | 'params'>): string {
+    const descriptor = this.get(node.type);
+    return descriptor ? nodeTitle(node, descriptor) : (node.ui?.label ?? node.id);
   }
 
   /** Driver node types whose I2C address list contains `addr` (for "On the bus"). */
   driversForAddress(addr: number): NodeTypeDescriptor[] {
     return this.descriptors.filter((d) => d.driver?.i2c.addr.some((a) => parseAddr(a) === addr));
   }
+}
+
+/**
+ * Title of a node: its label, else the type's name followed by the hardware a choice parameter picks, when the
+ * node's resources name that parameter ("Button · TRIG", since a button claims "btn:{button}"). Expert and address
+ * parameters stay out: the title is for everyone.
+ */
+export function nodeTitle(node: Pick<ConfigNode, 'type' | 'ui' | 'params'>, descriptor: NodeTypeDescriptor): string {
+  if (node.ui?.label) return node.ui.label;
+  const named = new Set((descriptor.resources ?? []).flatMap((t) => [...t.matchAll(/\{(\w+)\}/g)].map((m) => m[1])));
+  const picked = descriptor.params
+    .filter((p) => named.has(p.id) && p.type === 'enum' && !p.expert)
+    .map((p) => p.options?.find((o) => o.v === (node.params?.[p.id] ?? p.default))?.label)
+    .filter((label): label is string => Boolean(label));
+  return [descriptor.name, ...picked].join(' · ');
 }
 
 /** Substitutes `{param}` placeholders in a resource template; addresses become decimal numbers. */

@@ -142,3 +142,25 @@ describe('fragments and insertion', () => {
     ).toThrow(/cannot sit between/);
   });
 });
+
+describe('node titles', () => {
+  it('name the hardware a choice picks, unless the node has a label of its own', () => {
+    const catalog = fixtureCatalog();
+    expect(catalog.title({ id: 'b', type: 'button', params: { button: 'plus' } })).toBe('Button · PLUS');
+    expect(catalog.title({ id: 'b', type: 'button' })).toBe('Button · TRIG'); // the default
+    expect(catalog.title({ id: 'b', type: 'button', params: { button: 'plus' }, ui: { x: 0, y: 0, label: 'Faster' } })).toBe('Faster');
+    expect(catalog.title({ id: 'm', type: 'motor' })).toBe('Motor'); // claims hardware, but picks none
+  });
+});
+
+describe('firmware versions', () => {
+  it('order like semver: numbers, then a pre-release before its release, build metadata ignored', async () => {
+    const { compareVersions } = await import('./version');
+    expect(compareVersions('0.2.0', '0.1.9')).toBe(1);
+    expect(compareVersions('0.10.0', '0.9.0')).toBe(1);
+    expect(compareVersions('0.1.0-test', '0.1.0')).toBe(-1);
+    expect(compareVersions('0.1.0-rc.2', '0.1.0-rc.1')).toBe(1);
+    expect(compareVersions('v0.1.0+3f2a', '0.1.0')).toBe(0);
+    expect(compareVersions('0.1', '0.1.0')).toBe(0);
+  });
+});

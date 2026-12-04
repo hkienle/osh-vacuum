@@ -1,7 +1,7 @@
 /**
  * The web app end to end against the simulated device (the real firmware core in WebAssembly, in a Web Worker):
  * connecting, the dashboard's virtual trigger running the motor, a Qwiic module from "On the bus", a configuration
- * surviving a reload, and an accessibility check of the main screens.
+ * surviving a reload, the phone layout, and an accessibility check of the main screens.
  */
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
@@ -65,6 +65,16 @@ test('an applied configuration survives a reload', async ({ page }) => {
   await page.getByRole('button', { name: 'Try without a device' }).click();
   await openTab(page, 'Configuration');
   await expect(page.locator('.react-flow__node').filter({ hasText: /Oscillator/ })).toHaveCount(1);
+});
+
+test('the main screens fit a phone: no sideways scrolling, STOP in view', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await connectSimulator(page);
+  for (const name of ['Dashboard', 'Configuration', 'Settings']) {
+    await openTab(page, name);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(375);
+    await expect(page.getByRole('button', { name: 'STOP', exact: true })).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test('the main screens have no serious accessibility problems, light and dark', async ({ page }) => {

@@ -1,6 +1,7 @@
 /**
  * Drivers (PLAN §5, §9.5): an opened driver file to check, test and install; the drivers on the device (bundled with
- * the firmware or installed); and drivers from this app's library that this device does not have yet.
+ * the firmware or installed); the Qwiic devices the firmware drives natively (no file); and drivers from this app's
+ * library that this device does not have yet.
  */
 import { useState } from 'react';
 import { Download, Trash, Upload } from 'lucide-react';
@@ -26,6 +27,7 @@ export function DriversTab() {
     <>
       {file && <DriverDraft key={file.opened} file={file} onClose={() => setFile(null)} />}
       <DeviceDrivers onOpenFile={() => void openFile()} />
+      <NativeDevices />
       <LibraryDrivers />
     </>
   );
@@ -84,6 +86,32 @@ function DeviceDriverRow({ driver }: { driver: DriverListItem }) {
         )}
       </div>
     </li>
+  );
+}
+
+/** Qwiic devices with a driver compiled into the firmware (the RGB matrix): listed so nobody looks for a file. */
+function NativeDevices() {
+  const catalog = useStore((st) => st.catalog.index);
+  const native = catalog.qwiicTypes.filter((d) => d.source !== 'driver');
+  if (native.length === 0) return null;
+  return (
+    <section className={s.section}>
+      <div className={s.sectionHead}>
+        <h3 className="label">Built into the firmware</h3>
+      </div>
+      <ul className={s.list}>
+        {native.map((d) => (
+          <li key={d.type} className={s.row}>
+            <div className={s.rowMain}>
+              <span className={s.rowName}>{d.name}</span>
+              <span className={`${s.rowDetail} ${s.mono}`}>
+                {d.type} · {d.driver?.version} · firmware
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

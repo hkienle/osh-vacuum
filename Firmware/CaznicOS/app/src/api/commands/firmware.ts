@@ -9,6 +9,7 @@ import { AppError } from '../../protocol/errors';
 import { getState } from '../../state/store';
 import { askUser } from '../../state/confirm';
 import type { DeviceHint, FlashProgress } from '../../platform';
+import { compareVersions } from '../../model/version';
 import { useFlash } from '../../state/flash';
 
 /**
@@ -38,7 +39,8 @@ export const firmwareCommands = {
       return {
         bundled: manifest?.version ?? null,
         device: device?.fw ?? null,
-        update_available: Boolean(manifest && device && manifest.version !== device.fw),
+        // only a newer bundled version is an update; a device ahead of the app needs an app update instead
+        update_available: Boolean(manifest && device && compareVersions(manifest.version, device.fw) > 0),
         flashing: ctx.platform.flasher?.availability() ?? { ok: false, reason: 'This app cannot flash firmware' },
       };
     },

@@ -28,10 +28,16 @@
   display: flex;
   gap: var(--s4);
   margin-top: var(--s4);
+  /* six tabs in Expert mode do not fit a phone; the 1px keeps the underline (bottom: -1px) inside the scroll box */
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+  margin-bottom: -1px;
 }
 
 .tab {
   position: relative;
+  flex: none;
   height: 32px;
   padding: 0;
   border: none;

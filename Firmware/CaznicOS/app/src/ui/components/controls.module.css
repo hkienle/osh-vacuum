@@ -461,9 +461,8 @@
 }
 
 .fieldLabelText {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: break-word; /* a long name wraps onto a second line instead of losing its end */
 }
 
 .fieldControl {

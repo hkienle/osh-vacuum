@@ -1,6 +1,7 @@
 /**
  * The header (PLAN §9.5): identical on every tab and in both shells. Left to right in order of permanence:
  * product, tabs, configuration group (switcher, PREVIEW, Revert, Apply), device state (battery, AI, link), STOP.
+ * On a phone it takes two lines: the tabs and STOP, then the configuration and the device state.
  */
 import { useEffect, useRef } from 'react';
 import s from './shell.module.css';
@@ -26,7 +27,7 @@ export function Header() {
       <span className={s.spacer} />
       <ConfigGroup />
       <span className={s.divider} />
-      <div className={s.group}>
+      <div className={`${s.group} ${s.deviceGroup}`}>
         <BatteryChip />
         <AiChip />
         <LinkChip />
@@ -65,7 +66,7 @@ function ConfigGroup() {
   const safeMode = useStore((st) => (st.device.hello?.safe_mode ? (st.device.hello.boot_note ?? INFO.safeMode) : null));
 
   return (
-    <div className={s.group}>
+    <div className={`${s.group} ${s.configGroup}`}>
       <ConfigSwitcher />
       {safeMode && (
         <Tooltip content={safeMode}>
@@ -79,7 +80,7 @@ function ConfigGroup() {
       {(preview || unsaved) && (
         <span className={s.group}>
           <Badge tone="warn" dot>
-            {preview ? 'Preview' : 'Unsaved'}
+            <span className={s.badgeText}>{preview ? 'Preview' : 'Unsaved'}</span>
           </Badge>
           <InfoDot text={INFO.preview} side="bottom" />
         </span>

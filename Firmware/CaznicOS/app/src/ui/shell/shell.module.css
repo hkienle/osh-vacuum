@@ -218,9 +218,17 @@
 
 @media (max-width: 980px) {
   .batteryCells,
-  .linkName,
   .divider {
     display: none;
+  }
+
+  /* still the link chip's accessible name */
+  .linkName {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
 
   .tab {
@@ -242,6 +250,93 @@
   /* The tabs may scroll now; fading the right edge shows that there is more. */
   .tabs {
     mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+}
+
+/*
+ * Phone: two lines. First the tabs and STOP (faults get a line of their own below), a rule, then the configuration
+ * (its name gives way) and the device state.
+ */
+@media (max-width: 640px) {
+  .frame {
+    grid-template-rows: auto minmax(0, 1fr) var(--footer-h);
+  }
+
+  .header {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding: 0 var(--s3);
+  }
+
+  .spacer {
+    display: none;
+  }
+
+  .tabs {
+    order: 1;
+    flex: 1 1 0;
+    height: 44px;
+    mask-image: none;
+  }
+
+  .stop {
+    order: 2;
+    min-width: 72px;
+    padding: 0 var(--s3);
+  }
+
+  .fault {
+    order: 3;
+    flex-basis: 100%;
+    padding-bottom: var(--s2);
+    white-space: normal;
+  }
+
+  .header::after {
+    content: '';
+    order: 4;
+    flex-basis: calc(100% + 2 * var(--s3));
+    height: 1px;
+    margin: 0 calc(-1 * var(--s3));
+    background: var(--line);
+  }
+
+  .configGroup {
+    order: 5;
+    flex: 1 1 0;
+    height: 44px;
+  }
+
+  .configGroup > * {
+    flex-shrink: 0;
+  }
+
+  .configGroup .switcher {
+    flex-shrink: 1;
+    min-width: 64px;
+  }
+
+  .deviceGroup {
+    order: 6;
+  }
+
+  /* the footer: the activity gets the room; the version gives way (the Firmware tab names the versions) */
+  .footer {
+    gap: var(--s2);
+    padding: 0 var(--s2) 0 var(--s3);
+  }
+
+  .version {
+    display: none;
+  }
+
+  /* the badge's dot says it; the info dot next to it explains */
+  .badgeText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
 }
 

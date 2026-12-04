@@ -19,6 +19,35 @@
   }
 }
 
+/*
+ * Phone: one column that scrolls. The canvas on top (it pans and zooms by touch; the page scrolls beside it), its
+ * problems, the inspector for what is selected, then the palette, which scrolls on its own.
+ */
+@media (max-width: 640px) {
+  .configuration {
+    overflow: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 58vh repeat(3, max-content); /* the panels keep min-height 0 for the desktop layout */
+    grid-template-areas:
+      'canvas'
+      'problems'
+      'inspector'
+      'palette';
+  }
+
+  .configuration > .palette,
+  .configuration > .inspector {
+    border-left: none;
+    border-right: none;
+    border-top: 1px solid var(--line);
+    overflow: visible;
+  }
+
+  .configuration > .palette {
+    max-height: 70vh;
+  }
+}
+
 /* Palette ------------------------------------------------------------------------------------------------------------ */
 
 .palette {
