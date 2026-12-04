@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "st25dv16k", "version": "1.0.0",
+  "driver": 1, "id": "st25dv16k", "version": "1.0.1",
   "name": "ST25DV16K", "summary": "NFC tag: detects a phone held against it", "category": "input",
   "vendor": "STMicroelectronics",
   "links": { "product": "https://www.adafruit.com/product/4701", "datasheet": "https://www.st.com/resource/en/datasheet/st25dv04k.pdf" },
@@ -20,6 +20,7 @@
   ] },
   "tests": [
     { "name": "phone held against the tag",
+      "detect": ["w@57 00 17", "r@57 26"],
       "init": ["w@57 00 17", "r@57 26"],
       "poll": ["w 20 02", "r 04"],
       "expect": { "field": true } },

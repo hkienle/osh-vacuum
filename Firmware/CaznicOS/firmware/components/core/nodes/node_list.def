@@ -1,6 +1,6 @@
 // node_list.def – Every native node type, in palette order (PLAN §4.5). X-macro: NODE( <type> ) refers to the
 // descriptor-carrying definition `const node_type_t g_node_<type>` in one of the files of this directory.
-// Adding a native node type = one file in nodes/ + one line here.
+// Adding a native node type = one file in nodes/ (or nodes/native/ for a Qwiic device) + one line here.
 
 // Inputs (on-board)
 NODE( button )
@@ -14,6 +14,9 @@ NODE( motor )
 NODE( brush )
 NODE( led_strip )
 NODE( status_led )
+
+// Qwiic devices with a native driver (nodes/native/); JSON drivers follow them in the catalog
+NODE( is31fl3741 )
 
 // Logic
 NODE( compare )

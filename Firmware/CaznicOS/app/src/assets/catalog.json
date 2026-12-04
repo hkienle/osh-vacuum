@@ -760,6 +760,217 @@
     "source": "native"
   },
   {
+    "type": "is31fl3741",
+    "rev": 1,
+    "name": "RGB matrix 13×9",
+    "category": "device",
+    "summary": "Shows a level, a color or text on the 13 × 9 RGB LED matrix.",
+    "info": "Short text and numbers such as 23.5 or 40 % stand still, longer text scrolls. Crowded, bright pictures are dimmed automatically so the Qwiic supply is not overloaded.",
+    "driver": {
+      "id": "is31fl3741",
+      "version": "1.0.0",
+      "kind": "light",
+      "vendor": "Lumissil",
+      "links": {
+        "product": "https://www.adafruit.com/product/5201",
+        "datasheet": "https://www.lumissil.com/assets/pdf/core/IS31FL3741A_DS.pdf"
+      },
+      "i2c": {
+        "addr": [
+          "0x30",
+          "0x31",
+          "0x32",
+          "0x33"
+        ],
+        "current_ma": 100
+      }
+    },
+    "inputs": [
+      {
+        "id": "level",
+        "name": "Level",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "default": 100,
+        "info": "Bar: how far the bar reaches. Color: how bright the color is."
+      },
+      {
+        "id": "color",
+        "name": "Color",
+        "type": "color",
+        "param": "color"
+      },
+      {
+        "id": "text",
+        "name": "Text",
+        "type": "text",
+        "param": "text"
+      },
+      {
+        "id": "on",
+        "name": "On",
+        "type": "bool",
+        "default": true
+      }
+    ],
+    "params": [
+      {
+        "id": "mode",
+        "name": "Show",
+        "type": "enum",
+        "default": "bar",
+        "options": [
+          {
+            "v": "bar",
+            "label": "Level as bar"
+          },
+          {
+            "v": "text",
+            "label": "Text"
+          },
+          {
+            "v": "fill",
+            "label": "Color"
+          }
+        ]
+      },
+      {
+        "id": "color",
+        "name": "Color",
+        "type": "color",
+        "default": "#FF5A00"
+      },
+      {
+        "id": "text",
+        "name": "Text",
+        "type": "text",
+        "default": "Hi",
+        "show_if": {
+          "param": "mode",
+          "is": "text"
+        }
+      },
+      {
+        "id": "speed",
+        "name": "Scroll speed",
+        "type": "enum",
+        "default": "normal",
+        "options": [
+          {
+            "v": "slow",
+            "label": "Slow"
+          },
+          {
+            "v": "normal",
+            "label": "Normal"
+          },
+          {
+            "v": "fast",
+            "label": "Fast"
+          }
+        ],
+        "show_if": {
+          "param": "mode",
+          "is": "text"
+        },
+        "info": "Only text that does not fit scrolls."
+      },
+      {
+        "id": "background",
+        "name": "Background",
+        "type": "color",
+        "default": "#000000",
+        "expert": true,
+        "info": "Color of the pixels the bar or the text does not light."
+      },
+      {
+        "id": "brightness",
+        "name": "Brightness",
+        "type": "num",
+        "default": 50,
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "unit": "%",
+        "setting": true
+      },
+      {
+        "id": "flip",
+        "name": "Upside down",
+        "type": "bool",
+        "default": false,
+        "info": "Turns the picture around when the matrix is mounted the other way up."
+      },
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "default": "0x30",
+        "options": [
+          {
+            "v": "0x30",
+            "label": "0x30"
+          },
+          {
+            "v": "0x31",
+            "label": "0x31"
+          },
+          {
+            "v": "0x32",
+            "label": "0x32"
+          },
+          {
+            "v": "0x33",
+            "label": "0x33"
+          }
+        ],
+        "rebuild": true,
+        "expert": true,
+        "info": "Set by the solder jumpers A0 and A1 on the back of the board."
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "default": -1,
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "rebuild": true,
+        "expert": true,
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into."
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
+    "outputs": [],
+    "source": "native"
+  },
+  {
     "type": "compare",
     "rev": 1,
     "name": "Compare",
@@ -2268,7 +2479,7 @@
     "summary": "9-axis motion sensor",
     "driver": {
       "id": "icm20948",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "kind": "sensor",
       "vendor": "TDK InvenSense",
       "links": {
@@ -2549,7 +2760,7 @@
     "summary": "Air pressure and temperature, water resistant",
     "driver": {
       "id": "lps33hw",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "kind": "sensor",
       "vendor": "STMicroelectronics",
       "links": {
@@ -2656,7 +2867,7 @@
     "summary": "12 capacitive touch pads",
     "driver": {
       "id": "mpr121",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "kind": "input",
       "vendor": "NXP",
       "links": {
@@ -3070,7 +3281,7 @@
     "summary": "Rotary encoder with push button and RGB pixel",
     "driver": {
       "id": "seesaw_encoder",
-      "version": "1.0.1",
+      "version": "1.0.3",
       "kind": "input",
       "vendor": "Adafruit",
       "links": {
@@ -3204,7 +3415,7 @@
     "summary": "Slide potentiometer with 4 RGB pixels",
     "driver": {
       "id": "seesaw_neoslider",
-      "version": "1.0.1",
+      "version": "1.0.3",
       "kind": "input",
       "vendor": "Adafruit",
       "links": {
@@ -3341,7 +3552,7 @@
     "summary": "Monochrome display, 1.12 inch",
     "driver": {
       "id": "sh1107_128x128",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "kind": "display",
       "vendor": "Adafruit (SH1107)",
       "links": {
@@ -3501,7 +3712,7 @@
     "summary": "Temperature and humidity",
     "driver": {
       "id": "sht40",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "kind": "sensor",
       "vendor": "Sensirion",
       "links": {
@@ -3603,7 +3814,7 @@
     "summary": "Monochrome display, 0.91 inch",
     "driver": {
       "id": "ssd1306_128x32",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "display",
       "vendor": "Adafruit (SSD1306)",
       "links": {
@@ -3758,7 +3969,7 @@
     "summary": "Monochrome display, 1.3 inch",
     "driver": {
       "id": "ssd1306_128x64",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "display",
       "vendor": "Adafruit (SSD1306)",
       "links": {
@@ -3918,7 +4129,7 @@
     "summary": "NFC tag: detects a phone held against it",
     "driver": {
       "id": "st25dv16k",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "input",
       "vendor": "STMicroelectronics",
       "links": {
@@ -4007,7 +4218,7 @@
     "summary": "Ambient light in lux",
     "driver": {
       "id": "veml7700",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "kind": "sensor",
       "vendor": "Vishay",
       "links": {
@@ -4163,7 +4374,7 @@
     "summary": "Laser distance, 5–200 mm",
     "driver": {
       "id": "vl6180x",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "kind": "sensor",
       "vendor": "STMicroelectronics",
       "links": {

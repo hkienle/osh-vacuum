@@ -328,6 +328,7 @@
         "name": { "type": "string", "minLength": 1, "maxLength": 40 },
         "params": { "type": "object" },
         "inputs": { "type": "object" },
+        "detect": { "$ref": "#/$defs/transcript", "description": "What the detect sequence exchanges; the simulator answers a scan from it." },
         "init": { "$ref": "#/$defs/transcript" },
         "write": { "$ref": "#/$defs/transcript" },
         "poll": { "$ref": "#/$defs/transcript" },

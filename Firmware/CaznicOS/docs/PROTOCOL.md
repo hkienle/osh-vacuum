@@ -338,7 +338,7 @@ counter is cleared after 20 s of running; the next boot after that is normal.
 | `sim.get` | – | `{battery_v, ntc_c, motor: {tacho, inertia_s, rpm}, fault, devices: [{driver, addr, mux_ch?}], speed}`; `ntc_c` and `fault` may be `null`. |
 | `sim.set` | `battery_v?` 0–36, `ntc_c?` −40…150 or `null` (open probe), `motor?: {tacho?, inertia_s?}` (0.01–10, clamped), `fault?` `overcurrent` \| `rail_3v3` \| `rail_5v` \| `null` | As `sim.get`. |
 | `sim.time` | `speed` 0–100 | `{speed}`: time factor of real-time runners (1 = real time, 0 = paused). |
-| `sim.device.add` | `driver`, `addr`, `mux_ch?` 0–3 | `{}`: a fake device that answers from the driver's first test vector (and its `aux` addresses). The first device behind a channel plugs a simulated PCA9546 in at 0x70; it goes with the last one. `exists` if a device sits there, `busy` (8 devices), `not_found` (no driver or no test vector). |
+| `sim.device.add` | `driver`, `addr`, `mux_ch?` 0–3 | `{}`: a fake device that answers from the driver's first test vector (and its `aux` addresses); `driver` `"is31fl3741"` (a native type, no driver file) plugs a register model of the RGB matrix chip instead. The first device behind a channel plugs a simulated PCA9546 in at 0x70; it goes with the last one. `exists` if a device sits there, `busy` (8 devices), `not_found` (no driver or no test vector). |
 | `sim.device.remove` | `addr`, `mux_ch?` | `{}`; `not_found`. |
 | `sim.inject` | `port`, `value` (`null` or absent clears) | `{}`: forces a port, kept as an override refreshed every 500 ms until cleared; at most 8 ports. |
 

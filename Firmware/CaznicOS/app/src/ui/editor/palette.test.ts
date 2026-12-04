@@ -35,6 +35,25 @@ describe('"On the bus" entries', () => {
   });
 });
 
+describe('native Qwiic types', () => {
+  it('resolve a scan match by their plain type, driver files by "drv:"', () => {
+    expect(catalog.driver('is31fl3741')?.type).toBe('is31fl3741');
+    expect(catalog.driver('sht40')?.type).toBe('drv:sht40');
+    expect(catalog.driver('oscillator')).toBeUndefined(); // a native type without a Qwiic device
+  });
+
+  it('become "On the bus" entries like driver files, by match and by address', () => {
+    const byMatch = busEntries([{ addr: '0x31', matches: ['is31fl3741'] }], catalog, docWith([]));
+    expect(byMatch.map((e) => [e.descriptor.type, e.params])).toEqual([['is31fl3741', { addr: '0x31' }]]);
+    const byAddr = busEntries([{ addr: '0x30', matches: [] }], catalog, docWith([])).map((e) => e.descriptor.type);
+    expect(byAddr).toEqual(expect.arrayContaining(['is31fl3741', 'drv:seesaw_neoslider']));
+  });
+
+  it('are listed among the Qwiic types the simulator can plug in', () => {
+    expect(catalog.qwiicTypes.map((d) => d.driver?.id)).toEqual(expect.arrayContaining(['is31fl3741', 'sht40']));
+  });
+});
+
 describe('multiplexer declaration', () => {
   const behind = docWith([{ id: 'light_2', type: 'drv:veml7700', params: { mux_ch: 1 } }]);
 

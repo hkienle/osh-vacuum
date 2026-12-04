@@ -1,5 +1,5 @@
-// drv_vectors.c – Test vector runner: parameters and inputs from the vector, then init / write / poll each against
-// its transcript (a phase without a transcript is skipped), then the expected outputs.
+// drv_vectors.c – Test vector runner: parameters and inputs from the vector, then detect / init / write / poll each
+// against its transcript (a phase without a transcript is skipped), then the expected outputs.
 #include "driver/drv_vectors.h"
 
 #include <math.h>
@@ -241,7 +241,8 @@ static void runVector( const drv_model_t * t_m, const cJSON * t_vec, drv_vector_
     drvInstReset( &b.inst );
     t_res->pass = drvBenchParams( &b, cJSON_GetObjectItemCaseSensitive( t_vec, "params" ), msg, sz ) &&
                   drvBenchInputs( &b, cJSON_GetObjectItemCaseSensitive( t_vec, "inputs" ), msg, sz ) &&
-                  runPhase( &b, t_vec, "init", DRV_SEQ_INIT, msg, sz ) && runPhase( &b, t_vec, "write", DRV_SEQ_WRITE, msg, sz ) &&
+                  runPhase( &b, t_vec, "detect", DRV_SEQ_DETECT, msg, sz ) && runPhase( &b, t_vec, "init", DRV_SEQ_INIT, msg, sz ) &&
+                  runPhase( &b, t_vec, "write", DRV_SEQ_WRITE, msg, sz ) &&
                   runPhase( &b, t_vec, "poll", DRV_SEQ_POLL, msg, sz ) && checkExpect( &b, t_vec, msg, sz );
   }
   if ( t_res->pass ) {

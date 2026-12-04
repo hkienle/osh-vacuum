@@ -94,6 +94,11 @@ typedef struct {
                                                              // `post` is a unit delay: ordered as a source, its
                                                              // inputs are latched here (PLAN §4.3, `previous`)
   const node_io_t * io;                                      // I/O hooks run by the io task; may be NULL
+  // Native types for a Qwiic device describe it in a "driver" block of their descriptor, as driver files do (id,
+  // version, kind, vendor, links, i2c.addr, i2c.current_ma), so the app, the rail budget and i2c.scan treat both
+  // kinds alike. detect: does the device at t_addr (on multiplexer channel t_muxCh, -1 = main segment) identify as
+  // this type? Reads only; called by i2c.scan (link task). NULL = cannot tell (an address match is all there is).
+  bool ( *detect )( int t_muxCh, uint8_t t_addr );
 } node_type_t;
 
 // ---------------------------------------------------------------- instance

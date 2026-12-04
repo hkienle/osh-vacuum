@@ -9,6 +9,7 @@
 #include "base/log.h"
 #include "base/mem.h"
 #include "graph/descriptor.h"
+#include "graph/params.h"
 
 static catalog_entry_t * m_entries[kMaxCatalogTypes];
 static uint16_t          m_count;
@@ -192,6 +193,21 @@ const catalog_entry_t * catalogFind( const char * t_type ) {
 
   int at = t_type ? indexOf( t_type ) : -1;
   return at < 0 ? NULL : m_entries[at];
+}
+
+bool catalogHasI2cAddr( const catalog_entry_t * t_e, uint8_t t_addr ) {
+
+  const cJSON * addrs = jsonGet( jsonGet( jsonGet( t_e ? t_e->json : NULL, "driver" ), "i2c" ), "addr" );
+  const cJSON * a     = NULL;
+  cJSON_ArrayForEach( a, addrs ) {
+
+    unsigned v = 0;
+    if ( paramAddrParse( a, &v ) && v == t_addr ) {
+
+      return true;
+    }
+  }
+  return false;
 }
 
 uint16_t catalogCount( void ) { return m_count; }

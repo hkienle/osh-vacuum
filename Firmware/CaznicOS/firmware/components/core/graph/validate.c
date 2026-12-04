@@ -402,7 +402,7 @@ static void addWarnings( validator_t * t_v ) {
 
       report( t_v, SEV_WARNING, "unused_output", c->nodes[k].id, "\"%s\" has no outgoing links", c->nodes[k].id );
     }
-    if ( e && e->isDriver ) {
+    if ( e ) {  // every type with an I2C device: drivers and native Qwiic types (their "driver" block)
 
       railMa += jsonNum( cJSON_GetObjectItemCaseSensitive( cJSON_GetObjectItemCaseSensitive( e->json, "driver" ), "i2c" ),
                          "current_ma", 0 );

@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "seesaw_neoslider", "version": "1.0.2",
+  "driver": 1, "id": "seesaw_neoslider", "version": "1.0.3",
   "name": "NeoSlider", "summary": "Slide potentiometer with 4 RGB pixels", "category": "input",
   "vendor": "Adafruit", "links": { "product": "https://www.adafruit.com/product/5295" },
   "i2c": { "addr": ["0x30", "0x31", "0x32", "0x33", "0x34", "0x35", "0x36", "0x37"], "current_ma": 45 },
@@ -41,6 +41,7 @@
   "deinit": [ { "w": "0E 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00" }, { "w": "0E 05" } ],
   "tests": [
     { "name": "slider at mid position",
+      "detect": ["w 00 01", "r 55", "w 00 02", "r 14 AF 5A 21"],
       "init": ["w 00 7F FF", "w 00 01", "r 55", "w 0E 01 0E", "w 0E 02 01", "w 0E 03 00 0C",
                "w 0E 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "w 0E 05"],
       "poll": ["w 09 19", "r 02 00"],

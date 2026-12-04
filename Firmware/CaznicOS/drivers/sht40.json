@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "sht40", "version": "1.0.1",
+  "driver": 1, "id": "sht40", "version": "1.0.2",
   "name": "SHT40", "summary": "Temperature and humidity", "category": "sensor",
   "vendor": "Sensirion",
   "links": { "product": "https://www.adafruit.com/product/4885", "datasheet": "https://sensirion.com/products/catalog/SHT40" },
@@ -20,6 +20,7 @@
   ] },
   "tests": [
     { "name": "25 °C, 50 %",
+      "detect": ["w 89", "r 0F 2A 45 5B 13 6C"],
       "init": ["w 94"],
       "poll": ["w FD", "r 66 66 93 72 B0 DC"],
       "expect": { "temperature": [25.0, 0.01], "humidity": [50.0, 0.01] } },

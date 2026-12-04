@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "mpr121", "version": "1.0.1",
+  "driver": 1, "id": "mpr121", "version": "1.0.2",
   "name": "MPR121", "summary": "12 capacitive touch pads", "category": "input",
   "vendor": "NXP",
   "links": { "product": "https://www.adafruit.com/product/4830", "datasheet": "https://www.nxp.com/docs/en/data-sheet/MPR121.pdf" },
@@ -50,6 +50,7 @@
   "deinit": [ { "w": "5E 00" } ],
   "tests": [
     { "name": "pads 0, 2 and 11 touched",
+      "detect": ["w 5C", "r 10 24"],
       "init": ["w 80 63", "w 5E 00", "w 5D", "r 24", "w 41 0C", "w 42 06", "w 43 0C", "w 44 06", "w 45 0C", "w 46 06",
                "w 47 0C", "w 48 06", "w 49 0C", "w 4A 06", "w 4B 0C", "w 4C 06", "w 4D 0C", "w 4E 06", "w 4F 0C",
                "w 50 06", "w 51 0C", "w 52 06", "w 53 0C", "w 54 06", "w 55 0C", "w 56 06", "w 57 0C", "w 58 06",

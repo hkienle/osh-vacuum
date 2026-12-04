@@ -260,9 +260,11 @@ static void advance( fake_replay_t * t_r ) {
 void fakeReplayInit( fake_replay_t * t_out, const cJSON * t_vector, int t_aux ) {
 
   memset( t_out, 0, sizeof *t_out );
-  t_out->init = cJSON_GetObjectItemCaseSensitive( t_vector, "init" );
-  t_out->poll = cJSON_GetObjectItemCaseSensitive( t_vector, "poll" );
-  t_out->aux  = t_aux;
+  t_out->init   = cJSON_GetObjectItemCaseSensitive( t_vector, "init" );
+  t_out->poll   = cJSON_GetObjectItemCaseSensitive( t_vector, "poll" );
+  t_out->detect = cJSON_GetObjectItemCaseSensitive( t_vector, "detect" );
+  t_out->aux    = t_aux;
+  t_out->detCur = nextOwn( t_out, t_out->detect ? t_out->detect->child : NULL );
   t_out->cur  = nextOwn( t_out, t_out->init ? t_out->init->child : NULL );
   if ( !t_out->cur ) {
 
@@ -305,23 +307,67 @@ static void syncWrite( fake_replay_t * t_r, const uint8_t * t_w, size_t t_wn ) {
   t_r->inPoll = inPoll;
 }
 
+// The write is the line the init/poll script expects next (a node in step is never served from the detect lines).
+static bool atCursor( const fake_replay_t * t_r, const uint8_t * t_w, size_t t_wn ) {
+
+  line_t l;
+  return t_r->cur && parseLine( t_r->cur, &l ) && matches( &l, t_w, t_wn );
+}
+
+// Next detect line of this replay's address, wrapping to the first (NULL without detect lines).
+static const cJSON * nextDetect( const fake_replay_t * t_r, const cJSON * t_l ) {
+
+  const cJSON * n = t_l ? nextOwn( t_r, t_l->next ) : NULL;
+  return n ? n : nextOwn( t_r, t_r->detect ? t_r->detect->child : NULL );
+}
+
+// Looks the write up among the detect lines (one full cycle from the detect cursor); true and the cursor just past
+// it if found.
+static bool syncDetect( fake_replay_t * t_r, const uint8_t * t_w, size_t t_wn ) {
+
+  const cJSON * l = t_r->detCur;
+  for ( int k = cJSON_GetArraySize( t_r->detect ); l && k > 0; --k ) {
+
+    line_t line;
+    bool   hit = parseLine( l, &line ) && matches( &line, t_w, t_wn );
+    l          = nextDetect( t_r, l );
+    if ( hit ) {
+
+      t_r->detCur = l;
+      return true;
+    }
+  }
+  return false;
+}
+
+// The read line at the cursor of the script the last write belonged to.
+static void answer( fake_replay_t * t_r, uint8_t * t_out, size_t t_n ) {
+
+  line_t        l;
+  const cJSON * at = t_r->inDetect ? t_r->detCur : t_r->cur;
+  memset( t_out, 0, t_n );
+  if ( at && parseLine( at, &l ) && !l.write ) {
+
+    memcpy( t_out, l.bytes, l.n < t_n ? l.n : t_n );
+    if ( t_r->inDetect ) t_r->detCur = nextDetect( t_r, at );
+    else advance( t_r );
+  }
+}
+
 err_t fakeReplayXfer( void * t_ctx, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn ) {
 
   fake_replay_t * r = t_ctx;
   if ( t_wn ) {
 
-    syncWrite( r, t_w, t_wn );
-  }
-  if ( !t_rn ) {
+    r->inDetect = !atCursor( r, t_w, t_wn ) && syncDetect( r, t_w, t_wn );
+    if ( !r->inDetect ) {
 
-    return ERR_OK;
+      syncWrite( r, t_w, t_wn );
+    }
   }
-  line_t l;
-  memset( t_r, 0, t_rn );
-  if ( r->cur && parseLine( r->cur, &l ) && !l.write ) {
+  if ( t_rn ) {
 
-    memcpy( t_r, l.bytes, l.n < t_rn ? l.n : t_rn );
-    advance( r );
+    answer( r, t_r, t_rn );
   }
   return ERR_OK;
 }

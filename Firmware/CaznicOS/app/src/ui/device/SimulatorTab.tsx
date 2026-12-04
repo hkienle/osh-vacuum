@@ -91,12 +91,12 @@ function Plant({ state, set }: { state: SimState; set(input: SimInput): Promise<
 // Fake Qwiic devices
 
 function Devices({ devices, set }: { devices: SimState['devices']; set(input: SimInput): Promise<void> }) {
-  const drivers = useStore((st) => st.catalog.drivers);
-  const nameOf = (id: string) => drivers.find((d) => d.id === id)?.name ?? id;
+  const catalog = useStore((st) => st.catalog.index);
+  const nameOf = (id: string) => catalog.driver(id)?.name ?? id;
   return (
     <section className={s.section}>
       <h3 className="label">Qwiic devices</h3>
-      <p className={s.note}>Fake parts answer from their driver's test vectors. Scan the bus to find them. A part on a channel brings a PCA9546 multiplexer at 0x70 with it.</p>
+      <p className={s.note}>Fake parts answer from their driver's test vectors (the RGB matrix is a modelled chip). Scan the bus to find them. A part on a channel brings a PCA9546 multiplexer at 0x70 with it.</p>
       {devices.length === 0 ? (
         <EmptyState text="No devices attached." />
       ) : (
@@ -130,19 +130,19 @@ function Devices({ devices, set }: { devices: SimState['devices']; set(input: Si
 const CHANNELS = [{ value: 'none', label: 'Direct' }, ...[0, 1, 2, 3].map((ch) => ({ value: String(ch), label: `Channel ${ch}` }))];
 
 function AttachDevice({ onAttach }: { onAttach(device: { driver: string; addr: string; mux_ch?: number }): Promise<void> }) {
-  const drivers = useStore((st) => st.catalog.drivers);
   const catalog = useStore((st) => st.catalog.index);
+  const parts = catalog.qwiicTypes.flatMap((d) => (d.driver ? [{ value: d.driver.id, label: d.name }] : []));
   const [driver, setDriver] = useState<string | undefined>(undefined);
   const [addr, setAddr] = useState<string | undefined>(undefined);
   const [channel, setChannel] = useState('none');
-  const addresses = (driver ? catalog.get(`drv:${driver}`)?.driver?.i2c.addr ?? [] : []).map((a) => formatAddr(parseAddr(a)));
+  const addresses = (driver ? catalog.driver(driver)?.driver?.i2c.addr ?? [] : []).map((a) => formatAddr(parseAddr(a)));
   const chosenAddr = addr && addresses.includes(addr) ? addr : addresses[0];
 
   return (
     <div className={s.form} data-cols="3">
       <label className={s.formField}>
         <span className="label">Driver</span>
-        <Select value={driver} options={drivers.map((d) => ({ value: d.id, label: d.name }))} onChange={setDriver} size="s" placeholder="Choose" aria-label="Driver" />
+        <Select value={driver} options={parts} onChange={setDriver} size="s" placeholder="Choose" aria-label="Driver" />
       </label>
       <label className={s.formField}>
         <span className="label">Address</span>

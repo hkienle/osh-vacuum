@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "lps33hw", "version": "1.0.1",
+  "driver": 1, "id": "lps33hw", "version": "1.0.2",
   "name": "LPS33HW", "summary": "Air pressure and temperature, water resistant", "category": "sensor",
   "vendor": "STMicroelectronics",
   "links": { "product": "https://www.adafruit.com/product/4414", "datasheet": "https://www.st.com/resource/en/datasheet/lps33hw.pdf" },
@@ -24,6 +24,7 @@
   "deinit": [ { "w": "10 00" } ],
   "tests": [
     { "name": "sea level, 23.45 °C",
+      "detect": ["w 0F", "r B1"],
       "init": ["w 0F", "r B1", "w 11 14", "w 11", "r 10", "w 10 22"],
       "poll": ["w 27", "r 03 00 54 3F 29 09"],
       "expect": { "pressure": [1013.25, 0.001], "temperature": [23.45, 0.001] } },

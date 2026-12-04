@@ -41,9 +41,19 @@ export class CatalogIndex {
     return this.byType.has(type);
   }
 
-  /** The node type of a driver: the device names drivers by id ("sht40"), the graph by type ("drv:sht40"). */
+  /**
+   * The node type of a Qwiic device by its driver id, as scan matches and the simulator name it: a driver file
+   * "sht40" is the type "drv:sht40"; a native type for a Qwiic device ("is31fl3741") is its own type.
+   */
   driver(id: string): NodeTypeDescriptor | undefined {
-    return this.get(id.startsWith('drv:') ? id : `drv:${id}`);
+    if (id.startsWith('drv:')) return this.get(id);
+    const native = this.get(id);
+    return this.get(`drv:${id}`) ?? (native?.driver ? native : undefined);
+  }
+
+  /** Every type that talks to a Qwiic device (driver files and native types), in catalog order. */
+  get qwiicTypes(): NodeTypeDescriptor[] {
+    return this.descriptors.filter((d) => d.driver);
   }
 
   /** Descriptors of one category, in catalog order, optionally hiding expert-only types. */

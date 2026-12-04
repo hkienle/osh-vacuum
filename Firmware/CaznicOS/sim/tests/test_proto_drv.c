@@ -86,9 +86,13 @@ static void test_scan( void ) {
   TEST_ASSERT_TRUE( hasString( cJSON_GetObjectItem( sht, "matches" ), "sht40" ) );
   TEST_ASSERT_EQUAL_STRING( "system", str( ina, "used_by" ) );
   cJSON_Delete( r );
-  r = linkEnvOk( USB, "{'cmd':'i2c.scan','detect':true}" );  // the replay has no detect transcript: no match
-  TEST_ASSERT_FALSE( hasString( cJSON_GetObjectItem( cJSON_GetArrayItem( cJSON_GetObjectItem( r, "found" ), 0 ), "matches" ), "sht40" ) );
+  r = linkEnvOk( USB, "{'cmd':'i2c.scan','detect':true}" );  // the replay answers from the vector's detect lines
+  TEST_ASSERT_TRUE( hasString( cJSON_GetObjectItem( cJSON_GetArrayItem( cJSON_GetObjectItem( r, "found" ), 0 ), "matches" ), "sht40" ) );
   cJSON_Delete( r );
+  // the scan left the replay's init and poll script where it was: the node starts and reads 25 °C
+  harnessLoad( "{'caznic':1,'id':'t','name':'T','nodes':[{'id':'air','type':'drv:sht40'}],'links':[]}" );
+  harnessRun( 300 );
+  TEST_ASSERT_EQUAL_INT( NODE_OK, harnessNodeState( "air" ) );
 }
 
 static void test_scan_finds_a_multiplexer( void ) {
@@ -110,6 +114,39 @@ static void test_scan_finds_a_multiplexer( void ) {
   TEST_ASSERT_TRUE( cJSON_IsNull( cJSON_GetObjectItem( r, "mux" ) ) );
   TEST_ASSERT_EQUAL( 1, cJSON_GetArraySize( cJSON_GetObjectItem( r, "found" ) ) );  // the INA237
   cJSON_Delete( r );
+}
+
+// A native Qwiic type (the RGB matrix) is matched like a driver file: by its descriptor's addresses, confirmed by its
+// detect hook. The NeoSlider shares the matrix's address range: neither is offered for the other's chip.
+static const cJSON * foundAt( const cJSON * t_scan, const char * t_addr ) {
+
+  const cJSON * e = NULL;
+  cJSON_ArrayForEach( e, cJSON_GetObjectItem( t_scan, "found" ) ) {
+
+    if ( 0 == strcmp( t_addr, str( e, "addr" ) ) ) {
+
+      return e;
+    }
+  }
+  return NULL;
+}
+
+static void test_scan_matches_the_native_matrix( void ) {
+
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'sim.device.add','driver':'is31fl3741','addr':'0x30'}" ) );
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'sim.device.add','driver':'seesaw_neoslider','addr':'0x31'}" ) );
+  cJSON *       r      = linkEnvOk( USB, "{'cmd':'i2c.scan','detect':true}" );
+  const cJSON * matrix = cJSON_GetObjectItem( foundAt( r, "0x30" ), "matches" );
+  const cJSON * slider = cJSON_GetObjectItem( foundAt( r, "0x31" ), "matches" );
+  TEST_ASSERT_TRUE( hasString( matrix, "is31fl3741" ) );
+  TEST_ASSERT_FALSE( hasString( matrix, "seesaw_neoslider" ) );
+  TEST_ASSERT_TRUE( hasString( slider, "seesaw_neoslider" ) );
+  TEST_ASSERT_FALSE( hasString( slider, "is31fl3741" ) );
+  cJSON_Delete( r );
+  // the modelled chip runs the node
+  harnessLoad( "{'caznic':1,'id':'t','name':'T','nodes':[{'id':'m','type':'is31fl3741'}],'links':[]}" );
+  harnessRun( 300 );
+  TEST_ASSERT_EQUAL_INT( NODE_OK, harnessNodeState( "m" ) );
 }
 
 static void test_xfer_and_refusals( void ) {
@@ -330,6 +367,7 @@ int main( void ) {
   UNITY_BEGIN();
   RUN_TEST( test_scan );
   RUN_TEST( test_scan_finds_a_multiplexer );
+  RUN_TEST( test_scan_matches_the_native_matrix );
   RUN_TEST( test_xfer_and_refusals );
   RUN_TEST( test_list_and_read );
   RUN_TEST( test_check );

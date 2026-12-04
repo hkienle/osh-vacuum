@@ -78,7 +78,8 @@ Firmware/CaznicOS/
 │   ├── core.yml                      Host tests, driver checks, WASM build
 │   ├── firmware.yml                  idf.py build for esp32s3, size report, firmware artifacts
 │   ├── app.yml                       Lint, type check, unit tests, Playwright against the simulator, web build
-│   └── desktop.yml                   Tauri build for macOS and Windows, cargo test
+│   ├── desktop.yml                   Tauri build for macOS and Windows, cargo test
+│   └── release.yml                   Tag caznicos-v<version>: firmware, web app and desktop apps as one release
 │
 ├── docs/
 │   ├── PLAN.md                       This document
@@ -560,7 +561,7 @@ typedef struct {
 |---|---|---|---|
 | `pwm` | LEDC on IO17, default 1 kHz | `freq_hz` 50–20 000, `duty_min` %, `duty_max` %, `invert` | Works on the board in the test suite |
 | `servo` | LEDC, 50–400 Hz, pulse width | `rate_hz`, `pulse_min_us` 1000, `pulse_max_us` 2000 | Signal generation proven in the test suite |
-| `xiaomi` | UART2 9600 8E1, TX IO17, RX IO18 **inverted in the HAL** | `levels` mapping of 0–100 % to eco / mid / boost | **Experimental.** Frames from the test suite: wake `FE`; every 50 ms `AC 03 07 <mode> 55 <en?2:0> 00 02 00 00 00 <sum>`, 25 ms later `AC 01 03 <mode> <speed_hi> <speed_lo> 00 <sum>`; sum = byte sum of bytes 1..n−2. It did not run the motor on V2 yet (risk R3). Built in M15, hidden behind Expert mode until confirmed. |
+| `xiaomi` | UART2 9600 8E1, TX IO17, RX IO18 **inverted in the HAL** | `levels` mapping of 0–100 % to eco / mid / boost | **Experimental.** Frames from the test suite: wake `FE`; every 50 ms `AC 03 07 <mode> 55 <en?2:0> 00 02 00 00 00 <sum>`, 25 ms later `AC 01 03 <mode> <speed_hi> <speed_lo> 00 <sum>`; sum = byte sum of bytes 1..n−2. Stop: both frames with the run bits off, three times 75 ms apart. Arms 1 s after V_MOT (the ESC boots from it). It did not run the motor on V2 yet (risk R3). Built in M15 (frames and timing checked byte for byte in `test_motor`), hidden behind Expert mode until confirmed. |
 
 Adding a protocol = one file implementing `motor_proto_t` + one line in the protocol table + an option in the motor
 node's `protocol` parameter.
@@ -957,7 +958,7 @@ iteration beyond bounded loops (sensor fusion, vendor ranging libraries such as 
 | OLED 1.3" 128×64 SSD1306 | `ssd1306_128x64` | declarative (display profile) | |
 | OLED 0.91" 128×32 SSD1306 | `ssd1306_128x32` | declarative (display profile) | |
 | OLED 1.12" 128×128 SH1107 | `sh1107_128x128` | declarative (display profile, paged flush) | |
-| RGB matrix IS31FL3741 13×9 | `is31fl3741` | **native** | 351-byte paged frame, per-pixel channel remapping, current limiting against the 3V3_EXT budget. Built in M15. |
+| RGB matrix IS31FL3741 13×9 | `is31fl3741` | **native** | Built (M15, `nodes/native/is31fl3741.c`): bar, colour or text (compact 3×5 digits stand still, long text scrolls); 351 PWM registers on two pages, only changed rows sent; Adafruit's pixel map with the rotated odd columns; GCC 24 at R_ISET 2.2 kΩ and a per-frame limiter (100 mA average, 250 mA busiest row); identified by its ID register. Descriptor carries a `driver` block like a generated one (DRIVERS.md "Native Qwiic drivers"). |
 | PCA9546 mux | – | **native, part of `i2cbus`** | Not a node: a configuration declares `i2c.mux`, driver nodes pick `mux_ch`. |
 
 Passive parts (hub, breakout, level booster) need nothing. Result: 13 declarative, 1 native driver, 1 bus feature.
@@ -1964,7 +1965,8 @@ GitHub Actions; workflows live in the repository root `.github/workflows/` and a
 | `core.yml` | Host build with warnings as errors, Unity tests, sanitizers (ASan + UBSan), `check-drivers`, `check-configs`, catalog generation is up to date, WASM build (artifact) |
 | `firmware.yml` | `espressif/idf:v6.0.1` container: `idf.py build`, size report, firmware binaries + manifest (artifact) |
 | `app.yml` | npm ci, ESLint, `tsc`, Vitest, Playwright against the simulator (Chromium), web build (artifact, optional deploy) |
-| `desktop.yml` | `cargo fmt`, `clippy`, `cargo test`, `tauri build` on macOS and Windows (artifacts; release on tag) |
+| `desktop.yml` | `cargo fmt`, `clippy`, `cargo test`, `tauri build` on macOS and Windows (artifacts) |
+| `release.yml` | On a tag `caznicos-v<version>` (must match `package.json`): firmware, simulator, web zip, firmware zip, desktop installers, one GitHub release; started by hand it builds the same files as artifacts only |
 
 ---
 

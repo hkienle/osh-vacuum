@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "veml7700", "version": "1.1.0",
+  "driver": 1, "id": "veml7700", "version": "1.1.1",
   "name": "VEML7700", "summary": "Ambient light in lux", "category": "sensor",
   "vendor": "Vishay",
   "links": { "product": "https://www.adafruit.com/product/4162", "datasheet": "https://www.vishay.com/docs/84286/veml7700.pdf" },
@@ -51,6 +51,7 @@
   "deinit": [ { "w": "00 01 00" } ],
   "tests": [
     { "name": "office light, automatic gain",
+      "detect": ["w 07", "r 81 C4"],
       "init": ["w 07", "r 81 C4", "w 00 01 10", "w 03 00 00", "w 00 00 10"],
       "poll": ["w 04", "r 2E 02"],
       "expect": { "lux": [307.755, 0.01] } },

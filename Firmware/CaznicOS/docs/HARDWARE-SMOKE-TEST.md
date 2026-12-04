@@ -78,10 +78,12 @@ Plug them in **one at a time**, with the board powered. For each module:
 | OLED 128×64 SSD1306 | 0x3D (0x3C by jumper) | Lines 1–4 and the bar show what the graph sends |
 | OLED 128×32 SSD1306 | 0x3C | as above |
 | OLED 128×128 SH1107 | 0x3D | as above (conflicts with the 128×64 OLED at 0x3D) |
-| PCA9546 multiplexer | 0x70 | Devices behind it are found per channel (*ch 0…3* in On the bus) |
+| RGB matrix 13×9 IS31FL3741 | 0x30 (0x31–0x33 by jumper) | *Show* Level as bar: level 0…100 % fills the columns from the left; *Color*: the whole matrix in that colour (try pure red, green, blue: no channel mixed up); *Text*: "23.5" stands still, "HELLO" scrolls; full white is dimmed automatically; *Upside down* turns the picture |
+| PCA9546 multiplexer | 0x70 | Found by the scan even when the configuration declares none; devices behind it show *ch 0…3* in On the bus, and adding one declares the multiplexer in the configuration. Two VEML7700 on two channels appear as two entries |
 
-Fixed address conflicts: NeoSlider and the IS31FL3741 matrix (0x30), the two VEML7700 (0x10), the 1.3" and 1.12"
-OLED (0x3D). 0x45 is the on-board INA237. All Qwiic devices together share **3V3_EXT, limited to about 0.3 A**:
+Fixed address conflicts: NeoSlider and the IS31FL3741 matrix (0x30; the scan tells them apart by their chips and
+offers only the one that is plugged in), the two VEML7700 (0x10), the 1.3" and 1.12" OLED (0x3D; their controllers
+cannot be told apart, so On the bus offers both there: pick the one on the desk). 0x45 is the on-board INA237. All Qwiic devices together share **3V3_EXT, limited to about 0.3 A**:
 several displays plus NeoPixels can trip it; the app names the rail fault.
 
 Known limits, so they are not mistaken for faults:
@@ -131,3 +133,15 @@ Leave the board idle for the sleep time (Settings → Power): it sleeps; a butto
 ## 15. Xiaomi UART (experimental)
 
 Only once the PWM path is confirmed and a Xiaomi ESC is at hand.
+
+1. Footer → **Expert**. *Configuration* tab → Motor → *Signal* **Xiaomi UART (experimental)**; set the logic level
+   jumper JP60 as for the PWM ESC. Apply.
+2. Connect the ESC's signal wire to J61 (TX IO17; RX IO18 is read back through the inverting stage), its supply to
+   V_MOT. With the trigger held the motor output arms **1 s** after V_MOT comes up (the ESC boots from it).
+3. If you have a logic analyser, put it on IO17 (9600 baud, 8E1). Expected: one wake byte `FE`, then alternating
+   `AC 03 07 02 55 02 00 02 00 00 00 65` (CTRL, mode 2 = mid) and, 25 ms later, `AC 01 03 02 01 2C 00 33` (SETP,
+   300 rpm) every 75 ms. *PLUS* / *MINUS* change the mode: eco below 34 %, boost above 67 %.
+4. Release the trigger: three pairs `AC 03 07 01 55 00 00 02 00 00 00 62` / `AC 01 03 00 00 00 00 04`, 75 ms
+   apart, then nothing.
+5. Note whether the ESC reacts (beeps, spins). If it does not, the capture above and one of an original Xiaomi
+   controller are what risk R3 in the plan needs; switch back to PWM afterwards.

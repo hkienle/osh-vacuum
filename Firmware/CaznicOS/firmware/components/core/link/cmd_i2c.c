@@ -7,6 +7,7 @@
 #include "caznic/limits.h"
 #include "driver/drv_bench.h"
 #include "driver/drv_registry.h"
+#include "graph/catalog.h"
 #include "graph/runtime.h"
 #include "link/cmds.h"
 #include "services/i2cbus.h"
@@ -138,6 +139,15 @@ static cJSON * matchesOf( int t_ch, uint8_t t_addr, bool t_detect ) {
     if ( hit && ( !t_detect || detectRuns( m, t_ch, t_addr ) ) ) {
 
       cJSON_AddItemToArray( list, cJSON_CreateString( rec->id ) );
+    }
+  }
+  // native types for a Qwiic device: their descriptor names the addresses, their detect hook (if any) confirms
+  for ( uint16_t k = 0; k < catalogCount(); ++k ) {
+
+    const catalog_entry_t * e = catalogAt( k );
+    if ( !e->isDriver && catalogHasI2cAddr( e, t_addr ) && ( !t_detect || !e->vt->detect || e->vt->detect( t_ch, t_addr ) ) ) {
+
+      cJSON_AddItemToArray( list, cJSON_CreateString( e->type ) );
     }
   }
   return list;

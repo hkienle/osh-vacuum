@@ -158,4 +158,17 @@ describe('app against the simulated device', () => {
     await until(async () => typeof (await liveValue(`${id}.temperature`)) === 'number');
     expect((await run('i2c.scan', {})).mux).toEqual({ addr: '0x70', configured: true });
   }, 15_000);
+
+  it('identifies the RGB matrix by its chip and runs it from "On the bus"', async () => {
+    await run('simulator.set', { add_device: { driver: 'is31fl3741', addr: '0x31' } });
+    const scan = await run('i2c.scan', { detect: true });
+    const found = scan.found.find((f) => f.addr === '0x31');
+    expect(found?.matches).toEqual(['is31fl3741']); // the NeoSlider shares the address, its detect says no
+    const { busEntries } = await import('../ui/editor/Palette');
+    const [entry] = busEntries([found!], getState().catalog.index, getState().graph.doc);
+    expect(entry).toMatchObject({ descriptor: { type: 'is31fl3741' }, params: { addr: '0x31' } });
+    const { id, ok } = await run('graph.add_node', { type: entry!.descriptor.type, params: entry!.params });
+    expect(ok).toBe(true);
+    await until(() => getState().device.nodeStatus[id]?.state === 'ok', 4000);
+  }, 15_000);
 });

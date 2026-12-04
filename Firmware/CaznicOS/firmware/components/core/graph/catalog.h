@@ -57,6 +57,10 @@ bool catalogRemove( const char * t_type );
 // Lookup by type name; NULL if unknown.
 const catalog_entry_t * catalogFind( const char * t_type );
 
+// True if the type talks to an I2C device that may sit at t_addr: one of the addresses in its descriptor's "driver"
+// block (driver types, and native types for a Qwiic device such as is31fl3741).
+bool catalogHasI2cAddr( const catalog_entry_t * t_e, uint8_t t_addr );
+
 // Listed entries in catalog order (native types in node_list.def order, then drivers in registration order).
 uint16_t                catalogCount( void );
 const catalog_entry_t * catalogAt( uint16_t t_index );

@@ -18,19 +18,21 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 ```json
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "sht40", "version": "1.0.1",
+  "driver": 1, "id": "sht40", "version": "1.0.2",
   "name": "SHT40", "summary": "Temperature and humidity", "category": "sensor",
   "vendor": "Sensirion", "links": { "product": "https://www.adafruit.com/product/4885" },
   "i2c": { "addr": ["0x44"], "current_ma": 1 },
   "outputs": [
     { "id": "temperature", "name": "Temperature", "type": "num", "unit": "°C", "range": [-40, 125], "decimals": 1 }
   ],
+  "detect": [ { "w": "89" }, { "wait": 10 }, { "r": 6, "to": "d" }, { "check": "crc8(d,0,2,0x31,0xFF) == u8(d,2)" } ],
   "init": [ { "w": "94" }, { "wait": 2 } ],
   "poll": { "every_ms": 500, "ops": [
     { "w": "FD" }, { "wait": 10 }, { "r": 6, "to": "d" },
     { "set": { "temperature": "-45 + 175 * u16be(d,0) / 65535" } }
   ] },
-  "tests": [ { "name": "25 °C", "init": ["w 94"], "poll": ["w FD", "r 66 66 93 72 B0 DC"], "expect": { "temperature": [25, 0.01] } } ]
+  "tests": [ { "name": "25 °C", "detect": ["w 89", "r 0F 2A 45 5B 13 6C"], "init": ["w 94"],
+               "poll": ["w FD", "r 66 66 93 72 B0 DC"], "expect": { "temperature": [25, 0.01] } } ]
 }
 ```
 
@@ -179,19 +181,22 @@ Panel layout (rendered by the native `gfx` service with a 5×7 font in 6 × 8 pi
 ## Test vectors
 
 Every bundled driver carries test vectors: recorded bus transcripts with the expected outputs. CI runs them with the
-real interpreter against a strict fake bus, and the simulator replays the first vector as a stand-in for the device.
+real interpreter against a strict fake bus, and the simulator replays the first vector as a stand-in for the device
+(its `detect` lines answer a scan, whenever it comes; `init` and `poll` answer the node).
 
 ```jsonc
 { "name": "25 °C, 50 %",                     // ≤ 40 characters
   "params": { "precision": 1 },              // parameter values (others: defaults)
   "inputs": { "color": "#FF8000" },          // input values for `write`
+  "detect": ["w 89", "r 0F 2A 45 5B 13 6C"], // bus traffic of detect (a serial number with a valid CRC)
   "init":  ["w 94"],                         // bus traffic of init
   "write": ["w 0E 04 00 00 80 FF 00"],       // bus traffic of one write run
   "poll":  ["w FD", "r 66 66 93 72 B0 DC"],  // bus traffic of one poll
   "expect": { "temperature": [25.0, 0.01], "humidity": [50, 0.5], "alarm": false, "error": null } }
 ```
 
-- Phases run in the order `init`, `write`, `poll`; a phase without a transcript is skipped (`[]` means "no traffic").
+- Phases run in the order `detect`, `init`, `write`, `poll`; a phase without a transcript is skipped (`[]` means "no
+  traffic").
 - `w <bytes>`: the driver must write exactly these bytes (`??` matches any byte). `r <bytes>`: the device answers
   the next read with these bytes (the count must match the op). `w@0C …` / `r@0C …` address an aux address.
 - A write-read is two lines: `w 2D` then `r …`. Waits do not appear; they run on a virtual clock.
@@ -199,7 +204,8 @@ real interpreter against a strict fake bus, and the simulator replays the first 
   `poll: line 2: expected "w FD", driver wrote FE`.
 - `expect`: `[value, tolerance]` or a plain number (exact), `true`/`false`, or `null` (invalid). Outputs not listed
   are not checked.
-- The first vector should start with `init`, so the simulator can replay the device from power-up.
+- The first vector should start with `init`, so the simulator can replay the device from power-up, and carry `detect`
+  when the driver has a detect sequence, so a scan in the simulator identifies the part as on the bench.
 - Record a transcript from a real device with `drv.test` and `trace: true` (the app offers "Copy as test vector").
 
 ## The node type a driver becomes
@@ -291,3 +297,17 @@ vectors present and, for non-display drivers, at least one with a non-empty `exp
 | `ssd1306_128x64` | 1.3" OLED 128×64 | display | Live `contrast`, `flip`. |
 | `ssd1306_128x32` | 0.91" OLED 128×32 | display | Live `contrast`, `flip`. |
 | `sh1107_128x128` | 1.12" OLED 128×128 | display | Paged flush (`fb_pages`), max 5 frames per second. Waits 100 ms before display-on (power-on sequence). |
+
+## Native Qwiic drivers
+
+A device the declarative format cannot drive well is a native node type (`firmware/components/core/nodes/native/`,
+one line in `node_list.def`). It describes its device in a `driver` block of its descriptor exactly like a generated
+one (`id`, `version`, `kind`, `vendor`, `links`, `i2c.addr`, `i2c.current_ma`) and declares the same `addr` /
+`mux_ch` parameters and `i2c:{mux_ch}:{addr}` resource, so the app's *On the bus* list, the address conflict check and
+the `rail_budget` warning treat both kinds alike. Its node type is the plain id (no `drv:` prefix). An optional
+`detect` hook in `node_type_t` tells the scan whether the device at an address is really this one (reads only);
+`catalogHasI2cAddr` matches the address list.
+
+| Type | Device | Inputs | Notes |
+|---|---|---|---|
+| `is31fl3741` | Adafruit 5201 RGB matrix 13×9 (Lumissil IS31FL3741), 0x30–0x33 by jumper | level % · color · text · on | Shows a bar (level, with a dimmed partial column), a colour (level dims it) or text: text that fits stands still (numbers like "23.5", "40 %", "21°" in a compact 3×5 font), longer text scrolls at 4/8/16 pixels per second. Adafruit's pixel map and BGR order with the rotated odd columns; `flip` turns the picture around. Brightness is a live setting. Started with reset, full scaling, the picture, global current 24 (16 mA per LED with the board's 2.2 kΩ R_ISET) and only then normal operation. Every frame is checked against 100 mA average and 250 mA for the busiest scan row and dimmed evenly if needed (full white: about 18 %). Only changed register rows are sent, at most 25 frames per second. Identified by its ID register (0xFC reads the address × 2), so a scan tells it from a NeoSlider at 0x30. Removed: software shutdown. |

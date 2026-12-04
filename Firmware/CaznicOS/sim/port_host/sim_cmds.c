@@ -1,5 +1,6 @@
-// sim_cmds.c – sim.* commands on the plant, the fake bus (replay devices answering from a driver's first test vector)
-// and injected port values, which are kept as overrides refreshed every 500 ms until cleared.
+// sim_cmds.c – sim.* commands on the plant, the fake bus (replay devices answering from a driver's first test vector,
+// and modelled chips for native Qwiic types, which have no driver file) and injected port values, which are kept as
+// overrides refreshed every 500 ms until cleared.
 #include "sim_cmds.h"
 
 #include <math.h>
@@ -13,6 +14,7 @@
 #include "driver/drv_registry.h"
 #include "embedded_assets.h"
 #include "fake_i2c.h"
+#include "fake_is31fl3741.h"
 #include "graph/runtime.h"
 #include "link/proto.h"
 #include "plant.h"
@@ -29,7 +31,10 @@ typedef struct {
   fake_replay_t replay[1 + kDrvMaxAux];  // main address, then aux addresses
   uint8_t       aux[kDrvMaxAux];
   uint8_t       auxCount;
+  fake_is31_t   matrix;                  // the modelled chip of a native "is31fl3741"
 } sim_dev_t;
+
+static const char kSimMatrix[] = "is31fl3741";
 
 typedef struct {
   char    port[kPortMax];
@@ -297,6 +302,33 @@ static err_t plugIn( proto_req_t * t_req, sim_dev_t * t_d, const cJSON * t_vecto
   return ERR_OK;
 }
 
+// The RGB matrix: a register model of its chip instead of a replay.
+static err_t plugMatrix( proto_req_t * t_req, sim_dev_t * t_d ) {
+
+  t_d->matrix.id = (uint8_t)( t_d->addr << 1 );
+  fakeIs31PowerOn( &t_d->matrix );
+  if ( !fakeI2cAdd( t_d->muxCh, t_d->addr, fakeIs31Xfer, &t_d->matrix ) ) {
+
+    return protoFail( t_req, ERR_BUSY, "The simulated bus is full" );
+  }
+  t_d->used = true;
+  return ERR_OK;
+}
+
+// A driver file's part: replays the first test vector.
+static err_t plugDriver( proto_req_t * t_req, sim_dev_t * t_d ) {
+
+  cJSON *       doc    = driverDoc( t_d->driver );
+  const cJSON * vector = cJSON_GetArrayItem( cJSON_GetObjectItemCaseSensitive( doc, "tests" ), 0 );
+  if ( !cJSON_IsObject( vector ) ) {
+
+    cJSON_Delete( doc );
+    return protoFail( t_req, ERR_NOT_FOUND, "No driver \"%.24s\" with a test vector to replay", t_d->driver );
+  }
+  t_d->doc = doc;
+  return plugIn( t_req, t_d, vector );
+}
+
 static err_t cmdDevAdd( proto_req_t * t_req ) {
 
   const char * id;
@@ -315,18 +347,10 @@ static err_t cmdDevAdd( proto_req_t * t_req ) {
 
     return protoFail( t_req, findDev( addr, ch ) ? ERR_EXISTS : ERR_BUSY, "%s", findDev( addr, ch ) ? "A simulated device sits there already" : "Too many simulated devices" );
   }
-  cJSON *       doc    = driverDoc( id );
-  const cJSON * vector = cJSON_GetArrayItem( cJSON_GetObjectItemCaseSensitive( doc, "tests" ), 0 );
-  if ( !cJSON_IsObject( vector ) ) {
-
-    cJSON_Delete( doc );
-    return protoFail( t_req, ERR_NOT_FOUND, "No driver \"%.24s\" with a test vector to replay", id );
-  }
   strCopy( d->driver, sizeof d->driver, id );
-  d->addr  = addr;
-  d->muxCh = (int8_t)ch;
-  d->doc   = doc;
-  err_t err = plugIn( t_req, d, vector );
+  d->addr   = addr;
+  d->muxCh  = (int8_t)ch;
+  err_t err = 0 == strcmp( id, kSimMatrix ) ? plugMatrix( t_req, d ) : plugDriver( t_req, d );
   if ( ERR_OK != err ) {
 
     devFree( d );

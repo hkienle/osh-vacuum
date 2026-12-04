@@ -63,12 +63,18 @@ err_t fakeRegsXfer( void * t_ctx, const uint8_t * t_w, size_t t_wn, uint8_t * t_
 // Answers reads from a test vector's transcripts: the `init` lines once, then the `poll` lines in a loop. A write
 // moves the cursor to the next matching write line (so retries and skipped branches resynchronise); a read returns
 // the following `r` line, or zeros. Aux lines (w@0C) are served by a second replay on that address.
+// The `detect` lines (what a scan's detect sequence exchanges) are a side script with their own cursor: a write found
+// there is answered from there and leaves the init/poll cursor alone, so a scan before or between runs changes
+// nothing, as with a real chip.
 typedef struct {
   const cJSON * init;
   const cJSON * poll;
-  const cJSON * cur;     // next line
+  const cJSON * cur;      // next line
   bool          inPoll;
-  int           aux;     // -1 = main address, else the aux address this replay serves
+  const cJSON * detect;
+  const cJSON * detCur;   // next detect line
+  bool          inDetect; // the last write was a detect line: reads come from detCur
+  int           aux;      // -1 = main address, else the aux address this replay serves
 } fake_replay_t;
 
 // Prepares t_out from one test vector object (borrowed; must outlive the replay) for the main address (t_aux -1)
