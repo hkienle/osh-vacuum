@@ -48,6 +48,8 @@ typedef struct {
   uint16_t        linkCount;
   cfg_setting_t * settings;
   uint16_t        settingCount;
+  bool            menuOn;       // "menu": false turns the device menu off (graph/menu.h)
+  const char *    menuDisplay;  // "menu": {"display": "<node>"}; NULL = the first display
 } config_t;
 
 // Parses a document of t_len bytes. Returns NULL (with a `format` problem) when it is too large, not JSON or not an

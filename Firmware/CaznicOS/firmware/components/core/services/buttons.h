@@ -23,6 +23,10 @@ void buttonsStep( void );
 // Debounced state (true = pressed).
 bool buttonDown( hal_button_t t_btn );
 
+// The state the graph's Button nodes see: released while the device menu owns the buttons (graph/menu.h).
+bool buttonGraphDown( hal_button_t t_btn );
+void buttonsSetOwned( bool t_owned );
+
 // Virtual press from the app (input.button). A press lasts kButtonVirtualMs unless refreshed.
 err_t buttonsVirtual( hal_button_t t_btn, bool t_down );
 

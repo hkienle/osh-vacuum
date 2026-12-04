@@ -2,12 +2,14 @@
 // the per-node state layout, and the hand-over of inputs (control task) and outputs (io task).
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #include "driver/drv_exec.h"
 #include "driver/drv_model.h"
 #include "graph/node.h"
+#include "services/screens.h"
 
 // The adapter every driver node type uses (catalog_driver_t.vt).
 extern const node_type_t g_drvNodeType;
@@ -20,3 +22,6 @@ void drvNodeInst( node_ctx_t * t_n, drv_inst_t * t_out );
 
 // The driver model behind a node.
 const drv_model_t * drvNodeModel( const node_ctx_t * t_n );
+
+// What a display node shows (for the mirror), under the runtime lock. False if the node is no display.
+bool drvNodeView( const node_ctx_t * t_n, scr_view_t * t_out );

@@ -255,6 +255,25 @@ static bool parseSettings( config_t * t_c, problems_t * t_p ) {
   return true;
 }
 
+// "menu": false turns the device menu off; {"display": "<node>"} names the display it uses (graph/menu.h).
+static void parseMenu( config_t * t_c, problems_t * t_p ) {
+
+  const cJSON * m = jsonGet( t_c->root, "menu" );
+  t_c->menuOn      = !cJSON_IsFalse( m );
+  t_c->menuDisplay = NULL;
+  if ( !m || cJSON_IsBool( m ) ) {
+
+    return;
+  }
+  const cJSON * d = jsonGet( m, "display" );
+  if ( !cJSON_IsObject( m ) || ( d && !cJSON_IsString( d ) ) ) {
+
+    problem( t_p, "format", NULL, "\"menu\" must be false or {\"display\": \"<module>\"}" );
+    return;
+  }
+  t_c->menuDisplay = cJSON_IsString( d ) && d->valuestring[0] ? d->valuestring : NULL;
+}
+
 static int16_t portIndex( const port_desc_t * t_ports, uint8_t t_count, const char * t_id ) {
 
   for ( uint8_t k = 0; k < t_count; ++k ) {
@@ -295,6 +314,7 @@ config_t * configFromJson( cJSON * t_root, problems_t * t_problems ) {
   c->root = t_root;
   parseHeader( c, t_problems );
   parseI2c( c, t_problems );
+  parseMenu( c, t_problems );
   bool ok = parseNodes( c, t_problems ) && parseLinks( c, t_problems ) && parseSettings( c, t_problems );
   if ( !ok ) {
 

@@ -159,10 +159,22 @@ A driver with a `display` block drives a monochrome display:
   page-major, one byte = 8 vertical pixels with the LSB on top (SSD1306, SH1106, SH1107). `max_fps` 1–30 (default 10).
 - `flush` sends the framebuffer, usually with `fb` or `fb_pages`. It runs only when the content changed, at most
   `max_fps` times per second, and once after `init`.
-- The node gets the standard display inputs (do not declare `inputs`): `line1`…`line4` (text), `bar` (%, optional)
-  and `on` (default true), plus the parameter `text_size` (1 Small, 2 Large).
+- The node shows up to four **screens** (proposal §3), drawn by the native screens service: `screen1`…`screen4`
+  choose a type each (`lines` Four lines, `big` Big number, `number_bar` Number + bar, `bar` Bar, `two` Two numbers,
+  `big_two` Big + two small, `rows` Three rows, `tiles` Four tiles, `gauge` Gauge, `trend` Trend, `icon` Icon + text,
+  `battery` Battery; the list offers only the types that fit the display's height; `screen2`…`screen4` default to
+  `none`). `labels<n>` gives a screen's labels (comma-separated), `icon<n>` the icon of Icon + text, `decimals`
+  rounds numbers (−1: as wired), `text_size` is the text size of Four lines.
+- The node gets the standard display inputs (do not declare `inputs`): per screen four text slots and a bar (%):
+  screen 1 `line1`…`line4` and `bar` (as before screens existed), screens 2–4 `s<n>_1`…`s<n>_4` and `s<n>_bar`;
+  then `show` (the screen shown, 1–4; a screen that is not used shows screen 1) and `on` (default true). Each slot
+  input has `show_if` (only the slots its screen's type uses are shown) and `names` (its name by the type: "Number",
+  "Needle", "Line 1"), so the editor shows the inputs of the chosen screens only.
+- The screens take 14 parameters: a display driver may declare at most 4 of its own (`contrast`, `flip`), and none
+  named like a display input or parameter.
+- The device menu (PLUS + MINUS held 2 s) opens on a display node, see CONFIG-FORMAT.md `menu`.
 
-Panel layout (rendered by the native `gfx` service with a 5×7 font in 6 × 8 pixel cells):
+Four lines layout (rendered by the native `gfx` service with a 5×7 font in 6 × 8 pixel cells):
 
 | Rule | Small (`text_size` 1) | Large (`text_size` 2) |
 |---|---|---|
@@ -215,7 +227,8 @@ The loader generates the node type descriptor (`catalog.get`) from the file:
 - `type` `drv:<id>`, `category` `device`, `source` `driver`, and a `driver` block with `id`, `version`, `kind` (the
   file's `category`), `vendor`, `links`, `i2c` (`addr`, `aux`, `current_ma`) and, for displays, `display`.
 - Parameters: the driver's own, then `addr` (type `addr`, the file's addresses as options), `mux_ch` (enum −1 None,
-  0–3 "Channel n"; only meaningful with a multiplexer in the configuration) and, for displays, `text_size`.
+  0–3 "Channel n"; only meaningful with a multiplexer in the configuration) and, for displays, the screen
+  parameters (`screen1`…`screen4`, `labels1`…`labels4`, `icon1`…`icon4`, `decimals`, `text_size`).
   `addr` and `mux_ch` rebuild the node when changed; both are marked expert (the app's *On the bus* list fills them).
 - Resources: `i2c:{mux_ch}:{addr}` and `i2c:{mux_ch}:0xNN` per aux address, so two nodes can never share a device.
 - `dashboard` as given; displays get `{ "widget": "display" }`.

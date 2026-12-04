@@ -5,6 +5,7 @@
  * only indexes that list and answers questions about it; it never invents node types.
  */
 import type { ConfigNode, NodeCategory, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc } from '../protocol/messages';
+import { portShown } from './ports';
 
 /** Palette order and labels of the categories (PLAN §4.5). */
 export const CATEGORIES: { id: NodeCategory; label: string }[] = [
@@ -169,8 +170,5 @@ export function formatAddr(addr: number): string {
 
 /** Whether a parameter is visible given the node's other parameter values (`show_if`). */
 export function paramVisible(param: ParamDesc, values: Record<string, ParamValue>): boolean {
-  if (!param.show_if) return true;
-  const actual = values[param.show_if.param];
-  const expected = param.show_if.is;
-  return Array.isArray(expected) ? expected.some((v) => v === actual) : expected === actual;
+  return portShown(param, values);
 }

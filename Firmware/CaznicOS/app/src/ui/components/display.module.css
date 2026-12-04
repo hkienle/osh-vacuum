@@ -193,3 +193,15 @@
   height: 6px;
   width: 11px;
 }
+
+/* A monochrome display as the device draws it: device pixels scaled up without smoothing */
+.screen {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: var(--s2);
+  background: var(--screen-bg);
+  border-radius: var(--radius);
+  image-rendering: pixelated;
+  box-sizing: border-box;
+}

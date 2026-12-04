@@ -59,6 +59,8 @@ void safetySetPreview( bool t_preview );   // a preview graph runs: outputs inhi
 bool safetyPreview( void );
 void safetyArm( bool t_armed );            // safety.arm; cleared when the preview ends
 bool safetyArmed( void );
+void safetySetMenu( bool t_open );         // the device menu is open: outputs inhibited (graph/menu.h)
+bool safetyMenu( void );
 void safetySetLinked( bool t_linked );     // an app session is connected (device node, telemetry)
 bool safetyLinked( void );
 
@@ -66,7 +68,7 @@ bool safetyLinked( void );
 
 bool         safetyOutputsAllowed( void );  // not blocked and not inhibited
 bool         safetyBlocked( void );         // a fault, the stop latch, or a fault line not yet examined
-bool         safetyInhibited( void );       // boot or unarmed preview (outputs off, nothing is wrong)
+bool         safetyInhibited( void );       // boot, unarmed preview or device menu (outputs off, nothing is wrong)
 bool         safetyHardCut( void );         // a latched hard-cut fault is active
 uint32_t     safetyFaults( void );          // bit mask of safety_fault_t
 const char * safetyFaultName( safety_fault_t t_fault );

@@ -55,7 +55,8 @@ export function deriveCards(doc: ConfigDoc, catalog: CatalogIndex, expert: boole
       const descriptor = catalog.get(node.type);
       if (!descriptor || FIXED_TYPES.has(node.type)) return [];
       const used = new Set(descriptor.outputs.filter((p) => linked.has(`${node.id}.${p.id}`)).map((p) => p.id));
-      const card = cardFor(node, { ...descriptor, outputs: visiblePorts(descriptor.outputs, used, expert) }, descriptor, catalog);
+      const shown = visiblePorts(descriptor.outputs, used, expert, catalog.effectiveParams(node));
+      const card = cardFor(node, { ...descriptor, outputs: shown }, descriptor, catalog);
       return card ? [card] : [];
     });
 }

@@ -227,6 +227,32 @@ function checkSettings(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void 
   }
 }
 
+/** The device menu (as graph/validate.c): its display must be one; PLUS / MINUS "pressed" also fires on its chord. */
+function warnMenu(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
+  const isDisplay = (id: string) => {
+    const node = doc.nodes.find((n) => n.id === id);
+    return Boolean(node && catalog.get(node.type)?.driver?.display);
+  };
+  const menu = doc.menu;
+  if (menu && menu.display !== undefined && !isDisplay(menu.display)) {
+    push({ rule: 'menu_display', severity: 'warning', msg: `The device menu's display "${menu.display}" is no display module of this configuration` });
+  }
+  if (menu === false || !doc.nodes.some((n) => isDisplay(n.id))) return;
+  for (const [from] of doc.links) {
+    const ref = parsePortRef(from);
+    const node = ref && ref.port === 'pressed' ? doc.nodes.find((n) => n.id === ref.node && n.type === 'button') : undefined;
+    const which = node ? String(node.params?.['button'] ?? 'trig') : '';
+    if (node && (which === 'plus' || which === 'minus')) {
+      push({
+        rule: 'menu_buttons',
+        severity: 'warning',
+        node: node.id,
+        msg: `PLUS and MINUS held for 2 s open the device menu, and "${node.id}.pressed" fires then too: use "click"`,
+      });
+    }
+  }
+}
+
 function addWarnings(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
   const motor = doc.nodes.find((n) => n.type === 'motor');
   if (!motor) push({ rule: 'no_motor', severity: 'warning', msg: 'No motor module: the vacuum will not run' });
@@ -247,6 +273,7 @@ function addWarnings(doc: ConfigDoc, catalog: CatalogIndex, push: Push): void {
       });
     }
   }
+  warnMenu(doc, catalog, push);
   const railMa = doc.nodes.reduce((sum, n) => sum + (catalog.get(n.type)?.driver?.i2c.current_ma ?? 0), 0);
   if (railMa > RAIL_3V3_BUDGET_MA) {
     push({ rule: 'rail_budget', severity: 'warning', msg: `Qwiic devices draw about ${railMa} mA (3V3_EXT limit ≈ 250 mA)` });

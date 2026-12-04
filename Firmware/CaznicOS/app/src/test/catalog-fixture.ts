@@ -12,7 +12,7 @@ export const FIXTURE_DESCRIPTORS: NodeTypeDescriptor[] = [
   {
     type: 'button', rev: 1, name: 'Button', category: 'input', summary: 'A hardware button', source: 'native',
     inputs: [],
-    outputs: [port('down', 'bool'), port('pressed', 'bool', { pulse: true }), port('released', 'bool', { pulse: true })],
+    outputs: [port('down', 'bool'), port('pressed', 'bool', { pulse: true }), port('released', 'bool', { pulse: true }), port('click', 'bool', { pulse: true })],
     params: [
       { id: 'button', name: 'Button', type: 'enum', default: 'trig', options: [{ v: 'trig', label: 'TRIG' }, { v: 'plus', label: 'PLUS' }, { v: 'minus', label: 'MINUS' }] },
       { id: 'long_ms', name: 'Long press', type: 'num', default: 600, min: 200, max: 3000, unit: 'ms', expert: true },
@@ -90,7 +90,7 @@ export function defaultConfig(): ConfigDoc {
       { id: 'leds', type: 'led_strip', ui: { x: 620, y: 420 } },
     ],
     links: [
-      ['plus.pressed', 'speed.up'], ['minus.pressed', 'speed.down'],
+      ['plus.click', 'speed.up'], ['minus.click', 'speed.down'],
       ['speed.value', 'motor.speed'], ['trig.down', 'motor.enable'],
       ['trig.down', 'brush.on'], ['speed.value', 'leds.level'],
     ],

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Makes sure the WebAssembly simulator (sim/js/wasm/caznic-sim.{mjs,wasm}) exists and is newer than its sources: the
+ * Makes sure the WebAssembly simulator (sim/js/wasm/caznic-sim.{mjs,wasm}) and the display renderer
+ * (sim/js/wasm/caznic-gfx.mjs) exist and are newer than their sources: the
  * firmware core, the host port, sim/wasm, the bundled drivers and the default configuration. Rebuilds with
  * sim/wasm/build.sh when needed; `--force` always rebuilds.
  *
@@ -12,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const output = join(root, 'sim/js/wasm/caznic-sim.wasm');
+const outputs = ['sim/js/wasm/caznic-sim.wasm', 'sim/js/wasm/caznic-gfx.mjs'].map((file) => join(root, file));
 const sources = ['firmware/components/core', 'sim/port_host', 'sim/wasm', 'sim/CMakeLists.txt', 'sim/embed_assets.cmake', 'drivers', 'configs/default.json'];
 
 /** Newest modification time below `path` (a file or a directory tree). */
@@ -28,7 +29,7 @@ function hasEmscripten() {
 }
 
 const force = process.argv.includes('--force');
-const built = existsSync(output) ? statSync(output).mtimeMs : 0;
+const built = Math.min(...outputs.map((file) => (existsSync(file) ? statSync(file).mtimeMs : 0)));
 const stale = force || built < Math.max(...sources.map((s) => newest(join(root, s))));
 
 if (!stale) process.exit(0);

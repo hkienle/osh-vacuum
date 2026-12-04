@@ -13,12 +13,16 @@
 #include "base/mem.h"
 #include "caznic/limits.h"
 #include "driver/drv_build.h"
+#include "driver/drv_display.h"
 #include "graph/node.h"
 #include "graph/params.h"
 #include "services/i2cbus.h"
 
 static const char * const kKinds[]     = { "sensor", "input", "display", "light", "io" };
-static const char * const kReserved[]  = { "addr", "mux_ch", "text_size" };
+// Instance parameters, and those the loader adds to display drivers (drv_display.h).
+static const char * const kReserved[]  = { "addr",    "mux_ch",  "text_size", "decimals", "screen1", "screen2",
+                                           "screen3", "screen4", "labels1",   "labels2",  "labels3", "labels4",
+                                           "icon1",   "icon2",   "icon3",     "icon4" };
 static const char * const kFixedSeqs[] = { "detect", "init", "poll", "write", "deinit", "flush" };
 
 // ---------------------------------------------------------------- shared helpers (drv_build.h)
@@ -454,18 +458,39 @@ static void readVars( drv_build_t * t_b ) {
 
 // ---------------------------------------------------------------- display profile and timing
 
-// The standard display inputs (§4.5): line1…line4 text, bar %, on (default true).
-static void displayInputs( drv_model_t * t_m ) {
+// The display inputs (drv_display.h): four text slots and a bar per screen, then show (default 1) and on (default
+// true). A parameter of the driver must not take one of their names.
+static void displayInputs( drv_build_t * t_b ) {
 
-  static const char * const kIds[]   = { "line1", "line2", "line3", "line4", "bar", "on" };
-  static const uint8_t      kTypes[] = { VAL_TEXT, VAL_TEXT, VAL_TEXT, VAL_TEXT, VAL_NUM, VAL_BOOL };
-  for ( uint8_t k = 0; k < 6; ++k ) {
+  drv_model_t * m = t_b->m;
+  for ( uint8_t k = 0; k < kDrvDispShow; ++k ) {
 
-    strCopy( t_m->inputs[k].id, sizeof t_m->inputs[k].id, kIds[k] );
-    t_m->inputs[k].type = kTypes[k];
-    t_m->inputs[k].def  = 5 == k ? 1 : 4 == k ? NAN : 0;
+    drv_port_t * p = &m->inputs[k];
+    drvDisplayPortId( k / kDrvDispSlots, k % kDrvDispSlots, p->id, sizeof p->id );
+    p->type = k % kDrvDispSlots < kScrSlots ? VAL_TEXT : VAL_NUM;
+    p->def  = VAL_TEXT == p->type ? 0 : NAN;
   }
-  t_m->inCount = 6;
+  strCopy( m->inputs[kDrvDispShow].id, sizeof m->inputs[0].id, "show" );
+  m->inputs[kDrvDispShow].type = VAL_NUM;
+  m->inputs[kDrvDispShow].def  = 1;
+  strCopy( m->inputs[kDrvDispOn].id, sizeof m->inputs[0].id, "on" );
+  m->inputs[kDrvDispOn].type = VAL_BOOL;
+  m->inputs[kDrvDispOn].def  = 1;
+  m->inCount                 = kDrvDispInputs;
+  for ( uint8_t k = 0; k < m->paramCount; ++k ) {
+
+    for ( uint8_t j = 0; j < m->inCount; ++j ) {
+
+      if ( 0 == strcmp( t_b->params[k], m->inputs[j].id ) ) {
+
+        drvFail( t_b, "/params", 0, "\"%s\" is an input of every display", m->inputs[j].id );
+      }
+    }
+  }
+  if ( m->paramCount > kDrvDispOwnMax ) {
+
+    drvFail( t_b, "/params", 0, "a display driver has at most %d parameters (the screens take the others)", kDrvDispOwnMax );
+  }
 }
 
 static void readDisplay( drv_build_t * t_b ) {
@@ -498,7 +523,7 @@ static void readDisplay( drv_build_t * t_b ) {
   m->display.width   = sizeOk ? (uint16_t)w : 8;
   m->display.height  = sizeOk ? (uint16_t)( (unsigned)h / 8u * 8u ) : 8;
   m->display.maxFps  = fps >= 1 && fps <= 30 ? (uint8_t)fps : 10;
-  displayInputs( m );
+  displayInputs( t_b );
 }
 
 static void readTiming( drv_build_t * t_b ) {

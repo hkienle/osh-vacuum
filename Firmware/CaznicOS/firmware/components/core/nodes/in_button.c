@@ -41,7 +41,7 @@ static hal_button_t which( const node_ctx_t * t_n ) { return (hal_button_t)nodeE
 static void buttonTick( node_ctx_t * t_n ) {
 
   button_state_t * st   = t_n->state;
-  bool             down = buttonDown( which( t_n ) );
+  bool             down = buttonGraphDown( which( t_n ) );
   uint32_t         now  = tickMs( t_n );
   bool             held = down && st->last && now - st->downAtMs >= (uint32_t)paramNum( t_n, "long_ms" );
   bool             rise = down && !st->last;

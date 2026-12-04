@@ -288,8 +288,14 @@ System frame (`sys_hz`, default 2 Hz):
 
 Mirrors (requested with `leds` / `disp`; at most every 100 ms and only when changed; sent with `sys` priority):
 `{"t":"led","px":"FF5A00FF5A00…"}` with six uppercase hex digits (RRGGBB) per pixel of the LED output, and
-`{"t":"disp","node":"oled","lines":["1840 rpm","","",""],"bar":60}` for each display driver node (up to four), with
-`bar` `null` when its input is invalid. Pixel displays (the native `is31fl3741` matrix) send
+`{"t":"disp","node":"oled","ui":{…}}` for each display driver node (up to four): what it shows, which the app draws
+with the device's own screens code (compiled to WebAssembly), so the mirror shows the device's pixels. `ui` is
+`{"on":true,"scale":1,"mode":"screen","screen":{"type":"big","slots":["1840"],"bar":null,"labels":"Speed"}}` for a
+screen (`type` as the parameter `screen<n>`; `slots` the texts the type uses; `bar` in % or `null`; `labels`,
+`icon`, `decimals` and, for `trend`, `trend` with the last 64 samples when they apply),
+`{"on":true,"mode":"menu","menu":{"cursor":0,"editing":false,"rows":[["Speed","2"],["Info",""]]}}` while the device
+menu is on it (a window of up to eight rows around the cursor), or `{"on":true,"mode":"note","note":"…"}` for a short
+note. Earlier firmware sent `"lines"` and `"bar"` instead. Pixel displays (the native `is31fl3741` matrix) send
 `{"t":"disp","node":"matrix","w":13,"px":"000000FF5A00…"}` instead: the row width and RRGGBB per pixel, row by row,
 upright and before brightness and the current limiter.
 

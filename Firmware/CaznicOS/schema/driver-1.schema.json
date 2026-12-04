@@ -124,7 +124,10 @@
   "allOf": [
     {
       "if": { "required": ["display"] },
-      "then": { "not": { "required": ["inputs"] } }
+      "then": {
+        "not": { "required": ["inputs"] },
+        "properties": { "params": { "maxItems": 4, "description": "The screens take the other parameters of a display node." } }
+      }
     }
   ],
   "$defs": {

@@ -392,6 +392,51 @@ static void warnBusSpeed( validator_t * t_v ) {
   }
 }
 
+static bool isDisplay( const cfg_node_t * t_n ) {
+
+  return t_n->entry && jsonGet( jsonGet( t_n->entry->json, "driver" ), "display" );
+}
+
+// The device menu (graph/menu.h): its display must be a display; with a display, PLUS + MINUS held for 2 s open the
+// menu, so a step wired to `pressed` of PLUS or MINUS also fires when the menu opens (`click` does not).
+static void warnMenu( validator_t * t_v ) {
+
+  const config_t * c        = t_v->cfg;
+  bool             displays = false;
+  for ( uint16_t k = 0; k < c->nodeCount; ++k ) {
+
+    displays = displays || isDisplay( &c->nodes[k] );
+  }
+  if ( c->menuDisplay ) {
+
+    int k = configFindNode( c, c->menuDisplay );
+    if ( k < 0 || !isDisplay( &c->nodes[k] ) ) {
+
+      report( t_v, SEV_WARNING, "menu_display", NULL, "The device menu's display \"%s\" is no display module of this configuration",
+              c->menuDisplay );
+    }
+  }
+  if ( !c->menuOn || !displays ) {
+
+    return;
+  }
+  for ( uint16_t j = 0; j < c->linkCount; ++j ) {
+
+    const cfg_link_t * l = &c->links[j];
+    const cfg_node_t * n = l->from >= 0 ? &c->nodes[l->from] : NULL;
+    if ( !n || 0 != strcmp( n->type, "button" ) || 0 != strcmp( l->fromPort, "pressed" ) ) {
+
+      continue;
+    }
+    const char * which = jsonStr( n->params, "button", "trig" );
+    if ( 0 == strcmp( which, "plus" ) || 0 == strcmp( which, "minus" ) ) {
+
+      report( t_v, SEV_WARNING, "menu_buttons", n->id,
+              "PLUS and MINUS held for 2 s open the device menu, and \"%s.pressed\" fires then too: use \"click\"", n->id );
+    }
+  }
+}
+
 static void addWarnings( validator_t * t_v ) {
 
   const config_t * c      = t_v->cfg;
@@ -411,6 +456,7 @@ static void addWarnings( validator_t * t_v ) {
   }
   warnMotor( t_v );
   warnBusSpeed( t_v );
+  warnMenu( t_v );
   if ( railMa > kRailBudgetMa ) {
 
     report( t_v, SEV_WARNING, "rail_budget", NULL, "Qwiic devices draw about %.0f mA (3V3_EXT budget %d mA)", railMa,

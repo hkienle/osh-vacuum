@@ -211,6 +211,35 @@ static void parsePorts( check_t * t_c, const cJSON * t_arr, const char * t_key, 
   }
 }
 
+// A port's show_if (shown only while a parameter has a value, as for parameters) and names (its name by the value of a
+// parameter, e.g. the slots of a display screen: { "param": "screen1", "by": { "big": "1 · Number" } }).
+static void checkPortParamRefs( check_t * t_c, const node_desc_t * t_d, const cJSON * t_it, const char * t_key, uint8_t t_k ) {
+
+  char          path[64];
+  const cJSON * s = jsonGet( t_it, "show_if" );
+  if ( s && ( paramIndex( t_d, jsonStr( s, "param", "" ) ) < 0 || !jsonGet( s, "is" ) ) ) {
+
+    snprintf( path, sizeof path, "/%s/%u/show_if", t_key, t_k );
+    fail( t_c, path, "show_if must name a parameter and a value" );
+  }
+  const cJSON * n = jsonGet( t_it, "names" );
+  if ( !n ) {
+
+    return;
+  }
+  bool          ok = paramIndex( t_d, jsonStr( n, "param", "" ) ) >= 0 && cJSON_IsObject( jsonGet( n, "by" ) );
+  const cJSON * name;
+  cJSON_ArrayForEach( name, jsonGet( n, "by" ) ) {
+
+    ok = ok && cJSON_IsString( name ) && name->valuestring[0];
+  }
+  if ( !ok ) {
+
+    snprintf( path, sizeof path, "/%s/%u/names", t_key, t_k );
+    fail( t_c, path, "names must name a parameter and give a name by its value" );
+  }
+}
+
 // Resolves "param" of inputs (the parameter that holds the default of an unconnected input).
 static void linkPortParams( check_t * t_c, node_desc_t * t_d, const cJSON * t_inputs, const cJSON * t_outputs ) {
 
@@ -225,8 +254,11 @@ static void linkPortParams( check_t * t_c, node_desc_t * t_d, const cJSON * t_in
       fail( t_c, path, "param \"%s\" must name a parameter of the port's type", pid );
     }
     t_d->inputs[k].param = (int8_t)( idx >= 0 ? idx : -1 );
+    checkPortParamRefs( t_c, t_d, cJSON_GetArrayItem( t_inputs, k ), "inputs", k );
   }
   for ( uint8_t k = 0; k < t_d->outCount; ++k ) {
+
+    checkPortParamRefs( t_c, t_d, cJSON_GetArrayItem( t_outputs, k ), "outputs", k );
 
     if ( jsonGet( cJSON_GetArrayItem( t_outputs, k ), "param" ) ) {
 

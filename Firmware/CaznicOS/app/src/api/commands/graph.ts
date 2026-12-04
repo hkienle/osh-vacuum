@@ -423,6 +423,29 @@ export const graphCommands = {
     summarize: (input) => `"${input.name}"`,
     describe: (input) => `"${input.name}"`,
   }),
+
+  setMenu: defineCommand({
+    name: 'graph.set_menu',
+    title: 'Set up the device menu',
+    description:
+      'Turns the device menu (PLUS + MINUS held 2 s: the Settings on the display) on or off and chooses the display it opens on. Without display the first display of the configuration shows it.',
+    input: z.object({ on: z.boolean(), display: z.string().nullable().optional() }),
+    needs: 'none',
+    run: async (_ctx, input) => {
+      const current = doc();
+      if (input.on && input.display) {
+        const node = graph.findNode(current, input.display);
+        if (!node) throw new AppError('not_found', `No module "${input.display}"`);
+        if (!catalog().get(node.type)?.driver?.display) throw new AppError('bad_args', `"${input.display}" is no display`);
+      }
+      const { menu: _menu, ...rest } = current;
+      const menu = !input.on ? false : input.display ? { display: input.display } : undefined;
+      commitEdit(ConfigDoc.parse(menu === undefined ? rest : { ...rest, menu }), { kind: 'structure' });
+      return {};
+    },
+    summarize: (input) => (input.on ? `on${input.display ? `, on ${input.display}` : ''}` : 'off'),
+    describe: (input) => (input.on ? `Device menu on${input.display ? ` (${input.display})` : ''}` : 'Device menu off'),
+  }),
 };
 
 const DUPLICATE_OFFSET = { x: 32, y: 32 };

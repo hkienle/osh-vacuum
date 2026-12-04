@@ -723,7 +723,10 @@ The motor's tacho is an output port of the `motor` node (one physical resource, 
 
 One node type per driver, `drv:<id>`. Ports and parameters come from the driver file (§5). Every driver node has the
 instance parameters `addr` (one of the driver's addresses) and `mux_ch` (none, 0–3). Display drivers get the standard
-display ports: inputs `line1`…`line4` text, `bar` %, `on` bool (true); parameter `text_size` 1 | 2.
+display ports and up to four screens (M18, proposal §3; DRIVERS.md "Displays"): per screen four text slots and a bar
+(screen 1 `line1`…`line4`, `bar`; screens 2–4 `s<n>_1`…`s<n>_4`, `s<n>_bar`), `show` (1–4) and `on` bool (true);
+parameters `screen1`…`screen4` (the screen type), `labels<n>`, `icon<n>`, `decimals` and `text_size` 1 | 2. A slot
+input is shown only while its screen's type uses it (port `show_if`) and named by that type (port `names`).
 Resource `i2c:<mux_ch>:<addr>`.
 
 #### Logic
@@ -831,7 +834,7 @@ all entries in the problems bar.
       "params": { "levels": [30, 60, 100] }, // only values that differ from the default
       "ui": { "x": 300, "y": 280, "label": "Speed" } }  // ui is ignored by the firmware
   ],
-  "links": [ ["plus.pressed", "speed.up"] ], // ["<node>.<output port>", "<node>.<input port>"]
+  "links": [ ["plus.click", "speed.up"] ], // ["<node>.<output port>", "<node>.<input port>"]
   "settings": [ { "node": "speed", "param": "levels", "label": "Speed levels" } ]  // pinned to the Settings tab, in order
 }
 ```
@@ -887,7 +890,7 @@ PWM motor; PLUS / MINUS step the target speed; holding TRIG runs motor and brush
     { "id": "leds",  "type": "led_strip", "params": { "effect": "bar" }, "ui": { "x": 620, "y": 420 } }
   ],
   "links": [
-    ["plus.pressed", "speed.up"], ["minus.pressed", "speed.down"],
+    ["plus.click", "speed.up"], ["minus.click", "speed.down"],
     ["speed.value", "motor.speed"], ["trig.down", "motor.enable"],
     ["trig.down", "brush.on"], ["speed.value", "leds.level"]
   ],
@@ -1311,8 +1314,10 @@ GYRO_CONFIG_1 `0x01`, ACCEL_CONFIG `0x14`; data from `0x2D`; AK09916 CNTL2 `0x31
 - `layout: "pages"`: the framebuffer is `width × height / 8` bytes, page-major, one byte = 8 vertical pixels with the
   LSB on top (SSD1306, SH1106, SH1107). Further layouts can be added without changing the format.
 - A driver with a `display` block does not declare `inputs`; it gets the standard display ports (§4.5). The native
-  `gfx` service renders `line1…line4` (5×7 font, scaled by `text_size`) and the optional `bar` into the framebuffer;
-  `drv_display` runs `flush` when the content changed, at most `max_fps` times per second.
+  screens service (`services/screens.c`, on `gfx`) draws the screen shown, the device menu or a note into the
+  framebuffer; `drv_display` runs `flush` when the pixels changed, at most `max_fps` times per second. The same
+  screens code, compiled to WebAssembly (`sim/js/wasm/caznic-gfx.mjs`, `@caznic/sim/gfx`), draws the app's mirror
+  from the view the device sends (`disp` frame, `ui`) and the inspector's preview.
 - `ssd1306_128x32.json` differs in `A8 1F`, `DA 02`, the page window `22 00 03` and the size.
   `sh1107_128x128.json` uses init `00 AE D5 51 20 81 4F AD 8A A0 C0 DC 00 D3 00 D9 22 DB 35 A8 7F A4 A6`, then `00 AF`,
   and `"flush": [ { "fb_pages": { "cmd": "00 {0xB0 + page} 10 00", "prefix": "40", "chunk": 32 } } ]`.
@@ -2518,7 +2523,7 @@ fresh, and CI keeps it compiling from then on.
 | Q7 | MCP access control: is "localhost only + Origin check" enough, or should a token be required? May an LLM arm the outputs and flash firmware without a click in the app? | No token; arming allowed and shown; flashing needs one confirmation click in the app |
 | Q8 | Default protection values: 20 A, 3.0 V per cell, 80 °C NTC, sleep after 10 min — right for the target vacuums? Typical tacho pulses per revolution? | As stated; `tacho_ppr` 2 |
 | Q9 | Default configuration details: LED count 10 (strip A), levels 30 / 60 / 100 %, brush follows the trigger — as intended? | Yes |
-| Q10 | Should a display get richer content than four text lines and a bar (icons, big numerals, pages)? | Lines + bar in version 1; a layout node later |
+| Q10 | Should a display get richer content than four text lines and a bar (icons, big numerals, pages)? | Lines + bar in version 1; since M18 twelve screen types, up to four screens per display |
 | Q11 | C code style: keep the house style of the existing V2 firmware (`moduleVerb()`, `t_` parameters, `m_` statics) as planned in §3.11? | Yes |
 | Q12 | Is English-only UI final, or should strings be prepared for translation? | English only; all UI strings in one file so translation stays possible |
 | Q13 | Are GPIO nodes for the unpopulated expansion header J40 (IO2, IO10–IO13) wanted in version 1? | No; the resource model already allows adding them |

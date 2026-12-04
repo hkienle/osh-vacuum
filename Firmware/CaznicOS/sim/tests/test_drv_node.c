@@ -8,6 +8,7 @@
 
 #include "base/json.h"
 #include "base/mem.h"
+#include "driver/drv_node.h"
 #include "driver/drv_registry.h"
 #include "embedded_assets.h"
 #include "fake_i2c.h"
@@ -308,6 +309,46 @@ static void test_display_flushes_only_changes( void ) {
   TEST_ASSERT_EQUAL_HEX8( 16, last->w[2] );
 }
 
+// The screen chosen by Show screen, its slots, labels and icon; a screen that is not used shows Screen 1; Trend keeps
+// a sample every 0.47 s.
+static void test_display_shows_the_chosen_screen( void ) {
+
+  TEST_ASSERT_EQUAL_INT( 0, drvRegistryLoadBundled( g_embeddedDrivers, g_embeddedDriverCount, NULL ) );
+  load( HEAD "'nodes':[{'id':'d','type':'drv:ssd1306_128x64','params':{'screen1':'big','labels1':'Speed',"
+             "'screen2':'two','labels2':'A, B','screen3':'trend'}}],'links':[]}" );
+  static scr_view_t v;
+  graphEnvSet( "d.line1", "'42 %'" );
+  graphEnvSet( "d.s2_1", "'1'" );
+  graphEnvSet( "d.s2_2", "'2'" );
+  runMs( 30 );
+  TEST_ASSERT_TRUE( drvNodeView( node( "d" ), &v ) );
+  TEST_ASSERT_EQUAL_UINT8( SCR_BIG, v.screen.type );
+  TEST_ASSERT_EQUAL_STRING( "42 %", v.screen.slots[0] );
+  TEST_ASSERT_EQUAL_STRING( "Speed", v.screen.labels );
+  TEST_ASSERT_TRUE( isnan( v.screen.bar ) );
+  graphEnvSet( "d.show", "2" );
+  runMs( 20 );
+  drvNodeView( node( "d" ), &v );
+  TEST_ASSERT_EQUAL_UINT8( SCR_TWO, v.screen.type );
+  TEST_ASSERT_EQUAL_STRING( "2", v.screen.slots[1] );
+  TEST_ASSERT_EQUAL_STRING( "A, B", v.screen.labels );
+  graphEnvSet( "d.show", "4" );  // not used
+  runMs( 20 );
+  drvNodeView( node( "d" ), &v );
+  TEST_ASSERT_EQUAL_UINT8( SCR_BIG, v.screen.type );
+  graphEnvSet( "d.show", "3" );
+  graphEnvSet( "d.s3_1", "'21.456 \x7F" "C'" );
+  runMs( 2000 );
+  drvNodeView( node( "d" ), &v );
+  TEST_ASSERT_EQUAL_UINT8( SCR_TREND, v.screen.type );
+  TEST_ASSERT_TRUE( v.screen.trendCount >= 4 && v.screen.trendCount <= 5 );
+  TEST_ASSERT_EQUAL_FLOAT( 21.46f, v.screen.trend[v.screen.trendCount - 1] );
+  graphEnvSet( "d.on", "false" );
+  runMs( 20 );
+  drvNodeView( node( "d" ), &v );
+  TEST_ASSERT_FALSE( v.on );
+}
+
 static void test_multiplexer_channel( void ) {
 
   fakeI2cRemove( -1, 0x44 );
@@ -475,6 +516,7 @@ int main( void ) {
   RUN_TEST( test_swaps_stop_removed_nodes_and_carry_kept_ones );
   RUN_TEST( test_retired_graph_waits_for_io_stop );
   RUN_TEST( test_display_flushes_only_changes );
+  RUN_TEST( test_display_shows_the_chosen_screen );
   RUN_TEST( test_multiplexer_channel );
   RUN_TEST( test_bus_speed_warning );
   RUN_TEST( test_single_glitch_does_not_run_init_again );

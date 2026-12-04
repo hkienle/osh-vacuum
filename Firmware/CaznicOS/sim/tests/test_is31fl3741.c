@@ -325,6 +325,69 @@ static void test_numbers_stand_still_long_text_scrolls( void ) {
   TEST_ASSERT_TRUE( s_m.pwmWrites - writes < 8u * kLeds );
 }
 
+// Number: the text's number rounded, 3 × 7 digits centred in rows 1–7; "--" when the text is no number.
+static void test_number_mode( void ) {
+
+  loadMatrix( "{'mode':'number','text':'23.5','color':'#204060','brightness':100}" );
+  runMs( 100 );
+  // "24" is 7 pixels wide: '2' in columns 3–5, '4' in columns 7–9
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 3, 1 ) );   // '2' column 0x79: rows 1, 4, 5, 6, 7
+  TEST_ASSERT_EQUAL_HEX32( 0u, pixel( 3, 2 ) );
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 3, 7 ) );
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 9, 1 ) );   // '4' last column 0x7F: rows 1–7
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 9, 7 ) );
+  TEST_ASSERT_EQUAL_HEX32( 0u, pixel( 6, 4 ) );          // the gap
+  TEST_ASSERT_EQUAL_HEX32( 0u, pixel( 3, 0 ) );          // nothing in rows 0 and 8
+  TEST_ASSERT_EQUAL_HEX32( 0u, pixel( 3, 8 ) );
+  // three digits fill 11 columns; more are capped at 999
+  graphEnvSet( "m.text", "'4711 rpm'" );
+  runMs( 60 );
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 1, 1 ) );   // '9' first column 0x4F: row 1
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 11, 7 ) );  // '9' last column 0x7F: row 7
+  TEST_ASSERT_EQUAL_HEX32( 0u, pixel( 0, 1 ) );
+  TEST_ASSERT_EQUAL_HEX32( 0u, pixel( 12, 1 ) );
+  // negative numbers keep the sign
+  graphEnvSet( "m.text", "'-7'" );
+  runMs( 60 );
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 3, 4 ) );   // '-' in columns 3–5, row 4
+  TEST_ASSERT_EQUAL_HEX32( 0u, pixel( 3, 3 ) );
+  // no number: two dashes
+  graphEnvSet( "m.text", "'ready'" );
+  runMs( 60 );
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 3, 4 ) );
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 7, 4 ) );
+  TEST_ASSERT_EQUAL_INT( 6 * 3, litLeds() );
+}
+
+// Icon: a 9 × 9 symbol centred (columns 2–10); the battery fills to the level, without a level it is full.
+static void test_icon_mode( void ) {
+
+  loadMatrix( "{'mode':'icon','icon':'battery','color':'#204060','brightness':100}" );
+  runMs( 100 );
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 2, 2 ) );   // the case's top left
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 10, 4 ) );  // the pole
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 8, 4 ) );   // full: the last inside column is lit
+  TEST_ASSERT_EQUAL_HEX32( 0u, pixel( 2, 0 ) );
+  graphEnvSet( "m.level", "50" );
+  runMs( 60 );
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 3, 4 ) );   // half: inside columns 1–3 lit …
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 5, 4 ) );
+  TEST_ASSERT_EQUAL_HEX32( 0u, pixel( 6, 4 ) );          // … 4–6 dark
+  TEST_ASSERT_EQUAL_HEX32( 0u, pixel( 8, 4 ) );
+  load( HEAD "'nodes':[{'id':'m','type':'is31fl3741','params':{'mode':'icon','icon':'warning','color':'#204060',"
+             "'brightness':100}}],'links':[]}" );
+  runMs( 100 );
+  TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( 6, 0 ) );   // the tip
+  for ( int x = 2; x <= 10; ++x ) {
+
+    TEST_ASSERT_EQUAL_HEX32( 0x204060u, pixel( x, 8 ) );  // the base
+  }
+  TEST_ASSERT_EQUAL_HEX32( 0u, pixel( 1, 8 ) );
+  graphEnvSet( "m.on", "false" );
+  runMs( 60 );
+  TEST_ASSERT_EQUAL_INT( 0, litLeds() );
+}
+
 // Full white would draw 564 mA on average: the frame is dimmed evenly to the 100 mA budget.
 static void test_current_limit_average( void ) {
 
@@ -541,6 +604,8 @@ int main( void ) {
   RUN_TEST( test_bar_columns_follow_the_map );
   RUN_TEST( test_text_rows_and_flip );
   RUN_TEST( test_numbers_stand_still_long_text_scrolls );
+  RUN_TEST( test_number_mode );
+  RUN_TEST( test_icon_mode );
   RUN_TEST( test_current_limit_average );
   RUN_TEST( test_current_limit_busiest_row );
   RUN_TEST( test_brightness_setting_is_live );

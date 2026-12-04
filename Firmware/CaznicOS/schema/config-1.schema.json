@@ -63,6 +63,16 @@
           "label": { "type": "string" }
         }
       }
+    },
+    "menu": {
+      "description": "The device menu (PLUS + MINUS held 2 s): false turns it off; display names the display node it opens on (default: the first display).",
+      "oneOf": [
+        { "const": false },
+        {
+          "type": "object",
+          "properties": { "display": { "$ref": "#/$defs/id" } }
+        }
+      ]
     }
   },
   "$defs": {

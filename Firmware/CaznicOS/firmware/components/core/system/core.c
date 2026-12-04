@@ -14,6 +14,7 @@
 #include "graph/catalog.h"
 #include "graph/iosched.h"
 #include "graph/layers.h"
+#include "graph/menu.h"
 #include "graph/runtime.h"
 #include "link/configs.h"
 #include "link/setvals.h"
@@ -162,6 +163,7 @@ err_t coreInit( const core_platform_t * t_platform ) {
     buttonsWake( btn );  // the press that woke the device counts (PLAN §3.7 step 10)
   }
   safetyBootDone();
+  menuSetFirmware( t_platform->fwVersion );
   logWrite( HAL_LOG_INFO, "CaznicOS %s started%s", t_platform->fwVersion ? t_platform->fwVersion : "", safe ? " in safe mode" : "" );
   return ERR_OK;
 }
@@ -218,6 +220,7 @@ void ioStep( void ) {
 void linkStep( void ) {
 
   protoStep();
+  setvalsStep();
   configsStep();
   telemetryStep();
   xferStep();

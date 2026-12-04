@@ -10,7 +10,7 @@ are checked against the device catalog by `graph.load` (also with `"dry": true`)
 rule ids (`app/src/model/validate.ts`, parity corpus `sim/tests/corpus/`).
 
 Contents: [Example](#example) · [Top level](#top-level) · [Nodes](#nodes) · [Driver nodes](#driver-nodes) ·
-[Links](#links) · [Settings](#settings) · [Validation](#validation) · [Limits](#limits) ·
+[Links](#links) · [Settings](#settings) · [Device menu](#device-menu) · [Validation](#validation) · [Limits](#limits) ·
 [Compatibility](#compatibility) · [Storage on the device](#storage-on-the-device)
 
 ## Example
@@ -65,6 +65,7 @@ Contents: [Example](#example) · [Top level](#top-level) · [Nodes](#nodes) · [
 | `nodes` | yes | List of node objects (may be empty). |
 | `links` | yes | List of links (may be empty). |
 | `settings` | | Parameters pinned to the Settings tab, in order. |
+| `menu` | | The device menu: `false` turns it off; `{ "display": "<node id>" }` names the display it opens on. Without it the menu is on, on the first display. See [Device menu](#device-menu). |
 
 Lengths of `name` and `note` count characters (Unicode code points), not bytes. The document is UTF-8 JSON of at
 most 32 768 bytes. Any other key is ignored and kept (see [Compatibility](#compatibility)).
@@ -158,6 +159,22 @@ What a person changes in Settings is not written into the document: it is a **se
 the configuration (`/cfg/<id>.values.json`) and used instead of the document's value while it fits the parameter.
 Only parameters that change live can have one (no `rebuild`, no `hardware`, no `expr`). See PROTOCOL.md "Settings".
 
+## Device menu
+
+```json
+"menu": { "display": "oled" }
+```
+
+With a display in the configuration, PLUS and MINUS held together for 2 s (without TRIG) open the device menu on it,
+and close it again. It lists the settings that are a number, on/off or a choice (with their labels), then Info
+(battery, temperature, firmware) and Close. PLUS / MINUS move, a TRIG click edits a value and confirms it, a held
+PLUS / MINUS repeats, a long MINUS goes back; 20 s without a press close it. While it is open the motor and the
+actuators are off and the graph's Button nodes see the three buttons released. A confirmed value becomes a set value
+(as from the Settings tab); the document does not change. It does not open while the motor runs.
+
+`"menu": false` turns it off; `{ "display": "<id>" }` chooses the display node (default: the first display that
+draws). Anything else is a `format` error.
+
 ## Hardware values
 
 Parameters marked `"hardware": true` in their descriptor (the motor's signal and timing, the LED count, battery
@@ -176,7 +193,7 @@ response lists at most 32 entries.
 
 | Rule | Severity | Raised when |
 |---|---|---|
-| `format` | error | Not JSON or not an object; larger than 32 768 bytes; `caznic` is not 1; `id`, `name` or `note` invalid; `i2c` not an object, `speed` out of range, `mux` not 0x70–0x77 or null; `nodes` / `links` / `settings` not lists; a node id invalid or duplicate; a node without `type`; `params` not an object; a setting without `node` or `param`. |
+| `format` | error | Not JSON or not an object; larger than 32 768 bytes; `caznic` is not 1; `id`, `name` or `note` invalid; `i2c` not an object, `speed` out of range, `mux` not 0x70–0x77 or null; `nodes` / `links` / `settings` not lists; a node id invalid or duplicate; a node without `type`; `params` not an object; a setting without `node` or `param`; `menu` neither `false` nor an object with a string `display`. |
 | `limits` | error | More than 64 nodes, 160 links, 32 settings or 8 driver nodes; LED pixels beyond 256 (highest `first + count`). |
 | `unknown_type` | error | The type is not in the catalog; for `drv:*` the driver is not installed. |
 | `param` | error | An unknown parameter name, or a value of the wrong type, out of range, not an option or too long. |
@@ -192,6 +209,8 @@ response lists at most 32 entries.
 | `no_motor` | warning | There is no `motor` node. |
 | `motor_always_on` | warning | `motor.enable` is unconnected and `motor.speed` is fed by a constant. |
 | `rail_budget` | warning | The drivers' declared `current_ma` add up to more than 250 mA on 3V3_EXT. |
+| `menu_display` | warning | `menu.display` names no display node of the configuration. |
+| `menu_buttons` | warning | The menu is on, there is a display, and a PLUS or MINUS `button` node's `pressed` is linked: holding both for the menu fires it too (use `click`). |
 | `i2c_speed` | warning | The bus (configured clock, lowered to the slowest device) is slower than a driver node needs to keep its sequences within their time budgets. |
 
 Resources and their conflicts:

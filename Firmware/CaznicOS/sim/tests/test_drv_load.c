@@ -322,10 +322,16 @@ static void test_display_descriptor_and_layout( void ) {
   TEST_ASSERT_EQUAL_UINT16( 128, m->display.width );
   TEST_ASSERT_EQUAL_UINT16( 32, m->display.height );
   TEST_ASSERT_EQUAL_UINT8( 10, m->display.maxFps );  // default
-  TEST_ASSERT_EQUAL_UINT8( 6, m->inCount );
+  // Four screens of four text slots and a bar, then show and on (drv_display.h).
+  TEST_ASSERT_EQUAL_UINT8( 22, m->inCount );
   TEST_ASSERT_EQUAL_STRING( "line1", m->inputs[0].id );
-  TEST_ASSERT_EQUAL_STRING( "on", m->inputs[5].id );
-  TEST_ASSERT_EQUAL_DOUBLE( 1, m->inputs[5].def );
+  TEST_ASSERT_EQUAL_STRING( "bar", m->inputs[4].id );
+  TEST_ASSERT_EQUAL_STRING( "s2_1", m->inputs[5].id );
+  TEST_ASSERT_EQUAL_STRING( "s4_bar", m->inputs[19].id );
+  TEST_ASSERT_EQUAL_STRING( "show", m->inputs[20].id );
+  TEST_ASSERT_EQUAL_DOUBLE( 1, m->inputs[20].def );
+  TEST_ASSERT_EQUAL_STRING( "on", m->inputs[21].id );
+  TEST_ASSERT_EQUAL_DOUBLE( 1, m->inputs[21].def );
   TEST_ASSERT_TRUE( isnan( m->inputs[4].def ) );
   TEST_ASSERT_EQUAL_UINT32( 14, m->worstMs[DRV_SEQ_FLUSH] );  // 16 transactions of 34 bytes at 400 kHz: 0.865 ms each
   TEST_ASSERT_EQUAL_UINT32( 50000, m->minBusHz );              // 99.5 ms at 50 kHz still fits the 100 ms budget
@@ -333,8 +339,44 @@ static void test_display_descriptor_and_layout( void ) {
   TEST_ASSERT_NOT_NULL( findById( cJSON_GetObjectItem( d, "params" ), "text_size" ) );
   TEST_ASSERT_EQUAL_STRING( "display", jsonStr( cJSON_GetObjectItem( d, "dashboard" ), "widget", "" ) );
   TEST_ASSERT_EQUAL_DOUBLE( 128, jsonNum( cJSON_GetObjectItem( cJSON_GetObjectItem( d, "driver" ), "display" ), "width", 0 ) );
-  TEST_ASSERT_EQUAL_STRING( "text", jsonStr( findById( cJSON_GetObjectItem( d, "inputs" ), "line1" ), "type", "" ) );
+  const cJSON * inputs = cJSON_GetObjectItem( d, "inputs" );
+  const cJSON * params = cJSON_GetObjectItem( d, "params" );
+  TEST_ASSERT_EQUAL_STRING( "text", jsonStr( findById( inputs, "line1" ), "type", "" ) );
+  // Screen 1 offers what fits 32 pixels and starts as Four lines; screens 2–4 start unused.
+  const cJSON * screen1 = findById( params, "screen1" );
+  TEST_ASSERT_EQUAL_STRING( "lines", jsonStr( screen1, "default", "" ) );
+  char * opts = cJSON_PrintUnformatted( cJSON_GetObjectItem( screen1, "options" ) );
+  TEST_ASSERT_NOT_NULL( strstr( opts, "\"big\"" ) );
+  TEST_ASSERT_NULL( strstr( opts, "\"gauge\"" ) );  // needs 64 pixels
+  TEST_ASSERT_NULL( strstr( opts, "\"none\"" ) );
+  cJSON_free( opts );
+  TEST_ASSERT_EQUAL_STRING( "none", jsonStr( findById( params, "screen2" ), "default", "" ) );
+  TEST_ASSERT_EQUAL_STRING( "screen2", jsonStr( cJSON_GetObjectItem( findById( params, "screen3" ), "show_if" ), "param", "" ) );
+  // A slot is shown while its screen uses it, and named for what it shows there.
+  const cJSON * line2 = findById( inputs, "line2" );
+  char *        is    = cJSON_PrintUnformatted( cJSON_GetObjectItem( cJSON_GetObjectItem( line2, "show_if" ), "is" ) );
+  TEST_ASSERT_EQUAL_STRING( "[\"lines\",\"two\"]", is );
+  cJSON_free( is );
+  const cJSON * line1 = findById( inputs, "line1" );
+  TEST_ASSERT_EQUAL_STRING( "Number", jsonStr( line1, "name", "" ) );
+  const cJSON * by = cJSON_GetObjectItem( cJSON_GetObjectItem( line1, "names" ), "by" );
+  TEST_ASSERT_EQUAL_STRING( "Line 1", jsonStr( by, "lines", "" ) );
+  TEST_ASSERT_EQUAL_STRING( "Text", jsonStr( by, "icon", "" ) );
+  TEST_ASSERT_EQUAL_STRING( "2 · Number 2", jsonStr( cJSON_GetObjectItem( cJSON_GetObjectItem( findById( inputs, "s2_2" ), "names" ), "by" ), "two", "" ) );
+  TEST_ASSERT_EQUAL_STRING( "%", jsonStr( findById( inputs, "s3_bar" ), "unit", "" ) );
+  TEST_ASSERT_EQUAL_STRING( "screen2", jsonStr( cJSON_GetObjectItem( findById( inputs, "show" ), "show_if" ), "param", "" ) );
   drvModelFree( m );
+
+  // The screens take most parameters: a display driver declares at most kDrvDispOwnMax, none named like an input.
+  m = load( "{" H "," DISPLAY ",'params':[{'id':'a','name':'A','type':'num','default':1},{'id':'b','name':'B','type':'num','default':1},"
+            "{'id':'c','name':'C','type':'num','default':1},{'id':'d','name':'D','type':'num','default':1},{'id':'e','name':'E','type':'num','default':1}],'init':[]}",
+            false, NULL );
+  TEST_ASSERT_NULL( m );
+  TEST_ASSERT_NOT_NULL( strstr( m_items[0].msg, "at most 4 parameters" ) );
+  m = load( "{" H "," DISPLAY ",'params':[{'id':'show','name':'S','type':'num','default':1}],'init':[]}", false, NULL );
+  TEST_ASSERT_NULL( m );
+  m = load( "{" H "," DISPLAY ",'params':[{'id':'screen1','name':'S','type':'num','default':1}],'init':[]}", false, NULL );
+  TEST_ASSERT_NULL( m );
 }
 
 // fb_pages counts in "page"; when an earlier op already made "page" a local (or it is an output) the op must use that

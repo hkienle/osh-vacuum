@@ -13,8 +13,8 @@
     { "id": "leds", "type": "led_strip", "params": { "effect": "bar" }, "ui": { "x": 620, "y": 420 } }
   ],
   "links": [
-    ["plus.pressed", "speed.up"],
-    ["minus.pressed", "speed.down"],
+    ["plus.click", "speed.up"],
+    ["minus.click", "speed.down"],
     ["speed.value", "motor.speed"],
     ["trig.down", "motor.enable"],
     ["trig.down", "brush.on"],

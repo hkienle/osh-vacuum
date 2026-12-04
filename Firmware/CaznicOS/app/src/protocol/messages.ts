@@ -20,6 +20,17 @@ export type PortType = z.infer<typeof PortType>;
 // ---------------------------------------------------------------------------------------------------------------------
 // Catalog (node type descriptors)
 
+/** Shown only while a parameter has this value (or one of these values). */
+export const ShowIf = z.object({
+  param: z.string(),
+  is: z.union([z.number(), z.string(), z.boolean(), z.array(z.union([z.number(), z.string()]))]),
+});
+export type ShowIf = z.infer<typeof ShowIf>;
+
+/** A name by a parameter's value, for the values where it differs from the port's `name`. */
+export const PortNames = z.object({ param: z.string(), by: z.record(z.string(), z.string()) });
+export type PortNames = z.infer<typeof PortNames>;
+
 export const PortDesc = z.looseObject({
   id: z.string(),
   name: z.string(),
@@ -35,6 +46,10 @@ export const PortDesc = z.looseObject({
   info: z.string().optional(),
   /** Raw or technical value (sensor axes, bit masks): shown in Simple mode only while a link uses it. */
   expert: z.boolean().optional(),
+  /** Shown only while a parameter has this value, or while a link uses it (the slots of the screens a display shows). */
+  show_if: ShowIf.optional(),
+  /** Named by a parameter's value (a display slot is "Value" on one screen type and "Label" on another). */
+  names: PortNames.optional(),
 });
 export type PortDesc = z.infer<typeof PortDesc>;
 
@@ -62,12 +77,7 @@ export const ParamDesc = z.looseObject({
   expert: z.boolean().optional(),
   rebuild: z.boolean().optional(),
   live: z.boolean().optional(),
-  show_if: z
-    .object({
-      param: z.string(),
-      is: z.union([z.number(), z.string(), z.boolean(), z.array(z.union([z.number(), z.string()]))]),
-    })
-    .optional(),
+  show_if: ShowIf.optional(),
   max_len: z.number().int().optional(),
 });
 export type ParamDesc = z.infer<typeof ParamDesc>;
@@ -141,6 +151,8 @@ export const ConfigDoc = z.looseObject({
   nodes: z.array(ConfigNode),
   links: z.array(ConfigLink),
   settings: z.array(SettingPin).optional(),
+  /** The device menu (PLUS + MINUS held 2 s): false turns it off; `display` names the display it opens on (default: the first). */
+  menu: z.union([z.literal(false), z.looseObject({ display: z.string().optional() })]).optional(),
 });
 export type ConfigDoc = z.infer<typeof ConfigDoc>;
 
@@ -366,10 +378,34 @@ export type ValFrame = z.infer<typeof ValFrame>;
 export const LedFrame = z.looseObject({ t: z.literal('led'), px: z.string() });
 export type LedFrame = z.infer<typeof LedFrame>;
 
-/** A display mirror: text displays send `lines` and `bar`, pixel displays (the RGB matrix) `w` and `px` (RRGGBB each). */
+/** What a monochrome display shows (services/screens.h, scrViewToJson): a screen, the device menu or a note. */
+export const ScreenViewFrame = z.looseObject({
+  on: z.boolean(),
+  scale: z.number().optional(),
+  mode: z.enum(['screen', 'menu', 'note']),
+  note: z.string().optional(),
+  screen: z
+    .looseObject({
+      type: z.string(),
+      slots: z.array(z.string()).optional(),
+      bar: z.number().nullish(),
+      labels: z.string().optional(),
+      icon: z.string().optional(),
+      decimals: z.number().optional(),
+      trend: z.array(z.number().nullable()).optional(),
+    })
+    .optional(),
+  menu: z.looseObject({ cursor: z.number(), editing: z.boolean(), rows: z.array(z.tuple([z.string(), z.string()])) }).optional(),
+});
+
+/**
+ * A display mirror: monochrome displays send `ui`, what they show (drawn by the app with the device's own code);
+ * pixel displays (the RGB matrix) `w` and `px` (RRGGBB each). Earlier firmware sent `lines` and `bar`.
+ */
 export const DispFrame = z.looseObject({
   t: z.literal('disp'),
   node: z.string(),
+  ui: ScreenViewFrame.optional(),
   lines: z.array(z.string()).optional(),
   bar: z.number().nullish(),
   w: z.number().int().positive().optional(),

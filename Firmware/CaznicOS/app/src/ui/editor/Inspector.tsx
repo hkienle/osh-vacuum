@@ -14,7 +14,7 @@ import { paramVisible } from '../../model/catalog';
 import { setValueOf } from '../../model/settings';
 import { formatValue } from '../../api/names';
 import type { ConfigNode, NodeTypeDescriptor, ParamDesc, ParamValue, PortDesc, SetValues } from '../../protocol/messages';
-import { Badge, Button, Field, PortGlyph, TextField } from '../components';
+import { Badge, Button, Field, PortGlyph, Screen, Select, TextField, Toggle, useScreenRenderer, type ScreenType, type ScreenView } from '../components';
 import { ParamField } from '../params/ParamField';
 import { useExpert, useHasControl, useOnline, useProblems } from '../hooks';
 import { formatPortValue } from '../format';
@@ -55,6 +55,7 @@ function ConfigurationInfo() {
           <TextField value={doc.note ?? ''} maxLength={200} placeholder="What it does" onChange={(note) => void act('graph.rename_config', { name: doc.name, note })} aria-label="Note" />
         </Field>
       </section>
+      <DeviceMenu />
       <section className={s.section}>
         <dl className={s.facts}>
           <Fact label="Modules" value={doc.nodes.length} />
@@ -68,6 +69,29 @@ function ConfigurationInfo() {
         <p className={s.summary}>Select a module to see and change its parameters.</p>
       </section>
     </>
+  );
+}
+
+/** The device menu (PLUS + MINUS held 2 s): on or off, and on which display. Only with a display in the configuration. */
+function DeviceMenu() {
+  const doc = useStore((st) => st.graph.doc);
+  const catalog = useStore((st) => st.catalog.index);
+  const displays = doc.nodes.filter((n) => catalog.get(n.type)?.driver?.display);
+  if (displays.length === 0) return null;
+  const on = doc.menu !== false;
+  const chosen = doc.menu ? doc.menu.display : undefined;
+  const options = [{ value: '', label: 'The first display' }, ...displays.map((n) => ({ value: n.id, label: catalog.title(n) }))];
+  return (
+    <section className={s.section} aria-label="Device menu">
+      <Field label="Device menu" info="Hold PLUS and MINUS for 2 s: the display shows the Settings, PLUS and MINUS move, TRIG changes a value. The motor stays off meanwhile.">
+        <Toggle on={on} onChange={(next) => void act('graph.set_menu', { on: next, display: next ? (chosen ?? null) : null })} aria-label="Device menu" />
+      </Field>
+      {on && displays.length > 1 && (
+        <Field label="On display">
+          <Select value={chosen ?? ''} options={options} onChange={(display) => void act('graph.set_menu', { on: true, display: display || null })} aria-label="Menu display" />
+        </Field>
+      )}
+    </section>
   );
 }
 
@@ -100,6 +124,7 @@ function ModuleInspector({ id }: { id: string }) {
     <>
       <ModuleHead node={node} descriptor={descriptor} />
       <ModuleParams node={node} descriptor={descriptor} />
+      {descriptor.driver?.display && <DisplayPreview node={node} size={descriptor.driver.display} />}
       {descriptor.outputs.length > 0 && <ModuleOutputs node={node} descriptor={descriptor} />}
       <section className={s.section}>
         <ModuleActions ids={[id]} />
@@ -317,12 +342,64 @@ function wiredParams(descriptor: NodeTypeDescriptor, connected: Set<string>): Se
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Display preview
+
+/** Example values for the slots of a screen: numbers, which most screen types show. */
+const SAMPLE_SLOTS = ['23.5', '48', '7', '120'];
+/** An example Trend: a slow wave over the last 30 s. */
+const SAMPLE_TREND = Array.from({ length: 64 }, (_, i) => Math.round((50 + 30 * Math.sin(i / 8) + 10 * Math.sin(i / 3)) * 10) / 10);
+
+/** Each screen the display shows, drawn as the device draws it, with example values. */
+function DisplayPreview({ node, size }: { node: ConfigNode; size: { width: number; height: number } }) {
+  const catalog = useStore((st) => st.catalog.index);
+  const renderer = useScreenRenderer();
+  const values = catalog.effectiveParams(node);
+  const types = renderer?.screens(size.height) ?? [];
+  const screens = [1, 2, 3, 4]
+    .map((n) => ({ n, type: types.find((t) => t.id === String(values[`screen${n}`] ?? (n === 1 ? 'lines' : 'none'))) }))
+    .filter((sc): sc is { n: number; type: ScreenType } => sc.type !== undefined);
+  if (screens.length === 0) return null;
+  return (
+    <section className={s.section} aria-label="Preview">
+      <h3 className={`label ${s.groupHead}`}>Preview</h3>
+      <div className={s.screenPreviews}>
+        {screens.map(({ n, type }) => (
+          <figure key={n} className={s.screenPreview}>
+            <Screen view={sampleView(type, n, values)} width={size.width} height={size.height} label={`Screen ${n}: ${type.name}, with example values`} />
+            <figcaption className={s.summary}>{screens.length > 1 ? `${n} · ${type.name}` : type.name}</figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function sampleView(type: ScreenType, n: number, values: Record<string, ParamValue>): ScreenView {
+  const decimals = Number(values['decimals'] ?? -1);
+  return {
+    on: true,
+    scale: Number(values['text_size'] ?? 1) === 2 ? 2 : 1,
+    mode: 'screen',
+    screen: {
+      type: type.id,
+      slots: type.slots.map((name, i) => (type.id === 'lines' ? name : type.id === 'battery' ? '' : SAMPLE_SLOTS[i] ?? '')),
+      bar: type.bar ? 64 : null,
+      labels: String(values[`labels${n}`] ?? ''),
+      icon: String(values[`icon${n}`] ?? 'temperature'),
+      ...(decimals >= 0 ? { decimals } : {}),
+      ...(type.id === 'trend' ? { trend: SAMPLE_TREND } : {}),
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Outputs and actions
 
 function ModuleOutputs({ node, descriptor }: { node: ConfigNode; descriptor: NodeTypeDescriptor }) {
   const expert = useExpert();
   const links = useStore((st) => st.graph.doc.links);
-  const shown = visiblePorts(descriptor.outputs, connectedOutputs(links, node.id), expert);
+  const catalog = useStore((st) => st.catalog.index);
+  const shown = visiblePorts(descriptor.outputs, connectedOutputs(links, node.id), expert, catalog.effectiveParams(node));
   if (shown.length === 0) return null;
   return (
     <section className={s.section} aria-label="Outputs">

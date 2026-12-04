@@ -13,6 +13,7 @@
 #include "base/mem.h"
 #include "caznic/limits.h"
 #include "driver/drv_model.h"
+#include "driver/drv_node.h"
 #include "graph/runtime.h"
 #include "link/configs.h"
 #include "link/device.h"
@@ -443,10 +444,10 @@ static void sendLeds( hal_link_t t_link, sub_t * t_s ) {
   }
 }
 
-static bool isTextDisplay( const node_ctx_t * t_n ) {
+static bool isDriverDisplay( const node_ctx_t * t_n ) {
 
   const drv_model_t * m = t_n->entry->isDriver ? t_n->entry->model : NULL;
-  return m && m->isDisplay && t_n->desc->inCount >= 5;
+  return m && m->isDisplay;
 }
 
 // Pixel frame of a node with a mirror hook into m_buf: the row width and RRGGBB per pixel, row by row.
@@ -467,23 +468,33 @@ static size_t buildPixels( node_ctx_t * t_n ) {
   return b.overflow || !n || !width ? 0 : b.len;
 }
 
-// Display frame of one node into m_buf: the four text lines and the bar input.
-static size_t buildDisp( node_ctx_t * t_n ) {
+// Display frame of a driver display into m_buf: what it shows as UI state (services/screens.h), which the app draws
+// with the same renderer.
+static size_t buildView( node_ctx_t * t_n ) {
 
-  jbuf_t b;
+  static scr_view_t view;
+  if ( !drvNodeView( t_n, &view ) ) {
+
+    return 0;
+  }
+  cJSON * ui = scrViewToJson( &view );
+  jbuf_t  b;
   jbufInit( &b, m_buf, sizeof m_buf - 1 );
   jbufRaw( &b, "{\"t\":\"disp\",\"node\":" );
   jbufString( &b, t_n->id );
-  jbufRaw( &b, ",\"lines\":[" );
-  for ( uint8_t k = 0; k < 4; ++k ) {
+  jbufRaw( &b, ",\"ui\":" );
+  size_t head = b.len;
+  bool   ok   = ui && !b.overflow &&
+                cJSON_PrintPreallocated( ui, m_buf + head, (int)( sizeof m_buf - 2 - head ), false );
+  cJSON_Delete( ui );
+  if ( !ok ) {
 
-    jbufRaw( &b, k ? "," : "" );
-    jbufString( &b, inText( t_n, k ) );
+    return 0;
   }
-  jbufRaw( &b, "],\"bar\":" );
-  jbufFloat( &b, inNum( t_n, 4 ) );
-  jbufRaw( &b, "}" );
-  return b.overflow ? 0 : b.len;
+  size_t n   = head + strlen( m_buf + head );
+  m_buf[n++] = '}';
+  m_buf[n]   = '\0';
+  return n;
 }
 
 static void sendDisplays( hal_link_t t_link, sub_t * t_s ) {
@@ -495,11 +506,11 @@ static void sendDisplays( hal_link_t t_link, sub_t * t_s ) {
 
     node_ctx_t * node   = &g->nodes[k];
     bool         pixels = NULL != node->entry->vt->mirror;
-    if ( !pixels && !isTextDisplay( node ) ) {
+    if ( !pixels && !isDriverDisplay( node ) ) {
 
       continue;
     }
-    size_t   n   = pixels ? buildPixels( node ) : buildDisp( node );
+    size_t   n   = pixels ? buildPixels( node ) : buildView( node );
     uint32_t crc = codecCrc32( 1, m_buf, n );
     if ( n && crc != t_s->dispCrc[shown] && frameSend( t_link, FRAME_SYS, m_buf, n ) ) {
 

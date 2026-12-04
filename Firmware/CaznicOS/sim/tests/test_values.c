@@ -277,6 +277,39 @@ static void test_set_values_belong_to_their_configuration( void ) {
   GRAPH_EXPECT( "m.out", "14" );
 }
 
+// The device menu changes a pinned setting the same way: kept as a set value, the document untouched.
+static void test_the_device_menu_keeps_what_it_changes( void ) {
+
+  static const char kWithDisplay[] =
+    "{'caznic':1,'id':'small','name':'Small','nodes':["
+    "{'id':'k','type':'const_num','params':{'value':42}},"
+    "{'id':'m','type':'math','params':{'op':'multiply','b':2}},{'id':'d','type':'drv:ssd1306_128x64'}],"
+    "'links':[['k.out','m.a']],'settings':[{'node':'k','param':'value'}]}";
+  control();
+  cJSON_Delete( withDoc( "{'cmd':'cfg.write','x':%u,'activate':true}", kWithDisplay ) );
+  harnessRun( 20 );
+  harnessButton( BTN_PLUS, true );
+  harnessButton( BTN_MINUS, true );
+  harnessRun( 2100 );
+  harnessButton( BTN_PLUS, false );
+  harnessButton( BTN_MINUS, false );
+  harnessRun( 50 );
+  static const hal_button_t kKeys[] = { BTN_TRIG, BTN_PLUS, BTN_PLUS, BTN_TRIG };  // edit, +2, confirm
+  for ( size_t k = 0; k < sizeof kKeys / sizeof kKeys[0]; ++k ) {
+
+    harnessButton( kKeys[k], true );
+    harnessRun( 50 );
+    harnessButton( kKeys[k], false );
+    harnessRun( 50 );
+  }
+  GRAPH_EXPECT( "m.out", "88" );
+  expectValues( "{'k.value':44}" );
+  TEST_ASSERT_NOT_NULL( linkEnvFind( USB, "\"k\":\"cfg.changed\",\"what\":\"values\",\"id\":\"small\"" ) );
+  char * doc = storedDoc( "small" );
+  TEST_ASSERT_NOT_NULL( strstr( doc, "\"value\":42" ) );
+  free( doc );
+}
+
 static void test_a_preview_runs_with_the_set_values( void ) {
 
   control();
@@ -382,6 +415,7 @@ int main( void ) {
   RUN_TEST( test_apply_drops_values_that_no_longer_fit );
   RUN_TEST( test_apply_through_cfg_write_keeps_what_fits );
   RUN_TEST( test_set_values_belong_to_their_configuration );
+  RUN_TEST( test_the_device_menu_keeps_what_it_changes );
   RUN_TEST( test_a_preview_runs_with_the_set_values );
   RUN_TEST( test_without_control_nothing_changes );
   RUN_TEST( test_hardware_profile_applies_and_survives_a_reset );

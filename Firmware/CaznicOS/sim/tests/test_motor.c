@@ -6,6 +6,8 @@
 
 #include "base/json.h"
 #include "base/log.h"
+#include "driver/drv_node.h"
+#include "graph/menu.h"
 #include "graph/runtime.h"
 #include "services/motor.h"
 #include "services/rails.h"
@@ -563,6 +565,58 @@ static void test_logic_level_holds_5v_rail( void ) {
   TEST_ASSERT_TRUE( railsOn( RAIL_3V3_EXT ) );  // held while the device is awake
 }
 
+static void chord( void ) {
+
+  harnessButton( BTN_PLUS, true );
+  harnessButton( BTN_MINUS, true );
+  harnessRun( 2100 );
+  harnessButton( BTN_PLUS, false );
+  harnessButton( BTN_MINUS, false );
+  harnessRun( 50 );
+}
+
+static uint8_t displayMode( void ) {
+
+  static scr_view_t v;
+  const graph_t *   g = runtimeGraph();
+  TEST_ASSERT_TRUE( drvNodeView( &g->nodes[graphFindNode( g, "d" )], &v ) );
+  return v.mode;
+}
+
+// The device menu does not open while the motor runs (the display says why), and keeps it off while open.
+static void test_the_device_menu_and_the_motor( void ) {
+
+  harnessLoad( "{'caznic':1,'id':'t','name':'T','nodes':[{'id':'trig','type':'button'},{'id':'on','type':'toggle'},"
+               "{'id':'speed','type':'const_num','params':{'value':50}},{'id':'motor','type':'motor'},"
+               "{'id':'d','type':'drv:ssd1306_128x64'}],"
+               "'links':[['trig.click','on.trigger'],['on.state','motor.enable'],['speed.out','motor.speed']]}" );
+  press( BTN_TRIG );
+  TEST_ASSERT_TRUE( harnessRunUntil( isRunning, 1000 ) < 1000 );
+  harnessButton( BTN_PLUS, true );
+  harnessButton( BTN_MINUS, true );
+  harnessRun( 2100 );
+  TEST_ASSERT_FALSE( menuOpen() );
+  TEST_ASSERT_EQUAL_UINT8( SCR_VIEW_NOTE, displayMode() );
+  TEST_ASSERT_TRUE( isRunning() );
+  harnessButton( BTN_PLUS, false );
+  harnessButton( BTN_MINUS, false );
+  harnessRun( 3100 );
+  TEST_ASSERT_EQUAL_UINT8( SCR_VIEW_SCREEN, displayMode() );  // the note went
+  press( BTN_TRIG );
+  TEST_ASSERT_TRUE( harnessRunUntil( isOff, 3000 ) < 3000 );
+  chord();
+  TEST_ASSERT_TRUE( menuOpen() );
+  TEST_ASSERT_EQUAL_UINT8( SCR_VIEW_MENU, displayMode() );
+  press( BTN_TRIG );  // the menu's key, not the graph's
+  harnessRun( 500 );
+  TEST_ASSERT_TRUE( isOff() );
+  GRAPH_EXPECT( "on.state", "false" );
+  chord();
+  TEST_ASSERT_FALSE( menuOpen() );
+  press( BTN_TRIG );
+  TEST_ASSERT_TRUE( harnessRunUntil( isRunning, 1000 ) < 1000 );
+}
+
 int main( void ) {
 
   UNITY_BEGIN();
@@ -584,5 +638,6 @@ int main( void ) {
   RUN_TEST( test_hot_swap_keeps_running );
   RUN_TEST( test_invalid_speed_stops );
   RUN_TEST( test_logic_level_holds_5v_rail );
+  RUN_TEST( test_the_device_menu_and_the_motor );
   return UNITY_END();
 }

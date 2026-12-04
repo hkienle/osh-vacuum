@@ -7,6 +7,8 @@
 
 #include "base/json.h"
 #include "base/mem.h"
+#include "driver/drv_registry.h"
+#include "embedded_assets.h"
 #include "graph/catalog.h"
 #include "graph/config.h"
 #include "graph/validate.h"
@@ -373,6 +375,29 @@ static void test_warning_motor( void ) {
   EXPECT_NO_WARNING( p, "motor_always_on" );  // unconnected speed: 0
 }
 
+static void test_warning_menu( void ) {
+
+  addTestTypes();
+  TEST_ASSERT_EQUAL_INT( 0, drvRegistryLoadBundled( g_embeddedDrivers, g_embeddedDriverCount, NULL ) );
+  static const char kSteps[] = "{'id':'p','type':'button','params':{'button':'plus'}},{'id':'l','type':'levels'},"
+                               "{'id':'t','type':'button'},{'id':'d','type':'drv:ssd1306_128x64'}";
+  // With a display, PLUS + MINUS open the menu: a step on `pressed` of PLUS or MINUS fires then too.
+  const problems_t * p = check( NULL, kSteps, "['p.pressed','l.up'],['t.pressed','l.down']" );
+  EXPECT_WARNING( p, "menu_buttons" );
+  TEST_ASSERT_EQUAL_STRING( "p", findProblem( p, "menu_buttons" )->node );
+  p = check( NULL, kSteps, "['p.click','l.up'],['t.pressed','l.down']" );
+  EXPECT_NO_WARNING( p, "menu_buttons" );
+  p = check( NULL, "{'id':'p','type':'button','params':{'button':'plus'}},{'id':'l','type':'levels'}", "['p.pressed','l.up']" );
+  EXPECT_NO_WARNING( p, "menu_buttons" );  // no display, no menu
+  // The menu's display must be one.
+  p = check( "'menu':{'display':'c'}", "{'id':'c','type':'const_num'},{'id':'d','type':'drv:ssd1306_128x64'}", "" );
+  EXPECT_WARNING( p, "menu_display" );
+  p = check( "'menu':false", "{'id':'p','type':'button','params':{'button':'minus'}},{'id':'l','type':'levels'},"
+             "{'id':'d','type':'drv:ssd1306_128x64'}", "['p.pressed','l.up']" );
+  EXPECT_NO_WARNING( p, "menu_display" );
+  EXPECT_NO_WARNING( p, "menu_buttons" );  // the menu is off
+}
+
 // ---------------------------------------------------------------- order and positions
 
 static void test_order_and_expression_position( void ) {
@@ -416,6 +441,7 @@ int main( void ) {
   RUN_TEST( test_driver_limits_and_rail_budget );
   RUN_TEST( test_warning_unused_output );
   RUN_TEST( test_warning_motor );
+  RUN_TEST( test_warning_menu );
   RUN_TEST( test_order_and_expression_position );
   return UNITY_END();
 }

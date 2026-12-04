@@ -34,6 +34,7 @@ static bool              m_stopped;
 static bool              m_bootInhibit;
 static bool              m_preview;
 static bool              m_armed;
+static bool              m_menu;
 static bool              m_linked;
 static bool              m_lineLow;
 static safety_limits_t   m_limits;
@@ -94,6 +95,7 @@ void safetyInit( void ) {
   m_bootInhibit = true;
   m_preview     = false;
   m_armed       = false;
+  m_menu        = false;
   m_linked      = false;
   m_lineLow     = false;
   m_underSinceMs = 0;
@@ -386,6 +388,15 @@ void safetySetPreview( bool t_preview ) {
 
 bool safetyPreview( void ) { return m_preview; }
 
+void safetySetMenu( bool t_open ) {
+
+  bool before = safetyInhibited();
+  m_menu      = t_open;
+  postInhibit( before );
+}
+
+bool safetyMenu( void ) { return m_menu; }
+
 void safetyArm( bool t_armed ) {
 
   bool before = safetyInhibited();
@@ -405,7 +416,7 @@ bool safetyLinked( void ) { return m_linked; }
 
 // ---------------------------------------------------------------- queries
 
-bool safetyInhibited( void ) { return m_bootInhibit || ( m_preview && !m_armed ); }
+bool safetyInhibited( void ) { return m_bootInhibit || ( m_preview && !m_armed ) || m_menu; }
 
 bool safetyBlocked( void ) { return m_faults || m_stopped || m_isrFlag || ( halFaultLineLow() && !m_lineLow ); }
 

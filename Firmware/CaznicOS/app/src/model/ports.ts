@@ -1,5 +1,5 @@
 /** Port references ("node.port") and the type rules of links (PLAN §4.1). */
-import type { PortType } from '../protocol/messages';
+import type { ParamValue, PortNames, PortType, ShowIf } from '../protocol/messages';
 
 export interface PortRef {
   node: string;
@@ -30,13 +30,44 @@ export function typesCompatible(from: PortType, to: PortType): boolean {
   return from === to || CONVERSIONS[from].includes(to);
 }
 
-/** The ports a mode shows: everything in Expert; in Simple, expert-only ports only while a link uses them. */
-export function visiblePorts<P extends { id: string; expert?: boolean | undefined }>(
+interface ShownPort {
+  id: string;
+  name?: string;
+  expert?: boolean | undefined;
+  show_if?: ShowIf | undefined;
+  names?: PortNames | undefined;
+}
+
+/** Whether a port's `show_if` holds for the node's parameter values. */
+export function portShown(port: Pick<ShownPort, 'show_if'>, values: Record<string, ParamValue>): boolean {
+  const showIf = port.show_if;
+  if (!showIf) return true;
+  const actual = values[showIf.param];
+  return Array.isArray(showIf.is) ? showIf.is.some((v) => v === actual) : showIf.is === actual;
+}
+
+/** A port's name for the node's parameter values (`names`: a display slot is "Value" on one screen, "Label" on another). */
+export function portName(port: { name: string; names?: PortNames | undefined }, values: Record<string, ParamValue>): string {
+  if (!port.names) return port.name;
+  return port.names.by[String(values[port.names.param])] ?? port.name;
+}
+
+/**
+ * The ports a mode shows: everything in Expert; in Simple, expert-only ports only while a link uses them. With the
+ * node's parameter values, also only those whose `show_if` holds (or that a link uses), named by `names`.
+ */
+export function visiblePorts<P extends ShownPort>(
   ports: readonly P[],
   linked: ReadonlySet<string>,
   expert: boolean,
+  values?: Record<string, ParamValue>,
 ): P[] {
-  return ports.filter((p) => expert || !p.expert || linked.has(p.id));
+  const shown = ports.filter((p) => (expert || !p.expert || linked.has(p.id)) && (!values || linked.has(p.id) || portShown(p, values)));
+  if (!values) return shown;
+  return shown.map((p) => {
+    const name = p.names?.by[String(values[p.names.param])];
+    return name === undefined || name === p.name ? p : { ...p, name };
+  });
 }
 
 /** The first port that passes `fits`, preferring ones meant for everyone over expert-only ones. */

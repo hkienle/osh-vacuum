@@ -110,10 +110,10 @@ describe('fragments and insertion', () => {
   it('duplicates nodes with their inner links and fresh ids', () => {
     const doc = defaultConfig();
     const fragment = graph.extractFragment(doc, ['plus', 'speed']);
-    expect(fragment.links).toEqual([['plus.pressed', 'speed.up']]);
+    expect(fragment.links).toEqual([['plus.click', 'speed.up']]);
     const { doc: next, ids } = graph.insertFragment(doc, catalog, fragment, { x: 32, y: 32 });
     expect(ids).toEqual(['plus_2', 'speed_2']);
-    expect(next.links).toContainEqual(['plus_2.pressed', 'speed_2.up']);
+    expect(next.links).toContainEqual(['plus_2.click', 'speed_2.up']);
     expect(graph.findNode(next, 'speed_2')?.ui).toMatchObject({ x: 352, y: 332, label: 'Speed' });
   });
 

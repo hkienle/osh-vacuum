@@ -70,6 +70,18 @@ if(EMSCRIPTEN)
     -sEXPORTED_FUNCTIONS=_sim_init,_sim_step,_sim_rx,_sim_rx_buffer,_sim_rx_buffer_size,_sim_speed,_sim_slot_ms,_sim_fs_changes,_sim_stop,_malloc,_free
     -sINCOMING_MODULE_JS_API=wasmBinary,print,printErr
     -sEXIT_RUNTIME=0 -sINVOKE_RUN=0)
+  # The display screens alone, for the app's mirror and preview: small, the .wasm inlined so every shell loads it alike.
+  add_executable(caznic-gfx "${CMAKE_CURRENT_LIST_DIR}/wasm/gfx_main.c")
+  target_link_libraries(caznic-gfx PRIVATE caznic_core caznic_port_host)
+  target_compile_options(caznic-gfx PRIVATE ${CAZNIC_WARNINGS})
+  set_target_properties(caznic-gfx PROPERTIES SUFFIX ".mjs" RUNTIME_OUTPUT_DIRECTORY "${CAZNIC_SIM_OUT}")
+  target_link_options(caznic-gfx PRIVATE
+    -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createCaznicGfx -sSINGLE_FILE=1
+    -sENVIRONMENT=web,worker,node
+    -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=256KB
+    -sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString,stringToUTF8,lengthBytesUTF8
+    -sEXPORTED_FUNCTIONS=_gfx_render,_gfx_screens,_malloc,_free
+    -sEXIT_RUNTIME=0 -sINVOKE_RUN=0)
   return()
 endif()
 

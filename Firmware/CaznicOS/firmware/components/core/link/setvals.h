@@ -38,4 +38,7 @@ cJSON * setvalsKeep( const char * t_text, size_t t_len, const char * t_id, bool 
 void setvalsRename( const char * t_from, const char * t_to );
 void setvalsDelete( const char * t_id );
 
+// Link task, every step: stores and applies the values the device menu confirmed (graph/menu.h).
+void setvalsStep( void );
+
 // The commands values.get, values.set, values.reset, hw.get and hw.set are g_cmdValues (link/cmds.h).

@@ -8,6 +8,7 @@
 #include "base/json.h"
 #include "base/log.h"
 #include "graph/layers.h"
+#include "graph/menu.h"
 #include "graph/overrides.h"
 #include "graph/params.h"
 #include "graph/validate.h"
@@ -40,6 +41,7 @@ void runtimeInit( void ) {
     m_mutex = halMutexCreate();
   }
   runtimeShutdown();
+  menuInit();
   m_ticks     = 0;
   m_nextGen   = 1;
   m_tickMaxUs = 0;
@@ -213,6 +215,7 @@ void runtimeTick( void ) {
   runtimeLock();
   applyPending();
   overridesExpire( m_active, m_ticks );
+  menuStep( m_active, halNowMs() );
   for ( uint16_t k = 0; m_active && k < m_active->count; ++k ) {
 
     node_ctx_t * n = &m_active->nodes[m_active->order[k]];

@@ -19,6 +19,7 @@ typedef struct {
 
 static button_t m_btn[BTN_COUNT];
 static uint32_t m_lastChangeMs;
+static bool     m_owned;  // the device menu has the buttons
 
 static const char * const kNames[BTN_COUNT] = { "trig", "plus", "minus", "boot" };
 
@@ -28,6 +29,7 @@ void buttonsInit( void ) {
 
   memset( m_btn, 0, sizeof m_btn );
   m_lastChangeMs = halNowMs();
+  m_owned        = false;
 }
 
 static void setDown( hal_button_t t_btn, bool t_down, bool t_virtual, uint32_t t_now ) {
@@ -78,6 +80,10 @@ void buttonsStep( void ) {
 }
 
 bool buttonDown( hal_button_t t_btn ) { return t_btn < BTN_COUNT && m_btn[t_btn].down; }
+
+bool buttonGraphDown( hal_button_t t_btn ) { return !m_owned && buttonDown( t_btn ); }
+
+void buttonsSetOwned( bool t_owned ) { m_owned = t_owned; }
 
 err_t buttonsVirtual( hal_button_t t_btn, bool t_down ) {
 

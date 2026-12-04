@@ -797,7 +797,7 @@
     "rev": 1,
     "name": "RGB matrix 13×9",
     "category": "device",
-    "summary": "Shows a level, a color or text on the 13 × 9 RGB LED matrix.",
+    "summary": "Shows a level, a color, text, a number or an icon on the 13 × 9 RGB LED matrix.",
     "info": "Short text and numbers such as 23.5 or 40 % stand still, longer text scrolls. Crowded, bright pictures are dimmed automatically so the Qwiic supply is not overloaded.",
     "driver": {
       "id": "is31fl3741",
@@ -832,7 +832,7 @@
           100
         ],
         "default": 100,
-        "info": "Bar: how far the bar reaches. Color: how bright the color is."
+        "info": "Bar: how far the bar reaches. Color: how bright the color is. Battery icon: how full it is."
       },
       {
         "id": "color",
@@ -871,8 +871,17 @@
           {
             "v": "fill",
             "label": "Color"
+          },
+          {
+            "v": "number",
+            "label": "Number"
+          },
+          {
+            "v": "icon",
+            "label": "Icon"
           }
-        ]
+        ],
+        "info": "Number: the number at the start of Text, rounded, up to three digits."
       },
       {
         "id": "color",
@@ -887,8 +896,51 @@
         "default": "Hi",
         "show_if": {
           "param": "mode",
-          "is": "text"
+          "is": [
+            "text",
+            "number"
+          ]
         }
+      },
+      {
+        "id": "icon",
+        "name": "Icon",
+        "type": "enum",
+        "default": "warning",
+        "show_if": {
+          "param": "mode",
+          "is": "icon"
+        },
+        "options": [
+          {
+            "v": "battery",
+            "label": "Battery"
+          },
+          {
+            "v": "temperature",
+            "label": "Temperature"
+          },
+          {
+            "v": "warning",
+            "label": "Warning"
+          },
+          {
+            "v": "fan",
+            "label": "Fan"
+          },
+          {
+            "v": "light",
+            "label": "Light"
+          },
+          {
+            "v": "check",
+            "label": "Check"
+          },
+          {
+            "v": "lock",
+            "label": "Lock"
+          }
+        ]
       },
       {
         "id": "speed",
@@ -3660,23 +3712,100 @@
     "inputs": [
       {
         "id": "line1",
-        "name": "Line 1",
-        "type": "text"
+        "name": "Number",
+        "type": "text",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "two",
+            "big_two",
+            "rows",
+            "tiles",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen1",
+          "by": {
+            "lines": "Line 1",
+            "two": "Number 1",
+            "big_two": "Big number",
+            "rows": "Row 1",
+            "tiles": "Tile 1",
+            "icon": "Text",
+            "battery": "Charging"
+          }
+        }
       },
       {
         "id": "line2",
         "name": "Line 2",
-        "type": "text"
+        "type": "text",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "two",
+            "big_two",
+            "rows",
+            "tiles"
+          ]
+        },
+        "names": {
+          "param": "screen1",
+          "by": {
+            "two": "Number 2",
+            "big_two": "Small 1",
+            "rows": "Row 2",
+            "tiles": "Tile 2"
+          }
+        }
       },
       {
         "id": "line3",
         "name": "Line 3",
-        "type": "text"
+        "type": "text",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "big_two",
+            "rows",
+            "tiles"
+          ]
+        },
+        "names": {
+          "param": "screen1",
+          "by": {
+            "big_two": "Small 2",
+            "rows": "Row 3",
+            "tiles": "Tile 3"
+          }
+        }
       },
       {
         "id": "line4",
         "name": "Line 4",
-        "type": "text"
+        "type": "text",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "tiles"
+          ]
+        },
+        "names": {
+          "param": "screen1",
+          "by": {
+            "tiles": "Tile 4"
+          }
+        }
       },
       {
         "id": "bar",
@@ -3687,7 +3816,423 @@
           0,
           100
         ],
-        "info": "Draws a bar along the bottom edge while connected."
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "number_bar",
+            "bar",
+            "gauge",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen1",
+          "by": {
+            "gauge": "Needle",
+            "battery": "Percent"
+          }
+        }
+      },
+      {
+        "id": "s2_1",
+        "name": "2 · Number",
+        "type": "text",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "two",
+            "big_two",
+            "rows",
+            "tiles",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen2",
+          "by": {
+            "lines": "2 · Line 1",
+            "two": "2 · Number 1",
+            "big_two": "2 · Big number",
+            "rows": "2 · Row 1",
+            "tiles": "2 · Tile 1",
+            "icon": "2 · Text",
+            "battery": "2 · Charging"
+          }
+        }
+      },
+      {
+        "id": "s2_2",
+        "name": "2 · Line 2",
+        "type": "text",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "two",
+            "big_two",
+            "rows",
+            "tiles"
+          ]
+        },
+        "names": {
+          "param": "screen2",
+          "by": {
+            "two": "2 · Number 2",
+            "big_two": "2 · Small 1",
+            "rows": "2 · Row 2",
+            "tiles": "2 · Tile 2"
+          }
+        }
+      },
+      {
+        "id": "s2_3",
+        "name": "2 · Line 3",
+        "type": "text",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "big_two",
+            "rows",
+            "tiles"
+          ]
+        },
+        "names": {
+          "param": "screen2",
+          "by": {
+            "big_two": "2 · Small 2",
+            "rows": "2 · Row 3",
+            "tiles": "2 · Tile 3"
+          }
+        }
+      },
+      {
+        "id": "s2_4",
+        "name": "2 · Line 4",
+        "type": "text",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "tiles"
+          ]
+        },
+        "names": {
+          "param": "screen2",
+          "by": {
+            "tiles": "2 · Tile 4"
+          }
+        }
+      },
+      {
+        "id": "s2_bar",
+        "name": "2 · Bar",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "number_bar",
+            "bar",
+            "gauge",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen2",
+          "by": {
+            "gauge": "2 · Needle",
+            "battery": "2 · Percent"
+          }
+        }
+      },
+      {
+        "id": "s3_1",
+        "name": "3 · Number",
+        "type": "text",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "two",
+            "big_two",
+            "rows",
+            "tiles",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen3",
+          "by": {
+            "lines": "3 · Line 1",
+            "two": "3 · Number 1",
+            "big_two": "3 · Big number",
+            "rows": "3 · Row 1",
+            "tiles": "3 · Tile 1",
+            "icon": "3 · Text",
+            "battery": "3 · Charging"
+          }
+        }
+      },
+      {
+        "id": "s3_2",
+        "name": "3 · Line 2",
+        "type": "text",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "two",
+            "big_two",
+            "rows",
+            "tiles"
+          ]
+        },
+        "names": {
+          "param": "screen3",
+          "by": {
+            "two": "3 · Number 2",
+            "big_two": "3 · Small 1",
+            "rows": "3 · Row 2",
+            "tiles": "3 · Tile 2"
+          }
+        }
+      },
+      {
+        "id": "s3_3",
+        "name": "3 · Line 3",
+        "type": "text",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "big_two",
+            "rows",
+            "tiles"
+          ]
+        },
+        "names": {
+          "param": "screen3",
+          "by": {
+            "big_two": "3 · Small 2",
+            "rows": "3 · Row 3",
+            "tiles": "3 · Tile 3"
+          }
+        }
+      },
+      {
+        "id": "s3_4",
+        "name": "3 · Line 4",
+        "type": "text",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "tiles"
+          ]
+        },
+        "names": {
+          "param": "screen3",
+          "by": {
+            "tiles": "3 · Tile 4"
+          }
+        }
+      },
+      {
+        "id": "s3_bar",
+        "name": "3 · Bar",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "number_bar",
+            "bar",
+            "gauge",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen3",
+          "by": {
+            "gauge": "3 · Needle",
+            "battery": "3 · Percent"
+          }
+        }
+      },
+      {
+        "id": "s4_1",
+        "name": "4 · Number",
+        "type": "text",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "two",
+            "big_two",
+            "rows",
+            "tiles",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen4",
+          "by": {
+            "lines": "4 · Line 1",
+            "two": "4 · Number 1",
+            "big_two": "4 · Big number",
+            "rows": "4 · Row 1",
+            "tiles": "4 · Tile 1",
+            "icon": "4 · Text",
+            "battery": "4 · Charging"
+          }
+        }
+      },
+      {
+        "id": "s4_2",
+        "name": "4 · Line 2",
+        "type": "text",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines",
+            "two",
+            "big_two",
+            "rows",
+            "tiles"
+          ]
+        },
+        "names": {
+          "param": "screen4",
+          "by": {
+            "two": "4 · Number 2",
+            "big_two": "4 · Small 1",
+            "rows": "4 · Row 2",
+            "tiles": "4 · Tile 2"
+          }
+        }
+      },
+      {
+        "id": "s4_3",
+        "name": "4 · Line 3",
+        "type": "text",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines",
+            "big_two",
+            "rows",
+            "tiles"
+          ]
+        },
+        "names": {
+          "param": "screen4",
+          "by": {
+            "big_two": "4 · Small 2",
+            "rows": "4 · Row 3",
+            "tiles": "4 · Tile 3"
+          }
+        }
+      },
+      {
+        "id": "s4_4",
+        "name": "4 · Line 4",
+        "type": "text",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines",
+            "tiles"
+          ]
+        },
+        "names": {
+          "param": "screen4",
+          "by": {
+            "tiles": "4 · Tile 4"
+          }
+        }
+      },
+      {
+        "id": "s4_bar",
+        "name": "4 · Bar",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines",
+            "number_bar",
+            "bar",
+            "gauge",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen4",
+          "by": {
+            "gauge": "4 · Needle",
+            "battery": "4 · Percent"
+          }
+        }
+      },
+      {
+        "id": "show",
+        "name": "Show screen",
+        "type": "num",
+        "range": [
+          1,
+          4
+        ],
+        "default": 1,
+        "info": "The screen shown, 1–4. A screen that is not used shows Screen 1.",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "tiles",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        }
       },
       {
         "id": "on",
@@ -3766,10 +4311,587 @@
         "expert": true
       },
       {
+        "id": "screen1",
+        "name": "Screen",
+        "type": "enum",
+        "info": "What the display shows. A second screen can be shown instead, chosen by Show screen.",
+        "options": [
+          {
+            "v": "lines",
+            "label": "Four lines"
+          },
+          {
+            "v": "big",
+            "label": "Big number"
+          },
+          {
+            "v": "number_bar",
+            "label": "Number + bar"
+          },
+          {
+            "v": "bar",
+            "label": "Bar"
+          },
+          {
+            "v": "two",
+            "label": "Two numbers"
+          },
+          {
+            "v": "big_two",
+            "label": "Big + two small"
+          },
+          {
+            "v": "rows",
+            "label": "Three rows"
+          },
+          {
+            "v": "tiles",
+            "label": "Four tiles"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "trend",
+            "label": "Trend"
+          },
+          {
+            "v": "icon",
+            "label": "Icon + text"
+          },
+          {
+            "v": "battery",
+            "label": "Battery"
+          }
+        ],
+        "default": "lines"
+      },
+      {
+        "id": "labels1",
+        "name": "Labels",
+        "type": "text",
+        "info": "Names shown with the values, separated by commas: Speed, Battery.",
+        "default": "",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "tiles",
+            "gauge",
+            "trend"
+          ]
+        }
+      },
+      {
+        "id": "icon1",
+        "name": "Icon",
+        "type": "enum",
+        "info": "The symbol beside the text.",
+        "options": [
+          {
+            "v": "battery",
+            "label": "Battery"
+          },
+          {
+            "v": "temperature",
+            "label": "Temperature"
+          },
+          {
+            "v": "warning",
+            "label": "Warning"
+          },
+          {
+            "v": "fan",
+            "label": "Fan"
+          },
+          {
+            "v": "light",
+            "label": "Light"
+          },
+          {
+            "v": "check",
+            "label": "Check"
+          },
+          {
+            "v": "lock",
+            "label": "Lock"
+          }
+        ],
+        "default": "warning",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "icon"
+          ]
+        }
+      },
+      {
+        "id": "screen2",
+        "name": "Screen 2",
+        "type": "enum",
+        "info": "Shown while Show screen is the screen's number.",
+        "options": [
+          {
+            "v": "none",
+            "label": "Not used"
+          },
+          {
+            "v": "lines",
+            "label": "Four lines"
+          },
+          {
+            "v": "big",
+            "label": "Big number"
+          },
+          {
+            "v": "number_bar",
+            "label": "Number + bar"
+          },
+          {
+            "v": "bar",
+            "label": "Bar"
+          },
+          {
+            "v": "two",
+            "label": "Two numbers"
+          },
+          {
+            "v": "big_two",
+            "label": "Big + two small"
+          },
+          {
+            "v": "rows",
+            "label": "Three rows"
+          },
+          {
+            "v": "tiles",
+            "label": "Four tiles"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "trend",
+            "label": "Trend"
+          },
+          {
+            "v": "icon",
+            "label": "Icon + text"
+          },
+          {
+            "v": "battery",
+            "label": "Battery"
+          }
+        ],
+        "default": "none",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "tiles",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        }
+      },
+      {
+        "id": "labels2",
+        "name": "Screen 2 labels",
+        "type": "text",
+        "info": "Names shown with the values, separated by commas: Speed, Battery.",
+        "default": "",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "tiles",
+            "gauge",
+            "trend"
+          ]
+        }
+      },
+      {
+        "id": "icon2",
+        "name": "Screen 2 icon",
+        "type": "enum",
+        "info": "The symbol beside the text.",
+        "options": [
+          {
+            "v": "battery",
+            "label": "Battery"
+          },
+          {
+            "v": "temperature",
+            "label": "Temperature"
+          },
+          {
+            "v": "warning",
+            "label": "Warning"
+          },
+          {
+            "v": "fan",
+            "label": "Fan"
+          },
+          {
+            "v": "light",
+            "label": "Light"
+          },
+          {
+            "v": "check",
+            "label": "Check"
+          },
+          {
+            "v": "lock",
+            "label": "Lock"
+          }
+        ],
+        "default": "warning",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "icon"
+          ]
+        }
+      },
+      {
+        "id": "screen3",
+        "name": "Screen 3",
+        "type": "enum",
+        "info": "Shown while Show screen is the screen's number.",
+        "options": [
+          {
+            "v": "none",
+            "label": "Not used"
+          },
+          {
+            "v": "lines",
+            "label": "Four lines"
+          },
+          {
+            "v": "big",
+            "label": "Big number"
+          },
+          {
+            "v": "number_bar",
+            "label": "Number + bar"
+          },
+          {
+            "v": "bar",
+            "label": "Bar"
+          },
+          {
+            "v": "two",
+            "label": "Two numbers"
+          },
+          {
+            "v": "big_two",
+            "label": "Big + two small"
+          },
+          {
+            "v": "rows",
+            "label": "Three rows"
+          },
+          {
+            "v": "tiles",
+            "label": "Four tiles"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "trend",
+            "label": "Trend"
+          },
+          {
+            "v": "icon",
+            "label": "Icon + text"
+          },
+          {
+            "v": "battery",
+            "label": "Battery"
+          }
+        ],
+        "default": "none",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "tiles",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        }
+      },
+      {
+        "id": "labels3",
+        "name": "Screen 3 labels",
+        "type": "text",
+        "info": "Names shown with the values, separated by commas: Speed, Battery.",
+        "default": "",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "tiles",
+            "gauge",
+            "trend"
+          ]
+        }
+      },
+      {
+        "id": "icon3",
+        "name": "Screen 3 icon",
+        "type": "enum",
+        "info": "The symbol beside the text.",
+        "options": [
+          {
+            "v": "battery",
+            "label": "Battery"
+          },
+          {
+            "v": "temperature",
+            "label": "Temperature"
+          },
+          {
+            "v": "warning",
+            "label": "Warning"
+          },
+          {
+            "v": "fan",
+            "label": "Fan"
+          },
+          {
+            "v": "light",
+            "label": "Light"
+          },
+          {
+            "v": "check",
+            "label": "Check"
+          },
+          {
+            "v": "lock",
+            "label": "Lock"
+          }
+        ],
+        "default": "warning",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "icon"
+          ]
+        }
+      },
+      {
+        "id": "screen4",
+        "name": "Screen 4",
+        "type": "enum",
+        "info": "Shown while Show screen is the screen's number.",
+        "options": [
+          {
+            "v": "none",
+            "label": "Not used"
+          },
+          {
+            "v": "lines",
+            "label": "Four lines"
+          },
+          {
+            "v": "big",
+            "label": "Big number"
+          },
+          {
+            "v": "number_bar",
+            "label": "Number + bar"
+          },
+          {
+            "v": "bar",
+            "label": "Bar"
+          },
+          {
+            "v": "two",
+            "label": "Two numbers"
+          },
+          {
+            "v": "big_two",
+            "label": "Big + two small"
+          },
+          {
+            "v": "rows",
+            "label": "Three rows"
+          },
+          {
+            "v": "tiles",
+            "label": "Four tiles"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "trend",
+            "label": "Trend"
+          },
+          {
+            "v": "icon",
+            "label": "Icon + text"
+          },
+          {
+            "v": "battery",
+            "label": "Battery"
+          }
+        ],
+        "default": "none",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "tiles",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        }
+      },
+      {
+        "id": "labels4",
+        "name": "Screen 4 labels",
+        "type": "text",
+        "info": "Names shown with the values, separated by commas: Speed, Battery.",
+        "default": "",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "tiles",
+            "gauge",
+            "trend"
+          ]
+        }
+      },
+      {
+        "id": "icon4",
+        "name": "Screen 4 icon",
+        "type": "enum",
+        "info": "The symbol beside the text.",
+        "options": [
+          {
+            "v": "battery",
+            "label": "Battery"
+          },
+          {
+            "v": "temperature",
+            "label": "Temperature"
+          },
+          {
+            "v": "warning",
+            "label": "Warning"
+          },
+          {
+            "v": "fan",
+            "label": "Fan"
+          },
+          {
+            "v": "light",
+            "label": "Light"
+          },
+          {
+            "v": "check",
+            "label": "Check"
+          },
+          {
+            "v": "lock",
+            "label": "Lock"
+          }
+        ],
+        "default": "warning",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "icon"
+          ]
+        }
+      },
+      {
+        "id": "decimals",
+        "name": "Decimals",
+        "type": "enum",
+        "info": "Numbers show the decimals of the output wired to them; this shows them with a fixed number.",
+        "options": [
+          {
+            "v": -1,
+            "label": "As wired"
+          },
+          {
+            "v": 0,
+            "label": "0"
+          },
+          {
+            "v": 1,
+            "label": "1"
+          },
+          {
+            "v": 2,
+            "label": "2"
+          },
+          {
+            "v": 3,
+            "label": "3"
+          }
+        ],
+        "default": -1,
+        "expert": true
+      },
+      {
         "id": "text_size",
         "name": "Text size",
         "type": "enum",
-        "info": "Large text shows fewer characters per line.",
+        "info": "Four lines: large text shows fewer characters per line.",
         "options": [
           {
             "v": 1,
@@ -3921,23 +5043,68 @@
     "inputs": [
       {
         "id": "line1",
-        "name": "Line 1",
-        "type": "text"
+        "name": "Number",
+        "type": "text",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "two",
+            "icon",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen1",
+          "by": {
+            "lines": "Line 1",
+            "two": "Number 1",
+            "icon": "Text",
+            "battery": "Charging"
+          }
+        }
       },
       {
         "id": "line2",
         "name": "Line 2",
-        "type": "text"
+        "type": "text",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "two"
+          ]
+        },
+        "names": {
+          "param": "screen1",
+          "by": {
+            "two": "Number 2"
+          }
+        }
       },
       {
         "id": "line3",
         "name": "Line 3",
-        "type": "text"
+        "type": "text",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines"
+          ]
+        }
       },
       {
         "id": "line4",
         "name": "Line 4",
-        "type": "text"
+        "type": "text",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines"
+          ]
+        }
       },
       {
         "id": "bar",
@@ -3948,7 +5115,314 @@
           0,
           100
         ],
-        "info": "Draws a bar along the bottom edge while connected."
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "number_bar",
+            "bar",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen1",
+          "by": {
+            "battery": "Percent"
+          }
+        }
+      },
+      {
+        "id": "s2_1",
+        "name": "2 · Number",
+        "type": "text",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "two",
+            "icon",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen2",
+          "by": {
+            "lines": "2 · Line 1",
+            "two": "2 · Number 1",
+            "icon": "2 · Text",
+            "battery": "2 · Charging"
+          }
+        }
+      },
+      {
+        "id": "s2_2",
+        "name": "2 · Line 2",
+        "type": "text",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "two"
+          ]
+        },
+        "names": {
+          "param": "screen2",
+          "by": {
+            "two": "2 · Number 2"
+          }
+        }
+      },
+      {
+        "id": "s2_3",
+        "name": "2 · Line 3",
+        "type": "text",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines"
+          ]
+        }
+      },
+      {
+        "id": "s2_4",
+        "name": "2 · Line 4",
+        "type": "text",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines"
+          ]
+        }
+      },
+      {
+        "id": "s2_bar",
+        "name": "2 · Bar",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "number_bar",
+            "bar",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen2",
+          "by": {
+            "battery": "2 · Percent"
+          }
+        }
+      },
+      {
+        "id": "s3_1",
+        "name": "3 · Number",
+        "type": "text",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "two",
+            "icon",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen3",
+          "by": {
+            "lines": "3 · Line 1",
+            "two": "3 · Number 1",
+            "icon": "3 · Text",
+            "battery": "3 · Charging"
+          }
+        }
+      },
+      {
+        "id": "s3_2",
+        "name": "3 · Line 2",
+        "type": "text",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "two"
+          ]
+        },
+        "names": {
+          "param": "screen3",
+          "by": {
+            "two": "3 · Number 2"
+          }
+        }
+      },
+      {
+        "id": "s3_3",
+        "name": "3 · Line 3",
+        "type": "text",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines"
+          ]
+        }
+      },
+      {
+        "id": "s3_4",
+        "name": "3 · Line 4",
+        "type": "text",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines"
+          ]
+        }
+      },
+      {
+        "id": "s3_bar",
+        "name": "3 · Bar",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "number_bar",
+            "bar",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen3",
+          "by": {
+            "battery": "3 · Percent"
+          }
+        }
+      },
+      {
+        "id": "s4_1",
+        "name": "4 · Number",
+        "type": "text",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "two",
+            "icon",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen4",
+          "by": {
+            "lines": "4 · Line 1",
+            "two": "4 · Number 1",
+            "icon": "4 · Text",
+            "battery": "4 · Charging"
+          }
+        }
+      },
+      {
+        "id": "s4_2",
+        "name": "4 · Line 2",
+        "type": "text",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines",
+            "two"
+          ]
+        },
+        "names": {
+          "param": "screen4",
+          "by": {
+            "two": "4 · Number 2"
+          }
+        }
+      },
+      {
+        "id": "s4_3",
+        "name": "4 · Line 3",
+        "type": "text",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines"
+          ]
+        }
+      },
+      {
+        "id": "s4_4",
+        "name": "4 · Line 4",
+        "type": "text",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines"
+          ]
+        }
+      },
+      {
+        "id": "s4_bar",
+        "name": "4 · Bar",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines",
+            "number_bar",
+            "bar",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen4",
+          "by": {
+            "battery": "4 · Percent"
+          }
+        }
+      },
+      {
+        "id": "show",
+        "name": "Show screen",
+        "type": "num",
+        "range": [
+          1,
+          4
+        ],
+        "default": 1,
+        "info": "The screen shown, 1–4. A screen that is not used shows Screen 1.",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "icon",
+            "battery"
+          ]
+        }
       },
       {
         "id": "on",
@@ -4023,10 +5497,472 @@
         "expert": true
       },
       {
+        "id": "screen1",
+        "name": "Screen",
+        "type": "enum",
+        "info": "What the display shows. A second screen can be shown instead, chosen by Show screen.",
+        "options": [
+          {
+            "v": "lines",
+            "label": "Four lines"
+          },
+          {
+            "v": "big",
+            "label": "Big number"
+          },
+          {
+            "v": "number_bar",
+            "label": "Number + bar"
+          },
+          {
+            "v": "bar",
+            "label": "Bar"
+          },
+          {
+            "v": "two",
+            "label": "Two numbers"
+          },
+          {
+            "v": "icon",
+            "label": "Icon + text"
+          },
+          {
+            "v": "battery",
+            "label": "Battery"
+          }
+        ],
+        "default": "lines"
+      },
+      {
+        "id": "labels1",
+        "name": "Labels",
+        "type": "text",
+        "info": "Names shown with the values, separated by commas: Speed, Battery.",
+        "default": "",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "big",
+            "number_bar",
+            "bar",
+            "two"
+          ]
+        }
+      },
+      {
+        "id": "icon1",
+        "name": "Icon",
+        "type": "enum",
+        "info": "The symbol beside the text.",
+        "options": [
+          {
+            "v": "battery",
+            "label": "Battery"
+          },
+          {
+            "v": "temperature",
+            "label": "Temperature"
+          },
+          {
+            "v": "warning",
+            "label": "Warning"
+          },
+          {
+            "v": "fan",
+            "label": "Fan"
+          },
+          {
+            "v": "light",
+            "label": "Light"
+          },
+          {
+            "v": "check",
+            "label": "Check"
+          },
+          {
+            "v": "lock",
+            "label": "Lock"
+          }
+        ],
+        "default": "warning",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "icon"
+          ]
+        }
+      },
+      {
+        "id": "screen2",
+        "name": "Screen 2",
+        "type": "enum",
+        "info": "Shown while Show screen is the screen's number.",
+        "options": [
+          {
+            "v": "none",
+            "label": "Not used"
+          },
+          {
+            "v": "lines",
+            "label": "Four lines"
+          },
+          {
+            "v": "big",
+            "label": "Big number"
+          },
+          {
+            "v": "number_bar",
+            "label": "Number + bar"
+          },
+          {
+            "v": "bar",
+            "label": "Bar"
+          },
+          {
+            "v": "two",
+            "label": "Two numbers"
+          },
+          {
+            "v": "icon",
+            "label": "Icon + text"
+          },
+          {
+            "v": "battery",
+            "label": "Battery"
+          }
+        ],
+        "default": "none",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "icon",
+            "battery"
+          ]
+        }
+      },
+      {
+        "id": "labels2",
+        "name": "Screen 2 labels",
+        "type": "text",
+        "info": "Names shown with the values, separated by commas: Speed, Battery.",
+        "default": "",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "big",
+            "number_bar",
+            "bar",
+            "two"
+          ]
+        }
+      },
+      {
+        "id": "icon2",
+        "name": "Screen 2 icon",
+        "type": "enum",
+        "info": "The symbol beside the text.",
+        "options": [
+          {
+            "v": "battery",
+            "label": "Battery"
+          },
+          {
+            "v": "temperature",
+            "label": "Temperature"
+          },
+          {
+            "v": "warning",
+            "label": "Warning"
+          },
+          {
+            "v": "fan",
+            "label": "Fan"
+          },
+          {
+            "v": "light",
+            "label": "Light"
+          },
+          {
+            "v": "check",
+            "label": "Check"
+          },
+          {
+            "v": "lock",
+            "label": "Lock"
+          }
+        ],
+        "default": "warning",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "icon"
+          ]
+        }
+      },
+      {
+        "id": "screen3",
+        "name": "Screen 3",
+        "type": "enum",
+        "info": "Shown while Show screen is the screen's number.",
+        "options": [
+          {
+            "v": "none",
+            "label": "Not used"
+          },
+          {
+            "v": "lines",
+            "label": "Four lines"
+          },
+          {
+            "v": "big",
+            "label": "Big number"
+          },
+          {
+            "v": "number_bar",
+            "label": "Number + bar"
+          },
+          {
+            "v": "bar",
+            "label": "Bar"
+          },
+          {
+            "v": "two",
+            "label": "Two numbers"
+          },
+          {
+            "v": "icon",
+            "label": "Icon + text"
+          },
+          {
+            "v": "battery",
+            "label": "Battery"
+          }
+        ],
+        "default": "none",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "icon",
+            "battery"
+          ]
+        }
+      },
+      {
+        "id": "labels3",
+        "name": "Screen 3 labels",
+        "type": "text",
+        "info": "Names shown with the values, separated by commas: Speed, Battery.",
+        "default": "",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "big",
+            "number_bar",
+            "bar",
+            "two"
+          ]
+        }
+      },
+      {
+        "id": "icon3",
+        "name": "Screen 3 icon",
+        "type": "enum",
+        "info": "The symbol beside the text.",
+        "options": [
+          {
+            "v": "battery",
+            "label": "Battery"
+          },
+          {
+            "v": "temperature",
+            "label": "Temperature"
+          },
+          {
+            "v": "warning",
+            "label": "Warning"
+          },
+          {
+            "v": "fan",
+            "label": "Fan"
+          },
+          {
+            "v": "light",
+            "label": "Light"
+          },
+          {
+            "v": "check",
+            "label": "Check"
+          },
+          {
+            "v": "lock",
+            "label": "Lock"
+          }
+        ],
+        "default": "warning",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "icon"
+          ]
+        }
+      },
+      {
+        "id": "screen4",
+        "name": "Screen 4",
+        "type": "enum",
+        "info": "Shown while Show screen is the screen's number.",
+        "options": [
+          {
+            "v": "none",
+            "label": "Not used"
+          },
+          {
+            "v": "lines",
+            "label": "Four lines"
+          },
+          {
+            "v": "big",
+            "label": "Big number"
+          },
+          {
+            "v": "number_bar",
+            "label": "Number + bar"
+          },
+          {
+            "v": "bar",
+            "label": "Bar"
+          },
+          {
+            "v": "two",
+            "label": "Two numbers"
+          },
+          {
+            "v": "icon",
+            "label": "Icon + text"
+          },
+          {
+            "v": "battery",
+            "label": "Battery"
+          }
+        ],
+        "default": "none",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "icon",
+            "battery"
+          ]
+        }
+      },
+      {
+        "id": "labels4",
+        "name": "Screen 4 labels",
+        "type": "text",
+        "info": "Names shown with the values, separated by commas: Speed, Battery.",
+        "default": "",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "big",
+            "number_bar",
+            "bar",
+            "two"
+          ]
+        }
+      },
+      {
+        "id": "icon4",
+        "name": "Screen 4 icon",
+        "type": "enum",
+        "info": "The symbol beside the text.",
+        "options": [
+          {
+            "v": "battery",
+            "label": "Battery"
+          },
+          {
+            "v": "temperature",
+            "label": "Temperature"
+          },
+          {
+            "v": "warning",
+            "label": "Warning"
+          },
+          {
+            "v": "fan",
+            "label": "Fan"
+          },
+          {
+            "v": "light",
+            "label": "Light"
+          },
+          {
+            "v": "check",
+            "label": "Check"
+          },
+          {
+            "v": "lock",
+            "label": "Lock"
+          }
+        ],
+        "default": "warning",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "icon"
+          ]
+        }
+      },
+      {
+        "id": "decimals",
+        "name": "Decimals",
+        "type": "enum",
+        "info": "Numbers show the decimals of the output wired to them; this shows them with a fixed number.",
+        "options": [
+          {
+            "v": -1,
+            "label": "As wired"
+          },
+          {
+            "v": 0,
+            "label": "0"
+          },
+          {
+            "v": 1,
+            "label": "1"
+          },
+          {
+            "v": 2,
+            "label": "2"
+          },
+          {
+            "v": 3,
+            "label": "3"
+          }
+        ],
+        "default": -1,
+        "expert": true
+      },
+      {
         "id": "text_size",
         "name": "Text size",
         "type": "enum",
-        "info": "Large text shows fewer characters per line.",
+        "info": "Four lines: large text shows fewer characters per line.",
         "options": [
           {
             "v": 1,
@@ -4077,23 +6013,87 @@
     "inputs": [
       {
         "id": "line1",
-        "name": "Line 1",
-        "type": "text"
+        "name": "Number",
+        "type": "text",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "two",
+            "big_two",
+            "rows",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen1",
+          "by": {
+            "lines": "Line 1",
+            "two": "Number 1",
+            "big_two": "Big number",
+            "rows": "Row 1",
+            "icon": "Text",
+            "battery": "Charging"
+          }
+        }
       },
       {
         "id": "line2",
         "name": "Line 2",
-        "type": "text"
+        "type": "text",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "two",
+            "big_two",
+            "rows"
+          ]
+        },
+        "names": {
+          "param": "screen1",
+          "by": {
+            "two": "Number 2",
+            "big_two": "Small 1",
+            "rows": "Row 2"
+          }
+        }
       },
       {
         "id": "line3",
         "name": "Line 3",
-        "type": "text"
+        "type": "text",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "big_two",
+            "rows"
+          ]
+        },
+        "names": {
+          "param": "screen1",
+          "by": {
+            "big_two": "Small 2",
+            "rows": "Row 3"
+          }
+        }
       },
       {
         "id": "line4",
         "name": "Line 4",
-        "type": "text"
+        "type": "text",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines"
+          ]
+        }
       },
       {
         "id": "bar",
@@ -4104,7 +6104,383 @@
           0,
           100
         ],
-        "info": "Draws a bar along the bottom edge while connected."
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "number_bar",
+            "bar",
+            "gauge",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen1",
+          "by": {
+            "gauge": "Needle",
+            "battery": "Percent"
+          }
+        }
+      },
+      {
+        "id": "s2_1",
+        "name": "2 · Number",
+        "type": "text",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "two",
+            "big_two",
+            "rows",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen2",
+          "by": {
+            "lines": "2 · Line 1",
+            "two": "2 · Number 1",
+            "big_two": "2 · Big number",
+            "rows": "2 · Row 1",
+            "icon": "2 · Text",
+            "battery": "2 · Charging"
+          }
+        }
+      },
+      {
+        "id": "s2_2",
+        "name": "2 · Line 2",
+        "type": "text",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "two",
+            "big_two",
+            "rows"
+          ]
+        },
+        "names": {
+          "param": "screen2",
+          "by": {
+            "two": "2 · Number 2",
+            "big_two": "2 · Small 1",
+            "rows": "2 · Row 2"
+          }
+        }
+      },
+      {
+        "id": "s2_3",
+        "name": "2 · Line 3",
+        "type": "text",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "big_two",
+            "rows"
+          ]
+        },
+        "names": {
+          "param": "screen2",
+          "by": {
+            "big_two": "2 · Small 2",
+            "rows": "2 · Row 3"
+          }
+        }
+      },
+      {
+        "id": "s2_4",
+        "name": "2 · Line 4",
+        "type": "text",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines"
+          ]
+        }
+      },
+      {
+        "id": "s2_bar",
+        "name": "2 · Bar",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "number_bar",
+            "bar",
+            "gauge",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen2",
+          "by": {
+            "gauge": "2 · Needle",
+            "battery": "2 · Percent"
+          }
+        }
+      },
+      {
+        "id": "s3_1",
+        "name": "3 · Number",
+        "type": "text",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "two",
+            "big_two",
+            "rows",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen3",
+          "by": {
+            "lines": "3 · Line 1",
+            "two": "3 · Number 1",
+            "big_two": "3 · Big number",
+            "rows": "3 · Row 1",
+            "icon": "3 · Text",
+            "battery": "3 · Charging"
+          }
+        }
+      },
+      {
+        "id": "s3_2",
+        "name": "3 · Line 2",
+        "type": "text",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "two",
+            "big_two",
+            "rows"
+          ]
+        },
+        "names": {
+          "param": "screen3",
+          "by": {
+            "two": "3 · Number 2",
+            "big_two": "3 · Small 1",
+            "rows": "3 · Row 2"
+          }
+        }
+      },
+      {
+        "id": "s3_3",
+        "name": "3 · Line 3",
+        "type": "text",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "big_two",
+            "rows"
+          ]
+        },
+        "names": {
+          "param": "screen3",
+          "by": {
+            "big_two": "3 · Small 2",
+            "rows": "3 · Row 3"
+          }
+        }
+      },
+      {
+        "id": "s3_4",
+        "name": "3 · Line 4",
+        "type": "text",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines"
+          ]
+        }
+      },
+      {
+        "id": "s3_bar",
+        "name": "3 · Bar",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "number_bar",
+            "bar",
+            "gauge",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen3",
+          "by": {
+            "gauge": "3 · Needle",
+            "battery": "3 · Percent"
+          }
+        }
+      },
+      {
+        "id": "s4_1",
+        "name": "4 · Number",
+        "type": "text",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "two",
+            "big_two",
+            "rows",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen4",
+          "by": {
+            "lines": "4 · Line 1",
+            "two": "4 · Number 1",
+            "big_two": "4 · Big number",
+            "rows": "4 · Row 1",
+            "icon": "4 · Text",
+            "battery": "4 · Charging"
+          }
+        }
+      },
+      {
+        "id": "s4_2",
+        "name": "4 · Line 2",
+        "type": "text",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines",
+            "two",
+            "big_two",
+            "rows"
+          ]
+        },
+        "names": {
+          "param": "screen4",
+          "by": {
+            "two": "4 · Number 2",
+            "big_two": "4 · Small 1",
+            "rows": "4 · Row 2"
+          }
+        }
+      },
+      {
+        "id": "s4_3",
+        "name": "4 · Line 3",
+        "type": "text",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines",
+            "big_two",
+            "rows"
+          ]
+        },
+        "names": {
+          "param": "screen4",
+          "by": {
+            "big_two": "4 · Small 2",
+            "rows": "4 · Row 3"
+          }
+        }
+      },
+      {
+        "id": "s4_4",
+        "name": "4 · Line 4",
+        "type": "text",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines"
+          ]
+        }
+      },
+      {
+        "id": "s4_bar",
+        "name": "4 · Bar",
+        "type": "num",
+        "unit": "%",
+        "range": [
+          0,
+          100
+        ],
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "lines",
+            "number_bar",
+            "bar",
+            "gauge",
+            "battery"
+          ]
+        },
+        "names": {
+          "param": "screen4",
+          "by": {
+            "gauge": "4 · Needle",
+            "battery": "4 · Percent"
+          }
+        }
+      },
+      {
+        "id": "show",
+        "name": "Show screen",
+        "type": "num",
+        "range": [
+          1,
+          4
+        ],
+        "default": 1,
+        "info": "The screen shown, 1–4. A screen that is not used shows Screen 1.",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        }
       },
       {
         "id": "on",
@@ -4183,10 +6559,564 @@
         "expert": true
       },
       {
+        "id": "screen1",
+        "name": "Screen",
+        "type": "enum",
+        "info": "What the display shows. A second screen can be shown instead, chosen by Show screen.",
+        "options": [
+          {
+            "v": "lines",
+            "label": "Four lines"
+          },
+          {
+            "v": "big",
+            "label": "Big number"
+          },
+          {
+            "v": "number_bar",
+            "label": "Number + bar"
+          },
+          {
+            "v": "bar",
+            "label": "Bar"
+          },
+          {
+            "v": "two",
+            "label": "Two numbers"
+          },
+          {
+            "v": "big_two",
+            "label": "Big + two small"
+          },
+          {
+            "v": "rows",
+            "label": "Three rows"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "trend",
+            "label": "Trend"
+          },
+          {
+            "v": "icon",
+            "label": "Icon + text"
+          },
+          {
+            "v": "battery",
+            "label": "Battery"
+          }
+        ],
+        "default": "lines"
+      },
+      {
+        "id": "labels1",
+        "name": "Labels",
+        "type": "text",
+        "info": "Names shown with the values, separated by commas: Speed, Battery.",
+        "default": "",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "gauge",
+            "trend"
+          ]
+        }
+      },
+      {
+        "id": "icon1",
+        "name": "Icon",
+        "type": "enum",
+        "info": "The symbol beside the text.",
+        "options": [
+          {
+            "v": "battery",
+            "label": "Battery"
+          },
+          {
+            "v": "temperature",
+            "label": "Temperature"
+          },
+          {
+            "v": "warning",
+            "label": "Warning"
+          },
+          {
+            "v": "fan",
+            "label": "Fan"
+          },
+          {
+            "v": "light",
+            "label": "Light"
+          },
+          {
+            "v": "check",
+            "label": "Check"
+          },
+          {
+            "v": "lock",
+            "label": "Lock"
+          }
+        ],
+        "default": "warning",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "icon"
+          ]
+        }
+      },
+      {
+        "id": "screen2",
+        "name": "Screen 2",
+        "type": "enum",
+        "info": "Shown while Show screen is the screen's number.",
+        "options": [
+          {
+            "v": "none",
+            "label": "Not used"
+          },
+          {
+            "v": "lines",
+            "label": "Four lines"
+          },
+          {
+            "v": "big",
+            "label": "Big number"
+          },
+          {
+            "v": "number_bar",
+            "label": "Number + bar"
+          },
+          {
+            "v": "bar",
+            "label": "Bar"
+          },
+          {
+            "v": "two",
+            "label": "Two numbers"
+          },
+          {
+            "v": "big_two",
+            "label": "Big + two small"
+          },
+          {
+            "v": "rows",
+            "label": "Three rows"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "trend",
+            "label": "Trend"
+          },
+          {
+            "v": "icon",
+            "label": "Icon + text"
+          },
+          {
+            "v": "battery",
+            "label": "Battery"
+          }
+        ],
+        "default": "none",
+        "show_if": {
+          "param": "screen1",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        }
+      },
+      {
+        "id": "labels2",
+        "name": "Screen 2 labels",
+        "type": "text",
+        "info": "Names shown with the values, separated by commas: Speed, Battery.",
+        "default": "",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "gauge",
+            "trend"
+          ]
+        }
+      },
+      {
+        "id": "icon2",
+        "name": "Screen 2 icon",
+        "type": "enum",
+        "info": "The symbol beside the text.",
+        "options": [
+          {
+            "v": "battery",
+            "label": "Battery"
+          },
+          {
+            "v": "temperature",
+            "label": "Temperature"
+          },
+          {
+            "v": "warning",
+            "label": "Warning"
+          },
+          {
+            "v": "fan",
+            "label": "Fan"
+          },
+          {
+            "v": "light",
+            "label": "Light"
+          },
+          {
+            "v": "check",
+            "label": "Check"
+          },
+          {
+            "v": "lock",
+            "label": "Lock"
+          }
+        ],
+        "default": "warning",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "icon"
+          ]
+        }
+      },
+      {
+        "id": "screen3",
+        "name": "Screen 3",
+        "type": "enum",
+        "info": "Shown while Show screen is the screen's number.",
+        "options": [
+          {
+            "v": "none",
+            "label": "Not used"
+          },
+          {
+            "v": "lines",
+            "label": "Four lines"
+          },
+          {
+            "v": "big",
+            "label": "Big number"
+          },
+          {
+            "v": "number_bar",
+            "label": "Number + bar"
+          },
+          {
+            "v": "bar",
+            "label": "Bar"
+          },
+          {
+            "v": "two",
+            "label": "Two numbers"
+          },
+          {
+            "v": "big_two",
+            "label": "Big + two small"
+          },
+          {
+            "v": "rows",
+            "label": "Three rows"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "trend",
+            "label": "Trend"
+          },
+          {
+            "v": "icon",
+            "label": "Icon + text"
+          },
+          {
+            "v": "battery",
+            "label": "Battery"
+          }
+        ],
+        "default": "none",
+        "show_if": {
+          "param": "screen2",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        }
+      },
+      {
+        "id": "labels3",
+        "name": "Screen 3 labels",
+        "type": "text",
+        "info": "Names shown with the values, separated by commas: Speed, Battery.",
+        "default": "",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "gauge",
+            "trend"
+          ]
+        }
+      },
+      {
+        "id": "icon3",
+        "name": "Screen 3 icon",
+        "type": "enum",
+        "info": "The symbol beside the text.",
+        "options": [
+          {
+            "v": "battery",
+            "label": "Battery"
+          },
+          {
+            "v": "temperature",
+            "label": "Temperature"
+          },
+          {
+            "v": "warning",
+            "label": "Warning"
+          },
+          {
+            "v": "fan",
+            "label": "Fan"
+          },
+          {
+            "v": "light",
+            "label": "Light"
+          },
+          {
+            "v": "check",
+            "label": "Check"
+          },
+          {
+            "v": "lock",
+            "label": "Lock"
+          }
+        ],
+        "default": "warning",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "icon"
+          ]
+        }
+      },
+      {
+        "id": "screen4",
+        "name": "Screen 4",
+        "type": "enum",
+        "info": "Shown while Show screen is the screen's number.",
+        "options": [
+          {
+            "v": "none",
+            "label": "Not used"
+          },
+          {
+            "v": "lines",
+            "label": "Four lines"
+          },
+          {
+            "v": "big",
+            "label": "Big number"
+          },
+          {
+            "v": "number_bar",
+            "label": "Number + bar"
+          },
+          {
+            "v": "bar",
+            "label": "Bar"
+          },
+          {
+            "v": "two",
+            "label": "Two numbers"
+          },
+          {
+            "v": "big_two",
+            "label": "Big + two small"
+          },
+          {
+            "v": "rows",
+            "label": "Three rows"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "trend",
+            "label": "Trend"
+          },
+          {
+            "v": "icon",
+            "label": "Icon + text"
+          },
+          {
+            "v": "battery",
+            "label": "Battery"
+          }
+        ],
+        "default": "none",
+        "show_if": {
+          "param": "screen3",
+          "is": [
+            "lines",
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "gauge",
+            "trend",
+            "icon",
+            "battery"
+          ]
+        }
+      },
+      {
+        "id": "labels4",
+        "name": "Screen 4 labels",
+        "type": "text",
+        "info": "Names shown with the values, separated by commas: Speed, Battery.",
+        "default": "",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "big",
+            "number_bar",
+            "bar",
+            "two",
+            "big_two",
+            "rows",
+            "gauge",
+            "trend"
+          ]
+        }
+      },
+      {
+        "id": "icon4",
+        "name": "Screen 4 icon",
+        "type": "enum",
+        "info": "The symbol beside the text.",
+        "options": [
+          {
+            "v": "battery",
+            "label": "Battery"
+          },
+          {
+            "v": "temperature",
+            "label": "Temperature"
+          },
+          {
+            "v": "warning",
+            "label": "Warning"
+          },
+          {
+            "v": "fan",
+            "label": "Fan"
+          },
+          {
+            "v": "light",
+            "label": "Light"
+          },
+          {
+            "v": "check",
+            "label": "Check"
+          },
+          {
+            "v": "lock",
+            "label": "Lock"
+          }
+        ],
+        "default": "warning",
+        "show_if": {
+          "param": "screen4",
+          "is": [
+            "icon"
+          ]
+        }
+      },
+      {
+        "id": "decimals",
+        "name": "Decimals",
+        "type": "enum",
+        "info": "Numbers show the decimals of the output wired to them; this shows them with a fixed number.",
+        "options": [
+          {
+            "v": -1,
+            "label": "As wired"
+          },
+          {
+            "v": 0,
+            "label": "0"
+          },
+          {
+            "v": 1,
+            "label": "1"
+          },
+          {
+            "v": 2,
+            "label": "2"
+          },
+          {
+            "v": 3,
+            "label": "3"
+          }
+        ],
+        "default": -1,
+        "expert": true
+      },
+      {
         "id": "text_size",
         "name": "Text size",
         "type": "enum",
-        "info": "Large text shows fewer characters per line.",
+        "info": "Four lines: large text shows fewer characters per line.",
         "options": [
           {
             "v": 1,

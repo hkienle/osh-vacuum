@@ -41,9 +41,9 @@ export const NodeView = memo(function NodeView({ id, selected }: NodeProps<Modul
 
   const inputs = connectedInputs(links, id);
   const outputs = connectedOutputs(links, id);
-  const shownInputs = visiblePorts(descriptor.inputs, inputs, expert);
-  const shownOutputs = visiblePorts(descriptor.outputs, outputs, expert);
   const values = catalog.effectiveParams(node);
+  const shownInputs = visiblePorts(descriptor.inputs, inputs, expert, values);
+  const shownOutputs = visiblePorts(descriptor.outputs, outputs, expert, values);
   const inline = inlineParams(descriptor, inputs, values);
   // An input whose value is edited inline below needs no fallback text on its row.
   const inlined = new Set(inline.map((p) => p.id));

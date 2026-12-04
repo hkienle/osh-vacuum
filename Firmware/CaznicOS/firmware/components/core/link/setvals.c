@@ -12,6 +12,7 @@
 #include "graph/catalog.h"
 #include "graph/config.h"
 #include "graph/layers.h"
+#include "graph/menu.h"
 #include "graph/params.h"
 #include "graph/runtime.h"
 #include "link/cmds.h"
@@ -366,8 +367,8 @@ static err_t checkValues( proto_req_t * t_req, const cJSON * t_values ) {
   return err;
 }
 
-// Runs the layer's value of t_key (or the document's value when the layer has none).
-static void applyKey( const char * t_key ) {
+// Runs t_value for parameter t_key ("<node>.<param>"); NULL runs the document's value.
+static void applyKeyValue( const char * t_key, const cJSON * t_value ) {
 
   char       node[kIdMax + 1];
   char       param[33];
@@ -376,9 +377,12 @@ static void applyKey( const char * t_key ) {
   problemsInit( &problems, items, 2 );
   if ( t_key && splitKey( t_key, node, sizeof node, param, sizeof param ) ) {
 
-    runtimeParamValue( node, param, cJSON_GetObjectItemCaseSensitive( layersValues(), t_key ), &problems );
+    runtimeParamValue( node, param, t_value, &problems );
   }
 }
+
+// Runs the layer's value of t_key (or the document's value when the layer has none).
+static void applyKey( const char * t_key ) { applyKeyValue( t_key, cJSON_GetObjectItemCaseSensitive( layersValues(), t_key ) ); }
 
 static err_t stored( proto_req_t * t_req, err_t t_err ) {
 
@@ -454,6 +458,67 @@ static err_t cmdValuesReset( proto_req_t * t_req ) {
   cJSON_ArrayForEach( item, removed ) { applyKey( item->valuestring ); }
   cJSON_Delete( removed );
   return stored( t_req, writeValues( m_owner, layersValues() ) );
+}
+
+// ---------------------------------------------------------------- device menu
+
+// One value the device menu confirmed: kept as a set value of the running configuration, as values.set does. With no
+// stored configuration running it changes the parameter until the next start.
+static void menuValue( const menu_set_t * t_set ) {
+
+  cJSON * value = MENU_SET_STR == t_set->kind  ? cJSON_CreateString( t_set->str )
+                  : MENU_SET_BOOL == t_set->kind ? cJSON_CreateBool( t_set->num != 0 )
+                                                 : cJSON_CreateNumber( t_set->num );
+  char                 why[kWhyMax];
+  int                  node;
+  runtimeLock();
+  const graph_t *      g  = runtimeGraph();
+  const param_desc_t * d  = value ? settableIn( g ? g->cfg : NULL, t_set->key, &node, why, sizeof why ) : NULL;
+  bool                 ok = d && fits( d, value, why, sizeof why );
+  runtimeUnlock();
+  if ( !ok ) {
+
+    logWrite( HAL_LOG_WARN, "menu: %s %s", t_set->key, value ? why : "out of memory" );
+    cJSON_Delete( value );
+    return;
+  }
+  if ( !m_owner[0] ) {
+
+    applyKeyValue( t_set->key, value );
+    cJSON_Delete( value );
+    return;
+  }
+  cJSON * next = cJSON_Duplicate( layersValues(), true );
+  if ( !next ) {
+
+    cJSON_Delete( value );
+    return;
+  }
+  cJSON_DeleteItemFromObjectCaseSensitive( next, t_set->key );
+  cJSON_AddItemToObject( next, t_set->key, value );
+  layersSetValues( next );
+  applyKey( t_set->key );
+  if ( ERR_OK != writeValues( m_owner, layersValues() ) ) {
+
+    logWrite( HAL_LOG_WARN, "menu: %s applies now but could not be stored", t_set->key );
+  }
+  postValues( "values" );
+}
+
+void setvalsStep( void ) {
+
+  menu_set_t set;
+  for ( ;; ) {
+
+    runtimeLock();
+    bool have = menuTakeSet( &set );
+    runtimeUnlock();
+    if ( !have ) {
+
+      return;
+    }
+    menuValue( &set );
+  }
 }
 
 static err_t cmdHwGet( proto_req_t * t_req ) {

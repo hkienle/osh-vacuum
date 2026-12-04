@@ -52,6 +52,9 @@
   /* Pixel display mirror: an unlit matrix, the same in both themes */
   --matrix-bg: #111111;
   --matrix-off: rgb(255 255 255 / 0.08);
+  /* Monochrome display mirror (OLED): lit pixels on black, the same in both themes */
+  --screen-bg: #0b0b0b;
+  --screen-lit: #dff0ff;
 
   /* Floating layers only */
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.12);

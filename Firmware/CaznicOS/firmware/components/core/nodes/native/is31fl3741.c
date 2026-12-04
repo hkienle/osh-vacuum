@@ -1,6 +1,7 @@
 // is31fl3741.c – RGB LED matrix 13 × 9 (Adafruit 5201 with the Lumissil IS31FL3741), PLAN §5 "native drivers": shows
-// a level as a bar, a color, or text on 117 RGB pixels. Text that fits stands still (numbers such as "23.5" or
-// "40 %" use a compact 3 × 5 font), longer text scrolls.
+// a level as a bar, a color, text, a number or an icon on 117 RGB pixels. Text that fits stands still (numbers such
+// as "23.5" or "40 %" use a compact 3 × 5 font), longer text scrolls. Number shows up to three digits 7 pixels tall;
+// Icon one of the screens' symbols (services/screens.h) drawn for 9 × 9 pixels, the battery filled to the level.
 //
 // Chip (datasheet IS31FL3741A rev. D): 351 LEDs in 9 scan rows (SW1–SW9) × 39 current sinks (CS1–CS39). Registers
 // are paged behind the command register 0xFD, which takes one write after 0xFE was written 0xC5. Page 0 / 1: PWM
@@ -21,6 +22,7 @@
 // colours first. At 3.3 V the green and blue LEDs get less than I_OUT (little headroom), so real currents are lower.
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "graph/runtime.h"
@@ -29,7 +31,8 @@
 #include "services/i2cbus.h"
 
 enum { IN_LEVEL, IN_COLOR, IN_TEXT, IN_ON };
-enum { MODE_BAR, MODE_TEXT, MODE_FILL };
+enum { MODE_BAR, MODE_TEXT, MODE_FILL, MODE_NUMBER, MODE_ICON };
+enum { ICON_BATTERY = 0 };
 
 enum {
   kW          = 13,
@@ -63,7 +66,7 @@ static const uint8_t kRowMap[kH]  = { 8, 5, 4, 3, 2, 1, 0, 7, 6 };
 static const char kDescriptor[] = CZ_JSON( {
   "name": "RGB matrix 13×9",
   "category": "device",
-  "summary": "Shows a level, a color or text on the 13 × 9 RGB LED matrix.",
+  "summary": "Shows a level, a color, text, a number or an icon on the 13 × 9 RGB LED matrix.",
   "info": "Short text and numbers such as 23.5 or 40 % stand still, longer text scrolls. Crowded, bright pictures are dimmed automatically so the Qwiic supply is not overloaded.",
   "driver": {
     "id": "is31fl3741", "version": "1.0.0", "kind": "light", "vendor": "Lumissil",
@@ -74,7 +77,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "dashboard": { "widget": "display" },
   "inputs": [
     { "id": "level", "name": "Level", "type": "num", "unit": "%", "range": [ 0, 100 ], "default": 100,
-      "info": "Bar: how far the bar reaches. Color: how bright the color is." },
+      "info": "Bar: how far the bar reaches. Color: how bright the color is. Battery icon: how full it is." },
     { "id": "color", "name": "Color", "type": "color", "param": "color" },
     { "id": "text", "name": "Text", "type": "text", "param": "text" },
     { "id": "on", "name": "On", "type": "bool", "default": true }
@@ -82,9 +85,15 @@ static const char kDescriptor[] = CZ_JSON( {
   "params": [
     { "id": "mode", "name": "Show", "type": "enum", "default": "bar",
       "options": [ { "v": "bar", "label": "Level as bar" }, { "v": "text", "label": "Text" },
-                   { "v": "fill", "label": "Color" } ] },
+                   { "v": "fill", "label": "Color" }, { "v": "number", "label": "Number" },
+                   { "v": "icon", "label": "Icon" } ],
+      "info": "Number: the number at the start of Text, rounded, up to three digits." },
     { "id": "color", "name": "Color", "type": "color", "default": "#FF5A00" },
-    { "id": "text", "name": "Text", "type": "text", "default": "Hi", "show_if": { "param": "mode", "is": "text" } },
+    { "id": "text", "name": "Text", "type": "text", "default": "Hi", "show_if": { "param": "mode", "is": [ "text", "number" ] } },
+    { "id": "icon", "name": "Icon", "type": "enum", "default": "warning", "show_if": { "param": "mode", "is": "icon" },
+      "options": [ { "v": "battery", "label": "Battery" }, { "v": "temperature", "label": "Temperature" },
+                   { "v": "warning", "label": "Warning" }, { "v": "fan", "label": "Fan" }, { "v": "light", "label": "Light" },
+                   { "v": "check", "label": "Check" }, { "v": "lock", "label": "Lock" } ] },
     { "id": "speed", "name": "Scroll speed", "type": "enum", "default": "normal",
       "options": [ { "v": "slow", "label": "Slow" }, { "v": "normal", "label": "Normal" },
                    { "v": "fast", "label": "Fast" } ],
@@ -108,7 +117,8 @@ static const char kDescriptor[] = CZ_JSON( {
   "resources": [ "i2c:{mux_ch}:{addr}" ]
 } );
 
-static const char * const kModes[]  = { "bar", "text", "fill", NULL };
+static const char * const kModes[]  = { "bar", "text", "fill", "number", "icon", NULL };
+static const char * const kIcons[]  = { "battery", "temperature", "warning", "fan", "light", "check", "lock", NULL };
 static const char * const kSpeeds[] = { "slow", "normal", "fast", NULL };
 static const uint8_t      kSpeedPx[] = { 4, 8, 16 };  // scroll speed in pixels per second
 
@@ -120,6 +130,9 @@ typedef struct {
   uint32_t background;
   float    level;       // 0–100
   int16_t  textX;       // text: column of the first glyph (scrolling moves it left)
+  int16_t  number;      // number: the value shown (-99…999)
+  bool     hasNumber;   // number: the text starts with a number (else "--")
+  uint8_t  icon;        // icon: index into kIcons
   uint8_t  mode;
   uint8_t  brightness;  // %
   bool     lit;         // inputs valid and `on`: otherwise the matrix is dark
@@ -234,6 +247,23 @@ static void captureScene( node_ctx_t * t_n, matrix_t * t_s, scene_t * t_out ) {
     layoutText( t_out, tickMs( t_n ) - t_s->scrollFrom, kSpeedPx[speed] );
     return;
   }
+  if ( MODE_NUMBER == t_out->mode ) {
+
+    t_out->lit         = on && inValid( t_n, IN_TEXT );
+    const char * text  = t_out->lit ? inText( t_n, IN_TEXT ) : "";
+    char *       end   = NULL;
+    double       v     = strtod( text, &end );
+    t_out->hasNumber   = end != text && isfinite( v );
+    t_out->number      = t_out->hasNumber ? (int16_t)lround( v < -99 ? -99 : v > 999 ? 999 : v ) : 0;
+    return;
+  }
+  if ( MODE_ICON == t_out->mode ) {
+
+    t_out->lit   = on;
+    t_out->icon  = (uint8_t)nodeEnumIndex( t_n, "icon", kIcons, 2 );
+    t_out->level = inValid( t_n, IN_LEVEL ) ? nodeClamp( inNum( t_n, IN_LEVEL ), 0, 100 ) : 100;
+    return;
+  }
   t_out->lit   = on && inValid( t_n, IN_LEVEL );
   t_out->level = t_out->lit ? nodeClamp( inNum( t_n, IN_LEVEL ), 0, 100 ) : 0;
 }
@@ -341,6 +371,69 @@ static void renderText( frame_t * t_f, const scene_t * t_sc ) {
   }
 }
 
+// Digits 3 × 7 (column bitmaps, LSB = top row) for Number, and the minus sign.
+static const uint8_t kTall[11][3] = {
+  { 0x7F, 0x41, 0x7F }, { 0x42, 0x7F, 0x40 }, { 0x79, 0x49, 0x4F }, { 0x49, 0x49, 0x7F }, { 0x0F, 0x08, 0x7F },
+  { 0x4F, 0x49, 0x79 }, { 0x7F, 0x49, 0x79 }, { 0x01, 0x01, 0x7F }, { 0x7F, 0x49, 0x7F }, { 0x4F, 0x49, 0x7F },
+  { 0x08, 0x08, 0x08 },
+};
+
+static void renderNumber( frame_t * t_f, const scene_t * t_sc ) {
+
+  fillAll( t_f, t_sc->background, 1.0f );
+  char text[8];
+  snprintf( text, sizeof text, t_sc->hasNumber ? "%d" : "--", t_sc->hasNumber ? t_sc->number : 0 );
+  int n = (int)strlen( text );
+  int x = ( kW - ( 4 * n - 1 ) ) / 2;
+  for ( int k = 0; k < n; ++k, x += 4 ) {
+
+    const uint8_t * cols = kTall['-' == text[k] ? 10 : text[k] - '0'];
+    for ( int col = 0; col < 3; ++col ) {
+
+      drawColumn( t_f, x + col, 1, cols[col], 7, t_sc->color );  // rows 1–7
+    }
+  }
+}
+
+// The screens' symbols for 9 × 9 pixels (row bitmaps, bit 8 = left column), in the order of kIcons.
+static const uint16_t kIcon9[7][9] = {
+  { 0x000, 0x000, 0x1FE, 0x103, 0x103, 0x103, 0x1FE, 0x000, 0x000 },  // battery (filled to the level)
+  { 0x010, 0x028, 0x028, 0x028, 0x038, 0x07C, 0x07C, 0x07C, 0x038 },  // temperature
+  { 0x010, 0x028, 0x028, 0x054, 0x054, 0x092, 0x082, 0x111, 0x1FF },  // warning
+  { 0x0C0, 0x0E2, 0x066, 0x038, 0x028, 0x038, 0x0CC, 0x08E, 0x006 },  // fan
+  { 0x038, 0x044, 0x082, 0x082, 0x082, 0x044, 0x038, 0x038, 0x010 },  // light
+  { 0x000, 0x001, 0x003, 0x006, 0x10C, 0x198, 0x0F0, 0x060, 0x000 },  // check
+  { 0x038, 0x044, 0x044, 0x044, 0x1FF, 0x1FF, 0x1EF, 0x1FF, 0x1FF },  // lock
+};
+
+static void renderIcon( frame_t * t_f, const scene_t * t_sc ) {
+
+  fillAll( t_f, t_sc->background, 1.0f );
+  const int x0 = ( kW - 9 ) / 2;
+  for ( int y = 0; y < 9; ++y ) {
+
+    for ( int x = 0; x < 9; ++x ) {
+
+      if ( kIcon9[t_sc->icon][y] & ( 0x100u >> x ) ) {
+
+        paint( t_f, x0 + x, y, t_sc->color, 1.0f );
+      }
+    }
+  }
+  if ( ICON_BATTERY == t_sc->icon ) {  // the inside, columns 1–6 of rows 3–5, filled from the left
+
+    float lit = t_sc->level / 100.0f * 6.0f;
+    for ( int x = 0; x < 6; ++x ) {
+
+      float part = nodeClamp( lit - (float)x, 0, 1 );
+      for ( int y = 3; part > 0 && y <= 5; ++y ) {
+
+        paint( t_f, x0 + 1 + x, y, t_sc->color, part );
+      }
+    }
+  }
+}
+
 static void flip180( frame_t * t_f ) {
 
   for ( int k = 0; k < kW * kH / 2; ++k ) {
@@ -367,6 +460,8 @@ static void render( frame_t * t_f, const scene_t * t_sc ) {
 
     case MODE_TEXT: renderText( t_f, t_sc ); break;
     case MODE_FILL: fillAll( t_f, t_sc->color, t_sc->level / 100.0f ); break;
+    case MODE_NUMBER: renderNumber( t_f, t_sc ); break;
+    case MODE_ICON: renderIcon( t_f, t_sc ); break;
     default: renderBar( t_f, t_sc ); break;
   }
   if ( t_sc->flip ) {

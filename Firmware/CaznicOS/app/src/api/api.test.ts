@@ -75,6 +75,15 @@ describe('App API without a device', () => {
     await expect(run('settings.set', { values: { 'motor.max_speed': 170 } })).rejects.toMatchObject({ code: 'bad_args' });
   });
 
+  it('turns the device menu off and on again', async () => {
+    await run('graph.set_menu', { on: false });
+    expect(getState().graph.doc.menu).toBe(false);
+    await run('graph.set_menu', { on: true });
+    expect('menu' in getState().graph.doc).toBe(false);  // the default: on, on the first display
+    await expect(run('graph.set_menu', { on: true, display: 'motor' })).rejects.toMatchObject({ code: 'bad_args' });
+    await expect(run('graph.set_menu', { on: true, display: 'ghost' })).rejects.toMatchObject({ code: 'not_found' });
+  });
+
   it('refuses device commands while disconnected', async () => {
     await expect(run('device.status', {})).rejects.toMatchObject({ code: 'disconnected' });
   });

@@ -313,6 +313,21 @@ static void test_config_format_rules( void ) {
   TEST_ASSERT_TRUE( formatProblem( "{'caznic':1,'id':'t','name':'T','i2c':{'speed':5},'nodes':[],'links':[]}", "format" ) );
   TEST_ASSERT_TRUE( formatProblem( "{'caznic':1,'id':'t','name':'T','nodes':[],'links':[],'settings':[{'node':'a'}]}",
                                    "format" ) );
+  TEST_ASSERT_TRUE( formatProblem( "{'caznic':1,'id':'t','name':'T','nodes':[],'links':[],'menu':'oled'}", "format" ) );
+  TEST_ASSERT_TRUE( formatProblem( "{'caznic':1,'id':'t','name':'T','nodes':[],'links':[],'menu':{'display':3}}", "format" ) );
+  TEST_ASSERT_FALSE( formatProblem( "{'caznic':1,'id':'t','name':'T','nodes':[],'links':[],'menu':true}", "format" ) );
+  // The device menu: on with the first display unless the document says otherwise.
+  config_t * cfg = parseText( "{'caznic':1,'id':'t','name':'T','nodes':[],'links':[]}", &list );
+  TEST_ASSERT_TRUE( cfg->menuOn );
+  TEST_ASSERT_NULL( cfg->menuDisplay );
+  configFree( cfg );
+  cfg = parseText( "{'caznic':1,'id':'t','name':'T','nodes':[],'links':[],'menu':false}", &list );
+  TEST_ASSERT_FALSE( cfg->menuOn );
+  configFree( cfg );
+  cfg = parseText( "{'caznic':1,'id':'t','name':'T','nodes':[],'links':[],'menu':{'display':'oled'}}", &list );
+  TEST_ASSERT_TRUE( cfg->menuOn );
+  TEST_ASSERT_EQUAL_STRING( "oled", cfg->menuDisplay );
+  configFree( cfg );
 }
 
 static void test_config_model( void ) {
