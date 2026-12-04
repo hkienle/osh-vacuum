@@ -1,7 +1,7 @@
 # AI access (MCP)
 
 The CaznicOS desktop app runs a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI client
-(Claude Code, Claude Desktop, Cursor, VS Code, Codex, OpenCode, …) can do everything the app can do: connect a
+(Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, VS Code, LM Studio, …) can do everything the app can do: connect a
 device, read live values, edit the node graph, write and test I2C drivers, flash firmware. Every call goes through
 the same App API commands as a click, appears in the app's activity feed, and the STOP button always wins.
 
@@ -14,23 +14,47 @@ http://127.0.0.1:47821/mcp
 ```
 
 Streamable HTTP, local only. If 47821 is taken, the app uses the next free port (up to 47840) and shows the actual
-address on the Connect screen under **AI access**, with Copy and Install buttons per client.
+address on the Connect screen and in Settings › App under **AI access**, with a row per client.
 
 ## Client setup
 
-| Client | Setup | One click |
-|---|---|---|
-| Claude Code | `claude mcp add --transport http caznicos http://127.0.0.1:47821/mcp` | Copy |
-| Claude Desktop | Adds `{"command": "<CaznicOS binary>", "args": ["mcp-stdio"]}` as `caznicos` to `claude_desktop_config.json` (a backup is kept); restart Claude Desktop | Install |
-| Cursor | Deep link `cursor://anysphere.cursor-deeplink/mcp/install?name=caznicos&config=<base64 of {"url": …}>` | Install |
-| VS Code | `code --add-mcp '{"name":"caznicos","type":"http","url":"http://127.0.0.1:47821/mcp"}'` | Copy |
-| Codex | `codex mcp add caznicos --url http://127.0.0.1:47821/mcp` | Copy |
-| OpenCode | `opencode mcp add caznicos --url http://127.0.0.1:47821/mcp` | Copy |
+Every client gets the same entry, named `caznicos`: this app's binary with the argument `mcp-stdio`, a small
+stdio ↔ HTTP proxy built into the app. It finds the running app's server on whatever port it got and starts the app
+when it is closed. So no address, port or secret goes into any client's settings or any link. A debug build registers
+as `caznicos-dev`, so it never replaces the installed app's entry.
 
-Claude Desktop only launches local commands, and its custom connectors are reached from Anthropic's servers, which
-cannot see `127.0.0.1`. That is why it gets `caznicos mcp-stdio`: a small stdio ↔ HTTP proxy built into the app
-binary, which starts the app when it is not running. The snippets live in one table,
-`shells/desktop/src-tauri/src/mcp/install.rs`, with the date they were last checked against each client's docs.
+**Connect** uses each client's own official way to add a server:
+
+| Client | Connect | Checked |
+|---|---|---|
+| Claude Desktop | Writes a Claude extension (`CaznicOS.mcpb`, manifest 0.3, server type `binary` starting the app's binary) and opens it with Claude, which shows its own install dialog. Its version is above any installed one of the same name, or Claude would only show the installed one. | Same shape as a working installed extension, 2026-12-04 |
+| Claude Code | `claude mcp remove --scope user caznicos` (only for an entry it has), then `claude mcp add --scope user caznicos -- <app> mcp-stdio` | Run against Claude Code 2.1.334 in an isolated home, 2026-12-04 |
+| Codex | `codex mcp remove caznicos`, then `codex mcp add caznicos -- <app> mcp-stdio` | Run against the Codex inside ChatGPT, isolated, 2026-12-04 |
+| Gemini CLI | `gemini mcp remove --scope user caznicos`, then `gemini mcp add --scope user caznicos <app> mcp-stdio` | From its documentation (not installed here) |
+| Cursor | `cursor://anysphere.cursor-deeplink/mcp/install?name=caznicos&config=<base64 of {"command","args"}>` | Cursor's install links |
+| VS Code | `vscode:mcp/install?<{"name","type":"stdio","command","args"}>` | VS Code's install links |
+| LM Studio | `lmstudio://add_mcp?name=caznicos&config=<base64 of {"command","args"}>` | lmstudio.ai/docs/app/mcp/deeplink |
+
+Goose (its install links only start npx, uvx, jbang, goosed or docker), Windsurf and OpenCode have no way to add a
+local program from outside; their rows offer the config snippet to copy. Every row also has Copy: for the
+command-line clients the same command Connect runs, to paste into a terminal when the app cannot find the tool.
+
+The app looks for the command-line tools the way a terminal would (the login shell's PATH), then in the usual install
+folders (`~/.local/bin`, nvm, fnm, Homebrew …), then in the copies inside apps: Codex inside ChatGPT, Claude Code
+inside Claude Desktop.
+
+Each row says what the client already has under the name, read from its own settings file: **Connected** (this app),
+**Needs update** (another copy of CaznicOS, for example after the app moved, or the HTTP address an earlier version
+wrote) or **Name in use** (something else). Connect replaces a command-line client's entry of another program only
+after asking. The app refuses to connect while it runs from the disk image or a quarantine copy (App Translocation):
+every client would start a binary that goes away.
+
+Earlier versions wrote `caznicos` straight into Claude Desktop's `claude_desktop_config.json`. Once Claude has the
+extension, the app removes that entry (only if it starts CaznicOS) and keeps a backup next to the file.
+
+The routes live in `shells/desktop/src-tauri/src/mcp/`: `install.rs` (rows, links, commands, with the date they were
+last checked), `claude.rs` (the extension), `cli.rs` (finding and running the tools), `entries.rs` (what each client
+has).
 
 ## Tools
 

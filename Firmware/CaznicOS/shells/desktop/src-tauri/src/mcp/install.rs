@@ -1,27 +1,95 @@
-//! Setup for known MCP clients (PLAN §8.5): a snippet to copy, and a one-click install where the client offers one.
+//! Connecting MCP clients to CaznicOS (PLAN §8.5): one row per known client with a snippet to copy and, where the
+//! client has an official way to add a server, a Connect button.
 //!
-//! Each entry notes when and where it was checked, so it is easy to keep current. Last review: `VERIFIED_ON`.
-//! - Claude Code: `claude mcp add --transport http` (code.claude.com/docs/en/mcp).
-//! - Claude Desktop: its config file takes local commands only, so it gets our stdio proxy (`mcp-stdio`).
-//!   Custom connectors are reached from Anthropic's servers and cannot see 127.0.0.1 (claude.com/docs/connectors).
-//! - Cursor: install deep link with a base64 config (Cursor install-link docs, checked while planning; the docs page
-//!   could not be reached on `VERIFIED_ON`).
-//! - VS Code: `code --add-mcp` (code.visualstudio.com/docs/agents/reference/mcp-configuration). The
-//!   `vscode:mcp/install` link is not documented, so there is no Install button.
-//! - Codex: `codex mcp add <name> --url` (learn.chatgpt.com/docs/extend/mcp).
-//! - OpenCode: `opencode mcp add <name> --url` (opencode.ai/docs/mcp-servers).
+//! Every client gets the same stdio entry: this app's binary with `mcp-stdio` (`stdio.rs`), which finds the running
+//! app's server on whatever port it got and starts the app when it is closed. No address and no secret goes into a
+//! link or a command. Each route says where it was checked; last review `VERIFIED_ON`.
+//! - Claude Desktop: a Claude extension (`.mcpb`, manifest 0.3, server type `binary`) that Claude opens with its own
+//!   install dialog (`claude.rs`).
+//! - Claude Code, Codex, Gemini CLI: their own `mcp remove` and `mcp add` (`cli.rs`; code.claude.com/docs/en/mcp,
+//!   developers.openai.com/codex/mcp, geminicli.com/docs/tools/mcp-server).
+//! - Cursor: `cursor://anysphere.cursor-deeplink/mcp/install?name=…&config=<base64 JSON>` (Cursor's install links).
+//! - VS Code: `vscode:mcp/install?<JSON>` (VS Code's MCP docs, "install links").
+//! - LM Studio: `lmstudio://add_mcp?name=…&config=<base64 JSON>` (lmstudio.ai/docs/app/mcp/deeplink).
+//! - Goose: its install links only start npx, uvx, jbang, goosed or docker (block.github.io/goose, "Using
+//!   Extensions"), so it gets a config snippet, as Windsurf and OpenCode, which have no install link.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::STDIO_COMMAND;
+use super::entries::State;
 
-pub const VERIFIED_ON: &str = "2026-12-03";
+pub const VERIFIED_ON: &str = "2026-12-04";
+/// The entry's name in every client, and the extension's name in Claude.
 pub const SERVER_NAME: &str = "caznicos";
+
+/// What every client starts: this app's binary as the stdio proxy, under one entry name.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Launch {
+    /// `caznicos`, or `caznicos-dev` for a debug build, so a build from the source tree never replaces the app's
+    /// entry (a client keeps one entry per name).
+    pub name: String,
+    pub exe: PathBuf,
+}
+
+impl Launch {
+    pub fn current() -> Result<Self, String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        Ok(Self { name: entry_name(cfg!(debug_assertions)).into(), exe })
+    }
+
+    pub fn command(&self) -> String {
+        self.exe.to_string_lossy().into_owned()
+    }
+
+    pub fn args(&self) -> Vec<String> {
+        vec![STDIO_COMMAND.into()]
+    }
+
+    /// The entry as most clients write it (`mcpServers` in Cursor, Claude Desktop, LM Studio, Windsurf).
+    pub fn entry(&self) -> Value {
+        json!({ "command": self.command(), "args": self.args() })
+    }
+
+    pub fn is_dev(&self) -> bool {
+        self.name != SERVER_NAME
+    }
+}
+
+pub fn entry_name(dev: bool) -> &'static str {
+    if dev { "caznicos-dev" } else { SERVER_NAME }
+}
+
+/// Every client starts the app by its path, so it must not run from a place that goes away: a disk image (read-only)
+/// or macOS's quarantine copy (App Translocation).
+pub fn check_installed(exe: &Path) -> Result<(), String> {
+    if exe.to_string_lossy().contains("/AppTranslocation/") || on_read_only_volume(exe) {
+        return Err("CaznicOS runs from a temporary place (the disk image or a quarantine copy). Move it to \
+                    Applications, open it from there and connect again."
+            .into());
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn on_read_only_volume(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return false };
+    // SAFETY: statvfs only writes into the zeroed struct we pass; the path is a valid C string.
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    let found = unsafe { libc::statvfs(path.as_ptr(), &mut stat) } == 0;
+    found && stat.f_flag & libc::ST_RDONLY != 0
+}
+
+#[cfg(not(unix))]
+fn on_read_only_volume(_path: &Path) -> bool {
+    false
+}
 
 /// One row of the AI access panel (`McpClientSetup` in app/src/platform.ts).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -29,116 +97,226 @@ pub struct ClientSetup {
     pub id: &'static str,
     pub name: &'static str,
     pub snippet: String,
+    /// How Connect works: "extension" (Claude's install dialog), "link" (the client asks) or "cli" (its own command).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub install: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// What the client already has under our entry name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<State>,
 }
 
-/// What Install does for a client.
+/// What Connect does for a client.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Install {
-    /// Opens a deep link; the client asks the user to confirm.
-    OpenLink(String),
-    /// Adds the stdio proxy to Claude Desktop's config file after the user confirmed.
-    ClaudeDesktopConfig,
+    /// Opens an install link; the client asks the user to confirm.
+    Link(String),
+    /// Writes a Claude extension and opens it with Claude, which shows its install dialog.
+    ClaudeExtension,
+    /// Runs the client's own command-line tool (`tool`): `mcp remove` for an entry it has, then `mcp add`.
+    Cli { tool: &'static str },
 }
 
-/// The rows for every known client. `url` is the server address, `exe` this app's binary.
-pub fn clients(url: &str, exe: &str) -> Vec<ClientSetup> {
-    vec![
-        ClientSetup {
-            id: "claude-code",
-            name: "Claude Code",
-            snippet: format!("claude mcp add --transport http {SERVER_NAME} {url}"),
-            install: None,
-            note: Some("Run in a terminal. Add --scope project to share it through the project's .mcp.json.".into()),
-        },
-        ClientSetup {
-            id: "claude-desktop",
-            name: "Claude Desktop",
-            snippet: pretty(&json!({ "mcpServers": { SERVER_NAME: claude_desktop_entry(exe) } })),
-            install: Some("config"),
-            note: Some(
-                "Adds CaznicOS to Claude Desktop's settings (a backup is kept). Restart Claude Desktop afterwards."
-                    .into(),
-            ),
-        },
-        ClientSetup {
-            id: "cursor",
-            name: "Cursor",
-            snippet: pretty(&json!({ "mcpServers": { SERVER_NAME: { "url": url } } })),
-            install: Some("deeplink"),
-            note: Some("Opens Cursor, which asks you to add the server.".into()),
-        },
-        ClientSetup {
-            id: "vscode",
-            name: "VS Code",
-            snippet: format!("code --add-mcp '{}'", json!({ "name": SERVER_NAME, "type": "http", "url": url })),
-            install: None,
-            note: Some("Run in a terminal, or add the server to the workspace's .mcp.json.".into()),
-        },
-        ClientSetup {
-            id: "codex",
-            name: "Codex",
-            snippet: format!("codex mcp add {SERVER_NAME} --url {url}"),
-            install: None,
-            note: Some(format!(
-                "Run in a terminal, or add [mcp_servers.{SERVER_NAME}] with url = \"{url}\" to ~/.codex/config.toml."
-            )),
-        },
-        ClientSetup {
-            id: "opencode",
-            name: "OpenCode",
-            snippet: format!("opencode mcp add {SERVER_NAME} --url {url}"),
-            install: None,
-            note: Some("Run in a terminal, or add it to opencode.json under mcp.servers with type \"remote\".".into()),
-        },
-    ]
-}
-
-/// What Install does for `client`, or None when it only offers a snippet.
-pub fn install_for(client: &str, url: &str) -> Option<Install> {
+/// The client's name for messages.
+pub fn label(client: &str) -> &'static str {
     match client {
-        "cursor" => Some(Install::OpenLink(cursor_link(url))),
-        "claude-desktop" => Some(Install::ClaudeDesktopConfig),
+        "claude-desktop" => "Claude",
+        "claude-code" => "Claude Code",
+        "codex" => "Codex",
+        "gemini" => "Gemini CLI",
+        "cursor" => "Cursor",
+        "vscode" => "VS Code",
+        "lmstudio" => "LM Studio",
+        "goose" => "Goose",
+        "windsurf" => "Windsurf",
+        "opencode" => "OpenCode",
+        _ => "the client",
+    }
+}
+
+/// The rows for every known client, with what each already has (`state`, from `entries::state`).
+pub fn clients(launch: &Launch, state: impl Fn(&str) -> Option<State>) -> Vec<ClientSetup> {
+    let row = |id: &'static str, snippet: String, install: Option<&'static str>, note: String| ClientSetup {
+        id,
+        name: label(id),
+        snippet,
+        install,
+        note: Some(note),
+        state: state(id),
+    };
+    let cli = |id: &'static str| {
+        let tool = tool(id).unwrap_or_default();
+        let mut lines = Vec::new();
+        if state(id).is_some() {
+            lines.push(shell_line(tool, &remove_args(id, &launch.name)));
+        }
+        lines.push(shell_line(tool, &add_args(id, launch)));
+        lines.join("\n")
+    };
+    let mut rows = Vec::new();
+    if cfg!(any(target_os = "macos", target_os = "windows")) {
+        rows.push(row(
+            "claude-desktop",
+            pretty(&json!({ "mcpServers": { launch.name.clone(): launch.entry() } })),
+            Some("extension"),
+            "Opens Claude, which asks you to install the CaznicOS extension.".into(),
+        ));
+    }
+    rows.extend([
+        row(
+            "claude-code",
+            cli("claude-code"),
+            Some("cli"),
+            "Adds CaznicOS for every project with Claude Code's own command.".into(),
+        ),
+        row("codex", cli("codex"), Some("cli"), "Adds CaznicOS with Codex's own command.".into()),
+        row("gemini", cli("gemini"), Some("cli"), "Adds CaznicOS for every project with Gemini CLI's own command.".into()),
+        row("cursor", pretty(&json!({ "mcpServers": { launch.name.clone(): launch.entry() } })), Some("link"), "Opens Cursor, which asks you to add CaznicOS.".into()),
+        row(
+            "vscode",
+            shell_line("code", &["--add-mcp".into(), vscode_entry(launch).to_string()]),
+            Some("link"),
+            "Opens VS Code, which asks you to install CaznicOS.".into(),
+        ),
+        row("lmstudio", pretty(&json!({ "mcpServers": { launch.name.clone(): launch.entry() } })), Some("link"), "Opens LM Studio, which asks you to add CaznicOS.".into()),
+        row(
+            "goose",
+            goose_yaml(launch),
+            None,
+            "Add under extensions: in ~/.config/goose/config.yaml (Goose's install links only start npx, uvx or docker)."
+                .into(),
+        ),
+        row(
+            "windsurf",
+            pretty(&json!({ "mcpServers": { launch.name.clone(): launch.entry() } })),
+            None,
+            "Add to ~/.codeium/windsurf/mcp_config.json, or in Windsurf under MCP servers → View raw config.".into(),
+        ),
+        row(
+            "opencode",
+            pretty(&json!({ "mcp": { "servers": { launch.name.clone(): opencode_entry(launch) } } })),
+            None,
+            "Add to opencode.json (~/.config/opencode/ for every project). OpenCode 1.x: put the entry directly under mcp."
+                .into(),
+        ),
+    ]);
+    rows
+}
+
+/// What Connect does for `client`, or None when it only offers a snippet.
+pub fn install_for(client: &str, launch: &Launch) -> Option<Install> {
+    match client {
+        "claude-desktop" => Some(Install::ClaudeExtension),
+        "cursor" => Some(Install::Link(cursor_link(launch))),
+        "vscode" => Some(Install::Link(vscode_link(launch))),
+        "lmstudio" => Some(Install::Link(lmstudio_link(launch))),
+        _ => tool(client).map(|tool| Install::Cli { tool }),
+    }
+}
+
+/* ------------------------------------------------------------------ Install links */
+
+/// Percent-encodes everything but the unreserved characters (RFC 3986), for a value inside an install link.
+fn encode(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// Cursor's install link: the entry's name and its `mcp.json` entry as base64 JSON.
+pub fn cursor_link(launch: &Launch) -> String {
+    let config = BASE64.encode(launch.entry().to_string());
+    format!("cursor://anysphere.cursor-deeplink/mcp/install?name={}&config={}", encode(&launch.name), encode(&config))
+}
+
+/// LM Studio's install link, built like Cursor's (it follows Cursor's `mcp.json` notation).
+pub fn lmstudio_link(launch: &Launch) -> String {
+    let config = BASE64.encode(launch.entry().to_string());
+    format!("lmstudio://add_mcp?name={}&config={}", encode(&launch.name), encode(&config))
+}
+
+/// VS Code's install link: the whole server entry as URL-encoded JSON.
+pub fn vscode_link(launch: &Launch) -> String {
+    format!("vscode:mcp/install?{}", encode(&vscode_entry(launch).to_string()))
+}
+
+fn vscode_entry(launch: &Launch) -> Value {
+    json!({ "name": launch.name, "type": "stdio", "command": launch.command(), "args": launch.args() })
+}
+
+fn opencode_entry(launch: &Launch) -> Value {
+    let mut command = vec![launch.command()];
+    command.extend(launch.args());
+    json!({ "type": "local", "command": command })
+}
+
+fn goose_yaml(launch: &Launch) -> String {
+    let display = if launch.is_dev() { "CaznicOS (dev)" } else { "CaznicOS" };
+    format!(
+        "extensions:\n  {name}:\n    name: {display}\n    type: stdio\n    cmd: {cmd}\n    args: [{args}]\n    enabled: true\n    timeout: 300\n",
+        name = launch.name,
+        cmd = json!(launch.command()),
+        args = launch.args().join(", "),
+    )
+}
+
+/* ------------------------------------------------------------------ Command-line clients */
+
+/// The command-line tool of `client`, as a terminal knows it.
+pub fn tool(client: &str) -> Option<&'static str> {
+    match client {
+        "claude-code" => Some("claude"),
+        "codex" => Some("codex"),
+        "gemini" => Some("gemini"),
         _ => None,
     }
 }
 
-pub fn cursor_link(url: &str) -> String {
-    let config = BASE64.encode(json!({ "url": url }).to_string());
-    format!("cursor://anysphere.cursor-deeplink/mcp/install?name={SERVER_NAME}&config={config}")
+/// The client's own `mcp remove` for the entry `name`, at the scope `add_args` writes.
+pub fn remove_args(client: &str, name: &str) -> Vec<String> {
+    let words: &[&str] = if client == "codex" { &["mcp", "remove"] } else { &["mcp", "remove", "--scope", "user"] };
+    words.iter().map(|w| w.to_string()).chain([name.to_owned()]).collect()
 }
 
-/// Claude Desktop's settings file, if Claude Desktop has been run on this computer: macOS
-/// `~/Library/Application Support/Claude/`, Windows `%APPDATA%\Claude\` (both are `dirs::config_dir()`).
-pub fn claude_desktop_config() -> Option<PathBuf> {
-    let folder = dirs::config_dir()?.join("Claude");
-    folder.is_dir().then(|| folder.join("claude_desktop_config.json"))
+/// The client's own `mcp add` for our stdio entry. Claude Code and Codex take the command after `--`; Gemini CLI
+/// takes it as a word of its own, followed by its arguments (`gemini mcp add [options] <name> <command> [args...]`).
+pub fn add_args(client: &str, launch: &Launch) -> Vec<String> {
+    let words: &[&str] = match client {
+        "claude-code" => &["mcp", "add", "--scope", "user"],
+        "gemini" => &["mcp", "add", "--scope", "user"],
+        _ => &["mcp", "add"],
+    };
+    let mut args: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+    args.push(launch.name.clone());
+    if client != "gemini" {
+        args.push("--".into());
+    }
+    args.push(launch.command());
+    args.extend(launch.args());
+    args
 }
 
-/// Adds (or replaces) our entry in Claude Desktop's settings and keeps everything else. `existing` is the current
-/// file, if any.
-pub fn merge_claude_desktop(existing: Option<&str>, exe: &str) -> Result<String, String> {
-    let mut root: Value = match existing.map(str::trim) {
-        None | Some("") => json!({}),
-        Some(text) => serde_json::from_str(text)
-            .map_err(|e| format!("Claude Desktop's settings file is not valid JSON ({e}); nothing was changed."))?,
-    };
-    let Some(object) = root.as_object_mut() else {
-        return Err("Claude Desktop's settings file has an unexpected shape; nothing was changed.".into());
-    };
-    let servers = object.entry("mcpServers").or_insert_with(|| Value::Object(Map::new()));
-    let Some(servers) = servers.as_object_mut() else {
-        return Err("\"mcpServers\" in Claude Desktop's settings is not an object; nothing was changed.".into());
-    };
-    servers.insert(SERVER_NAME.into(), claude_desktop_entry(exe));
-    Ok(pretty(&root) + "\n")
+/// A command line for a terminal: words with anything a shell would read quoted.
+fn shell_line(tool: &str, args: &[String]) -> String {
+    std::iter::once(tool.to_owned()).chain(args.iter().map(|a| quote(a))).collect::<Vec<_>>().join(" ")
 }
 
-fn claude_desktop_entry(exe: &str) -> Value {
-    json!({ "command": exe, "args": [STDIO_COMMAND] })
+fn quote(word: &str) -> String {
+    let plain = !word.is_empty()
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | ':' | '=' | '@' | '+'));
+    if plain {
+        word.into()
+    } else if cfg!(windows) {
+        format!("\"{}\"", word.replace('"', "\\\""))
+    } else {
+        format!("'{}'", word.replace('\'', r"'\''"))
+    }
 }
 
 fn pretty(value: &Value) -> String {
@@ -146,51 +324,120 @@ fn pretty(value: &Value) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    const URL: &str = "http://127.0.0.1:47821/mcp";
+    pub(crate) fn launch() -> Launch {
+        Launch { name: SERVER_NAME.into(), exe: PathBuf::from("/Applications/CaznicOS.app/Contents/MacOS/caznicos") }
+    }
+
+    pub(crate) fn percent_decode(text: &str) -> String {
+        let bytes = text.as_bytes();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'%' {
+                out.push(u8::from_str_radix(&text[i + 1..i + 3], 16).unwrap());
+                i += 3;
+            } else {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+        String::from_utf8(out).unwrap()
+    }
 
     #[test]
-    fn every_snippet_names_the_server() {
-        for client in clients(URL, "/Applications/CaznicOS.app/Contents/MacOS/caznicos") {
+    fn every_snippet_starts_the_app_binary_as_the_stdio_proxy() {
+        let launch = launch();
+        for client in clients(&launch, |_| None) {
             assert!(client.snippet.contains(SERVER_NAME), "{}", client.id);
-            let needs_url = client.id != "claude-desktop";
-            assert_eq!(client.snippet.contains(URL), needs_url, "{}", client.id);
+            assert!(client.snippet.contains("/Applications/CaznicOS.app/Contents/MacOS/caznicos"), "{}", client.id);
+            assert!(client.snippet.contains(STDIO_COMMAND), "{}", client.id);
+            assert!(!client.snippet.contains("http"), "{} carries no address", client.id);
         }
     }
 
     #[test]
-    fn only_clients_with_an_install_offer_the_button() {
-        for client in clients(URL, "caznicos") {
-            assert_eq!(client.install.is_some(), install_for(client.id, URL).is_some(), "{}", client.id);
+    fn only_clients_with_an_official_route_offer_connect() {
+        let launch = launch();
+        for client in clients(&launch, |_| None) {
+            assert_eq!(client.install.is_some(), install_for(client.id, &launch).is_some(), "{}", client.id);
         }
+        assert_eq!(install_for("goose", &launch), None);
+        assert_eq!(install_for("codex", &launch), Some(Install::Cli { tool: "codex" }));
     }
 
     #[test]
-    fn cursor_link_carries_the_url_as_base64_json() {
-        let link = cursor_link(URL);
-        let config = link.split("config=").nth(1).unwrap();
-        let decoded: Value = serde_json::from_slice(&BASE64.decode(config).unwrap()).unwrap();
-        assert_eq!(decoded, json!({ "url": URL }));
-        assert!(link.starts_with("cursor://anysphere.cursor-deeplink/mcp/install?name=caznicos&"));
+    fn install_links_carry_the_stdio_entry() {
+        let launch = launch();
+        let entry = json!({ "command": "/Applications/CaznicOS.app/Contents/MacOS/caznicos", "args": ["mcp-stdio"] });
+        let cursor = cursor_link(&launch);
+        assert!(cursor.starts_with("cursor://anysphere.cursor-deeplink/mcp/install?name=caznicos&config="));
+        let config = cursor.split("config=").nth(1).unwrap();
+        // Base64's + / = are percent-encoded, so the link survives any URL parser.
+        assert!(!config.contains(['+', '/', '=']));
+        let decoded: Value = serde_json::from_slice(&BASE64.decode(percent_decode(config)).unwrap()).unwrap();
+        assert_eq!(decoded, entry);
+
+        let lmstudio = lmstudio_link(&launch);
+        assert!(lmstudio.starts_with("lmstudio://add_mcp?name=caznicos&config="));
+        assert_eq!(lmstudio.split_once("&config=").unwrap().1, config);
+
+        let vscode = vscode_link(&launch);
+        let decoded: Value =
+            serde_json::from_str(&percent_decode(vscode.strip_prefix("vscode:mcp/install?").unwrap())).unwrap();
+        assert_eq!(
+            decoded,
+            json!({ "name": "caznicos", "type": "stdio", "command": entry["command"], "args": ["mcp-stdio"] })
+        );
     }
 
     #[test]
-    fn adds_itself_to_claude_desktop_and_keeps_other_settings() {
-        let existing = r#"{"mcpServers":{"files":{"command":"npx","args":["fs"]}},"theme":"dark"}"#;
-        let merged: Value =
-            serde_json::from_str(&merge_claude_desktop(Some(existing), "/bin/caznicos").unwrap()).unwrap();
-        assert_eq!(merged["theme"], "dark");
-        assert_eq!(merged["mcpServers"]["files"]["command"], "npx");
-        assert_eq!(merged["mcpServers"]["caznicos"], json!({"command": "/bin/caznicos", "args": ["mcp-stdio"]}));
+    fn a_debug_build_has_an_entry_of_its_own() {
+        let dev = Launch { name: entry_name(true).into(), ..launch() };
+        assert!(cursor_link(&dev).contains("?name=caznicos-dev&"));
+        assert!(add_args("codex", &dev).contains(&"caznicos-dev".to_owned()));
+        assert!(goose_yaml(&dev).contains("CaznicOS (dev)"));
     }
 
     #[test]
-    fn starts_a_new_claude_desktop_file_and_refuses_a_broken_one() {
-        let fresh: Value = serde_json::from_str(&merge_claude_desktop(None, "caznicos").unwrap()).unwrap();
-        assert_eq!(fresh["mcpServers"]["caznicos"]["args"][0], "mcp-stdio");
-        assert!(merge_claude_desktop(Some("{not json"), "caznicos").is_err());
-        assert!(merge_claude_desktop(Some(r#"{"mcpServers": []}"#), "caznicos").is_err());
+    fn command_line_clients_use_their_own_add_and_remove() {
+        let launch = launch();
+        let exe = launch.command();
+        let words = |client: &str| add_args(client, &launch);
+        assert_eq!(words("claude-code"), ["mcp", "add", "--scope", "user", "caznicos", "--", &exe, "mcp-stdio"]);
+        assert_eq!(words("codex"), ["mcp", "add", "caznicos", "--", &exe, "mcp-stdio"]);
+        assert_eq!(words("gemini"), ["mcp", "add", "--scope", "user", "caznicos", &exe, "mcp-stdio"]);
+        assert_eq!(remove_args("codex", "caznicos"), ["mcp", "remove", "caznicos"]);
+        assert_eq!(remove_args("gemini", "caznicos"), ["mcp", "remove", "--scope", "user", "caznicos"]);
+    }
+
+    #[test]
+    fn the_terminal_snippet_removes_an_entry_the_client_has_first() {
+        let launch =
+            Launch { exe: PathBuf::from("/Users/me/My Apps/CaznicOS.app/Contents/MacOS/caznicos"), ..launch() };
+        let fresh = clients(&launch, |_| None);
+        let claude = fresh.iter().find(|c| c.id == "claude-code").unwrap();
+        assert_eq!(
+            claude.snippet,
+            "claude mcp add --scope user caznicos -- '/Users/me/My Apps/CaznicOS.app/Contents/MacOS/caznicos' mcp-stdio"
+        );
+        let having = clients(&launch, |id| (id == "claude-code").then_some(State::Outdated));
+        let claude = having.iter().find(|c| c.id == "claude-code").unwrap();
+        assert!(claude.snippet.starts_with("claude mcp remove --scope user caznicos\nclaude mcp add"));
+        assert_eq!(claude.state, Some(State::Outdated));
+        assert_eq!(quote("it's"), r"'it'\''s'");
+    }
+
+    #[test]
+    fn a_disk_image_or_quarantine_copy_is_refused() {
+        assert!(
+            check_installed(Path::new(
+                "/private/var/folders/x/AppTranslocation/1/d/CaznicOS.app/Contents/MacOS/caznicos"
+            ))
+            .is_err()
+        );
+        assert!(check_installed(&std::env::current_exe().unwrap()).is_ok());
     }
 }

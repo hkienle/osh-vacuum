@@ -37,6 +37,9 @@ reqwest = { version = "0.13", default-features = false, features = ["json"] }
 dirs = "7"
 base64 = "0.22"
 log = "0.4"
+zip = { version = "9", default-features = false }
+toml = "1"
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

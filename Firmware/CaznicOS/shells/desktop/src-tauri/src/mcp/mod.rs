@@ -5,12 +5,16 @@
 //! `mcp_status`, `mcp_clients` and `mcp_install` feed the AI access panel on the Connect screen.
 
 pub mod bridge;
+pub mod claude;
+pub mod cli;
 pub mod endpoint;
+pub mod entries;
 pub mod install;
 pub mod server;
 pub mod stdio;
 
 use std::fs;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -22,7 +26,8 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{oneshot, watch};
 
 use bridge::{Bridge, CallRequest, Status, ToolEntry, ToolError, Webview};
-use install::Install;
+use entries::{Places, State as EntryState};
+use install::{Install, Launch};
 
 /// The argument that turns the binary into the stdio proxy.
 pub const STDIO_COMMAND: &str = "mcp-stdio";
@@ -126,10 +131,20 @@ pub async fn mcp_status(state: State<'_, McpState>) -> Result<StatusReply, Strin
     Ok(StatusReply { status: state.bridge.status(), url, error })
 }
 
+/// The rows of the AI access panel, with what each client already has. When Claude has our extension, the entry the
+/// earlier setup wrote into Claude's settings is retired here (`retire_old_claude_entry`).
 #[tauri::command]
-pub async fn mcp_clients(state: State<'_, McpState>) -> Result<Vec<install::ClientSetup>, String> {
-    let url = server_url(&state).await?;
-    Ok(install::clients(&url, &exe_path()?))
+pub async fn mcp_clients() -> Result<Vec<install::ClientSetup>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let launch = Launch::current()?;
+        let places = Places::current();
+        if let Some(places) = &places {
+            retire_old_claude_entry(places, &launch);
+        }
+        Ok(install::clients(&launch, |client| places.as_ref().and_then(|p| entries::state(p, client, &launch))))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[derive(Serialize)]
@@ -144,70 +159,132 @@ impl InstallReply {
     }
 }
 
-/// One-click install: opens the client's deep link, or edits Claude Desktop's settings after the user confirmed.
+/// Connect: opens the client's install link or Claude's install dialog, or runs the client's own `mcp add`. A
+/// command-line client's entry of our name that is not ours is replaced only after the user agreed.
 #[tauri::command]
-pub async fn mcp_install(client: String, app: AppHandle, state: State<'_, McpState>) -> Result<InstallReply, String> {
-    let url = server_url(&state).await?;
-    match install::install_for(&client, &url) {
-        Some(Install::OpenLink(link)) => match app.opener().open_url(link, None::<&str>) {
-            Ok(()) => Ok(InstallReply::new(true, "Opened. Confirm in the other app.")),
-            Err(_) => Ok(InstallReply::new(false, "That app does not seem to be installed. Copy the setup instead.")),
-        },
-        Some(Install::ClaudeDesktopConfig) => install_claude_desktop(&app).await,
-        None => Ok(InstallReply::new(false, "This app has no one-click setup. Copy the command instead.")),
+pub async fn mcp_install(client: String, app: AppHandle) -> Result<InstallReply, String> {
+    let launch = Launch::current()?;
+    if let Err(message) = install::check_installed(&launch.exe) {
+        return Ok(InstallReply::new(false, message));
+    }
+    let name = install::label(&client);
+    let places = Places::current().ok_or("No home folder")?;
+    match install::install_for(&client, &launch) {
+        None => Ok(InstallReply::new(false, format!("{name} has no one-click setup. Copy the setup instead."))),
+        Some(Install::Link(link)) => Ok(if open(&app, &link) {
+            InstallReply::new(true, format!("{name} opened. Confirm there to add CaznicOS."))
+        } else {
+            InstallReply::new(false, format!("{name} does not seem to be installed. Copy the setup instead."))
+        }),
+        Some(Install::ClaudeExtension) => connect_claude(&app, &places, &launch),
+        Some(Install::Cli { tool }) => {
+            let existing = entries::state(&places, &client, &launch);
+            if existing == Some(EntryState::Foreign) {
+                let question = format!(
+                    "{name} already has a server named “{}” that does not start CaznicOS. Replace it with CaznicOS?",
+                    launch.name
+                );
+                if !confirm(&app, &format!("Replace the entry in {name}?"), question, "Replace").await {
+                    return Ok(InstallReply::new(false, format!("Cancelled. {name} was not changed.")));
+                }
+            }
+            let result =
+                tauri::async_runtime::spawn_blocking(move || connect_cli(&client, tool, &launch, existing.is_some()))
+                    .await
+                    .map_err(|e| e.to_string())?;
+            Ok(result
+                .map_or_else(|message| InstallReply::new(false, message), |message| InstallReply::new(true, message)))
+        }
     }
 }
 
-async fn install_claude_desktop(app: &AppHandle) -> Result<InstallReply, String> {
-    let Some(path) = install::claude_desktop_config() else {
-        return Ok(InstallReply::new(false, "Claude Desktop was not found on this computer."));
-    };
-    let exe = exe_path()?;
-    let existing = fs::read_to_string(&path).ok();
-    let merged = match install::merge_claude_desktop(existing.as_deref(), &exe) {
-        Ok(merged) => merged,
-        Err(message) => return Ok(InstallReply::new(false, message)),
-    };
+/// Claude Code, Codex, Gemini CLI: finds the tool, then `cli::connect`.
+fn connect_cli(client: &str, tool: &str, launch: &Launch, has_entry: bool) -> Result<String, String> {
+    let name = install::label(client);
+    let found = cli::find(tool)
+        .ok_or_else(|| format!("{name} was not found on this computer. Copy the command and run it in a terminal."))?;
+    cli::connect(&found, client, launch, has_entry)
+}
 
-    let question = format!(
-        "CaznicOS adds this entry to\n{}\n\n\"{}\": {{ \"command\": \"{exe}\", \"args\": [\"{STDIO_COMMAND}\"] }}\n\nThe current file is kept as a backup next to it.",
-        path.display(),
-        install::SERVER_NAME,
-    );
+/// Writes the Claude extension into the app's cache folder and opens it with Claude, which asks to install it.
+fn connect_claude(app: &AppHandle, places: &Places, launch: &Launch) -> Result<InstallReply, String> {
+    let installed = entries::claude_extension_versions(places, &launch.name);
+    let version = &app.package_info().version;
+    let bytes =
+        claude::bundle(launch, &claude::bundle_version([version.major, version.minor, version.patch], &installed))?;
+    let folder = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&folder).map_err(|e| format!("Could not write the Claude extension: {e}"))?;
+    let path = folder.join(claude::file_name(launch));
+    fs::write(&path, bytes).map_err(|e| format!("Could not write the Claude extension: {e}"))?;
+    if !open_with_claude(app, &path) {
+        return Ok(InstallReply::new(false, "Claude was not found on this computer. Copy the setup instead."));
+    }
+    let mut message = if installed.is_empty() {
+        "Claude opened. Click Install there."
+    } else {
+        "Claude opened. Click Update there, then Install."
+    }
+    .to_owned();
+    if entries::old_claude_entry(places, launch).is_some() {
+        message.push_str(" CaznicOS then removes the entry it wrote into Claude's settings earlier.");
+    }
+    Ok(InstallReply::new(true, message))
+}
+
+/// Once Claude has our extension, the entry the earlier setup wrote into `claude_desktop_config.json` would start a
+/// second CaznicOS server: it is removed (only ours, by what it starts), keeping a backup next to the file.
+fn retire_old_claude_entry(places: &Places, launch: &Launch) {
+    if entries::claude_extension_versions(places, &launch.name).is_empty() {
+        return;
+    }
+    let Some((file, text)) = entries::old_claude_entry(places, launch) else { return };
+    let Some(cleaned) = entries::without_entry(&text, &launch.name) else { return };
+    let written = fs::write(file.with_extension("json.bak"), &text).and_then(|()| fs::write(&file, cleaned));
+    match written {
+        Ok(()) => log::info!("removed the earlier CaznicOS entry from {}", file.display()),
+        Err(error) => log::warn!("could not remove the earlier CaznicOS entry from {}: {error}", file.display()),
+    }
+}
+
+/// Opens an install link. On macOS through `open`, whose exit status says whether any app takes the link.
+fn open(app: &AppHandle, target: &str) -> bool {
+    if cfg!(target_os = "macos") {
+        return run_open(&[target]);
+    }
+    app.opener().open_url(target, None::<&str>).is_ok()
+}
+
+fn open_with_claude(app: &AppHandle, file: &Path) -> bool {
+    if cfg!(target_os = "macos") {
+        return run_open(&["-b", claude::CLAUDE_BUNDLE_ID, &file.to_string_lossy()]);
+    }
+    app.opener().open_path(file.to_string_lossy(), None::<&str>).is_ok()
+}
+
+fn run_open(args: &[&str]) -> bool {
+    std::process::Command::new("/usr/bin/open")
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+async fn confirm(app: &AppHandle, title: &str, question: String, button: &str) -> bool {
     let (tx, rx) = oneshot::channel();
     app.dialog()
         .message(question)
-        .title("Add CaznicOS to Claude Desktop?")
-        .buttons(MessageDialogButtons::OkCancelCustom("Add".into(), "Cancel".into()))
+        .title(title)
+        .buttons(MessageDialogButtons::OkCancelCustom(button.into(), "Cancel".into()))
         .show(move |confirmed| {
             let _ = tx.send(confirmed);
         });
-    if !rx.await.unwrap_or(false) {
-        return Ok(InstallReply::new(false, "Cancelled. Claude Desktop was not changed."));
-    }
-
-    if existing.is_some() {
-        let backup = path.with_extension("json.bak");
-        fs::copy(&path, &backup).map_err(|e| format!("Could not keep a backup at {}: {e}", backup.display()))?;
-    }
-    fs::write(&path, merged).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
-    Ok(InstallReply::new(true, "Added. Restart Claude Desktop to use CaznicOS."))
-}
-
-/// The server URL; waits briefly while the server is still starting.
-async fn server_url(state: &McpState) -> Result<String, String> {
-    match endpoint(state).await {
-        Some(result) => result,
-        None => Err("The AI access server is still starting".into()),
-    }
+    rx.await.unwrap_or(false)
 }
 
 async fn endpoint(state: &McpState) -> Option<Result<String, String>> {
     let mut receiver = state.endpoint.subscribe();
     let ready = tokio::time::timeout(START_WAIT, receiver.wait_for(Option::is_some)).await;
     ready.ok().and_then(|value| value.ok().and_then(|v| v.clone()))
-}
-
-fn exe_path() -> Result<String, String> {
-    std::env::current_exe().map(|p| p.display().to_string()).map_err(|e| e.to_string())
 }

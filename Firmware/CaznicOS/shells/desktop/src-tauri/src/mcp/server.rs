@@ -25,7 +25,7 @@ use tokio::net::TcpListener;
 use super::bridge::{Bridge, ToolEntry};
 
 /// How many ports after the default are tried before giving up.
-const PORT_ATTEMPTS: u16 = 20;
+pub const PORT_ATTEMPTS: u16 = 20;
 pub const PATH: &str = "/mcp";
 
 /// How a model should work with CaznicOS; sent to the client as the server instructions.

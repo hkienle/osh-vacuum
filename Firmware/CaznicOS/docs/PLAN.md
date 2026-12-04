@@ -2023,21 +2023,22 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 No MCP resources: everything an AI needs is a tool (`drivers_guide` with section "schema", `catalog_get`, `graph_get`),
 and tools work in every client, while resource support varies.
 
-### 8.5 Client setup shown on the start screen
+### 8.5 Connecting AI clients
 
-The MCP panel shows the address and one row per client with **Copy** and, where it exists, **Install**.
-`{URL}` = `http://127.0.0.1:47821/mcp`.
+The AI access panel (Connect screen and Settings › App) shows the address and one row per client: what the client already has under the name
+`caznicos` (Connected · Needs update · Name in use, read from its own settings file), **Copy** and, where the client
+has an official way to add a server, **Connect**. Every client gets the same stdio entry, this app's binary with
+`mcp-stdio` (§8.3), so nothing in any client depends on the port, and a closed app is started on demand. A debug build
+uses `caznicos-dev`.
 
-| Client | One-click / command | Status |
-|---|---|---|
-| Claude Code | `claude mcp add --transport http caznicos {URL}` · project file `.mcp.json`: `{"mcpServers":{"caznicos":{"type":"http","url":"{URL}"}}}` | Verified against the Claude Code docs. No install deep link is documented, so the button copies the command. |
-| Claude Desktop | **Install** writes `{"mcpServers":{"caznicos":{"command":"<path of the CaznicOS binary>","args":["mcp-stdio"]}}}` into `claude_desktop_config.json` (macOS `~/Library/Application Support/Claude/`, Windows `%APPDATA%\Claude\`) after showing the change, keeping a backup; restart Claude Desktop. | The config file accepts local commands only, and plain-HTTP localhost URLs are not accepted as custom connectors (M14: custom connectors are reached from Anthropic's servers and cannot see 127.0.0.1, claude.com/docs/connectors). Our own stdio proxy avoids a Node dependency (`npx mcp-remote {URL}` is the documented community alternative). |
-| Cursor | Deep link `cursor://anysphere.cursor-deeplink/mcp/install?name=caznicos&config=<base64 of {"url":"{URL}"}>` | Verified against Cursor's install-link docs while planning; the docs page could not be reached at M14. |
-| VS Code | `code --add-mcp '{"name":"caznicos","type":"http","url":"{URL}"}'` (Copy only) | M14: `--add-mcp` is in the VS Code MCP configuration reference; the `vscode:mcp/install` link is not documented, so there is no Install button. Copilot's newer config is `.mcp.json` / `~/.copilot/mcp-config.json` with `mcpServers`; `.vscode/mcp.json` is the legacy format. |
-| Codex | `codex mcp add caznicos --url {URL}` · `~/.codex/config.toml`: `[mcp_servers.caznicos]` / `url = "{URL}"` | Verified at M14 (learn.chatgpt.com/docs/extend/mcp). |
-| OpenCode | `opencode mcp add caznicos --url {URL}` · `opencode.json`: `{"mcp":{"servers":{"caznicos":{"type":"remote","url":"{URL}"}}}}` | Verified at M14 (opencode.ai/docs/mcp-servers: servers go under `mcp.servers`). |
+| Client | Connect |
+|---|---|
+| Claude Desktop | Claude extension (`.mcpb`, manifest 0.3, server type `binary`), opened with Claude's own install dialog; version above the installed one |
+| Claude Code · Codex · Gemini CLI | The tool's own `mcp remove` (for an entry it has) and `mcp add`; tools found via the login shell, install folders and the copies inside ChatGPT and Claude Desktop. A foreign entry of the same name is replaced only after asking. |
+| Cursor · VS Code · LM Studio | Install link the client confirms (`cursor://…/mcp/install`, `vscode:mcp/install`, `lmstudio://add_mcp`) |
+| Goose · Windsurf · OpenCode | Config snippet (Goose's links only start npx, uvx, jbang, goosed or docker; the others have no link) |
 
-Snippets live in one table in `mcp/install.rs` with a `verified_on` date, so they are easy to keep current.
+The exact commands, links and where each was checked are in docs/MCP.md and `mcp/install.rs` (`VERIFIED_ON`).
 
 ### 8.6 Native flashing
 

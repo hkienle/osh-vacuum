@@ -77,7 +77,7 @@ export function useAppSection(): SectionView {
     groups: [
       { key: 'app', title: 'This app', rows },
       ...(mcp
-        ? [{ key: 'ai', title: 'AI connection', rows: [{ key: 'mcp', label: 'AI access', words: 'mcp claude cursor codex ai', element: <McpPanel /> }] }]
+        ? [{ key: 'ai', title: 'AI connection', rows: [{ key: 'mcp', label: 'AI access', words: 'mcp ai agent connect claude codex gemini cursor vs code lm studio goose windsurf opencode', element: <McpPanel /> }] }]
         : []),
     ],
   };

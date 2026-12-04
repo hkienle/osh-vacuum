@@ -245,6 +245,10 @@
 }
 
 .clientName {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
   font-weight: 500;
 }
 

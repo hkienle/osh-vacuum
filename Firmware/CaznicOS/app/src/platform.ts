@@ -87,9 +87,9 @@ export interface Flasher {
 export interface McpHost {
   /** Address clients connect to, e.g. http://127.0.0.1:47821/mcp. */
   url(): Promise<string>;
-  /** Snippets and deep links for known MCP clients. */
+  /** One row per known MCP client: what to copy, how Connect works and what the client already has. */
   clients(): Promise<McpClientSetup[]>;
-  /** Performs a one-click install where the client supports it (deep link or config file write). */
+  /** Connects a client: opens its install link or Claude's install dialog, or runs its own `mcp add`. */
   install(clientId: string): Promise<{ ok: boolean; message: string }>;
   /** Subscribes to connection changes (an MCP client attached or detached). */
   onStatus(cb: (status: McpStatus) => void): void;
@@ -106,9 +106,14 @@ export interface McpClientSetup {
   name: string;
   /** Text to copy (a command or a config snippet). */
   snippet: string;
-  /** Present when the client has a one-click install. */
-  install?: 'deeplink' | 'config';
+  /** Present when Connect works: Claude's install dialog, an install link the client confirms, or its own command. */
+  install?: 'extension' | 'link' | 'cli';
   note?: string;
+  /**
+   * What the client already has under CaznicOS's name: this app (`connected`), another copy of CaznicOS or the
+   * earlier address (`outdated`), or another server of the same name (`foreign`). Absent when it has nothing.
+   */
+  state?: 'connected' | 'outdated' | 'foreign';
 }
 
 /** Everything a shell provides. */
