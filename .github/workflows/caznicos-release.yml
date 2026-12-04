@@ -1,0 +1,193 @@
+# CaznicOS release (PLAN §8.8): a tag "caznicos-v<version>" (the version in Firmware/CaznicOS/package.json; firmware
+# and apps share it) builds everything from that commit and publishes one GitHub release:
+#   caznicos-firmware-<version>.zip   images + manifest.json (flash with esptool, the web app or the desktop app)
+#   caznicos-web-<version>.zip        the static web app for caznic.xyz, firmware and simulator included
+#   *.dmg, *-setup.exe                desktop app for macOS and Windows, firmware and simulator included
+# Started by hand (workflow_dispatch) it builds the same files as artifacts without publishing a release.
+name: CaznicOS release
+
+on:
+  push:
+    tags: ['caznicos-v*']
+  workflow_dispatch:
+
+concurrency:
+  group: caznicos-release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: Firmware/CaznicOS
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: read
+        name: Version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Tag matches the version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          expected="caznicos-v${{ steps.read.outputs.version }}"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json (expected $expected)"
+            exit 1
+          fi
+
+  firmware:
+    needs: version
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.0.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: bash
+        run: firmware/build.sh
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Images and manifest
+        run: node tools/copy-firmware.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-firmware
+          path: Firmware/CaznicOS/shells/web/public/firmware/
+          if-no-files-found: error
+
+  sim:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 7.0.1
+          actions-cache-folder: emsdk-cache
+
+      - name: WebAssembly simulator
+        run: sim/wasm/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-sim
+          path: Firmware/CaznicOS/sim/js/wasm/
+          if-no-files-found: error
+
+  web:
+    needs: [version, firmware, sim]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Firmware/CaznicOS/package-lock.json
+
+      - run: npm ci
+
+      # Downloaded after the checkout, so tools/ensure-sim.mjs finds the simulator newer than its sources.
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-sim
+          path: Firmware/CaznicOS/sim/js/wasm/
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-firmware
+          path: Firmware/CaznicOS/shells/web/public/firmware/
+
+      - name: Web build
+        run: npm run build -w @caznic/web
+
+      - name: Zip
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          mkdir -p ../../release
+          (cd shells/web/dist && zip -qr "$GITHUB_WORKSPACE/release/caznicos-web-$v.zip" .)
+          (cd shells/web/public/firmware && zip -qr "$GITHUB_WORKSPACE/release/caznicos-firmware-$v.zip" .)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-web
+          path: release/
+          if-no-files-found: error
+
+  desktop:
+    needs: [version, firmware, sim]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Firmware/CaznicOS/package-lock.json
+
+      - run: npm ci
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-sim
+          path: Firmware/CaznicOS/sim/js/wasm/
+
+      # The desktop app flashes from its own resources (tools/copy-firmware.mjs writes the same layout there).
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-firmware
+          path: Firmware/CaznicOS/shells/desktop/src-tauri/resources/firmware/
+
+      - name: Bundle
+        run: npm run build:desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop-${{ matrix.os }}
+          path: |
+            Firmware/CaznicOS/shells/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            Firmware/CaznicOS/shells/desktop/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/caznicos-v')
+    needs: [version, web, desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-[wd]* # web (both zips) and desktop-*
+          path: out
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: CaznicOS ${{ needs.version.outputs.version }}
+          files: |
+            out/*.zip
+            out/**/*.dmg
+            out/**/*.exe
+          fail_on_unmatched_files: true

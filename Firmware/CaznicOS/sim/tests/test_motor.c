@@ -158,15 +158,74 @@ static void test_pwm_ranges_and_invert( void ) {
   TEST_ASSERT_FLOAT_WITHIN( 1e-4, 0.5, halHostBoard()->pwmDuty );    // 1 − (20 + 50 % of 60) %
 }
 
-static void test_unavailable_protocol_reports_unsupported( void ) {
+// Xiaomi frames as the V2 test suite built them (motsig.c), mode mid (2) at speed 300, eco (1) at 150, boost (3) at 550.
+static const uint8_t kCtrlMid[]   = { 0xAC, 0x03, 0x07, 0x02, 0x55, 0x02, 0x00, 0x02, 0x00, 0x00, 0x00, 0x65 };
+static const uint8_t kSetpMid[]   = { 0xAC, 0x01, 0x03, 0x02, 0x01, 0x2C, 0x00, 0x33 };
+static const uint8_t kCtrlEco[]   = { 0xAC, 0x03, 0x07, 0x01, 0x55, 0x02, 0x00, 0x02, 0x00, 0x00, 0x00, 0x64 };
+static const uint8_t kSetpEco[]   = { 0xAC, 0x01, 0x03, 0x01, 0x00, 0x96, 0x00, 0x9B };
+static const uint8_t kCtrlBoost[] = { 0xAC, 0x03, 0x07, 0x03, 0x55, 0x02, 0x00, 0x02, 0x00, 0x00, 0x00, 0x66 };
+static const uint8_t kSetpBoost[] = { 0xAC, 0x01, 0x03, 0x03, 0x02, 0x26, 0x00, 0x2F };
+static const uint8_t kCtrlStop[]  = { 0xAC, 0x03, 0x07, 0x01, 0x55, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x62 };
+static const uint8_t kSetpStop[]  = { 0xAC, 0x01, 0x03, 0x00, 0x00, 0x00, 0x00, 0x04 };
 
-  loadSimple( "{'protocol':'xiaomi'}", 50 );
-  TEST_ASSERT_EQUAL_INT( NODE_ERROR, harnessNodeState( "motor" ) );
-  const graph_t * g = runtimeGraph();
-  TEST_ASSERT_EQUAL_STRING( "unsupported", g->nodes[graphFindNode( g, "motor" )].err.code );
+// Runs the Xiaomi protocol at t_speed until the first frames are out.
+static void runXiaomi( float t_speed ) {
+
+  loadSimple( "{'protocol':'xiaomi','ramp_up_s':0}", t_speed );
   harnessButton( BTN_TRIG, true );
+  harnessRunUntil( isRunning, 2000 );
+  harnessRun( 200 );
+}
+
+static void test_xiaomi_frames_and_timing( void ) {
+
+  const host_board_t * b = halHostBoard();
+  loadSimple( "{'protocol':'xiaomi','ramp_up_s':0}", 50 );
+  harnessButton( BTN_TRIG, true );
+  harnessRunUntil( isPowered, 100 );
+  TEST_ASSERT_EQUAL( MOTSIG_UART, b->sigMode );
+  TEST_ASSERT_EQUAL_UINT32( 9600, b->uartBaud );
+  TEST_ASSERT_EQUAL( 'E', b->uartParity );
+  uint32_t t = harnessRunUntil( isRunning, 2000 );  // soft start plus the ESC's boot time
+  TEST_ASSERT_TRUE( t >= 1250 && t <= 1350 );
+  TEST_ASSERT_EQUAL_UINT( 0, b->uartTxN );  // nothing before the ESC is up
+  harnessRun( 200 );
+  // wake byte, then CTRL and SETP alternating
+  TEST_ASSERT_EQUAL_HEX8( 0xFE, b->uartTx[0] );
+  TEST_ASSERT_EQUAL_HEX8_ARRAY( kCtrlMid, b->uartTx + 1, sizeof kCtrlMid );
+  TEST_ASSERT_EQUAL_HEX8_ARRAY( kSetpMid, b->uartTx + 13, sizeof kSetpMid );
+  TEST_ASSERT_EQUAL_HEX8_ARRAY( kCtrlMid, b->uartTx + 21, sizeof kCtrlMid );
+  TEST_ASSERT_TRUE( b->uartWrites >= 4 );
+  TEST_ASSERT_UINT32_WITHIN( 10, 50, b->uartTxMs[1] - b->uartTxMs[0] );  // wake → CTRL
+  TEST_ASSERT_UINT32_WITHIN( 10, 25, b->uartTxMs[2] - b->uartTxMs[1] );  // CTRL → SETP
+  TEST_ASSERT_UINT32_WITHIN( 10, 50, b->uartTxMs[3] - b->uartTxMs[2] );  // SETP → CTRL
+  // release: three stop pairs 75 ms apart, then silence while the motor coasts down
+  harnessButton( BTN_TRIG, false );
+  harnessRun( 400 );
+  size_t n = b->uartTxN;
+  TEST_ASSERT_TRUE( n >= 60 );
+  for ( int k = 0; k < 3; ++k ) {
+
+    const uint8_t * pair = b->uartTx + n - 60 + k * 20;
+    TEST_ASSERT_EQUAL_HEX8_ARRAY( kCtrlStop, pair, sizeof kCtrlStop );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY( kSetpStop, pair + 12, sizeof kSetpStop );
+  }
   harnessRun( 500 );
-  TEST_ASSERT_FALSE( halHostBoard()->motorEn );
+  TEST_ASSERT_EQUAL_UINT( n, b->uartTxN );
+  TEST_ASSERT_TRUE( isStopping() );
+}
+
+static void test_xiaomi_levels( void ) {
+
+  const host_board_t * b = halHostBoard();
+  runXiaomi( 20 );  // below eco_below (34)
+  TEST_ASSERT_EQUAL_HEX8_ARRAY( kCtrlEco, b->uartTx + 1, sizeof kCtrlEco );
+  TEST_ASSERT_EQUAL_HEX8_ARRAY( kSetpEco, b->uartTx + 13, sizeof kSetpEco );
+  harnessTearDown();
+  harnessSetUp();
+  runXiaomi( 80 );  // above boost_above (67)
+  TEST_ASSERT_EQUAL_HEX8_ARRAY( kCtrlBoost, b->uartTx + 1, sizeof kCtrlBoost );
+  TEST_ASSERT_EQUAL_HEX8_ARRAY( kSetpBoost, b->uartTx + 13, sizeof kSetpBoost );
 }
 
 static void test_preview_inhibit_and_arm( void ) {
@@ -249,7 +308,8 @@ int main( void ) {
   RUN_TEST( test_minimum_off_time );
   RUN_TEST( test_servo_protocol );
   RUN_TEST( test_pwm_ranges_and_invert );
-  RUN_TEST( test_unavailable_protocol_reports_unsupported );
+  RUN_TEST( test_xiaomi_frames_and_timing );
+  RUN_TEST( test_xiaomi_levels );
   RUN_TEST( test_preview_inhibit_and_arm );
   RUN_TEST( test_hot_swap_keeps_running );
   RUN_TEST( test_invalid_speed_stops );

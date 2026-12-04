@@ -152,7 +152,14 @@ void halMotorUartConfig( uint32_t t_baud, char t_parity ) {
 
 size_t halMotorUartWrite( const uint8_t * t_buf, size_t t_n ) {
 
-  (void)t_buf;
+  size_t room = sizeof m_board.uartTx - m_board.uartTxN;
+  memcpy( m_board.uartTx + m_board.uartTxN, t_buf, t_n < room ? t_n : room );
+  m_board.uartTxN += t_n < room ? t_n : room;
+  if ( m_board.uartWrites < sizeof m_board.uartTxMs / sizeof m_board.uartTxMs[0] ) {
+
+    m_board.uartTxMs[m_board.uartWrites] = halNowMs();
+  }
+  m_board.uartWrites++;
   return t_n;
 }
 

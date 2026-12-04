@@ -20,6 +20,10 @@ typedef struct {
   float        pwmDuty;
   uint32_t     uartBaud;
   char         uartParity;
+  uint8_t      uartTx[512];              // bytes written to the motor UART, oldest first (stops when full)
+  size_t       uartTxN;
+  uint32_t     uartTxMs[64];             // halNowMs() of each write call, in order
+  size_t       uartWrites;
   bool         statLed;
   uint8_t      leds[kMaxLedPixels * 3];  // GRB as written
   size_t       ledCount;
