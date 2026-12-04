@@ -310,6 +310,14 @@ static cJSON * driverBlock( const cJSON * t_root, const drv_model_t * t_m ) {
     cJSON_AddNumberToObject( disp, "width", t_m->display.width );
     cJSON_AddNumberToObject( disp, "height", t_m->display.height );
   }
+  if ( t_m->actuator ) {
+
+    cJSON_AddStringToObject( cJSON_AddObjectToObject( d, "actuator" ), "moves", drvStr( t_m, t_m->moves ) );
+  }
+  if ( t_m->commands ) {
+
+    cJSON_AddBoolToObject( d, "commands", true );  // sends bytes on J40: commands whatever is attached
+  }
   return d;
 }
 

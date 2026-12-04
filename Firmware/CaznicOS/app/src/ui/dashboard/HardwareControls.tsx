@@ -3,7 +3,7 @@
  * (pointer down = held, tagged "virtual"); they light when the real button is pressed. The LED strip is mirrored
  * pixel by pixel. OUTPUTS ARMED appears only during a preview, when motor and brush are held off.
  */
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import s from './dashboard.module.css';
 import { useStore } from '../../state/store';
 import { useLivePixels, useLiveValue } from '../../state/live';
@@ -13,6 +13,7 @@ import { useHasControl, useOnline } from '../hooks';
 import { INFO } from '../strings';
 import type { ConfigDoc } from '../../protocol/messages';
 import type { CatalogIndex } from '../../model/catalog';
+import { armSentence, configReach, type ConfigReach } from '../../model/reach';
 
 type ButtonId = 'trig' | 'plus' | 'minus';
 const BUTTONS: { id: ButtonId; label: string; glyph: string }[] = [
@@ -171,13 +172,22 @@ function BrushLamp({ inConfig }: { inConfig: boolean }) {
 function ArmSwitch() {
   const preview = useStore((st) => st.graph.preview);
   const armed = useStore((st) => Boolean(st.device.sys?.safety.armed));
+  const nodes = useStore((st) => st.graph.doc.nodes);
+  const catalog = useStore((st) => st.catalog.index);
   const online = useOnline();
+  const info = useMemo(() => armInfo(configReach(nodes, catalog)), [nodes, catalog]);
   if (!preview) return null;
   return (
     <span className={s.controlGroup} data-arm>
       <span className="label">Outputs armed</span>
-      <InfoDot text={INFO.outputsArmed} />
+      <InfoDot text={info} />
       <Toggle on={armed} onChange={(next) => void act('device.arm_outputs', { armed: next })} disabled={!online} aria-label="Outputs armed" />
     </span>
   );
+}
+
+/** The arm switch names what it lets move (proposal §2.5); without actuators the plain motor-and-brush text. */
+function armInfo(reach: ConfigReach): string {
+  const beyond = reach.moves.some((m) => m !== 'the motor' && m !== 'the brush');
+  return beyond ? `${armSentence(reach)} ${INFO.outputsArmedLasts}` : INFO.outputsArmed;
 }

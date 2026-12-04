@@ -229,7 +229,7 @@ static void captureInputs( node_ctx_t * t_n, drv_state_t * t_s, const drv_model_
 
 static void showOutputs( node_ctx_t * t_n, const drv_state_t * t_s, const drv_model_t * t_m ) {
 
-  bool ok = NODE_OK == t_n->status;
+  bool ok = NODE_OK == t_n->status || NODE_DISARMED == t_n->status;  // a held actuator's reads stay live
   for ( uint8_t k = 0; k < t_m->outCount; ++k ) {
 
     float v = ok ? t_s->pub[k] : NAN;
@@ -355,13 +355,20 @@ static void publish( node_ctx_t * t_n, const drv_inst_t * t_inst ) {
   runtimeUnlock();
 }
 
+// A held actuator's bus refuses every op that sends (proposal §2.5); a poll refused that way leaves no outputs, since
+// the values from before the hold are no longer true.
 static err_t run( node_ctx_t * t_n, const drv_inst_t * t_inst, uint16_t t_seq ) {
 
   const drv_state_t * s = t_n->state;
   drv_bus_t           bus;
   drvBusFor( &bus, t_inst->m, s->muxCh, s->cs );
+  bus.held  = t_n->ioHeld;
   err_t err = drvExecRun( t_inst, t_seq, &bus, &t_n->ioErr );
-  if ( ERR_OK == err ) {
+  if ( ERR_REFUSED == err && t_n->ioHeld ) {
+
+    drvInstReset( t_inst );  // outputs invalid (vars restart too: the node starts again after the hold)
+  }
+  if ( ERR_OK == err || ERR_REFUSED == err ) {
 
     publish( t_n, t_inst );
   }
@@ -468,12 +475,35 @@ static err_t ioWrite( node_ctx_t * t_n ) {
   return err;
 }
 
+// An actuator's safe bytes (proposal §2.5), best effort: a device that does not answer cannot be held either.
+static void ioSafe( node_ctx_t * t_n ) {
+
+  const drv_state_t * s = t_n->state;
+  drv_inst_t          inst;
+  drv_bus_t           bus;
+  node_err_t          err;
+  drvNodeInst( t_n, &inst );
+  sync( t_n, &inst, false );
+  drvBusFor( &bus, inst.m, s->muxCh, s->cs );
+  drvExecSafe( &inst, &bus, &err );
+}
+
+static bool ioActuator( const node_ctx_t * t_n ) { return drvNodeModel( t_n )->actuator; }
+
+// A held actuator sends nothing but its safe bytes, so its deinit is skipped.
 static void ioStop( node_ctx_t * t_n ) {
 
   drv_inst_t inst;
   drvNodeInst( t_n, &inst );
   sync( t_n, &inst, false );
-  run( t_n, &inst, DRV_SEQ_DEINIT );
+  if ( !t_n->ioHeld ) {
+
+    run( t_n, &inst, DRV_SEQ_DEINIT );
+  }
+  if ( inst.m->actuator ) {
+
+    ioSafe( t_n );
+  }
 }
 
 // Presence check between polls (hot plug): the address alone, on the node's segment, no data. SPI and UART have
@@ -497,7 +527,8 @@ static err_t ioProbe( node_ctx_t * t_n ) {
 }
 
 static const node_io_t kIo = {
-  .start = ioStart, .poll = ioPoll, .write = ioWrite, .stop = ioStop, .probe = ioProbe,
+  .start = ioStart, .poll = ioPoll, .write = ioWrite, .stop = ioStop, .probe = ioProbe, .actuator = ioActuator,
+  .safe = ioSafe,
 };
 
 const node_type_t g_drvNodeType = {

@@ -17,6 +17,7 @@
 #include "link/configs.h"
 #include "link/xfer.h"
 #include "services/i2cbus.h"
+#include "services/safety.h"
 #include "services/storage.h"
 
 enum { kVectorsMax = 24, kListBudget = 1900, kCheckBudget = 1850, kTestBudget = 1850 };
@@ -249,10 +250,31 @@ static err_t testModel( proto_req_t * t_req, const drv_model_t ** t_m, drv_model
     return err;
   }
   cmdProblemsInit( &problems );
-  err = drvLoad( text, len, false, t_own, &problems );
+  err = drvLoad( text, len, true, t_own, &problems );  // an actuator's tests run before it may move anything
   memFree( text );
   *t_m = *t_own;
   return driverProblems( t_req, &problems, err );
+}
+
+// An actuator moves on the device only while safety lets it, and an uploaded one only once its test vectors pass
+// (proposal §2.5: the safe bytes are proven before they are needed).
+static err_t actuatorMayRun( proto_req_t * t_req, const drv_model_t * t_m ) {
+
+  drv_vector_result_t res;
+  if ( !t_m->actuator ) {
+
+    return ERR_OK;
+  }
+  if ( safetyActuatorsHeld() ) {
+
+    return protoFail( t_req, ERR_REFUSED, "Actuators are held (%s): arm the outputs or reset STOP first",
+                      safetyStateName() );
+  }
+  if ( t_m->tests && drvVectorsFirstFailure( t_m, &res ) >= 0 ) {
+
+    return protoFail( t_req, ERR_INVALID_DRIVER, "Test \"%.40s\" fails: %.80s. An actuator runs on the device only when its tests pass", res.name, res.msg );
+  }
+  return ERR_OK;
 }
 
 static err_t cmdTest( proto_req_t * t_req ) {
@@ -264,6 +286,10 @@ static err_t cmdTest( proto_req_t * t_req ) {
   if ( ERR_OK == err && !testArgs( t_req, m, &args ) ) {
 
     err = ERR_BAD_ARGS;
+  }
+  if ( ERR_OK == err ) {
+
+    err = actuatorMayRun( t_req, m );
   }
   if ( ERR_OK == err ) {
 

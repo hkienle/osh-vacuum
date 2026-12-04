@@ -110,6 +110,8 @@ static void carry( node_ctx_t * t_old, node_ctx_t * t_new ) {
   t_new->ioFails      = t_old->ioFails;
   t_new->ioCheck      = t_old->ioCheck;
   t_new->ioReinit     = t_old->ioReinit;
+  t_new->ioHeld       = t_old->ioHeld;
+  t_new->ioHeldQuiet  = t_old->ioHeldQuiet;
   t_new->ioNextMs     = t_old->ioNextMs;
   t_new->ioProbeMs    = t_old->ioProbeMs;
   t_new->ioLastPollMs = t_old->ioLastPollMs;

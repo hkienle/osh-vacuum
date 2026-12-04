@@ -2,6 +2,7 @@
 // running graph (driver nodes and native nodes with I/O hooks), with retries, `missing` detection and rate limits.
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef enum { IO_PHASE_START = 0, IO_PHASE_RUN } iosched_phase_t;
@@ -18,6 +19,10 @@ enum {
 // (speed, multiplexer) of a newly active configuration, then runs every hook that is due in the active graph.
 // Call it every 1–5 ms from the io task (the simulator calls it between ticks).
 void ioschedStep( void );
+
+// True once every actuator node of the running graph is held (safe bytes sent) or not started, as safety asks
+// before sleep and resets (safetyActuatorsHeld); true when there is none. Any task.
+bool ioschedActuatorsHeld( void );
 
 // Forgets which configuration's bus settings are applied (after runtimeInit, in tests and at boot).
 void ioschedReset( void );

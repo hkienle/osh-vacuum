@@ -11,23 +11,38 @@ import { getState } from '../../state/store';
 import { askUser } from '../../state/confirm';
 
 const J40_UART_ACK_KEY = 'hint.j40Uart';
+const J40_UART_ACTUATOR_ACK_KEY = 'hint.j40UartActuator';
 
 /**
  * A module on the J40 UART takes the pads from the debug console (proposal §2.1). The first time one of `nodes` would
- * do that the person agrees; the app remembers it. Throws `cancelled` on no.
+ * do that the person agrees; the app remembers it. An actuator there gets a further warning, asked once as well: the
+ * chip's ROM prints its boot text on these pads at every reset and wake-up (D2). Throws `cancelled` on no.
  */
 export async function confirmJ40Uart(ctx: CommandContext, nodes: readonly ConfigNode[]): Promise<void> {
   const catalog = getState().catalog.index;
-  const user = nodes.find((n) => catalog.resources(n).includes('uart:j40'));
-  if (!user || (await ctx.platform.prefs.get<boolean>(J40_UART_ACK_KEY))) return;
+  const users = nodes.filter((n) => catalog.resources(n).includes('uart:j40'));
+  const actuator = users.find((n) => catalog.get(n.type)?.driver?.actuator);
+  const user = actuator ?? users[0];
+  const askBasic = Boolean(user) && !(await ctx.platform.prefs.get<boolean>(J40_UART_ACK_KEY));
+  const askActuator = Boolean(actuator) && !(await ctx.platform.prefs.get<boolean>(J40_UART_ACTUATOR_ACK_KEY));
+  if (!user || (!askBasic && !askActuator)) return;
+  const moves = actuator ? catalog.get(actuator.type)?.driver?.actuator?.moves : undefined;
   const ok = await askUser({
     title: 'Use the J40 UART?',
-    body: `The J40 UART is used by this module (${catalog.title(user)}). The debug log moves to the app (Device → Log).`,
+    body: [
+      `The J40 UART is used by this module (${catalog.title(user)}). The debug log moves to the app (Device → Log).`,
+      moves
+        ? `The chip prints a short boot text on these pins at every reset and wake-up, before CaznicOS takes them. A module with its own supply sees it: make sure the module that moves ${moves} ignores stray bytes.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
     confirm: 'Use it',
     requestedBy: ctx.source,
   });
   if (!ok) throw new AppError('cancelled', 'Cancelled: the J40 UART stays with the debug console');
   await ctx.platform.prefs.set(J40_UART_ACK_KEY, true);
+  if (actuator) await ctx.platform.prefs.set(J40_UART_ACTUATOR_ACK_KEY, true);
 }
 
 const HexInput = z.string().regex(/^([0-9a-fA-F]{2}( ?))*$/, 'hex bytes, e.g. "9f" or "ff 01 86"');

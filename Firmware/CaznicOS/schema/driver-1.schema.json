@@ -28,7 +28,7 @@
       "items": { "type": "string", "minLength": 1, "maxLength": 32 },
       "maxItems": 16
     },
-    "category": { "enum": ["sensor", "input", "display", "light", "io"] },
+    "category": { "enum": ["sensor", "input", "display", "light", "io", "actuator"] },
     "vendor": { "type": "string", "maxLength": 40 },
     "links": {
       "type": "object",
@@ -144,6 +144,19 @@
         "flush": { "$ref": "#/$defs/ops" }
       }
     },
+    "actuator": {
+      "type": "object",
+      "required": ["moves", "safe"],
+      "additionalProperties": false,
+      "description": "The driver moves something (proposal §2.5). The host sends the safe bytes whenever outputs are held (STOP, a fault, an unarmed preview, the device menu, sleep) and keeps the node quiet until it may move again. Needs a write sequence and a test vector with a \"safe\" transcript; installs only when the tests pass.",
+      "properties": {
+        "moves": { "type": "string", "minLength": 3, "maxLength": 40, "description": "What it moves, as the arm switch names it: \"the relays\", \"the lid servo\"." },
+        "safe": {
+          "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/$defs/template" },
+          "description": "Writes (I2C, SPI) or sends (UART) that hold the actuator, built from parameters only."
+        }
+      }
+    },
     "dashboard": {
       "type": "object",
       "required": ["widget"],
@@ -156,6 +169,14 @@
   },
   "allOf": [
     { "oneOf": [{ "required": ["i2c"] }, { "required": ["spi"] }, { "required": ["uart"] }] },
+    {
+      "if": { "properties": { "category": { "const": "actuator" } }, "required": ["category"] },
+      "then": { "required": ["actuator", "write"] }
+    },
+    {
+      "if": { "required": ["actuator"] },
+      "then": { "required": ["write"], "not": { "required": ["display"] } }
+    },
     {
       "if": { "required": ["display"] },
       "then": {
@@ -171,7 +192,7 @@
     "template": {
       "type": "string",
       "minLength": 1,
-      "description": "Byte template: hex bytes, {expr} for one byte, {expr:u16be|u16le|u32be|u32le} for several."
+      "description": "Byte template: hex bytes, {expr} for one byte, {expr:u16be|u16le|u32be|u32le} for several, {crc:modbus} for the Modbus CRC of the bytes before it."
     },
     "ms": { "type": "number", "exclusiveMinimum": 0, "maximum": 2000 },
     "dc": { "enum": [0, 1], "description": "SPI with a D/C line: 0 = command (default), 1 = data." },
@@ -414,6 +435,7 @@
         "init": { "$ref": "#/$defs/transcript" },
         "write": { "$ref": "#/$defs/transcript" },
         "poll": { "$ref": "#/$defs/transcript" },
+        "safe": { "$ref": "#/$defs/transcript", "description": "Actuators: what the safe bytes send, after poll." },
         "expect": {
           "type": "object",
           "additionalProperties": {

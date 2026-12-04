@@ -236,7 +236,8 @@ static err_t scriptIo( drv_bus_t * t_bus, drv_io_t * t_io ) {
 
 // ---------------------------------------------------------------- vectors
 
-// Runs one phase against its transcript; false with a message on any mismatch or error.
+// Runs one phase against its transcript (t_seq kDrvNone: an actuator's safe bytes); false with a message on any
+// mismatch or error.
 static bool runPhase( drv_bench_t * t_b, const cJSON * t_vec, const char * t_phase, uint16_t t_seq, char * t_msg, size_t t_size ) {
 
   const cJSON * lines = cJSON_GetObjectItemCaseSensitive( t_vec, t_phase );
@@ -247,7 +248,7 @@ static bool runPhase( drv_bench_t * t_b, const cJSON * t_vec, const char * t_pha
 
     return true;
   }
-  err_t rc = drvExecRun( &t_b->inst, t_seq, &bus, &err );
+  err_t rc = kDrvNone == t_seq ? drvExecSafe( &t_b->inst, &bus, &err ) : drvExecRun( &t_b->inst, t_seq, &bus, &err );
   if ( !s.failed && ERR_OK != rc ) {
 
     snprintf( t_msg, t_size, "%s: %s (%s, %s)", t_phase, err.msg, err.code, err.op );
@@ -342,7 +343,8 @@ static void runVector( const drv_model_t * t_m, const cJSON * t_vec, drv_vector_
                   drvBenchInputs( &b, cJSON_GetObjectItemCaseSensitive( t_vec, "inputs" ), msg, sz ) &&
                   runPhase( &b, t_vec, "detect", DRV_SEQ_DETECT, msg, sz ) && runPhase( &b, t_vec, "init", DRV_SEQ_INIT, msg, sz ) &&
                   runPhase( &b, t_vec, "write", DRV_SEQ_WRITE, msg, sz ) &&
-                  runPhase( &b, t_vec, "poll", DRV_SEQ_POLL, msg, sz ) && checkExpect( &b, t_vec, msg, sz );
+                  runPhase( &b, t_vec, "poll", DRV_SEQ_POLL, msg, sz ) && checkExpect( &b, t_vec, msg, sz ) &&
+                  runPhase( &b, t_vec, "safe", kDrvNone, msg, sz );
   }
   if ( t_res->pass ) {
 
@@ -368,4 +370,20 @@ int drvVectorsRun( const drv_model_t * t_m, drv_vector_result_t * t_out, int t_c
   }
   *t_count = n;
   return failed;
+}
+
+int drvVectorsFirstFailure( const drv_model_t * t_m, drv_vector_result_t * t_out ) {
+
+  int           k = 0;
+  const cJSON * it;
+  cJSON_ArrayForEach( it, t_m->tests ) {
+
+    runVector( t_m, it, t_out );
+    if ( !t_out->pass ) {
+
+      return k;
+    }
+    k++;
+  }
+  return -1;
 }

@@ -1,6 +1,7 @@
 // hexbytes.h – Hex byte strings ("66 66 93", "??" wildcards) and the tokenizer of driver byte templates.
-// A byte template is hex bytes mixed with {expr} or {expr:u16be} insertions (PLAN §5.3.1); expressions are compiled
-// by the caller, this module only splits the text.
+// A byte template is hex bytes mixed with {expr} or {expr:u16be} insertions (PLAN §5.3.1), and {crc:modbus}, the
+// CRC-16/MODBUS of the bytes before it (low byte first); expressions are compiled by the caller, this module only
+// splits the text.
 #pragma once
 
 #include <stdbool.h>
@@ -19,9 +20,10 @@ size_t hexFormat( const uint8_t * t_b, size_t t_n, char * t_out, size_t t_size )
 
 typedef enum { HEX_ENC_U8 = 0, HEX_ENC_U16BE, HEX_ENC_U16LE, HEX_ENC_U32BE, HEX_ENC_U32LE } hex_enc_t;
 
-typedef enum { HEX_SEG_BYTE = 0, HEX_SEG_EXPR } hex_seg_kind_t;
+typedef enum { HEX_SEG_BYTE = 0, HEX_SEG_EXPR, HEX_SEG_CRC_MODBUS } hex_seg_kind_t;
 
-// One segment of a byte template: a literal byte, or an expression with its encoding.
+// One segment of a byte template: a literal byte, an expression with its encoding, or a CRC of the bytes before it
+// (enc HEX_ENC_U16LE).
 typedef struct {
   uint8_t      kind;     // hex_seg_kind_t
   uint8_t      byte;     // HEX_SEG_BYTE
@@ -40,3 +42,9 @@ uint8_t hexEncWidth( hex_enc_t t_enc );
 
 // Writes t_v (truncated to uint32) with the given encoding; returns the number of bytes written.
 uint8_t hexEncode( hex_enc_t t_enc, uint32_t t_v, uint8_t * t_out );
+
+// Bytes a template segment produces.
+static inline uint8_t hexSegWidth( const hex_seg_t * t_seg ) { return HEX_SEG_BYTE == t_seg->kind ? 1 : hexEncWidth( (hex_enc_t)t_seg->enc ); }
+
+// CRC-16/MODBUS (reflected polynomial 0xA001, initial value 0xFFFF) of t_n bytes.
+uint16_t hexCrcModbus( const uint8_t * t_b, size_t t_n );

@@ -20,7 +20,7 @@
 #include "services/spibus.h"
 #include "services/uartport.h"
 
-static const char * const kKinds[]     = { "sensor", "input", "display", "light", "io" };
+static const char * const kKinds[]     = { "sensor", "input", "display", "light", "io", "actuator" };
 // Instance parameters, and those the loader adds to display drivers (drv_display.h).
 static const char * const kReserved[]  = { "addr",    "mux_ch",  "cs",        "text_size", "decimals", "screen1", "screen2",
                                            "screen3", "screen4", "labels1",   "labels2",  "labels3", "labels4",
@@ -214,7 +214,7 @@ static void checkHeader( drv_build_t * t_b ) {
   const char * kind = needString( t_b, r, "category", "/category", 12, true );
   if ( kind && !oneOf( kind, kKinds, sizeof kKinds / sizeof kKinds[0] ) ) {
 
-    drvFail( t_b, "/category", 0, "category must be sensor, input, display, light or io" );
+    drvFail( t_b, "/category", 0, "category must be sensor, input, display, light, io or actuator" );
   }
   strCopy( m->id, sizeof m->id, id ? id : "" );
   strCopy( m->version, sizeof m->version, version ? version : "" );
@@ -733,6 +733,70 @@ static void readNamedSeqs( drv_build_t * t_b ) {
 
 // ---------------------------------------------------------------- entry point
 
+// ---------------------------------------------------------------- actuators (proposal §2.5)
+
+// True if some test vector has a "safe" transcript (the bytes that hold the actuator, proven).
+static bool safeVector( const cJSON * t_tests ) {
+
+  const cJSON * it;
+  const cJSON * list = cJSON_IsArray( t_tests ) ? t_tests : NULL;
+  cJSON_ArrayForEach( it, list ) {
+
+    if ( cJSON_IsArray( jsonGet( it, "safe" ) ) ) {
+
+      return true;
+    }
+  }
+  return false;
+}
+
+// "actuator": { "moves": "the relays", "safe": ["{unit} 0F 00 00 00 04 01 00 {crc:modbus}"] }. The templates are
+// compiled with the sequences (drv_compile).
+static void readActuator( drv_build_t * t_b ) {
+
+  const cJSON * a = jsonGet( t_b->root, "actuator" );
+  drv_model_t * m = t_b->m;
+  if ( !a ) {
+
+    if ( 0 == strcmp( m->kind, "actuator" ) ) {
+
+      drvFail( t_b, "/category", 0, "an actuator driver needs an \"actuator\" block: what it moves and its safe bytes" );
+    }
+    return;
+  }
+  if ( !cJSON_IsObject( a ) ) {
+
+    drvFail( t_b, "/actuator", 0, "\"actuator\" is an object: { \"moves\": …, \"safe\": [...] }" );
+    return;
+  }
+  onlyKeys( t_b, a, "/actuator", " moves safe " );
+  m->actuator       = true;
+  const char * what = needString( t_b, a, "moves", "/actuator/moves", 40, true );
+  if ( what && strlen( what ) < 3 ) {
+
+    drvFail( t_b, "/actuator/moves", 0, "\"moves\" names what it moves, such as \"the lid servo\"" );
+  }
+  m->moves          = drvAddString( t_b, what ? what : "" );
+  const cJSON * safe = jsonGet( a, "safe" );
+  int           n    = cJSON_IsArray( safe ) ? cJSON_GetArraySize( safe ) : 0;
+  if ( n < 1 || n > kDrvMaxSafe ) {
+
+    drvFail( t_b, "/actuator/safe", 0, "\"safe\" lists 1 to %d byte templates: what the host sends to hold the actuator", kDrvMaxSafe );
+  }
+  if ( m->isDisplay ) {
+
+    drvFail( t_b, "/actuator", 0, "a display is not an actuator" );
+  }
+  if ( !jsonGet( t_b->root, "write" ) ) {
+
+    drvFail( t_b, "/actuator", 0, "an actuator moves in its \"write\" sequence, which is missing" );
+  }
+  if ( !safeVector( jsonGet( t_b->root, "tests" ) ) ) {
+
+    drvFail( t_b, "/actuator/safe", 0, "an actuator needs a test vector with a \"safe\" transcript proving these bytes" );
+  }
+}
+
 static void layoutSlots( drv_model_t * t_m ) {
 
   t_m->inBase    = t_m->paramCount;
@@ -748,6 +812,7 @@ static void loadAll( drv_build_t * t_b, bool t_keepTests ) {
   checkBus( t_b );
   readParams( t_b );
   readDisplay( t_b );
+  readActuator( t_b );
   readPorts( t_b );
   readSafe( t_b );
   readVars( t_b );

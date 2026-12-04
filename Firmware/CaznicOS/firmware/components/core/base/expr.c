@@ -47,7 +47,7 @@ typedef enum {
 typedef enum {
   FN_U8, FN_S8, FN_U16BE, FN_U16LE, FN_S16BE, FN_S16LE, FN_U24BE, FN_U24LE, FN_S24BE, FN_S24LE,
   FN_U32BE, FN_U32LE, FN_S32BE, FN_S32LE,  // decode functions: (buf, offset)
-  FN_LEN, FN_CRC8, FN_BITS, FN_SX, FN_MIN, FN_MAX, FN_CLAMP, FN_ABS, FN_FLOOR, FN_CEIL, FN_ROUND, FN_SQRT,
+  FN_LEN, FN_CRC8, FN_CRC16, FN_CRC16R, FN_BITS, FN_SX, FN_MIN, FN_MAX, FN_CLAMP, FN_ABS, FN_FLOOR, FN_CEIL, FN_ROUND, FN_SQRT,
   FN_POW, FN_EXP, FN_LN, FN_LOG10, FN_SIN, FN_COS, FN_ATAN2, FN_DEG, FN_RAD, FN_ISNAN, FN_R, FN_G, FN_B, FN_RGB,
   FN_COUNT
 } fn_id_t;
@@ -67,6 +67,7 @@ static const fn_def_t kFns[FN_COUNT] = {
   [FN_U32BE] = { "u32be", 2, true },  [FN_U32LE] = { "u32le", 2, true },
   [FN_S32BE] = { "s32be", 2, true },  [FN_S32LE] = { "s32le", 2, true },
   [FN_LEN] = { "len", 1, true },      [FN_CRC8] = { "crc8", 5, true },
+  [FN_CRC16] = { "crc16", 5, true },  [FN_CRC16R] = { "crc16r", 5, true },
   [FN_BITS] = { "bits", 3, false },   [FN_SX] = { "sx", 2, false },
   [FN_MIN] = { "min", 2, false },     [FN_MAX] = { "max", 2, false },
   [FN_CLAMP] = { "clamp", 3, false }, [FN_ABS] = { "abs", 1, false },
@@ -631,24 +632,27 @@ static err_t decode( int t_fn, const expr_env_t * t_env, uint8_t t_buf, double t
   return ERR_OK;
 }
 
-static err_t crc8( const expr_env_t * t_env, uint8_t t_buf, const double * t_a, double * t_out ) {
+// crc8 and crc16 (MSB first, as Sensirion and CCITT use them) and crc16r (reflected, LSB first: Modbus uses
+// crc16r(buf, 0, n, 0xA001, 0xFFFF)) over count bytes of a buffer from offset.
+static err_t crc( const expr_env_t * t_env, uint8_t t_fn, uint8_t t_buf, const double * t_a, double * t_out ) {
 
   double off = t_a[0], cnt = t_a[1];
   if ( isnan( off ) || isnan( cnt ) || off < 0 || cnt < 0 || off + cnt > t_env->bufLens[t_buf] ) {
 
     return ERR_RANGE;
   }
-  uint8_t poly = (uint8_t)toU32( t_a[2] ), crc = (uint8_t)toU32( t_a[3] );
-  const uint8_t * p = t_env->bufs[t_buf] + (size_t)off;
+  uint32_t        width = FN_CRC8 == t_fn ? 8 : 16, top = 1u << ( width - 1 ), mask = ( 1u << width ) - 1;
+  uint32_t        poly = toU32( t_a[2] ) & mask, c = toU32( t_a[3] ) & mask;
+  const uint8_t * p    = t_env->bufs[t_buf] + (size_t)off;
   for ( size_t k = 0; k < (size_t)cnt; ++k ) {
 
-    crc ^= p[k];
+    c ^= FN_CRC16R == t_fn ? p[k] : (uint32_t)p[k] << ( width - 8 );
     for ( int b = 0; b < 8; ++b ) {
 
-      crc = ( crc & 0x80 ) ? (uint8_t)( ( crc << 1 ) ^ poly ) : (uint8_t)( crc << 1 );
+      c = FN_CRC16R == t_fn ? ( c & 1 ? ( c >> 1 ) ^ poly : c >> 1 ) : ( c & top ? ( c << 1 ) ^ poly : c << 1 ) & mask;
     }
   }
-  *t_out = crc;
+  *t_out = c;
   return ERR_OK;
 }
 
@@ -730,9 +734,9 @@ static err_t callFn( int t_fn, uint8_t t_buf, const expr_env_t * t_env, double *
 
     res = t_env->bufLens[t_buf];
   }
-  else if ( FN_CRC8 == t_fn ) {
+  else if ( FN_CRC8 == t_fn || FN_CRC16 == t_fn || FN_CRC16R == t_fn ) {
 
-    e = crc8( t_env, t_buf, a, &res );
+    e = crc( t_env, t_fn, t_buf, a, &res );
   }
   else {
 

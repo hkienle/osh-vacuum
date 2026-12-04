@@ -80,6 +80,11 @@ typedef struct {
   err_t ( *write )( node_ctx_t * t_n );  // inputs or live parameters changed (io task)
   void ( *stop )( node_ctx_t * t_n );    // node removed: leave the device in a safe state (io task)
   err_t ( *probe )( node_ctx_t * t_n );  // does the device still answer? (io task; address only, no data)
+  // Actuators (proposal §2.5): does the node move something? While safetyActuatorsHeld() the scheduler calls safe
+  // once (send the bytes that hold it; errors are ignored, io task); then only poll runs, with t_n->ioHeld set, and
+  // must fail with ERR_REFUSED instead of sending anything. No start, write or probe until the hold ends.
+  bool ( *actuator )( const node_ctx_t * t_n );
+  void ( *safe )( node_ctx_t * t_n );
 } node_io_t;
 
 typedef struct {
@@ -155,6 +160,8 @@ struct node_ctx {
   uint8_t                 ioFails;
   bool                    ioCheck;       // a bus error: polls and writes wait for the next probe
   bool                    ioReinit;      // the device was gone (unplugged?): start again once it answers
+  bool                    ioHeld;        // an actuator held by safety: safe bytes sent, only reading polls run
+  bool                    ioHeldQuiet;   // … and its poll would send: nothing runs until the hold ends
   uint32_t                ioNextMs;
   uint32_t                ioProbeMs;     // next presence probe
   uint32_t                ioLastWriteMs;

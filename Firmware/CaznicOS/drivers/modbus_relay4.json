@@ -1,0 +1,62 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "modbus_relay4", "version": "1.0.0",
+  "name": "Modbus relay board", "summary": "4 relays over RS-485 (Modbus RTU on J40)", "category": "actuator",
+  "vendor": "generic", "search": ["relay", "modbus", "rs485", "rs-485", "switch", "Relais", "Schalter"],
+  "uart": { "baud": 9600, "format": "8N1", "rs485": true, "current_ma": 10 },
+  "params": [
+    { "id": "unit", "name": "Modbus address", "type": "num", "default": 1, "min": 1, "max": 247, "step": 1,
+      "info": "The board's slave address, usually set with DIP switches or a jumper. 1 on most boards." }
+  ],
+  "inputs": [
+    { "id": "relay1", "name": "Relay 1", "type": "bool", "default": false },
+    { "id": "relay2", "name": "Relay 2", "type": "bool", "default": false },
+    { "id": "relay3", "name": "Relay 3", "type": "bool", "default": false },
+    { "id": "relay4", "name": "Relay 4", "type": "bool", "default": false }
+  ],
+  "outputs": [
+    { "id": "on1", "name": "Relay 1 on", "type": "bool" },
+    { "id": "on2", "name": "Relay 2 on", "type": "bool" },
+    { "id": "on3", "name": "Relay 3 on", "type": "bool" },
+    { "id": "on4", "name": "Relay 4 on", "type": "bool" }
+  ],
+  "safe": { "relay1": false, "relay2": false, "relay3": false, "relay4": false },
+  "actuator": { "moves": "the relays", "safe": ["{unit} 0F 00 00 00 04 01 00 {crc:modbus}"] },
+  "init": [ { "rx_flush": true } ],
+  "write": { "min_ms": 50, "ops": [
+    { "rx_flush": true },
+    { "tx": "{unit} 0F 00 00 00 04 01 {relay1 + relay2 * 2 + relay3 * 4 + relay4 * 8} {crc:modbus}" },
+    { "rx": 8, "to": "a", "timeout_ms": 80 },
+    { "check": "u8(a,0) == unit && u8(a,1) == 0x0F", "else": "the board did not confirm the relays" },
+    { "check": "crc16r(a,0,6,0xA001,0xFFFF) == u16le(a,6)", "else": "CRC error in the answer" }
+  ] },
+  "poll": { "every_ms": 1000, "ops": [
+    { "rx_flush": true },
+    { "tx": "{unit} 01 00 00 00 04 {crc:modbus}" },
+    { "rx": 6, "to": "c", "timeout_ms": 100 },
+    { "check": "u8(c,0) == unit && u8(c,1) == 0x01 && u8(c,2) == 1", "else": "the board did not report its relays" },
+    { "check": "crc16r(c,0,4,0xA001,0xFFFF) == u16le(c,4)", "else": "CRC error in the answer" },
+    { "set": { "on1": "bits(u8(c,3),0,1)", "on2": "bits(u8(c,3),1,1)", "on3": "bits(u8(c,3),2,1)", "on4": "bits(u8(c,3),3,1)" } }
+  ] },
+  "tests": [
+    { "name": "all off",
+      "init": [],
+      "write": ["tx 01 0F 00 00 00 04 01 00 3E 96", "rx 01 0F 00 00 00 04 54 08"],
+      "poll": ["tx 01 01 00 00 00 04 3D C9", "rx 01 01 01 00 51 88"],
+      "expect": { "on1": false, "on2": false, "on3": false, "on4": false },
+      "safe": ["tx 01 0F 00 00 00 04 01 00 3E 96"] },
+    { "name": "relays 1 and 3 on",
+      "inputs": { "relay1": true, "relay3": true },
+      "write": ["tx 01 0F 00 00 00 04 01 05 FE 95", "rx 01 0F 00 00 00 04 54 08"],
+      "poll": ["tx 01 01 00 00 00 04 3D C9", "rx 01 01 01 05 91 8B"],
+      "expect": { "on1": true, "on2": false, "on3": true, "on4": false },
+      "safe": ["tx 01 0F 00 00 00 04 01 00 3E 96"] },
+    { "name": "address 5, all on",
+      "params": { "unit": 5 },
+      "inputs": { "relay1": true, "relay2": true, "relay3": true, "relay4": true },
+      "write": ["tx 05 0F 00 00 00 04 01 0F 7F 61", "rx 05 0F 00 00 00 04 55 8C"],
+      "poll": ["tx 05 01 00 00 00 04 3C 4D", "rx 05 01 01 0F 10 BC"],
+      "expect": { "on1": true, "on2": true, "on3": true, "on4": true },
+      "safe": ["tx 05 0F 00 00 00 04 01 00 3F 65"] }
+  ]
+}

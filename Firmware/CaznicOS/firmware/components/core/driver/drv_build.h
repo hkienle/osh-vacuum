@@ -21,6 +21,7 @@ typedef struct {
   char          params[kDrvMaxParams][kDrvNameMax + 1];
   char          vars[kDrvMaxVars][kDrvNameMax + 1];
   uint8_t       depth;                               // op lists being collected or compiled (recursion bound)
+  bool          paramsOnly;                          // expressions may name parameters only (safe bytes)
   // growable arrays (counts live here, the arrays in the model)
   uint16_t      tplCount, tplCap, segCount, segCap, setCount, setCap, exprCount, exprCap;
   uint32_t      codeLen, codeCap, strLen, strCap;

@@ -117,7 +117,7 @@ static unsigned templateBytes( const cJSON * t_v ) {
   int          rc;
   while ( ( rc = hexTemplateNext( &cur, cJSON_IsString( t_v ) ? t_v->valuestring : "", &seg, &why ) ) > 0 ) {
 
-    bytes += HEX_SEG_EXPR == seg.kind ? hexEncWidth( (hex_enc_t)seg.enc ) : 1;
+    bytes += hexSegWidth( &seg );
   }
   return rc < 0 ? 0 : bytes;
 }
@@ -283,6 +283,7 @@ static bool resolve( void * t_ctx, const char * t_s, size_t t_len, expr_sym_t * 
   int                 k;
   t_sym->kind = EXPR_SYM_NUM;
   if ( ( k = findName( b->params, m->paramCount, t_s, t_len ) ) >= 0 ) t_sym->index = (uint8_t)k;
+  else if ( b->paramsOnly ) return false;
   else if ( ( k = findPort( m->inputs, m->inCount, t_s, t_len ) ) >= 0 && VAL_TEXT != m->inputs[k].type ) t_sym->index = (uint8_t)( m->inBase + k );
   else if ( ( k = findPort( m->outputs, m->outCount, t_s, t_len ) ) >= 0 ) t_sym->index = (uint8_t)( m->outBase + k );
   else if ( ( k = findName( b->vars, m->varCount, t_s, t_len ) ) >= 0 ) t_sym->index = (uint8_t)( m->varBase + k );
@@ -308,7 +309,7 @@ static uint16_t compileExpr( drv_build_t * t_b, const char * t_src, size_t t_len
   drv_model_t * m = t_b->m;
   if ( ERR_OK != exprCompile( t_src, t_len, resolve, t_b, code, sizeof code, &used, &err ) ) {
 
-    drvFail( t_b, t_path, t_col + err.col - 1, "%s", err.msg );
+    drvFail( t_b, t_path, t_col + err.col - 1, "%s%s", err.msg, t_b->paramsOnly ? " (safe bytes may use parameters only)" : "" );
     return kDrvNone;
   }
   if ( t_b->codeLen + used > t_b->codeCap ) {
@@ -374,7 +375,12 @@ static uint16_t compileTemplate( drv_build_t * t_b, const cJSON * t_v, const cha
 
       out.expr = compileExpr( t_b, seg.expr, seg.exprLen, t_path, (int)( seg.expr - t_v->valuestring ) + 1 );
     }
-    bytes += HEX_SEG_EXPR == seg.kind ? hexEncWidth( (hex_enc_t)seg.enc ) : 1;
+    if ( HEX_SEG_CRC_MODBUS == seg.kind && 0 == bytes ) {
+
+      drvFail( t_b, t_path, seg.col, "{crc:modbus} covers the bytes before it: put it after them" );
+      return kDrvNone;
+    }
+    bytes += hexSegWidth( &seg );
     if ( !addSeg( t_b, &out ) ) return outOfMemory( t_b, t_path );
     tpl.count++;
   }
@@ -835,6 +841,9 @@ static void compileOp( drv_build_t * t_b, const cJSON * t_op, uint16_t t_index, 
   }
   o->kind  = spec->kind;
   o->path  = drvAddString( t_b, t_path );
+  bool sends = DRV_OP_TX == spec->kind || DRV_OP_X == spec->kind || DRV_OP_WRITES == spec->kind || DRV_OP_FB == spec->kind ||
+               DRV_OP_FB_PAGES == spec->kind || ( DRV_OP_XFER == spec->kind && jsonGet( t_op, "w" ) );
+  t_b->m->commands = t_b->m->commands || ( sends && DRV_BUS_I2C != t_b->m->bus );
   o->tpl = o->tpl2 = o->expr = o->msg = kDrvNone;
   o->dc    = -1;
   o->until = -1;
@@ -906,6 +915,33 @@ static void compileSeq( drv_build_t * t_b, uint16_t t_seq, const cJSON * t_arr, 
   t_b->m->hasSeq[t_seq] = true;
 }
 
+// An actuator's safe bytes: one write (I2C to the node's address, SPI with D/C low) or send (UART) per template, built
+// from parameters only, so the host can send them without running any sequence.
+static void compileSafe( drv_build_t * t_b ) {
+
+  const cJSON * safe = jsonGet( jsonGet( t_b->root, "actuator" ), "safe" );
+  drv_model_t * m    = t_b->m;
+  if ( !m->actuator || !cJSON_IsArray( safe ) ) {
+
+    return;
+  }
+  char          path[32];
+  const cJSON * it;
+  t_b->paramsOnly = true;
+  cJSON_ArrayForEach( it, safe ) {
+
+    if ( m->safeCount == kDrvMaxSafe ) {
+
+      break;  // reported by the loader
+    }
+    snprintf( path, sizeof path, "/actuator/safe/%u", (unsigned)m->safeCount );
+    m->safeTpl[m->safeCount]  = compileTemplate( t_b, it, path );
+    m->safePath[m->safeCount] = drvAddString( t_b, path + 1 );
+    m->safeCount++;
+  }
+  t_b->paramsOnly = false;
+}
+
 void drvCompileSequences( drv_build_t * t_b ) {
 
   t_b->m->ops = memCalloc( (size_t)kDrvMaxOps * sizeof *t_b->m->ops, MEM_BIG );
@@ -915,6 +951,7 @@ void drvCompileSequences( drv_build_t * t_b ) {
     return;
   }
   forEachSequence( t_b, compileSeq );
+  compileSafe( t_b );
   t_b->m->exprCount = t_b->exprCount;
   t_b->m->tplCount  = t_b->tplCount;
   drv_op_t * exact = memAlloc( ( t_b->m->opCount ? t_b->m->opCount : 1 ) * sizeof *exact, MEM_BIG );

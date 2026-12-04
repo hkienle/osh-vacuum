@@ -17,3 +17,6 @@ typedef struct {
 // Runs every vector of a model loaded with tests (drvLoad t_keepTests). Writes up to t_cap results and the number of
 // vectors to *t_count. Returns the number of failed vectors.
 int drvVectorsRun( const drv_model_t * t_m, drv_vector_result_t * t_out, int t_cap, int * t_count );
+
+// Runs the vectors until one fails: returns its index (its result in *t_out), or -1 when every vector passes.
+int drvVectorsFirstFailure( const drv_model_t * t_m, drv_vector_result_t * t_out );

@@ -1,0 +1,54 @@
+{
+  "$schema": "../schema/driver-1.schema.json",
+  "driver": 1, "id": "pca9685_servo", "version": "1.0.0",
+  "name": "PCA9685 servos", "summary": "Drives 4 hobby servos (50 Hz PWM)", "category": "actuator",
+  "vendor": "NXP", "search": ["servo", "pwm", "motor", "lid", "flap", "Klappe"],
+  "links": { "product": "https://www.adafruit.com/product/815", "datasheet": "https://www.nxp.com/docs/en/data-sheet/PCA9685.pdf" },
+  "i2c": { "addr": ["0x40", "0x41", "0x42", "0x43", "0x44", "0x46", "0x47"], "current_ma": 10 },
+  "params": [
+    { "id": "min_ms", "name": "Pulse at 0°", "type": "num", "unit": "ms", "default": 1, "min": 0.5, "max": 1.5, "step": 0.01, "live": true, "expert": true,
+      "info": "Most servos take 1–2 ms. Widen the range if a servo turns less than it could." },
+    { "id": "max_ms", "name": "Pulse at 180°", "type": "num", "unit": "ms", "default": 2, "min": 1.5, "max": 2.5, "step": 0.01, "live": true, "expert": true }
+  ],
+  "inputs": [
+    { "id": "servo1", "name": "Servo 1", "type": "num", "default": 90 },
+    { "id": "servo2", "name": "Servo 2", "type": "num", "default": 90 },
+    { "id": "servo3", "name": "Servo 3", "type": "num", "default": 90 },
+    { "id": "servo4", "name": "Servo 4", "type": "num", "default": 90 }
+  ],
+  "actuator": { "moves": "the servos", "safe": ["FD 10"] },
+  "detect": [
+    { "w": "02", "r": 1, "to": "a" },
+    { "w": "05", "r": 1, "to": "b" },
+    { "check": "u8(a,0) == 0xE2 && u8(b,0) == 0xE0", "else": "not a PCA9685 (sub-address registers)" }
+  ],
+  "init": [
+    { "w": "00 10" },
+    { "w": "FE 79" },
+    { "w": "00 20" },
+    { "wait": 1 },
+    { "w": "01 04" }
+  ],
+  "write": { "min_ms": 20, "ops": [
+    { "set": {
+        "p1": "round((min_ms + clamp(servo1, 0, 180) / 180 * (max_ms - min_ms)) * 204.8)",
+        "p2": "round((min_ms + clamp(servo2, 0, 180) / 180 * (max_ms - min_ms)) * 204.8)",
+        "p3": "round((min_ms + clamp(servo3, 0, 180) / 180 * (max_ms - min_ms)) * 204.8)",
+        "p4": "round((min_ms + clamp(servo4, 0, 180) / 180 * (max_ms - min_ms)) * 204.8)" } },
+    { "w": "06 00 00 {p1:u16le} 00 00 {p2:u16le} 00 00 {p3:u16le} 00 00 {p4:u16le}" }
+  ] },
+  "deinit": [ { "w": "00 10" } ],
+  "tests": [
+    { "name": "four angles",
+      "detect": ["w 02", "r E2", "w 05", "r E0"],
+      "init": ["w 00 10", "w FE 79", "w 00 20", "w 01 04"],
+      "inputs": { "servo1": 0, "servo2": 90, "servo3": 180, "servo4": 45 },
+      "write": ["w 06 00 00 CD 00 00 00 33 01 00 00 9A 01 00 00 00 01"],
+      "safe": ["w FD 10"] },
+    { "name": "wider pulses, out of range clamped",
+      "params": { "min_ms": 0.5, "max_ms": 2.5 },
+      "inputs": { "servo1": -20, "servo2": 200, "servo3": 90, "servo4": 90 },
+      "write": ["w 06 00 00 66 00 00 00 00 02 00 00 33 01 00 00 33 01"],
+      "safe": ["w FD 10"] }
+  ]
+}

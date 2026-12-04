@@ -125,6 +125,16 @@ static int readExpr( const char ** t_cursor, const char * t_start, hex_seg_t * t
   t_seg->expr    = s;
   t_seg->exprLen = (size_t)( close - s );
   t_seg->col     = (uint16_t)( s - t_start + 1 );
+  const char * a = s, * z = close;
+  while ( a < z && isspace( (unsigned char)*a ) ) a++;
+  while ( z > a && isspace( (unsigned char)z[-1] ) ) z--;
+  if ( 10 == z - a && 0 == strncmp( a, "crc:modbus", 10 ) ) {
+
+    t_seg->kind = HEX_SEG_CRC_MODBUS;
+    t_seg->enc  = HEX_ENC_U16LE;
+    *t_cursor   = close + 1;
+    return 1;
+  }
   splitEncoding( t_seg );
   if ( 0 == t_seg->exprLen ) {
 
@@ -175,6 +185,20 @@ uint8_t hexEncWidth( hex_enc_t t_enc ) {
     case HEX_ENC_U32LE: return 4;
     default:            return 1;
   }
+}
+
+uint16_t hexCrcModbus( const uint8_t * t_b, size_t t_n ) {
+
+  uint16_t crc = 0xFFFF;
+  for ( size_t k = 0; k < t_n; ++k ) {
+
+    crc ^= t_b[k];
+    for ( int bit = 0; bit < 8; ++bit ) {
+
+      crc = ( crc & 1 ) ? (uint16_t)( ( crc >> 1 ) ^ 0xA001 ) : (uint16_t)( crc >> 1 );
+    }
+  }
+  return crc;
 }
 
 uint8_t hexEncode( hex_enc_t t_enc, uint32_t t_v, uint8_t * t_out ) {

@@ -1,8 +1,8 @@
 # Proposal: custom blocks, SPI and UART, display screens, logic blocks, settings, editor handling
 
 **Status:** v2 approved 2026-12-04; built milestone by milestone (§6). Done: M17 set values and settings, M18 screens
-and the device menu, M19 logic blocks and search words, M20 the node editor (§9), M21 SPI and UART on J40 (the
-Modbus relay board example moved to M22, where writing to an actuator is allowed).
+and the device menu, M19 logic blocks and search words, M20 the node editor (§9), M21 SPI and UART on J40, M22
+actuators (safe bytes, the hold, the arm and install dialogs; a PCA9685 servo board and a Modbus relay board).
 
 **What v2 changes:**
 - It folds in Fable's review of v1: blockers B1–B3, important I1–I7, and the proposed cuts.

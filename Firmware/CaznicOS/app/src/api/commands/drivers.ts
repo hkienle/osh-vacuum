@@ -12,7 +12,7 @@ import { defineCommand } from '../registry';
 import { Empty } from './common';
 import { driverGuide, driverSchema } from '../docs';
 import { getSession, requireSession } from '../../device/session';
-import { addToLibrary, driverHeader, getOfflineDriverChecker, readLibrary, removeFromLibrary } from '../../device/drivers';
+import { addToLibrary, driverHeader, getOfflineDriverChecker, reachText, readLibrary, removeFromLibrary } from '../../device/drivers';
 import { AppError } from '../../protocol/errors';
 import { DriverCheckResult, DriverTestResult, XferHandle } from '../../protocol/messages';
 import { getState } from '../../state/store';
@@ -99,7 +99,7 @@ export const driverCommands = {
     name: 'drivers.test',
     title: 'Test a driver on the device',
     description:
-      'Runs a driver (JSON, or an installed id) against a real device: detect, init and a few polls, with a full bus trace. Nothing is installed. Qwiic drivers need addr; SPI drivers on J40 take cs; UART drivers need neither.',
+      'Runs a driver (JSON, or an installed id) against a real device: detect, init and a few polls, with a full bus trace. Nothing is installed. Qwiic drivers need addr; SPI drivers on J40 take cs; UART drivers need neither. An actuator moves during the test (the person confirms it), only while the outputs may run, and gets its safe bytes at the end.',
     input: z.object({
       json: DriverJson.optional(),
       id: DriverId.optional(),
@@ -112,9 +112,19 @@ export const driverCommands = {
       as_test_vector: z.boolean().optional().describe('Also return the trace shaped as a test vector for the driver file'),
     }),
     needs: 'control',
-    run: async (_ctx, input) => {
+    run: async (ctx, input) => {
       if (!input.json === !input.id) throw new AppError('bad_args', 'Give either json or id');
       const session = requireSession();
+      const moves = input.json ? driverHeader(asText(input.json)).moves : getState().catalog.index.driver(input.id!)?.driver?.actuator?.moves;
+      if (moves) {
+        const ok = await askUser({
+          title: 'Test the actuator on the device?',
+          body: `The test moves ${moves}: init, a write with the given inputs and the polls run on the real module, then its safe bytes go out.`,
+          confirm: 'Run the test',
+          requestedBy: ctx.source,
+        });
+        if (!ok) throw new AppError('cancelled', 'Cancelled: nothing was sent');
+      }
       const args = {
         ...(input.addr !== undefined ? { addr: parseAddr(input.addr) } : {}),
         polls: input.polls,
@@ -148,6 +158,16 @@ export const driverCommands = {
       const text = input.json ? asText(input.json) : (await readLibrary(ctx.platform))[input.id!];
       if (!text) throw new AppError('not_found', `No driver "${input.id}" in the library`);
       const header = driverHeader(text);
+      const reach = reachText(header);
+      if (reach) {
+        const ok = await askUser({
+          title: `Install "${header.name}"?`,
+          body: reach,
+          confirm: 'Install',
+          requestedBy: ctx.source,
+        });
+        if (!ok) throw new AppError('cancelled', 'Cancelled: the driver was not installed');
+      }
       const result = await requireSession().sendDocument(
         'drv.install',
         text,

@@ -126,6 +126,10 @@ export const DriverInfo = z.looseObject({
     })
     .optional(),
   display: z.object({ width: z.number(), height: z.number() }).optional(),
+  /** An actuator (proposal §2.5): what it moves; the device holds it with its safe bytes. */
+  actuator: z.looseObject({ moves: z.string() }).optional(),
+  /** Sends bytes to a module on J40: it can command whatever is attached there. */
+  commands: z.boolean().optional(),
 });
 export type DriverInfo = z.infer<typeof DriverInfo>;
 

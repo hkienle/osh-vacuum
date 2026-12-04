@@ -27,6 +27,7 @@ import {
   ValuesResult,
   XferHandle,
   type ConfigDoc,
+  type NodeStatus,
 } from '../protocol/messages';
 import { CatalogIndex } from '../model/catalog';
 import { parseConfigText } from '../model/migrate';
@@ -67,6 +68,9 @@ export class DeviceSession {
   private ownChanges = 0;
   /** A `graph.changed` generation that arrived while such a request was open. */
   private heldChange: number | null = null;
+  /** Node events counted in arrival order, and the last one per node (see `refreshStatus`). */
+  private nodeEvents = 0;
+  private readonly lastNodeEvent = new Map<string, { n: number; state: NodeStatus['state']; err: NodeStatus['err'] }>();
 
   private constructor(
     private readonly transport: Transport,
@@ -267,9 +271,19 @@ export class DeviceSession {
     patch('graph', { problems: validateConfig(getState().graph.doc, index) });
   }
 
+  /**
+   * Replaces the node states with a `graph.status` snapshot. A node event that arrived after the request went out wins:
+   * the response can be handled after an event that came behind it in the same chunk (its `await` resumes later), and
+   * events follow the device's order, so the last one is the current state.
+   */
   async refreshStatus(): Promise<void> {
+    const since = this.nodeEvents;
     const status = await this.client.request('graph.status', {}, { schema: GraphStatus });
-    patch('device', { nodeStatus: Object.fromEntries(status.nodes.map((n) => [n.id, n])) });
+    const merged = status.nodes.map((node) => {
+      const event = this.lastNodeEvent.get(node.id);
+      return event && event.n > since ? { ...node, state: event.state, err: event.err } : node;
+    });
+    patch('device', { nodeStatus: Object.fromEntries(merged.map((n) => [n.id, n])) });
   }
 
   /** Subscribes to all ports; USB carries more than BLE (the device caps the rate anyway). */
@@ -410,6 +424,7 @@ export class DeviceSession {
     const status = getState().device.nodeStatus;
     const previous = status[id] ?? { id, state: 'ok' as const, resources: [] };
     const next = { ...previous, state: event.state as typeof previous.state, err: event.err as typeof previous.err };
+    this.lastNodeEvent.set(id, { n: ++this.nodeEvents, state: next.state, err: next.err });
     patch('device', { nodeStatus: { ...status, [id]: next } });
   }
 

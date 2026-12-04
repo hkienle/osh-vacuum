@@ -45,7 +45,7 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 | `version` | yes | Semantic version (`1.2.0`, `1.3.0-beta.1`). Bump it with every change. |
 | `name` · `summary` | yes | Shown in the palette: name ≤ 24 characters, one functional line ≤ 60 characters. |
 | `search` | | Up to 16 more words the block search finds the driver by, English and German (`["co2", "air quality", "luftqualität"]`), each ≤ 32 characters. |
-| `category` | yes | `sensor`, `input`, `display`, `light` or `io` (the palette groups all drivers under "Devices"). |
+| `category` | yes | `sensor`, `input`, `display`, `light`, `io` or `actuator` (the palette groups all drivers under "Devices"). `actuator` needs the `actuator` block. |
 | `vendor` · `links` | | Free text; `links: { "product": url, "datasheet": url }`. |
 | `i2c` · `spi` · `uart` | one of them | The module's bus, see below and [SPI and UART on J40](#spi-and-uart-on-j40). `i2c`: `addr`: selectable addresses as strings (`"0x44"`), the first is the default, at most 8. `aux`: further fixed addresses the device occupies (at most 4, claimed as resources). `speed`: highest bus clock the device supports (100 000 – 1 000 000 Hz, default 400 000; the bus runs at the slowest device of the graph). `current_ma`: typical supply current for the rail budget. `0x45` (the on-board current sensor) is never allowed. |
 | `params` | | Parameters of the node: `num`, `bool`, `enum` (numeric `options`) or `color`, with the usual keys (`default`, `min`, `max`, `step`, `unit`, `options`, `info`, `setting`, `expert`, `hardware`, `show_if`). `"hardware": true` marks a fact about the vacuum that the device keeps in its hardware profile (CONFIG-FORMAT.md "Hardware values"). `"live": true` means a change runs `write` instead of re-running `init`. |
@@ -60,6 +60,7 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 | `deinit` | | Runs when the node leaves the graph (display off, outputs released). |
 | `seq` | | Named sequences for `call`: `{ "pixels": [...] }`, at most 16. |
 | `display` | | Display profile, see [Displays](#displays). |
+| `actuator` | | The driver moves something: `{ "moves": "the relays", "safe": [templates] }`, see [Actuators](#actuators). |
 | `dashboard` | | Composite dashboard widget: `{ "widget": "imu", "ports": { "pitch": "pitch", "roll": "roll" } }`. |
 | `tests` | bundled: yes | Test vectors, see [Test vectors](#test-vectors). |
 
@@ -111,6 +112,7 @@ On the ESP32 the whole milliseconds of a `wait` currently run on the 1 ms FreeRT
 | `{expr}` | the value's low byte | `"81 {contrast}"`, `"{0x41 + 2 * k}"` |
 | `{expr:u16be}` · `{expr:u16le}` | two bytes | `"00 {conf:u16le}"` |
 | `{expr:u32be}` · `{expr:u32le}` | four bytes | `"11 30 {pos:u32be}"` |
+| `{crc:modbus}` | the Modbus RTU CRC of every byte before it, low byte first | `"{unit} 01 00 00 00 04 {crc:modbus}"` |
 
 Values are truncated to integers; negative values wrap (`{-1}` is `FF`); `nan` gives `00`. A template produces
 1–64 bytes. Errors point at the column inside the string.
@@ -123,7 +125,9 @@ The expression language is shared with the `expression` node (PLAN §5.5): doubl
   `+` `-` · `<<` `>>` · `<` `<=` `>` `>=` · `==` `!=` · `&` · `^` · `|` · `&&` · `||` · `?:`. Bit operators work on
   the value truncated to uint32. Division by zero gives `nan`.
 - Decoding (buffer, offset): `u8` `s8` `u16be` `u16le` `s16be` `s16le` `u24be` `u24le` `s24be` `s24le` `u32be`
-  `u32le` `s32be` `s32le`; `len(buf)`; `crc8(buf, offset, count, poly, init)`; `bits(x, lsb, count)`; `sx(x, bits)`.
+  `u32le` `s32be` `s32le`; `len(buf)`; `crc8(buf, offset, count, poly, init)` and `crc16(…)` (MSB first, as Sensirion and CCITT use them);
+  `crc16r(…)` (reflected, LSB first: Modbus is `crc16r(r, 0, n, 0xA001, 0xFFFF) == u16le(r, n)`); `bits(x, lsb,
+  count)`; `sx(x, bits)`.
   Reading past the bytes the last read delivered stops the sequence with code `range`.
 - Math: `min` `max` `clamp(x, lo, hi)` `abs` `floor` `ceil` `round` `sqrt` `pow` `exp` `ln` `log10` `sin` `cos`
   `atan2` `deg` `rad` `isnan`. Color: `r(c)` `g(c)` `b(c)` (0–255), `rgb(r, g, b)`.
@@ -152,9 +156,11 @@ The io task schedules every driver node (PLAN §3.8, §5.4):
   type and structural parameters) keeps running without `deinit`/`init`.
 - **Errors** are reported per node as `{seq, op, code, msg}`, e.g. `poll`, `poll/4`, `nack`,
   `no answer from 0x44`. `code` is one of `nack`, `bus`, `timeout`, `check`, `range`, `budget`.
-- **Sandbox**: a driver reaches only its own address and its `aux` addresses (through its multiplexer channel); never
+- **Actuators** are held by safety, see [Actuators](#actuators).
+- **Reach**: a driver reaches only its own address and its `aux` addresses (through its multiplexer channel); never
   0x45 or the multiplexer. A J40 driver reaches only its chip select (and IO2 as D/C) or the J40 UART. Each run
-  executes at most 2000 ops (code `budget`).
+  executes at most 2000 ops (code `budget`). That bounds what it addresses, not what the device there does: one that
+  sends bytes on SPI or the UART can command whatever is attached (see [Actuators](#actuators)).
 
 ## Displays
 
@@ -220,11 +226,12 @@ real interpreter against a strict fake bus, and the simulator replays the first 
   "init":  ["w 94"],                         // bus traffic of init
   "write": ["w 0E 04 00 00 80 FF 00"],       // bus traffic of one write run
   "poll":  ["w FD", "r 66 66 93 72 B0 DC"],  // bus traffic of one poll
-  "expect": { "temperature": [25.0, 0.01], "humidity": [50, 0.5], "alarm": false, "error": null } }
+  "expect": { "temperature": [25.0, 0.01], "humidity": [50, 0.5], "alarm": false, "error": null },
+  "safe":  ["w FD 10"] }                     // actuators: what the safe bytes send
 ```
 
-- Phases run in the order `detect`, `init`, `write`, `poll`; a phase without a transcript is skipped (`[]` means "no
-  traffic").
+- Phases run in the order `detect`, `init`, `write`, `poll`, `safe`; a phase without a transcript is skipped (`[]`
+  means "no traffic").
 - `w <bytes>`: the driver must write exactly these bytes (`??` matches any byte). `r <bytes>`: the device answers
   the next read with these bytes (the count must match the op). `w@0C …` / `r@0C …` address an aux address.
 - A write-read is two lines: `w 2D` then `r …`. Waits do not appear; they run on a virtual clock.
@@ -238,7 +245,8 @@ real interpreter against a strict fake bus, and the simulator replays the first 
 - `expect`: `[value, tolerance]` or a plain number (exact), `true`/`false`, or `null` (invalid). Outputs not listed
   are not checked.
 - The first vector should start with `init`, so the simulator can replay the device from power-up, and carry `detect`
-  when the driver has a detect sequence, so a scan in the simulator identifies the part as on the bench.
+  when the driver has a detect sequence, so a scan in the simulator identifies the part as on the bench. Its `write`
+  lines answer a device that replies to writes (a Modbus board), whatever the inputs.
 - Record a transcript from a real device with `drv.test` and `trace: true` (the app offers "Copy as test vector").
 
 ## The node type a driver becomes
@@ -247,7 +255,8 @@ The loader generates the node type descriptor (`catalog.get`) from the file:
 
 - `type` `drv:<id>`, `category` `device`, `source` `driver`, and a `driver` block with `id`, `version`, `kind` (the
   file's `category`), `vendor`, `links`, the bus as in the file (`i2c` with `addr`, `aux`, `current_ma`; or `spi`;
-  or `uart`) and, for displays, `display`.
+  or `uart`), for displays `display`, for actuators `actuator` (`moves`; the safe bytes stay on the device) and
+  `commands: true` when an SPI or UART driver sends bytes (see [Actuators](#actuators)).
 - Parameters: the driver's own, then `addr` (type `addr`, the file's addresses as options), `mux_ch` (enum −1 None,
   0–3 "Channel n"; only meaningful with a multiplexer in the configuration) and, for displays, the screen
   parameters (`screen1`…`screen4`, `labels1`…`labels4`, `icon1`…`icon4`, `decimals`, `text_size`).
@@ -342,9 +351,48 @@ vectors present and, for non-display drivers, at least one with a non-empty `exp
 | `ssd1306_128x32` | 0.91" OLED 128×32 | display | Live `contrast`, `flip`. |
 | `sh1107_128x128` | 1.12" OLED 128×128 | display | Paged flush (`fb_pages`), max 5 frames per second. Waits 100 ms before display-on (power-on sequence). |
 | `max31855` | Analog Devices MAX31855 (J40 SPI) | temperature, cold_junction, fault | K-type thermocouple, read-only 32-bit frame at 1 MHz. `detect` checks the reserved bits (an empty bus reads FF). On a probe fault (open, short to GND or 3.3 V) the temperature is invalid and `fault` is true. |
+| `pca9685_servo` | NXP PCA9685 servo board | · servo1…servo4 (°) | Actuator ("the servos"). 50 Hz (prescale 0x79), pulses from `min_ms` at 0° to `max_ms` at 180° (expert, live), angles clamped to 0–180. Safe bytes `FD 10`: every channel fully off, so the servos go limp. `detect` reads the sub-address registers (E2, E0 from power-on). Addresses 0x40–0x47 without 0x45. |
+| `modbus_relay4` | Modbus RTU relay board, 4 channels (J40 UART, RS-485, 9600 8N1) | on1…on4 · relay1…relay4 | Actuator ("the relays"). `unit` is the board's address. Write: function 0x0F (write coils), the echo checked with its CRC; poll every second: function 0x01 (read coils). Safe bytes: all coils off. Needs an RS-485 adapter with a pull-down on DE (IO2). |
 | `mhz19` | Winsen MH-Z19B (J40 UART, 9600 8N1) | co2 (ppm) | Request "read CO₂" every 2 s, checksum-checked 9-byte answer. `abc` switches the automatic baseline correction (sent in `init`). Needs 3 minutes to warm up after power-on; 5 V supply, 3.3 V logic. |
 | `ssd1306_spi_128x64` | 1.3" OLED 128×64 (J40 SPI, D/C on IO2) | display | As `ssd1306_128x64`, pixel data with D/C high at 8 MHz. J40 has no reset line: RST needs an RC reset (10 kΩ to 3.3 V, 1 µF to GND). |
 | `st7735_160x128` | 1.8" colour TFT 160×128 (ST7735R, J40 SPI, D/C on IO2) | display | `rgb565` layout at 12 MHz, white on black, max 5 frames per second (a frame is 40 KB, about 30 ms). Software reset, sleep out, 16-bit colour, landscape (`flip` turns it). RST as above; LITE to 3.3 V. |
+
+## Actuators
+
+Servos, pumps, relays, motor controllers: a driver that moves something says so, and the device holds it whenever
+the outputs are held (proposal §2.5).
+
+```jsonc
+"category": "actuator",
+"actuator": { "moves": "the relays", "safe": ["{unit} 0F 00 00 00 04 01 00 {crc:modbus}"] },
+"tests": [ { "name": "all off", …, "safe": ["tx 01 0F 00 00 00 04 01 00 3E 96"] } ]
+```
+
+- `moves` (3–40 characters) names what moves, as the arm switch says it: "Arming lets the motor, the brush and the
+  relays move."
+- `safe`: 1–4 byte templates the device itself sends to hold the actuator: a write on I2C and SPI, a send on the
+  UART. They may use parameters only (no inputs, outputs or vars), so they are known before anything runs.
+- An actuator needs a `write` sequence, is never a display, and needs a test vector with a `safe` transcript. It is
+  installed (`drv.install`) and tested on a device (`drv.test`) only when its test vectors pass.
+- **When it is held**: STOP, a protection fault, the boot, an unarmed preview, the device menu, a preview whose app
+  has gone (until it comes back or the preview is dropped), and before sleep or a reset.
+- **What holding does**: within one io cycle the safe bytes go out once and the node is `disarmed`. From then on
+  every op that sends fails with code `refused`: I2C writes, SPI writes and full-duplex transfers, UART sends.
+  Reads go on (an I2C or SPI write-read is a read), so a poll that only reads keeps its outputs live. A poll that
+  would send ends there: the node goes quiet and its outputs are invalid until the hold is over. No `init`, `write`
+  or presence probe runs while held.
+- **Release**: the node starts again (`init`, then `write` with the current inputs), since the module may have been
+  reset or moved by hand meanwhile.
+- Removed from the graph, an actuator runs `deinit` and then sends its safe bytes; a held one sends only the safe
+  bytes. After three failed polls or writes, before it starts over, it sends them too. `drv.test` ends with them
+  (trace phase `safe`).
+- **What is promised**: no bytes leave after the cause, and the safe bytes go out. Nothing can promise that the
+  module obeys them (a bus servo holds its last position unless told otherwise; that is the safe bytes' job). This
+  is best effort at io priority, not the hard cut of the motor and brush rails, and the current limits do not see a
+  module with its own supply.
+- **Can command the attached device**: whatever a driver says it is, one that sends bytes on SPI or the UART can
+  command whatever is wired to J40. The catalog marks it (`driver.commands`), and the app's install dialog says so
+  and names the device.
 
 ## SPI and UART on J40
 

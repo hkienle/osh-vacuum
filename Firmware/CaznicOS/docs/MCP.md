@@ -76,6 +76,11 @@ for the change to be kept.
 - Every call is listed in the activity feed with its arguments and result.
 - With **Follow AI** on (the default) the app switches to the tab a call affects.
 - `firmware_flash` and other destructive actions ask the user in the app before they run.
+- So do actions that let something move or talk to a module (proposal §2.5): `device_arm_outputs` when the
+  configuration has actuators beyond the motor and brush or J40 modules that send commands ("Arming lets the motor,
+  the brush and the relays move."), `drivers_install` for an actuator or a J40 driver that sends bytes ("It sends
+  commands to the module on J40 …", never "sandboxed"), `drivers_test` of an actuator, and the first module on the
+  J40 UART (once; an actuator there adds the boot-text warning, also once). A no ends the call with `cancelled`.
 
 ## Security
 

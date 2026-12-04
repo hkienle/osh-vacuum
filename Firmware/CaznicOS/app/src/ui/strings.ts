@@ -8,6 +8,7 @@ export const INFO = {
   revert: 'Drops the unsaved changes; the device runs the stored configuration again. Undo brings them back.',
   safeMode: 'Safe mode: no configuration runs. Fix or switch the configuration, then restart the device normally (Device panel → Firmware).',
   outputsArmed: 'During a preview the motor and brush stay off until armed. Arming lasts until Apply, Revert or disconnect.',
+  outputsArmedLasts: 'It lasts until Apply, Revert or disconnect.',
   stop: 'Stops motor and brush at once and keeps them off until released. Works from any connection.',
 
   connectUsb: 'Needs a USB-C cable and a Chromium-based browser (Chrome, Edge, Opera) or the desktop app.',

@@ -8,6 +8,7 @@ import { AppError } from '../../protocol/errors';
 import { getState } from '../../state/store';
 import { askUser } from '../../state/confirm';
 import { releaseAllHolds } from '../../device/holds';
+import { armSentence, commandsSentence, configReach } from '../../model/reach';
 
 const Ok = z.looseObject({});
 
@@ -130,10 +131,29 @@ export const deviceCommands = {
   arm: defineCommand({
     name: 'device.arm_outputs',
     title: 'Arm outputs during preview',
-    description: 'Allows motor and brush to run while an unsaved preview is active (they are held off otherwise).',
+    description:
+      'Allows motor, brush and actuator modules (relays, servos) to run while an unsaved preview is active (they are held off otherwise). With actuators in the configuration the person confirms what it lets move.',
     input: z.object({ armed: z.boolean() }),
     needs: 'control',
-    run: async (_ctx, input) => {
+    run: async (ctx, input) => {
+      const { graph, catalog } = getState();
+      const reach = configReach(graph.doc.nodes, catalog.index);
+      const beyond = reach.moves.some((m) => m !== 'the motor' && m !== 'the brush') || reach.commands.length > 0;
+      if (input.armed && beyond) {
+        const ok = await askUser({
+          title: 'Arm the outputs?',
+          body: [
+            armSentence(reach),
+            'STOP, a fault, the device menu and losing the app hold them again: the device sends the safe bytes of each module. That is best effort, not the hard cut of motor and brush, and the current limits do not see modules with their own supply.',
+            commandsSentence(reach),
+          ]
+            .filter(Boolean)
+            .join(' '),
+          confirm: 'Arm',
+          requestedBy: ctx.source,
+        });
+        if (!ok) throw new AppError('cancelled', 'Cancelled: the outputs stay held');
+      }
       await requireSession().client.request('safety.arm', input, { schema: Ok });
       return {};
     },

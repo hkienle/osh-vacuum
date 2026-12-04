@@ -5990,7 +5990,8 @@
         "baud": 9600,
         "format": "8N1",
         "current_ma": 60
-      }
+      },
+      "commands": true
     },
     "inputs": [],
     "outputs": [
@@ -6018,6 +6019,103 @@
     ],
     "resources": [
       "uart:j40"
+    ],
+    "source": "driver"
+  },
+  {
+    "type": "drv:modbus_relay4",
+    "rev": 1,
+    "name": "Modbus relay board",
+    "category": "device",
+    "summary": "4 relays over RS-485 (Modbus RTU on J40)",
+    "search": [
+      "relay",
+      "modbus",
+      "rs485",
+      "rs-485",
+      "switch",
+      "Relais",
+      "Schalter"
+    ],
+    "driver": {
+      "id": "modbus_relay4",
+      "version": "1.0.0",
+      "kind": "actuator",
+      "vendor": "generic",
+      "uart": {
+        "baud": 9600,
+        "format": "8N1",
+        "rs485": true,
+        "current_ma": 10
+      },
+      "actuator": {
+        "moves": "the relays"
+      },
+      "commands": true
+    },
+    "inputs": [
+      {
+        "id": "relay1",
+        "name": "Relay 1",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "relay2",
+        "name": "Relay 2",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "relay3",
+        "name": "Relay 3",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "id": "relay4",
+        "name": "Relay 4",
+        "type": "bool",
+        "default": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "on1",
+        "name": "Relay 1 on",
+        "type": "bool"
+      },
+      {
+        "id": "on2",
+        "name": "Relay 2 on",
+        "type": "bool"
+      },
+      {
+        "id": "on3",
+        "name": "Relay 3 on",
+        "type": "bool"
+      },
+      {
+        "id": "on4",
+        "name": "Relay 4 on",
+        "type": "bool"
+      }
+    ],
+    "params": [
+      {
+        "id": "unit",
+        "name": "Modbus address",
+        "type": "num",
+        "default": 1,
+        "min": 1,
+        "max": 247,
+        "step": 1,
+        "info": "The board's slave address, usually set with DIP switches or a jumper. 1 on most boards."
+      }
+    ],
+    "resources": [
+      "uart:j40",
+      "pin:io2"
     ],
     "source": "driver"
   },
@@ -6224,6 +6322,174 @@
         "mask": "touched"
       }
     },
+    "source": "driver"
+  },
+  {
+    "type": "drv:pca9685_servo",
+    "rev": 1,
+    "name": "PCA9685 servos",
+    "category": "device",
+    "summary": "Drives 4 hobby servos (50 Hz PWM)",
+    "search": [
+      "servo",
+      "pwm",
+      "motor",
+      "lid",
+      "flap",
+      "Klappe"
+    ],
+    "driver": {
+      "id": "pca9685_servo",
+      "version": "1.0.0",
+      "kind": "actuator",
+      "vendor": "NXP",
+      "links": {
+        "product": "https://www.adafruit.com/product/815",
+        "datasheet": "https://www.nxp.com/docs/en/data-sheet/PCA9685.pdf"
+      },
+      "i2c": {
+        "addr": [
+          "0x40",
+          "0x41",
+          "0x42",
+          "0x43",
+          "0x44",
+          "0x46",
+          "0x47"
+        ],
+        "current_ma": 10
+      },
+      "actuator": {
+        "moves": "the servos"
+      }
+    },
+    "inputs": [
+      {
+        "id": "servo1",
+        "name": "Servo 1",
+        "type": "num",
+        "default": 90
+      },
+      {
+        "id": "servo2",
+        "name": "Servo 2",
+        "type": "num",
+        "default": 90
+      },
+      {
+        "id": "servo3",
+        "name": "Servo 3",
+        "type": "num",
+        "default": 90
+      },
+      {
+        "id": "servo4",
+        "name": "Servo 4",
+        "type": "num",
+        "default": 90
+      }
+    ],
+    "outputs": [],
+    "params": [
+      {
+        "id": "min_ms",
+        "name": "Pulse at 0°",
+        "type": "num",
+        "unit": "ms",
+        "default": 1,
+        "min": 0.5,
+        "max": 1.5,
+        "step": 0.01,
+        "live": true,
+        "expert": true,
+        "info": "Most servos take 1–2 ms. Widen the range if a servo turns less than it could."
+      },
+      {
+        "id": "max_ms",
+        "name": "Pulse at 180°",
+        "type": "num",
+        "unit": "ms",
+        "default": 2,
+        "min": 1.5,
+        "max": 2.5,
+        "step": 0.01,
+        "live": true,
+        "expert": true
+      },
+      {
+        "id": "addr",
+        "name": "I2C address",
+        "type": "addr",
+        "info": "Set by the jumpers or solder pads of the breakout.",
+        "options": [
+          {
+            "v": "0x40",
+            "label": "0x40"
+          },
+          {
+            "v": "0x41",
+            "label": "0x41"
+          },
+          {
+            "v": "0x42",
+            "label": "0x42"
+          },
+          {
+            "v": "0x43",
+            "label": "0x43"
+          },
+          {
+            "v": "0x44",
+            "label": "0x44"
+          },
+          {
+            "v": "0x46",
+            "label": "0x46"
+          },
+          {
+            "v": "0x47",
+            "label": "0x47"
+          }
+        ],
+        "default": "0x40",
+        "rebuild": true,
+        "expert": true
+      },
+      {
+        "id": "mux_ch",
+        "name": "Multiplexer channel",
+        "type": "enum",
+        "info": "Only with an I2C multiplexer in the configuration: the channel the device is plugged into.",
+        "options": [
+          {
+            "v": -1,
+            "label": "None"
+          },
+          {
+            "v": 0,
+            "label": "Channel 0"
+          },
+          {
+            "v": 1,
+            "label": "Channel 1"
+          },
+          {
+            "v": 2,
+            "label": "Channel 2"
+          },
+          {
+            "v": 3,
+            "label": "Channel 3"
+          }
+        ],
+        "default": -1,
+        "rebuild": true,
+        "expert": true
+      }
+    ],
+    "resources": [
+      "i2c:{mux_ch}:{addr}"
+    ],
     "source": "driver"
   },
   {
@@ -10231,7 +10497,8 @@
       "display": {
         "width": 128,
         "height": 64
-      }
+      },
+      "commands": true
     },
     "inputs": [
       {
@@ -11434,7 +11701,8 @@
       "display": {
         "width": 160,
         "height": 128
-      }
+      },
+      "commands": true
     },
     "inputs": [
       {

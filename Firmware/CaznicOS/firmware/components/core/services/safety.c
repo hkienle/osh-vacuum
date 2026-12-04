@@ -36,6 +36,7 @@ static bool              m_preview;
 static bool              m_armed;
 static bool              m_menu;
 static bool              m_linked;
+static volatile bool     m_shutdown;
 static bool              m_lineLow;
 static safety_limits_t   m_limits;
 static uint32_t          m_underSinceMs;
@@ -97,6 +98,7 @@ void safetyInit( void ) {
   m_armed       = false;
   m_menu        = false;
   m_linked      = false;
+  m_shutdown    = false;
   m_lineLow     = false;
   m_underSinceMs = 0;
   m_poweredAtMs  = 0;
@@ -414,6 +416,8 @@ void safetySetLinked( bool t_linked ) { m_linked = t_linked; }
 
 bool safetyLinked( void ) { return m_linked; }
 
+void safetySetShutdown( bool t_on ) { m_shutdown = t_on; }
+
 // ---------------------------------------------------------------- queries
 
 bool safetyInhibited( void ) { return m_bootInhibit || ( m_preview && !m_armed ) || m_menu; }
@@ -421,6 +425,8 @@ bool safetyInhibited( void ) { return m_bootInhibit || ( m_preview && !m_armed )
 bool safetyBlocked( void ) { return m_faults || m_stopped || m_isrFlag || ( halFaultLineLow() && !m_lineLow ); }
 
 bool safetyOutputsAllowed( void ) { return !safetyBlocked() && !safetyInhibited(); }
+
+bool safetyActuatorsHeld( void ) { return !safetyOutputsAllowed() || ( m_preview && !m_linked ) || m_shutdown; }
 
 bool safetyHardCut( void ) { return 0 != ( m_faults & kHardFaults ); }
 

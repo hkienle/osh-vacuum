@@ -222,8 +222,8 @@ with `in_use` what a running node owns: its chip select, IO2 (as chip select, D/
 | `drv.list` | | `from?` 0–1000 (0) | An **array** `[{id, version, name, category, source: "bundled" \| "installed", in_use}]` starting at index `from`, as many as fit one line (about 1900 bytes). There is no `truncated` flag: ask again with `from` + the count received until an empty array comes back. |
 | `drv.read` | | `id` | `{x, size, crc}` of the driver file (the installed copy, else the bundled one). |
 | `drv.check` | | `x` | `{ok, problems: [{rule, severity, path, col?, msg}], tests: [{name, pass, msg}], truncated?}`. Loads the file without registering it and runs its test vectors; the response is `ok: true` even for a bad file, `r.ok` says whether it passed. |
-| `drv.test` | C | `x` or `id`, `addr` (I2C drivers), `mux_ch?`, `cs?` (SPI drivers without D/C: `"io10"` \| `"io2"`, the driver's default), `params?` object, `inputs?` object, `polls?` 1–20 (3), `trace?` bool (false) | `{detect, init, write?, polls, trace, truncated?}`, see below. A failing device is a result, not an error. `refused` for 0x45 or the multiplexer, `in_use` if a running node owns the address or one of the driver's `aux` addresses (J40: the chip select, IO2 or the UART), `not_found`, `invalid_driver`, `bad_args` (params or inputs). |
-| `drv.install` | C | `x`, `force?` bool (false) | `{id, version, replaced, reloaded?}`. Stored in `/drv`; posts `catalog.changed`. If the running graph used the driver, it is recompiled with the new version (`graph.changed` with `by: "driver"`) and `reloaded` says whether that worked. `exists` without `force` if the registered version is equal or newer; `storage` if 48 drivers are installed, or if the file could not be stored (the driver then runs until the next reboot). |
+| `drv.test` | C | `x` or `id`, `addr` (I2C drivers), `mux_ch?`, `cs?` (SPI drivers without D/C: `"io10"` \| `"io2"`, the driver's default), `params?` object, `inputs?` object, `polls?` 1–20 (3), `trace?` bool (false) | `{detect, init, write?, polls, trace, truncated?}`, see below. A failing device is a result, not an error. `refused` for 0x45 or the multiplexer, `in_use` if a running node owns the address or one of the driver's `aux` addresses (J40: the chip select, IO2 or the UART), `refused` for an actuator while actuators are held (STOP, a fault, an unarmed preview, the device menu), `not_found`, `invalid_driver` (also an actuator whose test vectors fail), `bad_args` (params or inputs). |
+| `drv.install` | C | `x`, `force?` bool (false) | `{id, version, replaced, reloaded?}`. Stored in `/drv`; posts `catalog.changed`. If the running graph used the driver, it is recompiled with the new version (`graph.changed` with `by: "driver"`) and `reloaded` says whether that worked. An actuator is installed only if its test vectors pass, safe bytes included: else `invalid_driver` naming the failing test (path `/tests/k`). `exists` without `force` if the registered version is equal or newer; `storage` if 48 drivers are installed, or if the file could not be stored (the driver then runs until the next reboot). |
 | `drv.remove` | C | `id` | `{}`; a bundled version of the same id becomes active again; posts `catalog.changed`. `refused` for bundled drivers, `in_use`. |
 
 `drv.test` runs the driver from RAM against the real bus, blocking the link task for its duration (polls are spaced
@@ -231,11 +231,11 @@ by the driver's poll period, at most 500 ms). `detect` is `null` without a detec
 is `{ok, err?}`; `write` (`{ok, err?}`) appears when init succeeded and the driver has a write sequence and is not a
 display; `polls` (empty when init or write failed) is `[{ok, err?, ms, outputs: {port: value}}]`. Sequence errors
 are objects `{seq, op, code, msg}`. `trace` (empty unless `trace` is true) lists every transaction as
-`{phase, poll?, at?, w?, r?, ms, err?}`: `phase` is `detect`, `init`, `write` or `poll`, `at` an aux address, `err` a
-bus code. SPI entries add `dc` (0 or 1, with a D/C line) and give a full-duplex transaction as `x` (sent) and `r`
+`{phase, poll?, at?, w?, r?, ms, err?}`: `phase` is `detect`, `init`, `write`, `poll` or `safe`, `at` an aux address,
+`err` a bus code. SPI entries add `dc` (0 or 1, with a D/C line) and give a full-duplex transaction as `x` (sent) and `r`
 (received); UART entries are `tx`, `rx` (what came, possibly fewer bytes than asked: then `err` is `timeout`) or
 `flush: true`. A J40 driver's UART is opened for the test and closed afterwards. The deinit sequence runs at the
-end, untraced. The trace is cut to fit one line (`truncated`).
+end, untraced; an actuator then sends its safe bytes (traced, phase `safe`). The trace is cut to fit one line (`truncated`).
 
 ## Transfers
 
@@ -335,7 +335,9 @@ they do not know.
 
 `graph.load` and `graph.param` make the running graph a **preview**: it is not the stored active configuration
 (`sys.preview`, `graph.get.preview`). While a preview runs, motor and brush stay off (their nodes report `disarmed`,
-safety state `inhibited`) until `safety.arm {"armed": true}`. A preview ends with `cfg.save` (it is stored and becomes
+safety state `inhibited`) until `safety.arm {"armed": true}`. Actuator drivers are held the same way: their safe bytes
+go out once, they only read, and they report `disarmed` (also on STOP, a fault, in the device menu and, without a
+controlling app, until the preview reverts). A preview ends with `cfg.save` (it is stored and becomes
 active), `cfg.revert`, `cfg.activate` or `cfg.write` with `activate`; arming ends with it.
 
 If the controlling session ends, or the last session ends, the preview reverts **10 s** later to the stored active

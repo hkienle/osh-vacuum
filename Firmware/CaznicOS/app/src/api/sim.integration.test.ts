@@ -162,6 +162,23 @@ describe('app against the simulated device', () => {
     await until(() => getState().device.nodeStatus[air]?.state === 'missing', 10_000);
   }, 25_000);
 
+  it('holds an actuator in an unarmed preview, asks before arming it and holds it again on STOP', async () => {
+    const state = (id: string) => getState().device.nodeStatus[id]?.state;
+    await run('simulator.set', { add_device: { driver: 'modbus_relay4' } });
+    const { id } = await run('graph.add_node', { type: 'drv:modbus_relay4' });
+    expect(asked).toEqual(['Use the J40 UART?']);
+    await until(() => state(id) === 'disarmed', 5000);  // the preview is not armed: safe bytes, then nothing
+    await run('device.arm_outputs', { armed: true });
+    expect(asked).toEqual(['Use the J40 UART?', 'Arm the outputs?']);
+    await until(() => state(id) === 'ok', 5000);
+    await until(async () => (await liveValue(`${id}.on1`)) === false, 5000);
+    await run('device.stop', {});
+    await until(() => state(id) === 'disarmed', 5000);
+    await until(async () => (await liveValue(`${id}.on1`)) === null, 5000);  // its poll would send: no relay states while held
+    await run('device.reset_stop', {});
+    await until(() => state(id) === 'ok', 5000);
+  }, 25_000);
+
   it('explores J40 modules with raw transfers and records a test vector from the UART', async () => {
     await run('simulator.set', { add_device: { driver: 'mhz19' } });
     await run('simulator.set', { add_device: { driver: 'max31855', cs: 'io2' } });
@@ -188,7 +205,7 @@ describe('app against the simulated device', () => {
     const state = (id: string) => getState().device.nodeStatus[id]?.state;
     await plug();
     const { busEntries } = await import('../ui/editor/Palette');
-    const [entry] = busEntries((await run('i2c.scan', {})).found, getState().catalog.index, getState().graph.doc);
+    const [entry] = busEntries((await run('i2c.scan', { detect: true })).found, getState().catalog.index, getState().graph.doc);
     const { id } = await run('graph.add_node', { type: entry!.descriptor.type, params: entry!.params });
     await until(() => state(id) === 'ok');
     await until(async () => typeof (await liveValue(`${id}.temperature`)) === 'number');

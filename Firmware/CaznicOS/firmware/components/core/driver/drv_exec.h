@@ -42,6 +42,8 @@ typedef struct drv_bus {
   uint8_t  spiMode;
   uint8_t  spiCs;
   bool     virtualTime;  // waits advance nowUs instead of blocking (test vectors, drv.check)
+  bool     held;         // an actuator held by safety (proposal §2.5): every op that sends fails with ERR_REFUSED;
+                         // reads (I2C and SPI write-reads, UART receive) still run
   uint64_t nowUs;        // virtual clock
   // Called after every transaction when set (drv.test with trace).
   void ( *trace )( struct drv_bus * t_bus, uint8_t t_addr, bool t_aux, const uint8_t * t_w, size_t t_wn,
@@ -77,6 +79,11 @@ void drvInstReset( const drv_inst_t * t_inst );
 // (ERR_NACK, ERR_BUS, ERR_TIMEOUT, ERR_CHECK, ERR_RANGE, ERR_BUDGET) and fills t_err with sequence, op path, code and
 // message. Locals start as NaN on every run.
 err_t drvExecRun( const drv_inst_t * t_inst, uint16_t t_seq, drv_bus_t * t_bus, node_err_t * t_err );
+
+// Sends the safe bytes of an actuator (proposal §2.5): each "actuator.safe" template, built from the parameters, as
+// a write (I2C, SPI) or send (UART). Every template is tried even after a failure; returns the first error, with
+// t_err naming sequence "safe" and the template ("actuator/safe/0").
+err_t drvExecSafe( const drv_inst_t * t_inst, drv_bus_t * t_bus, node_err_t * t_err );
 
 // Runtime op path of an op ("poll/4", "init/5/then/0", "seq/pixels/1") into t_out.
 void drvOpPath( const drv_model_t * t_m, const drv_op_t * t_op, char * t_out, size_t t_size );

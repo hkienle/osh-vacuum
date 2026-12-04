@@ -63,12 +63,16 @@ void safetySetMenu( bool t_open );         // the device menu is open: outputs i
 bool safetyMenu( void );
 void safetySetLinked( bool t_linked );     // an app session is connected (device node, telemetry)
 bool safetyLinked( void );
+void safetySetShutdown( bool t_on );       // sleep or a reset is coming: actuators are held first (link/device.c)
 
 // ---------------------------------------------------------------- queries (any task)
 
 bool         safetyOutputsAllowed( void );  // not blocked and not inhibited
 bool         safetyBlocked( void );         // a fault, the stop latch, or a fault line not yet examined
 bool         safetyInhibited( void );       // boot, unarmed preview or device menu (outputs off, nothing is wrong)
+// Driver actuators (proposal §2.5) are held – their safe bytes sent, nothing else – whenever the outputs are not
+// allowed, while a preview runs without an app connected (until it is dropped), and before sleep or a reset.
+bool         safetyActuatorsHeld( void );
 bool         safetyHardCut( void );         // a latched hard-cut fault is active
 uint32_t     safetyFaults( void );          // bit mask of safety_fault_t
 const char * safetyFaultName( safety_fault_t t_fault );

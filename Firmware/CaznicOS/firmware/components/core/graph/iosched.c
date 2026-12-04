@@ -15,11 +15,13 @@
 #include "graph/runtime.h"
 #include "hal/hal.h"
 #include "services/i2cbus.h"
+#include "services/safety.h"
 #include "services/spibus.h"
 #include "services/uartport.h"
 
-static uint32_t m_busGen;      // generation whose bus settings (speed, multiplexer) are applied
-static bool     m_restartAll;  // the bus lost power: start every I/O node again
+static uint32_t      m_busGen;      // generation whose bus settings (speed, multiplexer) are applied
+static bool          m_restartAll;  // the bus lost power: start every I/O node again
+static volatile bool m_allHeld = true;  // every actuator of the last pass held or not started
 
 static bool due( uint32_t t_now, uint32_t t_at ) { return (int32_t)( t_now - t_at ) >= 0; }
 
@@ -83,6 +85,8 @@ static void seen( node_ctx_t * t_n, uint32_t t_now ) {
   }
 }
 
+static bool isActuator( const node_ctx_t * t_n ) { return t_n->type->io->actuator && t_n->type->io->actuator( t_n ); }
+
 // A failed poll, write or probe: after kIoMaxFails in a row the node starts over.
 static void runFailed( node_ctx_t * t_n, err_t t_err, uint32_t t_now, const char * t_seq ) {
 
@@ -98,6 +102,10 @@ static void runFailed( node_ctx_t * t_n, err_t t_err, uint32_t t_now, const char
     return;
   }
   bool missing   = errIsBus( t_err );
+  if ( isActuator( t_n ) && t_n->type->io->safe ) {
+
+    t_n->type->io->safe( t_n );  // whatever it was doing may be half done: hold it while it starts over
+  }
   t_n->ioPhase   = IO_PHASE_START;
   t_n->ioFails   = 0;
   t_n->ioNextMs  = t_now + ( missing ? kIoRetryMissingMs : kIoRetryErrorMs );
@@ -109,6 +117,11 @@ static void pollNode( node_ctx_t * t_n, uint32_t t_now ) {
 
   clearErr( t_n );
   err_t err = t_n->type->io->poll( t_n );
+  if ( ERR_REFUSED == err && t_n->ioHeld ) {
+
+    t_n->ioHeldQuiet = true;  // a held actuator whose poll sends: nothing more until the hold ends
+    return;
+  }
   if ( ERR_OK != err ) {
 
     runFailed( t_n, err, t_now, "node" );
@@ -165,9 +178,50 @@ static void probeNode( node_ctx_t * t_n, uint32_t t_now ) {
   runFailed( t_n, err, t_now, "probe" );
 }
 
+// Actuators (proposal §2.5): while safetyActuatorsHeld() a started actuator gets its safe bytes once and stays in
+// state `disarmed`: no start, write or probe. Its poll goes on as long as it only reads, so sensor values stay live;
+// the first poll that would send (refused by the interpreter) ends that until the hold is over. Then the node starts
+// again (init, then a write with the current inputs), since the device may have been reset or moved meanwhile.
+// True while held.
+static bool holdActuator( node_ctx_t * t_n, uint32_t t_now ) {
+
+  const node_io_t * io = t_n->type->io;
+  if ( !safetyActuatorsHeld() ) {
+
+    if ( t_n->ioHeld ) {
+
+      t_n->ioHeld      = false;
+      t_n->ioHeldQuiet = false;
+      t_n->ioRestart   = true;
+    }
+    return false;
+  }
+  if ( !t_n->ioHeld ) {
+
+    t_n->ioHeld      = true;
+    t_n->ioHeldQuiet = false;
+    t_n->ioNextMs    = t_now;  // the next poll shows at once whether reads go on
+    if ( IO_PHASE_RUN == t_n->ioPhase && io->safe ) {
+
+      io->safe( t_n );
+    }
+    setState( t_n, NODE_DISARMED, NULL );
+  }
+  if ( !t_n->ioHeldQuiet && IO_PHASE_RUN == t_n->ioPhase && !t_n->ioCheck && t_n->ioEveryMs && io->poll &&
+       due( t_now, t_n->ioNextMs ) ) {
+
+    pollNode( t_n, t_now );
+  }
+  return true;
+}
+
 static void stepNode( node_ctx_t * t_n, uint32_t t_now ) {
 
   const node_io_t * io = t_n->type->io;
+  if ( isActuator( t_n ) && holdActuator( t_n, t_now ) ) {
+
+    return;
+  }
   if ( t_n->ioRestart ) {
 
     t_n->ioRestart = false;
@@ -262,6 +316,7 @@ void ioschedReset( void ) {
 
   m_busGen     = 0;
   m_restartAll = false;
+  m_allHeld    = true;
 }
 
 void ioschedRestartAll( void ) {
@@ -275,7 +330,8 @@ void ioschedStep( void ) {
   stopRetired();
   graph_t * g = runtimeIoEnter();
   configureBus( g );
-  uint32_t now = halNowMs();
+  uint32_t now     = halNowMs();
+  bool     allHeld = true;
   for ( uint16_t k = 0; g && k < g->count; ++k ) {
 
     node_ctx_t * n = &g->nodes[k];
@@ -283,8 +339,12 @@ void ioschedStep( void ) {
 
       if ( m_restartAll ) n->ioRestart = true;  // never write false: a param hook may set it meanwhile
       stepNode( n, now );
+      allHeld = allHeld && ( !isActuator( n ) || n->ioHeld || IO_PHASE_START == n->ioPhase );
     }
   }
+  m_allHeld    = allHeld;
   m_restartAll = m_restartAll && !g;  // keep the request until a graph has seen it
   runtimeIoLeave();
 }
+
+bool ioschedActuatorsHeld( void ) { return m_allHeld; }

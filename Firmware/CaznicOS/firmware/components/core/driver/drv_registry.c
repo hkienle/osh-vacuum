@@ -10,6 +10,7 @@
 #include "caznic/limits.h"
 #include "driver/drv_load.h"
 #include "driver/drv_node.h"
+#include "driver/drv_vectors.h"
 #include "graph/catalog.h"
 
 enum { kMaxRecords = kMaxInstalledDrivers + 24 };
@@ -114,12 +115,32 @@ int drvRegistryLoadBundled( const core_file_t * t_files, size_t t_count, problem
   return failures;
 }
 
+// An actuator is installed only if its test vectors pass, the "safe" transcripts among them (proposal §2.5): the
+// bytes that hold it are proven before it can move anything. Other drivers keep no tests.
+static err_t prove( drv_model_t * t_m, problems_t * t_problems ) {
+
+  drv_vector_result_t res;
+  int                 k = t_m->actuator ? drvVectorsFirstFailure( t_m, &res ) : -1;
+  cJSON_Delete( t_m->tests );
+  t_m->tests = NULL;
+  if ( k < 0 ) {
+
+    return ERR_OK;
+  }
+  char path[24];
+  snprintf( path, sizeof path, "/tests/%d", k );
+  problemSetPath( problemsAdd( t_problems, SEV_ERROR, "driver", "Test \"%s\" fails: %s (an actuator is installed only when its tests pass)", res.name, res.msg ), path, 0 );
+  return ERR_INVALID_DRIVER;
+}
+
 err_t drvRegistryInstall( const char * t_text, size_t t_len, bool t_force, drv_install_t * t_out, problems_t * t_problems ) {
 
   drv_model_t * m   = NULL;
-  err_t         err = drvLoad( t_text, t_len, false, &m, t_problems );
+  err_t         err = drvLoad( t_text, t_len, true, &m, t_problems );
+  err               = ERR_OK == err ? prove( m, t_problems ) : err;
   if ( ERR_OK != err ) {
 
+    drvModelFree( m );
     return err;
   }
   drv_record_t * old = findRecord( m->id );

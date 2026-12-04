@@ -553,6 +553,15 @@ to find the source, records the fault, puts the motor state machine into `FAULT`
 - **Link loss with an unsaved preview**: the preview keeps running for 10 s (BLE hiccup tolerance), then the device
   reverts to the stored active configuration. A preview never survives without its app. Event `cfg.reverted`.
 
+**Actuators held** (proposal §2.5): a driver of category `actuator` (servos, relays, pumps on I2C, SPI or the J40 UART)
+is held whenever the motor and brush are: STOP, a protection fault, the boot, an unarmed preview, the device menu, a
+preview without its app, and before sleep or a reset (the link asks for it, then waits up to 200 ms). Holding sends
+the driver's safe bytes once, within one io cycle, and from then on refuses every op that sends; reads go on, so a
+sensor part keeps its outputs live, and a poll that would send makes the node quiet with invalid outputs. The node
+reports `disarmed`; on release it starts again with `init` and a `write` of the current inputs. This is best effort at
+io priority, not the hard cut of (a): the module must obey its safe bytes, and the current limits do not see a module
+with its own supply. An actuator installs only if its test vectors, including the safe bytes, pass (§5.3).
+
 **Hardware resource ownership**: every node type declares the resources it needs; `compile` refuses a graph in which
 two nodes claim the same one (§4.5). Services additionally assert a single owner at runtime.
 
@@ -1060,7 +1069,7 @@ Top-level keys (`*` = required):
 | `id`* | `[a-z][a-z0-9_]{1,23}`; node type becomes `drv:<id>` |
 | `version`* | Semver of this file |
 | `name`* · `summary`* | Display name (≤ 24 chars) and one functional line (≤ 60 chars) |
-| `category`* | `sensor` \| `input` \| `display` \| `light` \| `io` |
+| `category`* | `sensor` \| `input` \| `display` \| `light` \| `io` \| `actuator` |
 | `vendor` · `links` | Free text; `links: { "product": url, "datasheet": url }` |
 | `i2c`* | `addr`: selectable addresses, first is default · `aux`: further fixed addresses the device occupies · `speed`: maximum bus speed (default 400000) · `current_ma`: typical supply current for the rail budget |
 | `params` | Parameters (types of §4.5). Usable in expressions by id. A change re-runs `init` unless `"live": true` and a `write` sequence exists |
@@ -1074,6 +1083,7 @@ Top-level keys (`*` = required):
 | `deinit` | Op sequence when the node is removed (display off, pixels off) |
 | `seq` | Named sequences callable with `call` |
 | `display` | Display profile (§5.3.3) |
+| `actuator` | `{ "moves": "the relays", "safe": [templates] }`: what it moves and the byte templates (parameters only) the device sends to hold it (§3.8). Required for category `actuator`; needs `write` and a test vector with a `safe` transcript |
 | `dashboard` | Composite widget hint, e.g. `{ "widget": "imu", "ports": { "pitch": "pitch", "roll": "roll" } }` |
 | `safe` | Values for input ports to apply when an input is invalid (default: last value) |
 | `tests`* for bundled drivers | Test vectors (§5.3.4) |
@@ -1369,6 +1379,7 @@ back to `value`, so drivers stay forward compatible.
   "init": ["w 94"],                     // expected bus traffic of init, in order (optional)
   "poll": ["w FD", "r 66 66 93 72 B0 DC"],  // expected bus traffic of one poll
   "write": [],                          // expected traffic of one write run (optional)
+  "safe": ["w FD 10"],                  // actuators: traffic of the safe bytes, after the poll
   "expect": { "temperature": [25.0, 0.01], "humidity": [50.0, 0.01] } }  // [value, tolerance], true/false, or null = invalid
 ```
 
@@ -1408,10 +1419,12 @@ no allocation. Bus ops go through `i2cbus` (mutex per transaction, mux channel h
 | Op executions per run (runtime guard) | 2000 |
 | `poll.every_ms` | ≥ 10 |
 
-**Sandbox.** A driver is data. It can address only its own I2C address and its declared `aux` addresses (claimed as
-resources, so ICM-20948 blocks 0x0C); never 0x45 or the mux. It has no access to pins, memory, files or other nodes.
-Every buffer access is bounds-checked (`range` error). Loops are bounded statically and by the runtime guard.
-A broken or hostile driver can at worst make its own node fail.
+**Reach.** A driver is data. It can address only its own I2C address and its declared `aux` addresses (claimed as
+resources, so ICM-20948 blocks 0x0C); never 0x45 or the mux. A J40 driver reaches only its chip select (and IO2) or
+the J40 UART. It has no access to pins, memory, files or other nodes. Every buffer access is bounds-checked (`range`
+error). Loops are bounded statically and by the runtime guard. A broken or hostile driver can at worst make its own
+node fail, but it can command the device it addresses: a driver on SPI or the UART that sends bytes is marked "can
+command the attached device" (`driver.commands`), and the app says so instead of calling it sandboxed.
 
 **Runtime errors** are reported per node: `{seq, op, code, msg}` with `code` ∈ `nack`, `bus`, `timeout`, `check`,
 `range`, `budget`; `op` is the path of the failing op (`poll/4`, `init/5/then/0`). Three failed polls in a row →

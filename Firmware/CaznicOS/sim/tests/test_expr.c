@@ -129,6 +129,9 @@ static void test_decode( void ) {
   TEST_ASSERT_NUM( 0, eval( "len(e)" ), 0 );
   // Sensirion CRC-8 (poly 0x31, init 0xFF) of 0x66 0x66 is 0x93
   TEST_ASSERT_NUM( 0x93, eval( "crc8(d, 0, 2, 0x31, 0xFF)" ), 0 );
+  // CRC-16: CCITT-FALSE (MSB first) and Modbus (reflected), checked against a reference implementation
+  TEST_ASSERT_NUM( 0xF767, eval( "crc16(d, 0, 6, 0x1021, 0xFFFF)" ), 0 );
+  TEST_ASSERT_NUM( 0xD3F8, eval( "crc16r(d, 0, 6, 0xA001, 0xFFFF)" ), 0 );
   TEST_ASSERT_NUM( 25.0, eval( "-45 + 175 * u16be(d,0) / 65535" ), 0.01 );
 }
 
@@ -139,6 +142,7 @@ static void test_decode_range( void ) {
   TEST_ASSERT_EQUAL( ERR_RANGE, evalStatus( "u8(e, 0)", &v ) );
   TEST_ASSERT_EQUAL( ERR_RANGE, evalStatus( "u8(d, -1)", &v ) );
   TEST_ASSERT_EQUAL( ERR_RANGE, evalStatus( "crc8(d, 4, 3, 0x31, 0xFF)", &v ) );
+  TEST_ASSERT_EQUAL( ERR_RANGE, evalStatus( "crc16r(d, 0, 7, 0xA001, 0xFFFF)", &v ) );
 }
 
 static void test_math( void ) {

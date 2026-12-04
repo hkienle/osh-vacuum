@@ -58,7 +58,7 @@ static err_t fail( run_t * t_r, const drv_op_t * t_op, err_t t_code, const char 
   node_err_t * e = t_r->err;
   va_list      ap;
   memset( e, 0, sizeof *e );
-  snprintf( e->seq, sizeof e->seq, "%s", drvSeqName( t_r->m, t_r->seq ) );
+  snprintf( e->seq, sizeof e->seq, "%s", kDrvNone == t_r->seq ? "safe" : drvSeqName( t_r->m, t_r->seq ) );
   if ( t_op ) {
 
     drvOpPath( t_r->m, t_op, e->op, sizeof e->op );
@@ -130,6 +130,13 @@ static size_t build( run_t * t_r, const drv_op_t * t_op, uint16_t t_tpl, uint8_t
       t_out[n++] = s->byte;
       continue;
     }
+    if ( DRV_SEG_CRC_MODBUS == s->kind ) {
+
+      uint16_t crc = hexCrcModbus( t_out, n );  // over every byte before it, low byte first
+      t_out[n++]   = (uint8_t)crc;
+      t_out[n++]   = (uint8_t)( crc >> 8 );
+      continue;
+    }
     if ( ERR_OK != eval( t_r, t_op, s->expr, &v ) ) {
 
       return 0;
@@ -139,10 +146,19 @@ static size_t build( run_t * t_r, const drv_op_t * t_op, uint16_t t_tpl, uint8_t
   return n;
 }
 
+static err_t held( run_t * t_r, const drv_op_t * t_op ) {
+
+  return fail( t_r, t_op, ERR_REFUSED, "held by safety: an actuator only reads until it may move again" );
+}
+
 static err_t xfer( run_t * t_r, const drv_op_t * t_op, const uint8_t * t_w, size_t t_wn, uint8_t * t_rd, size_t t_rn ) {
 
   bool     aux  = t_op->at > 0;
   uint8_t  addr = aux ? t_r->m->aux[t_op->at - 1] : t_r->inst->addr;
+  if ( t_r->bus->held && t_wn && !t_rn ) {
+
+    return held( t_r, t_op );
+  }
   uint64_t t0   = now( t_r );
   err_t    err  = t_r->bus->xfer( t_r->bus, addr, aux, t_w, t_wn, t_rd, t_rn );
   if ( t_r->bus->trace ) {
@@ -160,6 +176,11 @@ static err_t xfer( run_t * t_r, const drv_op_t * t_op, const uint8_t * t_w, size
 // One SPI transaction or UART operation, traced and reported like xfer.
 static err_t busIo( run_t * t_r, const drv_op_t * t_op, drv_io_t * t_io ) {
 
+  bool sends = DRV_IO_TX == t_io->kind || ( DRV_IO_SPI == t_io->kind && t_io->wn && ( t_io->duplex || !t_io->rn ) );
+  if ( t_r->bus->held && sends ) {
+
+    return held( t_r, t_op );
+  }
   uint64_t t0  = now( t_r );
   err_t    err = t_r->bus->io ? t_r->bus->io( t_r->bus, t_io ) : ERR_BUS;
   if ( t_r->bus->traceIo ) {
@@ -481,6 +502,27 @@ static err_t loop( run_t * t_r ) {
 }
 
 // ---------------------------------------------------------------- entry points
+
+err_t drvExecSafe( const drv_inst_t * t_inst, drv_bus_t * t_bus, node_err_t * t_err ) {
+
+  const drv_model_t * m = t_inst->m;
+  run_t               r = { .inst = t_inst, .m = m, .bus = t_bus, .err = t_err, .seq = kDrvNone };
+  r.env                 = ( expr_env_t ){ .nums = t_inst->nums, .bufs = r.bufPtrs, .bufLens = t_inst->bufLens };
+  err_t first           = ERR_OK;
+  for ( uint8_t k = 0; k < m->safeCount; ++k ) {
+
+    _Static_assert( (int)kUartRxMax >= (int)kI2cXferMax, "a send is built from an I2C-sized template" );
+    uint8_t  w[kI2cXferMax];
+    drv_op_t op  = { .kind = DRV_OP_TX, .dc = -1, .tpl = m->safeTpl[k], .path = m->safePath[k], .msg = kDrvNone };
+    size_t   wn  = build( &r, &op, op.tpl, w );
+    drv_io_t io  = { .kind = DRV_IO_TX, .dc = -1, .w = w, .wn = wn, .until = -1 };
+    err_t    err = 0 == wn                     ? ERR_RANGE
+                   : DRV_BUS_UART == m->bus    ? busIo( &r, &op, &io )
+                                               : transact( &r, &op, w, wn, NULL, 0 );
+    first = ERR_OK == first ? err : first;  // every template is tried: hold as much as answers
+  }
+  return first;
+}
 
 static err_t busI2cXfer( drv_bus_t * t_bus, uint8_t t_addr, bool t_aux, const uint8_t * t_w, size_t t_wn, uint8_t * t_r,
                          size_t t_rn ) {

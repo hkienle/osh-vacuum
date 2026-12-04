@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "base/log.h"
+#include "graph/iosched.h"
 #include "link/setvals.h"
 #include "services/battery.h"
 #include "services/brush.h"
@@ -15,6 +16,7 @@
 
 enum {
   kRequestMaxWaitMs = 500,     // a reboot waits at most this long for the response to leave
+  kHoldMaxWaitMs    = 200,     // … and for the io task to send the actuators' safe bytes
   kBleHoldMs        = 2000,    // ble.mode "button": PLUS and MINUS held together this long …
   kBleWindowMs      = 120000,  // … make the device visible over Bluetooth for this long
 };
@@ -133,9 +135,17 @@ static bool idleLongEnough( uint32_t t_now ) {
   return limitMs && t_now - last >= limitMs;
 }
 
+// Sleep and resets first hold the actuators (safety sends their safe bytes in the io task), then wait for the response
+// to leave. Neither wait blocks: the simulator steps all tasks in one loop.
 static void runRequest( uint32_t t_now, bool t_txIdle ) {
 
-  if ( REQ_NONE == m_request || ( !t_txIdle && t_now - m_requestAtMs < kRequestMaxWaitMs ) ) {
+  if ( REQ_NONE == m_request ) {
+
+    return;
+  }
+  safetySetShutdown( true );
+  bool waited = t_now - m_requestAtMs >= kHoldMaxWaitMs;
+  if ( ( !ioschedActuatorsHeld() && !waited ) || ( !t_txIdle && t_now - m_requestAtMs < kRequestMaxWaitMs ) ) {
 
     return;
   }
@@ -144,11 +154,13 @@ static void runRequest( uint32_t t_now, bool t_txIdle ) {
   if ( REQ_SLEEP == req ) {
 
     enterSleep();
+    safetySetShutdown( false );  // still awake: the host has no wake source
     return;
   }
   halOutputsKill();
   setvalsFlush();
   halReset( m_resetMode );
+  safetySetShutdown( false );  // the simulator reboots by itself
 }
 
 // ble.mode → visibility. "button": holding PLUS and MINUS (not TRIG) for kBleHoldMs opens a kBleWindowMs window.
@@ -182,6 +194,6 @@ void deviceStep( bool t_txIdle ) {
   if ( REQ_NONE == m_request && idleLongEnough( now ) ) {
 
     m_activityMs = now;  // asked once; the platform may not sleep (host without a wake source)
-    enterSleep();
+    deviceRequestSleep();
   }
 }

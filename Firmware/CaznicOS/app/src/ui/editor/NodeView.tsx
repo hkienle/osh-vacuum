@@ -152,8 +152,16 @@ function NodeBadges({ node, descriptor }: { node: ConfigNode; descriptor: NodeTy
   const status = useStore((st) => st.device.nodeStatus[node.id]);
   const disarmed = useStore((st) => st.graph.preview && !st.device.sys?.safety.armed);
   const drivesOutputs = descriptor.resources.some((r) => r === 'motor' || r === 'brush');
+  const moves = descriptor.driver?.actuator?.moves;
   return (
     <>
+      {moves && status?.state === 'disarmed' && (
+        <Tooltip content={`Held: the device sent the safe bytes for ${moves} and sends nothing else until the outputs may run again (arm, release STOP, close the menu).`}>
+          <span>
+            <Badge tone="warn">held</Badge>
+          </span>
+        </Tooltip>
+      )}
       {drivesOutputs && disarmed && (
         <Tooltip content="Motor and brush stay off during a preview until outputs are armed. The values show what they would do.">
           <span>

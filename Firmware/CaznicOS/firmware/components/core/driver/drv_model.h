@@ -26,6 +26,7 @@ enum {
   kDrvMaxNamed    = 16,     // named sequences (`seq`)
   kDrvMaxAddrs    = 16,     // selectable addresses (NeoSlider: 0x30–0x3F)
   kDrvMaxAux      = 4,      // further fixed addresses
+  kDrvMaxSafe     = 4,      // safe-byte transactions of an actuator
   kDrvMinPollMs   = 10,
   kDrvCaps        = 1,      // capability level of this interpreter (`hello.drv_caps`, `requires`)
   kDrvNone        = 0xFFFF, // "no template / expression / block"
@@ -90,7 +91,7 @@ typedef struct {
   drv_block_t b;        // IF: else
 } drv_op_t;
 
-typedef enum { DRV_SEG_BYTE = 0, DRV_SEG_EXPR } drv_seg_kind_t;
+typedef enum { DRV_SEG_BYTE = 0, DRV_SEG_EXPR, DRV_SEG_CRC_MODBUS } drv_seg_kind_t;  // = hex_seg_kind_t
 
 typedef struct {
   uint8_t  kind;  // drv_seg_kind_t
@@ -160,7 +161,7 @@ typedef struct drv_model {
   char          id[kDrvIdMax + 1];
   char          version[24];
   char          name[25];
-  char          kind[12];        // sensor | input | display | light | io
+  char          kind[12];        // sensor | input | display | light | io | actuator
   uint8_t       bus;             // drv_bus_kind_t
   drv_spi_t     spi;
   drv_uart_t    uart;
@@ -201,6 +202,13 @@ typedef struct drv_model {
   uint32_t      worstMs[DRV_SEQ_NAMED];  // static worst-case duration per fixed sequence
   bool          isDisplay;
   drv_display_t display;
+  // actuators (proposal §2.5): what they move and the bytes the host sends to hold them, built from parameters only
+  bool          actuator;
+  uint16_t      moves;           // string offset ("the relays")
+  uint8_t       safeCount;
+  uint16_t      safeTpl[kDrvMaxSafe];
+  uint16_t      safePath[kDrvMaxSafe];  // string offsets ("actuator/safe/0")
+  bool          commands;        // sends bytes to a device on J40: it can command whatever is attached
   // node integration
   cJSON *       descriptor;      // generated node type descriptor; handed to the catalog by drv_registry
   cJSON *       tests;           // the `tests` array when loaded with tests, else NULL

@@ -64,17 +64,21 @@ err_t fakeRegsXfer( void * t_ctx, const uint8_t * t_w, size_t t_wn, uint8_t * t_
 // Answers reads from a test vector's transcripts: the `init` lines once, then the `poll` lines in a loop. A write
 // moves the cursor to the next matching write line (so retries and skipped branches resynchronise); a read returns
 // the following `r` line, or zeros. Aux lines (w@0C) are served by a second replay on that address.
-// The `detect` lines (what a scan's detect sequence exchanges) are a side script with their own cursor: a write found
-// there is answered from there and leaves the init/poll cursor alone, so a scan before or between runs changes
-// nothing, as with a real chip.
+// The `detect` lines (what a scan's detect sequence exchanges) and the `write` lines (a device that answers writes,
+// such as a Modbus board) are side scripts with their own cursors: a write found there is answered from there and
+// leaves the init/poll cursor alone, so a scan before or between runs changes nothing, as with a real chip.
+typedef struct {
+  const cJSON * list;
+  const cJSON * cur;      // next line
+} fake_side_t;
+
 typedef struct {
   const cJSON * init;
   const cJSON * poll;
   const cJSON * cur;      // next line
   bool          inPoll;
-  const cJSON * detect;
-  const cJSON * detCur;   // next detect line
-  bool          inDetect; // the last write was a detect line: reads come from detCur
+  fake_side_t   side[2];  // detect, write
+  int8_t        inSide;   // the last write was a line of side[inSide]: reads come from there; -1 = init/poll
   int           aux;      // -1 = main address, else the aux address this replay serves
 } fake_replay_t;
 

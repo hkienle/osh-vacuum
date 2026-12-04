@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // check-drivers.mjs – CI gate for the bundled driver files and example configurations (PLAN §5.8):
 //   drivers/*.json  JSON Schema, the device loader and every test vector (caznic-tool check-driver), id = file name,
-//                   valid semver that was bumped when the file changed, a test vector with expectations (non-display)
+//                   valid semver that was bumped when the file changed, a test vector with expectations (with outputs)
+//                   or a write transcript (without)
 //   configs/*.json  JSON Schema and the device validator (caznic-tool check-config)
 //
 //   node tools/check-drivers.mjs [--base <git ref>]   (default base HEAD; CI passes the target branch)
@@ -101,7 +102,9 @@ function checkDriverRules(file, drv, base) {
   const tests = Array.isArray(drv.tests) ? drv.tests : [];
   if (tests.length === 0) fail(name, 'bundled drivers need test vectors ("tests")');
   const withExpect = tests.some((t) => t.expect && Object.keys(t.expect).length > 0);
-  if (!drv.display && !withExpect) fail(name, 'needs at least one test vector with a non-empty "expect"');
+  const withWrite = tests.some((t) => Array.isArray(t.write) && t.write.length > 0);
+  if (!drv.display && drv.outputs?.length && !withExpect) fail(name, 'needs at least one test vector with a non-empty "expect"');
+  if (!drv.display && !drv.outputs?.length && !withWrite) fail(name, 'has no outputs: needs a test vector with a "write" transcript');
   const old = gitShow(base, file);
   if (old === null || old === readFileSync(file, 'utf8')) return;
   let oldVersion = null;

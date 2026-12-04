@@ -245,6 +245,31 @@ static void test_test_run( void ) {
   cJSON_Delete( r );
 }
 
+// An actuator runs only while safety lets it, an uploaded one only once its vectors pass, and it ends with its safe
+// bytes (traced as phase "safe").
+static void test_test_actuator( void ) {
+
+  cJSON * r     = linkEnvOk( USB, "{'cmd':'drv.test','id':'pca9685_servo','addr':'0x40','polls':1,'trace':true}" );
+  cJSON * trace = cJSON_GetObjectItem( r, "trace" );
+  cJSON * last  = cJSON_GetArrayItem( trace, cJSON_GetArraySize( trace ) - 1 );
+  TEST_ASSERT_EQUAL_STRING( "safe", str( last, "phase" ) );
+  TEST_ASSERT_EQUAL_STRING( "FD 10", str( last, "w" ) );
+  cJSON_Delete( r );
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'safety.stop'}" ) );
+  TEST_ASSERT_EQUAL_STRING( "refused", linkEnvErr( USB, "{'cmd':'drv.test','id':'pca9685_servo','addr':'0x40'}" ) );
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'safety.reset'}" ) );
+  size_t len;
+  char * text = testReadFile( "drivers/pca9685_servo.json", &len );
+  for ( char * at = strstr( text, "\"w FD 10\"" ); at; at = strstr( at, "\"w FD 10\"" ) ) {
+
+    memcpy( at, "\"w FD 00\"", 9 );  // a safe transcript the safe bytes do not match
+  }
+  char req[96];
+  snprintf( req, sizeof req, "{'cmd':'drv.test','x':%u,'addr':64}", linkEnvUpload( USB, text, len ) );
+  TEST_ASSERT_EQUAL_STRING( "invalid_driver", linkEnvErr( USB, req ) );
+  memFree( text );
+}
+
 static void test_test_from_upload( void ) {
 
   char req[128];
@@ -372,6 +397,7 @@ int main( void ) {
   RUN_TEST( test_list_and_read );
   RUN_TEST( test_check );
   RUN_TEST( test_test_run );
+  RUN_TEST( test_test_actuator );
   RUN_TEST( test_test_from_upload );
   RUN_TEST( test_install_and_remove );
   RUN_TEST( test_install_reloads_running_graph );

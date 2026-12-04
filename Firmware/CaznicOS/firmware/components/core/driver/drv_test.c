@@ -1,5 +1,5 @@
 // drv_test.c – drv.test: a bench instance on the real bus (drvBusI2c) with a trace hook that records every transaction
-// of the phases detect, init, write and poll.
+// of the phases detect, init, write and poll, and an actuator's safe bytes at the end.
 #include "driver/drv_test.h"
 
 #include <stdio.h>
@@ -195,6 +195,13 @@ err_t drvTestRun( const drv_model_t * t_m, const drv_test_args_t * t_args, cJSON
     bus.trace   = NULL;
     bus.traceIo = NULL;
     drvExecRun( &b.inst, DRV_SEQ_DEINIT, &bus, &(node_err_t){ 0 } );
+    if ( t_m->actuator ) {  // an actuator ends held, as the scheduler leaves it (proposal §2.5); traced
+
+      bus.trace   = t_args->trace ? traceHook : NULL;
+      bus.traceIo = t_args->trace ? traceIoHook : NULL;
+      t.phase     = "safe";
+      drvExecSafe( &b.inst, &bus, &(node_err_t){ 0 } );
+    }
     cJSON_AddItemToObject( t_r, "trace", t.list );
     t.list = NULL;
   }

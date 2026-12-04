@@ -165,3 +165,24 @@ the ESC's input.
    try (V1's probably never reached a running ESC).
 6. Note whether the ESC reacts (beeps, spins, stops on release). If it does not, the captures above and one of an
    original Xiaomi controller are what risk R3 in the plan needs; switch back to PWM afterwards.
+
+## 16. Actuators (servos, relays)
+
+Only with a PCA9685 servo board (Qwiic, 0x40) and one servo on channel 1, with its own 5 V supply; a Modbus relay
+board on J40 is optional. Nothing here may move unexpectedly: if it does, press STOP and note what happened.
+
+1. *Configuration* tab → On the bus → scan: the PCA9685 appears at 0x40 as *PCA9685 servos*. Add it and connect a
+   constant (90) to *Servo 1*. Do not arm.
+2. The node shows *held*; the servo is limp (safe bytes: every channel off). Changing the constant moves nothing.
+3. Arm (Dashboard): the dialog says "Arming lets … the servos move." Confirm: the servo goes to 90°, then follows the
+   constant (0 and 180 are the ends; the pulse range is the expert parameters *Pulse at 0°* / *at 180°*).
+4. STOP: within a tick the servo goes limp and the node shows *held*. Reset STOP and arm again: it returns to the
+   constant's angle without a jump through 0.
+5. Hold PLUS + MINUS 2 s (device menu): limp while the menu is open, back after leaving it (if still armed).
+6. Close the app during an armed preview: limp at once; the preview reverts after 10 s, and then the stored
+   configuration decides (one with the servo board moves it, as it runs without the app).
+7. Relay board (optional): an RS-485 adapter on the J40 UART with DE on IO2 (pull-down), board address 1. Add
+   *Modbus relay board*: the app asks before using the J40 UART and warns about the boot text. Relays follow
+   *Relay 1…4* only while armed; STOP switches them all off; *Relay 1 on…4 on* go invalid while held (reading the
+   coils is a request, so it would send).
+8. Sleep (Settings → Power) and reset: the servo is limp and the relays are off before the board goes down.

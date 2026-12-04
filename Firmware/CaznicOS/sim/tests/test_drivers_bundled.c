@@ -53,11 +53,11 @@ void tearDown( void ) {
 static void test_every_bundled_driver_passes_its_vectors( void ) {
 
   static const char * const kExpected[] = { "icm20948",       "lps33hw",          "max31855",       "mhz19",
-                                            "mpr121",         "pcf8574",          "seesaw_encoder", "seesaw_neoslider",
-                                            "sh1107_128x128", "sht40",            "ssd1306_128x32", "ssd1306_128x64",
-                                            "ssd1306_spi_128x64", "st25dv16k",    "st7735_160x128", "veml7700",
-                                            "vl6180x" };
-  TEST_ASSERT_EQUAL_size_t( 17, g_embeddedDriverCount );
+                                            "modbus_relay4",  "mpr121",           "pca9685_servo",  "pcf8574",
+                                            "seesaw_encoder", "seesaw_neoslider", "sh1107_128x128", "sht40",
+                                            "ssd1306_128x32", "ssd1306_128x64",   "ssd1306_spi_128x64", "st25dv16k",
+                                            "st7735_160x128", "veml7700",         "vl6180x" };
+  TEST_ASSERT_EQUAL_size_t( 19, g_embeddedDriverCount );
   for ( size_t k = 0; k < g_embeddedDriverCount; ++k ) {
 
     const core_file_t * f = &g_embeddedDrivers[k];
@@ -258,7 +258,7 @@ static void test_registry_precedence_and_removal( void ) {
   char          bundled[16];
   strCopy( bundled, sizeof bundled, fileVersion( "sht40" ) );
   TEST_ASSERT_EQUAL_INT( 0, drvRegistryLoadBundled( g_embeddedDrivers, g_embeddedDriverCount, &s_problems ) );
-  TEST_ASSERT_EQUAL_size_t( 17, drvRegistryCount() );
+  TEST_ASSERT_EQUAL_size_t( 19, drvRegistryCount() );
   const drv_record_t * r = drvRegistryFind( "sht40" );
   TEST_ASSERT_NOT_NULL( r );
   TEST_ASSERT_EQUAL_UINT8( DRV_SRC_BUNDLED, r->source );

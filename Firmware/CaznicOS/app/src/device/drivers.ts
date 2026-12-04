@@ -8,10 +8,11 @@
 import type { Platform } from '../platform';
 import type { DriverCheckResult } from '../protocol/messages';
 import { AppError } from '../protocol/errors';
+import { driverReach, type DriverReach } from '../model/reach';
 
 const LIBRARY_KEY = 'drivers.library';
 
-export interface DriverHeader {
+export interface DriverHeader extends DriverReach {
   id: string;
   version: string;
   name: string;
@@ -29,7 +30,24 @@ export function driverHeader(text: string): DriverHeader {
   if (typeof obj?.id !== 'string' || typeof obj.version !== 'string') {
     throw new AppError('invalid_driver', 'A driver needs "id" and "version" at the top level');
   }
-  return { id: obj.id, version: obj.version, name: typeof obj.name === 'string' ? obj.name : obj.id };
+  return { id: obj.id, version: obj.version, name: typeof obj.name === 'string' ? obj.name : obj.id, ...driverReach(obj) };
+}
+
+/**
+ * What the install dialog says about a driver that moves or commands something (proposal §2.5), or null when it only
+ * reads. Never "sandboxed": the host holds an actuator, it does not contain it.
+ */
+export function reachText(header: DriverHeader): string | null {
+  const parts: string[] = [];
+  if (header.moves) {
+    parts.push(
+      `${header.name} moves ${header.moves}. The device sends its safe bytes and holds it on STOP, a fault, an unarmed preview, the device menu and before sleep. That is best effort: it cannot make the module obey, and the current limits do not see a module with its own supply.`,
+    );
+  }
+  if (header.commands) {
+    parts.push(`It sends commands to the module on J40 (${header.bus === 'spi' ? 'SPI' : 'UART'}), so it can command whatever is attached there.`);
+  }
+  return parts.length ? parts.join(' ') : null;
 }
 
 /** Driver texts the user installed from this app, by id. */
