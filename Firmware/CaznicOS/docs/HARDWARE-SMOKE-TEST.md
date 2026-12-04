@@ -1,0 +1,133 @@
+# Hardware smoke test
+
+The first run of CaznicOS on a real Main PCB V2, step by step (PLAN §10.5). Everything here was built and tested
+without hardware, against the simulator, so this is where the parts the simulator cannot prove get checked: the ESP32
+port, real buses, real breakouts. Work top to bottom; each step only needs what the steps before it proved.
+
+Write down what you see in each step (ok / what happened instead). When something fails, copy the log first: switch
+to *Expert* (bottom bar), Device panel → *Log* → *Copy*; it holds driver errors, safety events and the boot messages.
+
+## 0. Before power
+
+- Bench supply 12–24 V with a **200 mA limit**; raise it only for steps 9–11.
+- Jumper **JP60 on 1–2** (3.3 V motor signal logic).
+- Nothing on the Qwiic ports yet, no ESC, no brush.
+
+## 1. Flash
+
+Build and flash over USB (the ESP32-S3's own USB port, J1):
+
+```bash
+cd Firmware/CaznicOS
+npm run firmware:build
+firmware/build.sh flash          # first /dev/cu.usbmodem*; or: firmware/build.sh flash /dev/cu.usbmodemXXXX
+```
+
+If the port does not appear or flashing does not start: hold **BOOT**, press **RESET**, release **BOOT**, run the
+command again. To flash from the apps instead: `npm run firmware:copy`, then *Flash* on the connect screen (browser:
+Chrome or Edge; desktop app: `npm run dev:desktop`).
+
+`firmware/build.sh monitor` shows the serial console of the USB port; the full log console is UART0 on J40.
+
+## 2. Connect
+
+`npm run dev` and open http://localhost:5180 in Chrome (or `npm run dev:desktop`).
+
+- USB: *Connect* → pick `Caznic-XXXX`. The header shows the device, battery and the link chip.
+- Bluetooth: disconnect USB in the app, *Bluetooth* → `Caznic-XXXX`. Same screens, values update.
+- Leave it connected for five minutes: the link chip stays green, no reconnects in the log.
+
+## 3. On-board sensors (Dashboard)
+
+- Battery voltage within 1 % of the supply; percentage plausible for the cell count (Settings → Protection).
+- NTC temperature plausible (room temperature, rises when warmed with a finger).
+- STAT LED on.
+
+## 4. Buttons
+
+- TRIG, PLUS, MINUS light up in *Controls* on the Dashboard when pressed on the HMI.
+- A click on a virtual button in the app acts like the real one (tagged *virtual*).
+
+## 5. LED strip (10 pixels)
+
+Default configuration: PLUS / MINUS step the speed, the strip shows it as a bar. The brightness limit (30 %) holds.
+The strip mirror in the app matches the real strip.
+
+## 6. Qwiic modules
+
+Plug them in **one at a time**, with the board powered. For each module:
+
+1. *Configuration* tab → palette → **On the bus** → scan (↻). The module appears with its address.
+2. Click it (or drag it onto the canvas). It shows live values on its ports within a second or two.
+3. **Unplug** it: the module turns *missing* (no values, red state), nothing else stops.
+4. **Plug it back in**: it recovers on its own (init runs again), values return.
+5. *Apply* stores the configuration; after a power cycle the module runs again without the app.
+
+| Module | Address | What to check |
+|---|---|---|
+| SHT40 | 0x44 | Temperature and humidity plausible; breathe on it → humidity rises |
+| VEML7700 | 0x10 | Lux; cover it → value falls. Two boards share 0x10: only both together behind the PCA9546 |
+| VL6180X | 0x29 | Distance; move a hand closer → value falls |
+| LPS33HW | 0x5D | Pressure (hPa) and temperature plausible |
+| ICM-20948 | 0x69 | Pitch and roll follow the board; lying flat ≈ 0° |
+| MPR121 | 0x5A | Touch each of the 12 pads → its output turns on |
+| Rotary encoder (seesaw) | 0x36 | Turn → position changes; press → button output; its NeoPixel follows the colour input |
+| NeoSlider (seesaw) | 0x30 | Slide end to end → 0…100 %; its 4 NeoPixels follow the colour input |
+| PCF8574 | 0x20 | `pin0…7` show the level on each pin; `low0…7` = on pulls that pin low |
+| ST25DV16K | 0x53 (+0x57) | *Phone near* turns on while a phone with NFC is held against the tag |
+| OLED 128×64 SSD1306 | 0x3D (0x3C by jumper) | Lines 1–4 and the bar show what the graph sends |
+| OLED 128×32 SSD1306 | 0x3C | as above |
+| OLED 128×128 SH1107 | 0x3D | as above (conflicts with the 128×64 OLED at 0x3D) |
+| PCA9546 multiplexer | 0x70 | Devices behind it are found per channel (*ch 0…3* in On the bus) |
+
+Fixed address conflicts: NeoSlider and the IS31FL3741 matrix (0x30), the two VEML7700 (0x10), the 1.3" and 1.12"
+OLED (0x3D). 0x45 is the on-board INA237. All Qwiic devices together share **3V3_EXT, limited to about 0.3 A**:
+several displays plus NeoPixels can trip it; the app names the rail fault.
+
+Known limits, so they are not mistaken for faults:
+
+- NeoPixels at full white draw a lot (the NeoSlider alone roughly 150–240 mA): keep colours dim while testing.
+- A PCF8574 is a 100 kHz part, and the whole bus runs at 100 kHz while one is in the graph: displays then refresh
+  more slowly (128×128 about 5 frames per second).
+- The ST25DV does not answer on I2C while a phone talks to it over NFC; single missed polls are normal then.
+- VEML7700 picks its gain automatically (Vishay's procedure); after a big jump in light the first value can take a few
+  hundred milliseconds.
+
+## 7. Motor signal without load (USB power only)
+
+J61 pin 2 shows a 1 kHz PWM whose duty follows the level while TRIG is held (scope).
+
+## 8. MOT_EN
+
+D23 lights while the motor runs; after TRIG is released MOT_EN drops only after the coast-down timeout (without a
+tacho signal: 3 s).
+
+## 9. ESC and turbine (battery, raise the current limit)
+
+Start, step through the three speeds, stop. rpm is shown when the tacho is connected; MOT_EN drops when the tacho
+reaches zero.
+
+## 10. Over-current
+
+Settings → Protection → current limit 2 A, run → cut within the INA237 alert, the fault is shown, *Reset* clears it.
+
+## 11. Brush
+
+On / off with load; D28 follows.
+
+## 12. Configurations
+
+Apply a changed configuration, unplug USB, power-cycle: the behaviour persists. Switch between the three example
+configurations with one click in the header.
+
+## 13. Safe mode
+
+Hold PLUS + MINUS while powering up: the app shows *Safe mode*; outputs stay off until a configuration is applied.
+
+## 14. Sleep
+
+Leave the board idle for the sleep time (Settings → Power): it sleeps; a button wakes it and the press counts.
+
+## 15. Xiaomi UART (experimental)
+
+Only once the PWM path is confirmed and a Xiaomi ESC is at hand.

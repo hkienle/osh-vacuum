@@ -18,14 +18,14 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 ```json
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "sht40", "version": "1.0.0",
+  "driver": 1, "id": "sht40", "version": "1.0.1",
   "name": "SHT40", "summary": "Temperature and humidity", "category": "sensor",
   "vendor": "Sensirion", "links": { "product": "https://www.adafruit.com/product/4885" },
   "i2c": { "addr": ["0x44"], "current_ma": 1 },
   "outputs": [
     { "id": "temperature", "name": "Temperature", "type": "num", "unit": "°C", "range": [-40, 125], "decimals": 1 }
   ],
-  "init": [ { "w": "94" }, { "wait": 1 } ],
+  "init": [ { "w": "94" }, { "wait": 2 } ],
   "poll": { "every_ms": 500, "ops": [
     { "w": "FD" }, { "wait": 10 }, { "r": 6, "to": "d" },
     { "set": { "temperature": "-45 + 175 * u16be(d,0) / 65535" } }
@@ -43,10 +43,10 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 | `name` · `summary` | yes | Shown in the palette: name ≤ 24 characters, one functional line ≤ 60 characters. |
 | `category` | yes | `sensor`, `input`, `display`, `light` or `io` (the palette groups all drivers under "Devices"). |
 | `vendor` · `links` | | Free text; `links: { "product": url, "datasheet": url }`. |
-| `i2c` | yes | `addr`: selectable addresses as strings (`"0x44"`), the first is the default, at most 8. `aux`: further fixed addresses the device occupies (at most 4, claimed as resources). `speed`: highest bus clock the device supports (10 000 – 1 000 000 Hz, default 400 000; the bus runs at the slowest device of the graph). `current_ma`: typical supply current for the rail budget. `0x45` (the on-board current sensor) is never allowed. |
+| `i2c` | yes | `addr`: selectable addresses as strings (`"0x44"`), the first is the default, at most 8. `aux`: further fixed addresses the device occupies (at most 4, claimed as resources). `speed`: highest bus clock the device supports (100 000 – 1 000 000 Hz, default 400 000; the bus runs at the slowest device of the graph). `current_ma`: typical supply current for the rail budget. `0x45` (the on-board current sensor) is never allowed. |
 | `params` | | Parameters of the node: `num`, `bool`, `enum` (numeric `options`) or `color`, with the usual keys (`default`, `min`, `max`, `step`, `unit`, `options`, `info`, `setting`, `expert`, `show_if`). `"live": true` means a change runs `write` instead of re-running `init`. |
-| `outputs` | | Output ports: `id`, `name`, `type` (`num`, `bool`, `color`), `unit`, `range`, `decimals`, `widget`, `info`. |
-| `inputs` | | Input ports: `id`, `name`, `type`, `default`. Not allowed with `display`. |
+| `outputs` | | Output ports: `id`, `name`, `type` (`num`, `bool`, `color`), `unit`, `range`, `decimals`, `widget`, `info`, `expert`. |
+| `inputs` | | Input ports: `id`, `name`, `type`, `default`, `expert`. Not allowed with `display`. |
 | `safe` | | Value per input used while the input is invalid (unconnected source failed, `null`). Without it the last valid value is kept. |
 | `vars` | | Numbers kept between runs: `{ "name": initial }`. |
 | `detect` | | Short sequence that succeeds only on this device; the bus scan uses it to suggest drivers. Must not change the device's state. |
@@ -85,6 +85,10 @@ A sequence is a list of ops. Each op is an object whose first key is the verb. U
 
 A NACK, a bus error or a bus timeout in any bus op stops the sequence. Nesting of `if`, `until`, `repeat` and `call`
 is limited to four levels (a call counts as one level plus the depth of the called sequence).
+
+On the ESP32 the whole milliseconds of a `wait` currently run on the 1 ms FreeRTOS tick and can end up to 1 ms early
+(`wait: 1` may be almost 0); the fraction below 1 ms is busy-waited exactly. Where a minimum matters, use a fraction
+(`0.5`) for short delays or add 1 ms to longer ones.
 
 ## Byte templates
 
@@ -206,7 +210,7 @@ The loader generates the node type descriptor (`catalog.get`) from the file:
   file's `category`), `vendor`, `links`, `i2c` (`addr`, `aux`, `current_ma`) and, for displays, `display`.
 - Parameters: the driver's own, then `addr` (type `addr`, the file's addresses as options), `mux_ch` (enum −1 None,
   0–3 "Channel n"; only meaningful with a multiplexer in the configuration) and, for displays, `text_size`.
-  `addr` and `mux_ch` rebuild the node when changed.
+  `addr` and `mux_ch` rebuild the node when changed; both are marked expert (the app's *On the bus* list fills them).
 - Resources: `i2c:{mux_ch}:{addr}` and `i2c:{mux_ch}:0xNN` per aux address, so two nodes can never share a device.
 - `dashboard` as given; displays get `{ "widget": "display" }`.
 
@@ -227,7 +231,16 @@ The loader generates the node type descriptor (`catalog.get`) from the file:
 | `poll.every_ms` | 10 – 60 000 |
 
 The duration budget is checked when the file loads: waits, `until` timeouts (plus their body once), `repeat` counts
-and 1 ms per bus transaction, through calls. A driver that could exceed it is refused.
+and every bus transaction, through calls. A transaction costs nine clocks per byte (8 bits and the ACK, address bytes
+included) at the driver's `i2c.speed`, plus 100 µs for START, STOP and the driver call; framebuffer ops count every
+chunk. A driver that could exceed a budget at its own speed is refused.
+
+The loader also works out how slow the bus may run before a budget breaks (1 MHz, 400 kHz, 100 kHz, 50 kHz). When
+another device in the graph slows the bus below that, the configuration gets the warning `i2c_speed` (it still runs;
+the sequence just takes longer than its budget).
+
+`expert: true` on a parameter or port hides it in the app's simple mode: raw axes, register masks, chip temperatures,
+addresses. Every driver should still make sense with only its non-expert ports.
 
 ## Checking
 
@@ -242,7 +255,7 @@ npm run check:drivers                                        # what CI runs
 ```text
 drivers/x.json: 2 errors
   /poll/ops/4/set/temperature:7  unknown name 'tempp'
-  /init  worst case 2150 ms exceeds the 2000 ms budget of init (waits, until timeouts and 1 ms per transaction)
+  /init  worst case 2150 ms exceeds the 2000 ms budget of init at 400 kHz
 ```
 
 `npm run check:drivers` (`tools/check-drivers.mjs`) builds the host tools and checks every file in `drivers/`:
@@ -253,8 +266,8 @@ vectors present and, for non-display drivers, at least one with a non-empty `exp
 
 ## Contributing a driver
 
-1. Copy the closest bundled driver (sensor: `sht40`, registers with banks: `icm20948`, ready polling: `vl6180x`,
-   inputs and outputs: `seesaw_neoslider`, display: `ssd1306_128x64`).
+1. Copy the closest bundled driver (sensor: `sht40`, registers with banks: `icm20948`, ready polling: `lps33hw`,
+   measurement across polls: `vl6180x`, inputs and outputs: `seesaw_neoslider`, display: `ssd1306_128x64`).
 2. Edit it with the datasheet at hand; the `$schema` line gives completion in editors.
 3. Validate in the app (Device panel → Drivers → "Load file"; works with the simulator) or with `check-driver`.
 4. Test on the real part with `drv.test` (Drivers → Test). Copy the recorded transcript as a test vector and add
@@ -266,15 +279,15 @@ vectors present and, for non-display drivers, at least one with a non-empty `exp
 | File | Device | Outputs · inputs | Notes |
 |---|---|---|---|
 | `sht40` | Sensirion SHT40 | temperature, humidity | CRC-checked, high precision measurement. |
-| `veml7700` | Vishay VEML7700 | lux | Parameters gain and integration time (expert). Resolution 0.0042 lx/count at gain ×2 and 800 ms (current datasheet); no non-linearity correction. |
-| `lps33hw` | ST LPS33HW | pressure (hPa), temperature | 10 Hz continuous mode with block data update; values update only when new data is flagged. |
-| `vl6180x` | ST VL6180X | distance (mm) | Loads ST's recommended settings when fresh out of reset; invalid when nothing is in range. |
-| `icm20948` | TDK ICM-20948 | pitch, roll, ax…az, gx…gz, mx…mz, temperature | Pitch and roll from gravity (no fusion). The magnetometer (AK09916) sits at aux 0x0C. |
-| `mpr121` | NXP MPR121 | touched (mask), pad0…pad11 | Touch and release thresholds (expert). |
-| `seesaw_neoslider` | Adafruit NeoSlider | position % · color | Four pixels show `color`; `reverse` parameter. |
-| `seesaw_encoder` | Adafruit I2C rotary encoder | position (steps), button · color | Position counts from 0 at start; one pixel. |
-| `pcf8574` | NXP/TI PCF8574 | pin0…pin7 · low0…low7 | Quasi-bidirectional: `lowN` true pulls pin N low (LEDs, relays to GND); false releases it (input with weak pull-up). Pins read back on `pinN`. 100 kHz device. |
-| `st25dv16k` | ST ST25DV16K | field | Only the RF-field flag (a phone is near); no NDEF. Identity read from the system area at aux 0x57. Not yet verified on hardware. |
+| `veml7700` | Vishay VEML7700 | lux | Gain automatic by default (Vishay's rule: raise the gain at ≤ 100 counts, with hysteresis, so ×1 and ×2 stay below 100 lx) or fixed; integration time 100 ms (both expert). 0.0042 lx/count at ×2 and 800 ms (datasheet rev. 1.8); Vishay's non-linearity correction (application note 84323, 2025) at ×1/8 and ×1/4. Settings change in shutdown; `init` waits for the first full integration; no value when saturated. |
+| `lps33hw` | ST LPS33HW | pressure (hPa), temperature | Software reset polled until done, then 10 Hz continuous mode with block data update; values update only when new data is flagged. |
+| `vl6180x` | ST VL6180X | distance (mm) | Loads ST's recommended settings when fresh out of reset. Non-blocking single-shot ranging: each poll (20 ms) collects a finished range and starts the next, so the io task never waits for the up to ~55 ms convergence; a range without result is restarted after 120 ms. Invalid when nothing is in range. |
+| `icm20948` | TDK ICM-20948 | pitch, roll, ax…az, gx…gz, mx…mz, temperature | Pitch and roll from gravity (no fusion). Digital low-pass at about 24 Hz for the 50 Hz poll. The magnetometer (AK09916, aux 0x0C, through bypass) runs at 100 Hz, entered via power-down; no value on magnetic overflow; its Y and Z axes point opposite to the accelerometer's. Ranges are expert parameters. |
+| `mpr121` | NXP MPR121 | touched (mask), pad0…pad11 | Touch and release thresholds (expert). The over-current flag (REXT) fails the poll, so the node resets the chip. |
+| `seesaw_neoslider` | Adafruit NeoSlider | position % · color | Four pixels show `color`; `reverse` parameter. Full white draws far more than the typical current. |
+| `seesaw_encoder` | Adafruit I2C rotary encoder | position (steps), button · color | Position counts from 0 at start, one step per detent; one pixel. |
+| `pcf8574` | NXP/TI PCF8574 | pin0…pin7 · low0…low7 | Quasi-bidirectional: `lowN` true pulls pin N low (LEDs, relays to GND); false releases it (input with weak pull-up). Pins read back on `pinN`. 100 kHz device: it slows the whole bus (a 128×64 frame then takes about 100 ms). |
+| `st25dv16k` | ST ST25DV16K | field | Only the RF-field flag (a phone is near); no NDEF. Identity read from the system area at aux 0x57. While a phone exchanges data with the tag the chip does not acknowledge I2C, so single polls can fail. Not yet verified on hardware. |
 | `ssd1306_128x64` | 1.3" OLED 128×64 | display | Live `contrast`, `flip`. |
 | `ssd1306_128x32` | 0.91" OLED 128×32 | display | Live `contrast`, `flip`. |
-| `sh1107_128x128` | 1.12" OLED 128×128 | display | Paged flush (`fb_pages`), max 5 frames per second. |
+| `sh1107_128x128` | 1.12" OLED 128×128 | display | Paged flush (`fb_pages`), max 5 frames per second. Waits 100 ms before display-on (power-on sequence). |

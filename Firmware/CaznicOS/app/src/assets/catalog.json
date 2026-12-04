@@ -2268,7 +2268,7 @@
     "summary": "9-axis motion sensor",
     "driver": {
       "id": "icm20948",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "sensor",
       "vendor": "TDK InvenSense",
       "links": {
@@ -2385,7 +2385,8 @@
           -100,
           100
         ],
-        "decimals": 0
+        "decimals": 0,
+        "info": "Magnetometer axes: X as the accelerometer, Y and Z point the opposite way. No value on magnetic overflow."
       },
       {
         "id": "my",
@@ -2411,14 +2412,16 @@
       },
       {
         "id": "temperature",
-        "name": "Temperature",
+        "name": "Chip temperature",
         "type": "num",
         "unit": "°C",
         "range": [
           -40,
           85
         ],
-        "decimals": 1
+        "decimals": 1,
+        "widget": "thermo",
+        "info": "Temperature of the sensor chip, usually a few degrees above the air."
       }
     ],
     "params": [
@@ -2444,7 +2447,9 @@
             "v": 3,
             "label": "±16 g"
           }
-        ]
+        ],
+        "info": "Larger ranges handle shocks, smaller ranges resolve gentle tilts.",
+        "expert": true
       },
       {
         "id": "gyro_range",
@@ -2468,7 +2473,9 @@
             "v": 3,
             "label": "±2000 °/s"
           }
-        ]
+        ],
+        "info": "Highest rotation speed that is measured without clipping.",
+        "expert": true
       },
       {
         "id": "addr",
@@ -2486,7 +2493,8 @@
           }
         ],
         "default": "0x69",
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "mux_ch",
@@ -2516,7 +2524,8 @@
           }
         ],
         "default": -1,
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       }
     ],
     "resources": [
@@ -2540,7 +2549,7 @@
     "summary": "Air pressure and temperature, water resistant",
     "driver": {
       "id": "lps33hw",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "sensor",
       "vendor": "STMicroelectronics",
       "links": {
@@ -2599,7 +2608,8 @@
           }
         ],
         "default": "0x5D",
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "mux_ch",
@@ -2629,7 +2639,8 @@
           }
         ],
         "default": -1,
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       }
     ],
     "resources": [
@@ -2645,7 +2656,7 @@
     "summary": "12 capacitive touch pads",
     "driver": {
       "id": "mpr121",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "input",
       "vendor": "NXP",
       "links": {
@@ -2666,7 +2677,7 @@
     "outputs": [
       {
         "id": "touched",
-        "name": "Touched pads",
+        "name": "Touched pads (bit mask)",
         "type": "num",
         "range": [
           0,
@@ -2795,7 +2806,8 @@
           }
         ],
         "default": "0x5A",
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "mux_ch",
@@ -2825,7 +2837,8 @@
           }
         ],
         "default": -1,
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       }
     ],
     "resources": [
@@ -2847,7 +2860,7 @@
     "summary": "8 digital pins: read switches, sink LEDs or relays",
     "driver": {
       "id": "pcf8574",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "io",
       "vendor": "NXP / TI",
       "links": {
@@ -2922,42 +2935,50 @@
       {
         "id": "pin0",
         "name": "Pin 0",
-        "type": "bool"
+        "type": "bool",
+        "widget": "toggle"
       },
       {
         "id": "pin1",
         "name": "Pin 1",
-        "type": "bool"
+        "type": "bool",
+        "widget": "toggle"
       },
       {
         "id": "pin2",
         "name": "Pin 2",
-        "type": "bool"
+        "type": "bool",
+        "widget": "toggle"
       },
       {
         "id": "pin3",
         "name": "Pin 3",
-        "type": "bool"
+        "type": "bool",
+        "widget": "toggle"
       },
       {
         "id": "pin4",
         "name": "Pin 4",
-        "type": "bool"
+        "type": "bool",
+        "widget": "toggle"
       },
       {
         "id": "pin5",
         "name": "Pin 5",
-        "type": "bool"
+        "type": "bool",
+        "widget": "toggle"
       },
       {
         "id": "pin6",
         "name": "Pin 6",
-        "type": "bool"
+        "type": "bool",
+        "widget": "toggle"
       },
       {
         "id": "pin7",
         "name": "Pin 7",
-        "type": "bool"
+        "type": "bool",
+        "widget": "toggle"
       }
     ],
     "params": [
@@ -3001,7 +3022,8 @@
           }
         ],
         "default": "0x20",
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "mux_ch",
@@ -3031,7 +3053,8 @@
           }
         ],
         "default": -1,
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       }
     ],
     "resources": [
@@ -3047,7 +3070,7 @@
     "summary": "Rotary encoder with push button and RGB pixel",
     "driver": {
       "id": "seesaw_encoder",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "input",
       "vendor": "Adafruit",
       "links": {
@@ -3083,7 +3106,7 @@
         "unit": "steps",
         "decimals": 0,
         "widget": "dial",
-        "info": "Counts up clockwise, 20 steps per turn; starts at 0 when the device starts."
+        "info": "One step per detent, counting up clockwise; starts at 0 when the device starts."
       },
       {
         "id": "button",
@@ -3133,7 +3156,8 @@
           }
         ],
         "default": "0x36",
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "mux_ch",
@@ -3163,7 +3187,8 @@
           }
         ],
         "default": -1,
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       }
     ],
     "resources": [
@@ -3179,7 +3204,7 @@
     "summary": "Slide potentiometer with 4 RGB pixels",
     "driver": {
       "id": "seesaw_neoslider",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "input",
       "vendor": "Adafruit",
       "links": {
@@ -3268,7 +3293,8 @@
           }
         ],
         "default": "0x30",
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "mux_ch",
@@ -3298,7 +3324,8 @@
           }
         ],
         "default": -1,
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       }
     ],
     "resources": [
@@ -3314,7 +3341,7 @@
     "summary": "Monochrome display, 1.12 inch",
     "driver": {
       "id": "sh1107_128x128",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "display",
       "vendor": "Adafruit (SH1107)",
       "links": {
@@ -3406,7 +3433,8 @@
           }
         ],
         "default": "0x3D",
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "mux_ch",
@@ -3436,7 +3464,8 @@
           }
         ],
         "default": -1,
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "text_size",
@@ -3472,7 +3501,7 @@
     "summary": "Temperature and humidity",
     "driver": {
       "id": "sht40",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "sensor",
       "vendor": "Sensirion",
       "links": {
@@ -3526,7 +3555,8 @@
           }
         ],
         "default": "0x44",
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "mux_ch",
@@ -3556,7 +3586,8 @@
           }
         ],
         "default": -1,
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       }
     ],
     "resources": [
@@ -3659,7 +3690,8 @@
           }
         ],
         "default": "0x3C",
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "mux_ch",
@@ -3689,7 +3721,8 @@
           }
         ],
         "default": -1,
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "text_size",
@@ -3817,7 +3850,8 @@
           }
         ],
         "default": "0x3D",
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "mux_ch",
@@ -3847,7 +3881,8 @@
           }
         ],
         "default": -1,
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "text_size",
@@ -3923,7 +3958,8 @@
           }
         ],
         "default": "0x53",
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "mux_ch",
@@ -3953,7 +3989,8 @@
           }
         ],
         "default": -1,
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       }
     ],
     "resources": [
@@ -3970,7 +4007,7 @@
     "summary": "Ambient light in lux",
     "driver": {
       "id": "veml7700",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "sensor",
       "vendor": "Vishay",
       "links": {
@@ -3993,10 +4030,11 @@
         "unit": "lx",
         "range": [
           0,
-          120000
+          140000
         ],
         "decimals": 1,
-        "widget": "gauge"
+        "widget": "gauge",
+        "info": "No value above the measurable range."
       }
     ],
     "params": [
@@ -4004,8 +4042,12 @@
         "id": "gain",
         "name": "Gain",
         "type": "enum",
-        "default": 0,
+        "default": -1,
         "options": [
+          {
+            "v": -1,
+            "label": "Automatic"
+          },
           {
             "v": 2,
             "label": "×1/8"
@@ -4023,7 +4065,7 @@
             "label": "×2"
           }
         ],
-        "info": "Lower gain for bright light (sunlight), higher gain for dim rooms.",
+        "info": "Automatic follows the light level. Fixed: ×1/8 or ×1/4 for more than about 100 lx, ×1 or ×2 only for dim light.",
         "expert": true
       },
       {
@@ -4058,7 +4100,7 @@
             "label": "800 ms"
           }
         ],
-        "info": "Longer times resolve dimmer light; the value updates once per integration time.",
+        "info": "100 ms suits most uses and averages out lamp flicker. Longer times resolve dimmer light; the value updates once per integration time.",
         "expert": true
       },
       {
@@ -4073,7 +4115,8 @@
           }
         ],
         "default": "0x10",
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "mux_ch",
@@ -4103,7 +4146,8 @@
           }
         ],
         "default": -1,
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       }
     ],
     "resources": [
@@ -4119,7 +4163,7 @@
     "summary": "Laser distance, 5–200 mm",
     "driver": {
       "id": "vl6180x",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "sensor",
       "vendor": "STMicroelectronics",
       "links": {
@@ -4162,7 +4206,8 @@
           }
         ],
         "default": "0x29",
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       },
       {
         "id": "mux_ch",
@@ -4192,7 +4237,8 @@
           }
         ],
         "default": -1,
-        "rebuild": true
+        "rebuild": true,
+        "expert": true
       }
     ],
     "resources": [

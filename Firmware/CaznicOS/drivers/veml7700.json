@@ -1,50 +1,81 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "veml7700", "version": "1.0.0",
+  "driver": 1, "id": "veml7700", "version": "1.1.0",
   "name": "VEML7700", "summary": "Ambient light in lux", "category": "sensor",
   "vendor": "Vishay",
   "links": { "product": "https://www.adafruit.com/product/4162", "datasheet": "https://www.vishay.com/docs/84286/veml7700.pdf" },
   "i2c": { "addr": ["0x10"], "current_ma": 1 },
   "params": [
-    { "id": "gain", "name": "Gain", "type": "enum", "default": 0,
-      "options": [ { "v": 2, "label": "×1/8" }, { "v": 3, "label": "×1/4" }, { "v": 0, "label": "×1" }, { "v": 1, "label": "×2" } ],
-      "info": "Lower gain for bright light (sunlight), higher gain for dim rooms.", "expert": true },
+    { "id": "gain", "name": "Gain", "type": "enum", "default": -1,
+      "options": [ { "v": -1, "label": "Automatic" }, { "v": 2, "label": "×1/8" }, { "v": 3, "label": "×1/4" },
+                   { "v": 0, "label": "×1" }, { "v": 1, "label": "×2" } ],
+      "info": "Automatic follows the light level. Fixed: ×1/8 or ×1/4 for more than about 100 lx, ×1 or ×2 only for dim light.", "expert": true },
     { "id": "it_ms", "name": "Integration time", "type": "enum", "default": 100, "unit": "ms",
       "options": [ { "v": 25, "label": "25 ms" }, { "v": 50, "label": "50 ms" }, { "v": 100, "label": "100 ms" },
                    { "v": 200, "label": "200 ms" }, { "v": 400, "label": "400 ms" }, { "v": 800, "label": "800 ms" } ],
-      "info": "Longer times resolve dimmer light; the value updates once per integration time.", "expert": true }
+      "info": "100 ms suits most uses and averages out lamp flicker. Longer times resolve dimmer light; the value updates once per integration time.", "expert": true }
   ],
   "outputs": [
-    { "id": "lux", "name": "Illuminance", "type": "num", "unit": "lx", "range": [0, 120000], "decimals": 1, "widget": "gauge" }
+    { "id": "lux", "name": "Illuminance", "type": "num", "unit": "lx", "range": [0, 140000], "decimals": 1, "widget": "gauge",
+      "info": "No value above the measurable range." }
   ],
-  "detect": [ { "w": "07", "r": 2, "to": "id" }, { "check": "u8(id,0) == 0x81" } ],
+  "vars": { "g": 2, "since": 0 },
+  "seq": {
+    "config": [
+      { "set": { "cf": "(g << 11) | ((it_ms == 25 ? 12 : it_ms == 50 ? 8 : it_ms == 100 ? 0 : it_ms == 200 ? 1 : it_ms == 400 ? 2 : 3) << 6)" } },
+      { "w": "00 {cf | 1:u16le}" },
+      { "w": "03 00 00" },
+      { "w": "00 {cf:u16le}" }
+    ]
+  },
+  "detect": [ { "w": "07", "r": 2, "to": "id" }, { "check": "u16le(id,0) == 0xC481" } ],
   "init": [
     { "w": "07", "r": 2, "to": "id" }, { "check": "u8(id,0) == 0x81", "else": "wrong device id" },
-    { "set": { "itbits": "it_ms == 25 ? 12 : it_ms == 50 ? 8 : it_ms == 100 ? 0 : it_ms == 200 ? 1 : it_ms == 400 ? 2 : 3" } },
-    { "w": "00 {(gain << 11) | (itbits << 6):u16le}" },
-    { "w": "03 00 00" },
-    { "wait": 3 }
+    { "set": { "g": "gain < 0 ? 2 : gain" } },
+    { "call": "config" },
+    { "wait": 3 },
+    { "repeat": 64, "as": "k", "do": [ { "if": "k * 20 < 1.5 * it_ms + 10", "then": [ { "wait": 21 } ] } ] },
+    { "set": { "since": "1000000" } }
   ],
   "poll": { "every_ms": 200, "ops": [
     { "w": "04", "r": 2, "to": "d" },
-    { "set": { "gf": "gain == 0 ? 1 : gain == 1 ? 2 : gain == 2 ? 0.125 : 0.25" } },
-    { "set": { "lux": "u16le(d,0) * 0.0042 * (800 / it_ms) * (2 / gf)" } }
+    { "set": { "since": "since + 200", "c": "u16le(d,0)" } },
+    { "if": "since >= 1.5 * it_ms + 10", "then": [
+      { "set": { "x": "c * 0.0042 * (800 / it_ms) * (g == 1 ? 1 : g == 0 ? 2 : g == 3 ? 8 : 16)" } },
+      { "set": { "v": "g >= 2 ? (((6.0135e-13 * x - 9.3924e-9) * x + 8.1488e-5) * x + 1.0023) * x : x" } },
+      { "set": { "lux": "c >= 65535 || v > 140000 ? (gain < 0 && g != 2 ? lux : nan) : v" } },
+      { "if": "gain < 0", "then": [
+        { "set": { "ng": "c < 100 ? (g == 2 ? 3 : g == 3 ? 0 : 1) : g != 2 && c > (g == 0 ? 800 : 400) ? (g == 1 ? 0 : g == 0 ? 3 : 2) : g" } },
+        { "if": "ng != g", "then": [ { "set": { "g": "ng", "since": "0" } }, { "call": "config" } ] } ] } ] }
   ] },
   "deinit": [ { "w": "00 01 00" } ],
   "tests": [
-    { "name": "office light, defaults",
-      "init": ["w 07", "r 81 C4", "w 00 00 00", "w 03 00 00"],
-      "poll": ["w 04", "r E8 03"],
-      "expect": { "lux": [67.2, 0.01] } },
+    { "name": "office light, automatic gain",
+      "init": ["w 07", "r 81 C4", "w 00 01 10", "w 03 00 00", "w 00 00 10"],
+      "poll": ["w 04", "r 2E 02"],
+      "expect": { "lux": [307.755, 0.01] } },
+    { "name": "dim room, gain steps up to ×1/4",
+      "init": ["w 07", "r 81 C4", "w 00 01 10", "w 03 00 00", "w 00 00 10"],
+      "poll": ["w 04", "r 3C 00", "w 00 01 18", "w 03 00 00", "w 00 00 18"],
+      "expect": { "lux": [32.415, 0.01] } },
+    { "name": "app note example, ×1/4",
+      "params": { "gain": 3 },
+      "init": ["w 07", "r 81 C4", "w 00 01 18", "w 03 00 00", "w 00 00 18"],
+      "poll": ["w 04", "r CD 15"],
+      "expect": { "lux": [1658.35, 0.01] } },
     { "name": "dim room, gain ×2, 800 ms",
       "params": { "gain": 1, "it_ms": 800 },
-      "init": ["w 07", "r 81 C4", "w 00 C0 08", "w 03 00 00"],
+      "init": ["w 07", "r 81 C4", "w 00 C1 08", "w 03 00 00", "w 00 C0 08"],
       "poll": ["w 04", "r 34 12"],
       "expect": { "lux": [19.572, 0.001] } },
     { "name": "sunlight, gain ×1/8, 25 ms",
       "params": { "gain": 2, "it_ms": 25 },
-      "init": ["w 07", "r 81 C4", "w 00 00 13", "w 03 00 00"],
+      "init": ["w 07", "r 81 C4", "w 00 01 13", "w 03 00 00", "w 00 00 13"],
       "poll": ["w 04", "r 10 27"],
-      "expect": { "lux": [21504, 0.5] } }
+      "expect": { "lux": [94427.15, 0.5] } },
+    { "name": "saturated",
+      "init": ["w 07", "r 81 C4", "w 00 01 10", "w 03 00 00", "w 00 00 10"],
+      "poll": ["w 04", "r FF FF"],
+      "expect": { "lux": null } }
   ]
 }

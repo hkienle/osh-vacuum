@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "seesaw_neoslider", "version": "1.0.0",
+  "driver": 1, "id": "seesaw_neoslider", "version": "1.0.1",
   "name": "NeoSlider", "summary": "Slide potentiometer with 4 RGB pixels", "category": "input",
   "vendor": "Adafruit", "links": { "product": "https://www.adafruit.com/product/5295" },
   "i2c": { "addr": ["0x30", "0x31", "0x32", "0x33", "0x34", "0x35", "0x36", "0x37"], "current_ma": 45 },
@@ -20,18 +20,18 @@
     ]
   },
   "detect": [
-    { "w": "00 01" }, { "wait": 1 }, { "r": 1, "to": "id" },
-    { "check": "u8(id,0) == 0x55 || (u8(id,0) >= 0x84 && u8(id,0) <= 0x88)" }
+    { "w": "00 01" }, { "wait": 0.5 }, { "r": 1, "to": "id" },
+    { "check": "u8(id,0) == 0x55 || u8(id,0) == 0x46 || (u8(id,0) >= 0x84 && u8(id,0) <= 0x89) || (u8(id,0) >= 0x90 && u8(id,0) <= 0x93)" }
   ],
   "init": [
-    { "w": "00 7F FF" }, { "wait": 20 },
-    { "w": "00 01" }, { "wait": 1 }, { "r": 1, "to": "id" },
-    { "check": "u8(id,0) == 0x55 || (u8(id,0) >= 0x84 && u8(id,0) <= 0x88)", "else": "not a seesaw device" },
+    { "w": "00 7F FF" }, { "wait": 50 },
+    { "w": "00 01" }, { "wait": 0.5 }, { "r": 1, "to": "id" },
+    { "check": "u8(id,0) == 0x55 || u8(id,0) == 0x46 || (u8(id,0) >= 0x84 && u8(id,0) <= 0x89) || (u8(id,0) >= 0x90 && u8(id,0) <= 0x93)", "else": "not a seesaw device" },
     { "w": "0E 01 0E" }, { "w": "0E 02 01" }, { "w": "0E 03 00 0C" },
     { "call": "pixels" }
   ],
   "poll": { "every_ms": 20, "ops": [
-    { "w": "09 19" }, { "wait": 1 }, { "r": 2, "to": "a" },
+    { "w": "09 19" }, { "wait": 2 }, { "r": 2, "to": "a" },
     { "set": { "raw": "u16be(a,0) / 1023 * 100" } },
     { "set": { "position": "reverse ? 100 - raw : raw" } }
   ] },
