@@ -1,13 +1,15 @@
 # Hardware V2
 
-KiCad 10 projects of the V2 electronics (November 2026). First batch ordered at JLCPCB, not yet tested.
+KiCad 10 projects of the V2 electronics (November 2026), first batch ordered at JLCPCB, not yet tested, and the
+printed parts of the V2 vacuum.
 
-| Folder | Board |
+| Folder | Content |
 |---|---|
 | [Main PCB](Main%20PCB/README.md) | Control board: battery input, motor and brush switching, ESP32-S3, sensors, connectors (4 layers, 68 × 90 mm) |
 | [HMI PCB](HMI%20PCB/README.md) | Breakaway panel with the user interface: LED strips (WS2812B-2020 and -5050) and button boards (2 layers) |
+| [Printed Parts](Printed%20Parts/README.md) | STEP and 3MF of every printed part in print orientation, one folder per assembly step, with versions |
 
-Each folder contains the KiCad project, the schematic as PDF and the JLCPCB manufacturing data in `Production/`
+Each PCB folder contains the KiCad project, the schematic as PDF and the JLCPCB manufacturing data in `Production/`
 (Gerber ZIP, BOM, CPL).
 
 The two boards are connected with JST PH 2.0 mm cables, pinout 1:1 (pin 1 to pin 1): LED 1 GND, 2 data, 3 5V;

@@ -1,0 +1,3056 @@
+{
+ "schema": 1,
+ "generated": "2026-12-07",
+ "parts": [
+  {
+   "id": "dustbin-top",
+   "name": "Upper dust bin",
+   "assembly": "1-upper-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "7260ea995de3d6fdc6ae6080b9132f6401c904467c9c3d41cf37caed394ed2b1",
+   "files": {
+    "step": {
+     "path": "1-upper-dust-bin/dustbin-top.step",
+     "sha256": "01179b2e4c417c3ecc352408b78b649855366e013da892bee41474489336ee77",
+     "bytes": 2743075
+    },
+    "3mf": {
+     "path": "1-upper-dust-bin/dustbin-top.3mf",
+     "sha256": "5b6dd4539cc7521636daf0227eeef5b483477e89c8a90b2f21d4c5e04f8f8880",
+     "bytes": 2569521
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Dustbin",
+     "part": "dustbin-top",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/1a1d74521bfab5fce0a7973c",
+     "partId": "JTH"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-top",
+     "part": "dustbin-top",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/4f58c6154888e9fcbe3f9dee",
+     "partId": "RwLD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-top.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-top.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 452211.3,
+    "bbox": [
+     165.0,
+     161.57,
+     111.5
+    ],
+    "watertight": false,
+    "orientedLike": "op:dustbin-top.step",
+    "orientP95": 4.072,
+    "vsRenderP95": 0.028,
+    "vsRenderMax": 5.0
+   }
+  },
+  {
+   "id": "dustbin-latch",
+   "name": "Dust bin latch",
+   "assembly": "1-upper-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "abcf8d74ac55452a512afa6f186761ba37882e81da53af6e50fec5eec43f5657",
+   "files": {
+    "step": {
+     "path": "1-upper-dust-bin/dustbin-latch.step",
+     "sha256": "70bcecff77630841477ec43f9adff5c79e1662ea5a9299f638bd90be361f7814",
+     "bytes": 170413
+    },
+    "3mf": {
+     "path": "1-upper-dust-bin/dustbin-latch.3mf",
+     "sha256": "a4dd8c31bf01c1f1250d2c8841b2c03d56c574e2add51994322d5d80570af01a",
+     "bytes": 157660
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Latch",
+     "part": "dustbin-latch",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/286623949e76ee740ba07af9",
+     "partId": "JJD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-latch",
+     "part": "dustbin-latch",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/7cc37f8c55b34aeed45db311",
+     "partId": "RHBD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-latch.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-latch.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 4261.7,
+    "bbox": [
+     24.17,
+     41.64,
+     41.0
+    ],
+    "watertight": false,
+    "orientedLike": "op:dustbin-latch.step",
+    "orientP95": 8.931,
+    "vsRenderP95": 0.003,
+    "vsRenderMax": 0.032
+   }
+  },
+  {
+   "id": "dustbin-latch-insert",
+   "name": "Latch insert",
+   "assembly": "1-upper-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "0c1ad5a4b6a23f4f4619831248d5fb96039370db747919df7acdcd6a2d8c09ce",
+   "files": {
+    "step": {
+     "path": "1-upper-dust-bin/dustbin-latch-insert.step",
+     "sha256": "cc1f9ffb8d93678c5189a817304f1c1ffd17aa47768660441e021df7a97c2bf0",
+     "bytes": 339102
+    },
+    "3mf": {
+     "path": "1-upper-dust-bin/dustbin-latch-insert.3mf",
+     "sha256": "0272dff4659580a41e6357e52b485559738ab70ffbffc832ade4d1d7b6b4d1d5",
+     "bytes": 107051
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/dustbin-latch-insert-2026-12-01.step",
+     "sha256": "1bcb6c55a69042f02fbc182e429d13c686d983518f553800fb6f7522323a9d5b",
+     "modified": "2026-12-07"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Dustbin",
+     "part": "dustbin-latch-insert",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/1a1d74521bfab5fce0a7973c",
+     "partId": "RaHD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-latch-insert",
+     "part": "dustbin-latch-insert",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/4c8f0c0e73befb9b8ea59c05",
+     "partId": "RFMD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/dustbin-latch-insert.glb",
+     "version": 1,
+     "updated": "2026-12-01"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-latch-insert.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 6860.4,
+    "bbox": [
+     43.65,
+     37.84,
+     9.0
+    ],
+    "watertight": true,
+    "orientedLike": "op:dustbin-latch-insert.step",
+    "orientP95": 0.267,
+    "vsRenderP95": 0.031,
+    "vsRenderMax": 0.06
+   }
+  },
+  {
+   "id": "dustbin-hinge-top-left",
+   "name": "Hinge half, upper left",
+   "assembly": "1-upper-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "3bf07b58730babd22faafed916324f0ca2913dbdba54c97ec2b5504ca2406712",
+   "files": {
+    "step": {
+     "path": "1-upper-dust-bin/dustbin-hinge-top-left.step",
+     "sha256": "6edfecff507349d249dd279d62797472c2d915a68c6f4d21d66ecc134a9c4eaa",
+     "bytes": 62668
+    },
+    "3mf": {
+     "path": "1-upper-dust-bin/dustbin-hinge-top-left.3mf",
+     "sha256": "6e5fbef744de95dbc947079f59a7eaba89cdbbe7188606c5d3280bb11015a518",
+     "bytes": 63825
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Dustbin",
+     "part": "dustbin-hinge-top-left",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/1a1d74521bfab5fce0a7973c",
+     "partId": "JdD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-hinge-top-left",
+     "part": "dustbin-hinge-top-left",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/8dafbc47435cee0c4b3d76a0",
+     "partId": "RwLD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-hinge-top-left.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-hinge-top-left.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 1733.8,
+    "bbox": [
+     9.0,
+     27.4,
+     14.8
+    ],
+    "watertight": true,
+    "orientedLike": "op:dustbin-hinge-top-left.step",
+    "orientP95": 0.005,
+    "vsRenderP95": 0.0,
+    "vsRenderMax": 0.0
+   }
+  },
+  {
+   "id": "dustbin-hinge-top-right",
+   "name": "Hinge half, upper right",
+   "assembly": "1-upper-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "90cb8107d8ec751cca57cb73369bc0733a129f77e022bd5a03cb69e5c1d77361",
+   "files": {
+    "step": {
+     "path": "1-upper-dust-bin/dustbin-hinge-top-right.step",
+     "sha256": "6ef207d553ed28fca80dc85d5fa1d599fc992aac92aae2bdfbb0f99ec44d00da",
+     "bytes": 71667
+    },
+    "3mf": {
+     "path": "1-upper-dust-bin/dustbin-hinge-top-right.3mf",
+     "sha256": "6e9b833cc18fbe30132afa525de91aa463fc9968c88403c825d288c6ecef191a",
+     "bytes": 62914
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Dustbin",
+     "part": "dustbin-hinge-top-right",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/1a1d74521bfab5fce0a7973c",
+     "partId": "R1KD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-hinge-top-right",
+     "part": "dustbin-hinge-top-right",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/3a3ff3a3c54c26ecb1c2d98a",
+     "partId": "RwLD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-hinge-top-right.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-hinge-top-right.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 1733.8,
+    "bbox": [
+     9.0,
+     27.4,
+     14.8
+    ],
+    "watertight": true,
+    "orientedLike": "op:dustbin-hinge-top-right.step",
+    "orientP95": 0.005,
+    "vsRenderP95": 0.0,
+    "vsRenderMax": 0.004
+   }
+  },
+  {
+   "id": "dustbin-cyclone-flange",
+   "name": "Cyclone flange",
+   "assembly": "1-upper-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "3d0a97b4c4077ef6193caa08d208b98d574c1305f7764fce2b9e589092815590",
+   "files": {
+    "step": {
+     "path": "1-upper-dust-bin/dustbin-cyclone-flange.step",
+     "sha256": "e29a80bb62ce9d930b97a5c1a87c7514c66f2d71cf5bb624dc4e91c581a48da2",
+     "bytes": 848323
+    },
+    "3mf": {
+     "path": "1-upper-dust-bin/dustbin-cyclone-flange.3mf",
+     "sha256": "d8402d6196bd256495f808ba5c9c4917d228fac49e98a70fbd4581160043223e",
+     "bytes": 1394491
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "FilterMountBayonett",
+     "part": "dustbin-cyclone-flange",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/7550ddaadf28efd6657d6502",
+     "partId": "JQD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-cyclone-flange",
+     "part": "dustbin-cyclone-flange",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/7d030cba384757c486a7dd23",
+     "partId": "RQCD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-cyclone-flange.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-cyclone-flange.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 118747.7,
+    "bbox": [
+     153.18,
+     132.83,
+     23.0
+    ],
+    "watertight": true,
+    "orientedLike": "op:dustbin-cyclone-flange.step",
+    "orientP95": 0.027,
+    "vsRenderP95": 0.029,
+    "vsRenderMax": 0.134
+   }
+  },
+  {
+   "id": "dustbin-coverplate",
+   "name": "Dust bin front cover plate",
+   "assembly": "1-upper-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "14ae4d88084d80fedf73071a371fae53e47ac619abf805d64e14df8ed69feb92",
+   "files": {
+    "step": {
+     "path": "1-upper-dust-bin/dustbin-coverplate.step",
+     "sha256": "1df6b7b465a9abab38580447968221cbc2ddc3e4d2da0e4ccd3a41ffe654f8c9",
+     "bytes": 153604
+    },
+    "3mf": {
+     "path": "1-upper-dust-bin/dustbin-coverplate.3mf",
+     "sha256": "a3d80984fd64952d7f9bf5f17a7a9ba95e2986ce6fe6295e9747c20e3e076879",
+     "bytes": 38140
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Dustbin",
+     "part": "dustbin-coverplate",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/1a1d74521bfab5fce0a7973c",
+     "partId": "RkHD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-coverplate",
+     "part": "dustbin-coverplate",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/b6f9aa105ceb82037b589a4c",
+     "partId": "RwLD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-coverplate.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-coverplate.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 4170.4,
+    "bbox": [
+     36.58,
+     91.6,
+     1.5
+    ],
+    "watertight": true,
+    "orientedLike": "op:dustbin-coverplate.step",
+    "orientP95": 0.024,
+    "vsRenderP95": 0.0,
+    "vsRenderMax": 0.0
+   }
+  },
+  {
+   "id": "dustbin-bottom",
+   "name": "Lower dust bin",
+   "assembly": "2-lower-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "5951cb9e7eb9b654db31952d762957e074cc1c0abc1ddef4e350abaff0704777",
+   "files": {
+    "step": {
+     "path": "2-lower-dust-bin/dustbin-bottom.step",
+     "sha256": "86a1f6867d5a11f5b2de810a857c61ff5f5240ca007a0c44e52f830c6a496273",
+     "bytes": 1975644
+    },
+    "3mf": {
+     "path": "2-lower-dust-bin/dustbin-bottom.3mf",
+     "sha256": "443870e24c9753b292953030e4770509c1c28f5e89d6e0f9e40d91075c92e19a",
+     "bytes": 1333250
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Dustbin",
+     "part": "dustbin-bottom",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/1a1d74521bfab5fce0a7973c",
+     "partId": "JTD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-bottom",
+     "part": "dustbin-bottom",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/07148616d8171b11b49fe0d0",
+     "partId": "RwLD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-bottom.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-bottom.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 242032.1,
+    "bbox": [
+     165.0,
+     162.6,
+     61.5
+    ],
+    "watertight": true,
+    "orientedLike": "op:dustbin-bottom.step",
+    "orientP95": 4.541,
+    "vsRenderP95": 0.024,
+    "vsRenderMax": 0.071
+   }
+  },
+  {
+   "id": "dustbin-latch-snap",
+   "name": "Latch catch",
+   "assembly": "2-lower-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "cb157a7aec95e3f2515f31a3e02022041118094038a94dbdd3adda73e71d3eba",
+   "files": {
+    "step": {
+     "path": "2-lower-dust-bin/dustbin-latch-snap.step",
+     "sha256": "c89263164c03689443418f8f50d6dd6d8a6aeb921304174ac3440b7328bb39a2",
+     "bytes": 217332
+    },
+    "3mf": {
+     "path": "2-lower-dust-bin/dustbin-latch-snap.3mf",
+     "sha256": "ec9f98800b6778d7b77fc51af99b11e5805576cefe09acb21a0de10d689c26c2",
+     "bytes": 70879
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Dustbin",
+     "part": "dustbin-latch-snap",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/1a1d74521bfab5fce0a7973c",
+     "partId": "ReJD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-latch-snap",
+     "part": "dustbin-latch-snap",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/2df7e928db7d26607a9afd4a",
+     "partId": "RwLD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-latch-snap.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-latch-snap.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 7840.5,
+    "bbox": [
+     45.09,
+     38.43,
+     9.0
+    ],
+    "watertight": true,
+    "orientedLike": "op:dustbin-latch-snap.step",
+    "orientP95": 0.11,
+    "vsRenderP95": 0.008,
+    "vsRenderMax": 0.036
+   }
+  },
+  {
+   "id": "dustbin-bottom-cyclone",
+   "name": "Cyclone bottom",
+   "assembly": "2-lower-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "5d91c5665ccb47279226d04dcc9bcba5ae186a74a9d5a5b5979311f4bd9eecf6",
+   "files": {
+    "step": {
+     "path": "2-lower-dust-bin/dustbin-bottom-cyclone.step",
+     "sha256": "dbd91e52552cc7c5a59a01b8d7fbdbad8f5011c88687980f54ba4dca1f52815e",
+     "bytes": 448310
+    },
+    "3mf": {
+     "path": "2-lower-dust-bin/dustbin-bottom-cyclone.3mf",
+     "sha256": "3e2c3694725d61cb20e144ca40bfefccd0caaae220de08f7d2d77c12846b2158",
+     "bytes": 1407697
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "CycloneBottom",
+     "part": "dustbin-bottom-cyclone",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/204425a3372711ed3937e4a9",
+     "partId": "JND"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-bottom-cyclone",
+     "part": "dustbin-bottom-cyclone",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/683053ba15358e70f4c210b3",
+     "partId": "RNCD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-bottom-cyclone.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-bottom-cyclone.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 94402.9,
+    "bbox": [
+     89.0,
+     89.0,
+     58.0
+    ],
+    "watertight": true,
+    "orientedLike": "op:dustbin-bottom-cyclone.step",
+    "orientP95": 0.731,
+    "vsRenderP95": 0.028,
+    "vsRenderMax": 0.077
+   }
+  },
+  {
+   "id": "dustbin-bayonet-cover-pogo",
+   "name": "Bayonet cover (pogo)",
+   "assembly": "2-lower-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "3b78c49b5b5f9ed449b27505adc8fc7ccd0ad83984bf0c843f27b235a6503791",
+   "files": {
+    "step": {
+     "path": "2-lower-dust-bin/dustbin-bayonet-cover-pogo.step",
+     "sha256": "4d915495ac9c6b050e2526b598141bc4295bd0ad529038c41bd69ebb06933035",
+     "bytes": 304002
+    },
+    "3mf": {
+     "path": "2-lower-dust-bin/dustbin-bayonet-cover-pogo.3mf",
+     "sha256": "5f1f4545c4654429166ad347b8f37dc61e9ec94f7e80b3e512402994f14493c1",
+     "bytes": 277406
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "CycloneBottom",
+     "part": "dustbin-bayonet-cover-pogo",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/204425a3372711ed3937e4a9",
+     "partId": "J5D"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-bayonet-cover-pogo",
+     "part": "dustbin-bayonet-cover-pogo",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/51e4f7cb049f2106c9ad9d59",
+     "partId": "RNCD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/dustbin-bayonet-cover-pogo.glb",
+     "version": 1,
+     "updated": "2026-11-30"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-bayonet-cover-pogo.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 12681.9,
+    "bbox": [
+     100.0,
+     92.59,
+     8.3
+    ],
+    "watertight": true,
+    "orientedLike": "op:dustbin-bayonet-cover-pogo.step",
+    "orientP95": 0.305,
+    "vsRenderP95": 0.292,
+    "vsRenderMax": 1.137
+   }
+  },
+  {
+   "id": "dustbin-bayonet-pogo-clamp",
+   "name": "Bayonet pogo clamp",
+   "assembly": "2-lower-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "f0e44c6e188cc79b30a2a5915143a8586e832dcc4507bcba9fd88112832163ca",
+   "files": {
+    "step": {
+     "path": "2-lower-dust-bin/dustbin-bayonet-pogo-clamp.step",
+     "sha256": "3d3d70cf8230008d29a08ec1a14d01e1799df7a37928551bb5a794a3d1007db5",
+     "bytes": 193978
+    },
+    "3mf": {
+     "path": "2-lower-dust-bin/dustbin-bayonet-pogo-clamp.3mf",
+     "sha256": "282bbbc60a70bde7d9e96f50a7b17e282eaa020e9939ab5c9a62d81b6a50876a",
+     "bytes": 127884
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/dustbin-bayonet-pogo-clamp-2026-11-27.step",
+     "sha256": "f88c54b4d078ce967923e41b19508a8901786bb18d82c045140dab1d46a22672",
+     "modified": "2026-12-07"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "CycloneBottom",
+     "part": "dustbin-bayonet-pogo-clamp",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/204425a3372711ed3937e4a9",
+     "partId": "RtBD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-bayonet-pogo-clamp",
+     "part": "dustbin-bayonet-pogo-clamp",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/7a6f702bf77387226cfe1835",
+     "partId": "RNCD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/dustbin-bayonet-pogo-clamp.glb",
+     "version": 3,
+     "updated": "2026-11-30"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-bayonet-pogo-clamp.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 5681.3,
+    "bbox": [
+     80.0,
+     62.52,
+     4.5
+    ],
+    "watertight": true,
+    "orientedLike": "op:dustbin-bayonet-pogo-clamp.step",
+    "orientP95": 0.022,
+    "vsRenderP95": 0.049,
+    "vsRenderMax": 0.19
+   }
+  },
+  {
+   "id": "dustbin-hinge-bottom-left",
+   "name": "Hinge half, lower left",
+   "assembly": "2-lower-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "7b921f270d41621e29de6292269c76086d7f38f75aa938dde8868ad753156129",
+   "files": {
+    "step": {
+     "path": "2-lower-dust-bin/dustbin-hinge-bottom-left.step",
+     "sha256": "cfdd3e0df91fe61e462c9f4f3f98dd001fc32cf6ce2c48f8bf8678800202e476",
+     "bytes": 180071
+    },
+    "3mf": {
+     "path": "2-lower-dust-bin/dustbin-hinge-bottom-left.3mf",
+     "sha256": "5832db2417876d24fb7372fee96fe47cb12c3a18f9e1e07ed269d4b78999c6cf",
+     "bytes": 240208
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Dustbin",
+     "part": "dustbin-hinge-bottom-left",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/1a1d74521bfab5fce0a7973c",
+     "partId": "RAFD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-hinge-bottom-left",
+     "part": "dustbin-hinge-bottom-left",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/2b30121a676f6967ca81bf95",
+     "partId": "RFMD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-hinge-bottom-left.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-hinge-bottom-left.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 1762.0,
+    "bbox": [
+     9.01,
+     27.4,
+     14.9
+    ],
+    "watertight": true,
+    "orientedLike": "op:dustbin-hinge-bottom-right.step",
+    "orientP95": 2.163,
+    "vsRenderP95": 0.0,
+    "vsRenderMax": 0.001
+   }
+  },
+  {
+   "id": "dustbin-hinge-bottom-right",
+   "name": "Hinge half, lower right",
+   "assembly": "2-lower-dust-bin",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "ac258814f182879f1f3e994275328202fb41ebac2af06000528e2cb370222731",
+   "files": {
+    "step": {
+     "path": "2-lower-dust-bin/dustbin-hinge-bottom-right.step",
+     "sha256": "71f1563266406fe69ec2515a5bb7a9bbf0def9aaeedc639314565705b280b1c4",
+     "bytes": 191614
+    },
+    "3mf": {
+     "path": "2-lower-dust-bin/dustbin-hinge-bottom-right.3mf",
+     "sha256": "fc779467006a8c7f423590531ab3f083f0bcb8cf06fb36f024c6b8f99ad1b8cc",
+     "bytes": 252062
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Dustbin",
+     "part": "dustbin-hinge-bottom-right",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/1a1d74521bfab5fce0a7973c",
+     "partId": "R1KH"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "dustbin-hinge-bottom-right",
+     "part": "dustbin-hinge-bottom-right",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/e9b42760309f471dec81115e",
+     "partId": "RFMD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-hinge-bottom-right.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-hinge-bottom-right.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 1762.0,
+    "bbox": [
+     9.02,
+     27.4,
+     14.9
+    ],
+    "watertight": true,
+    "orientedLike": "op:dustbin-hinge-bottom-right.step",
+    "orientP95": 0.011,
+    "vsRenderP95": 0.0,
+    "vsRenderMax": 0.001
+   }
+  },
+  {
+   "id": "core",
+   "name": "Core",
+   "assembly": "3-core",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "38c9633bf625bc0a2e2917030de096595fb8931eb9518f62bdb45836e8efb19f",
+   "files": {
+    "step": {
+     "path": "3-core/core.step",
+     "sha256": "866934844fc2f77a24c1142380dc667cac6d73d7f3cb6e1255991166abdec6b5",
+     "bytes": 7691389
+    },
+    "3mf": {
+     "path": "3-core/core.3mf",
+     "sha256": "33522fbe071abcbc2db4880a13c357868620dfdf7ea73e15c27bf63c956f5bd8",
+     "bytes": 3520748
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Core",
+     "part": "core",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/f26f18ba8dc61a498107babb",
+     "partId": "RfED"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "core",
+     "part": "core",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/e3dc724b1fef4269563044be",
+     "partId": "RfPD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/core.glb",
+     "version": 2,
+     "updated": "2026-12-02"
+    },
+    "print": {
+     "file": "cad/library/prints/core.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 564159.1,
+    "bbox": [
+     165.0,
+     165.0,
+     125.0
+    ],
+    "watertight": false,
+    "orientedLike": "op:core.step",
+    "orientP95": 0.356,
+    "vsRenderP95": 0.246,
+    "vsRenderMax": 2.094
+   }
+  },
+  {
+   "id": "core-filter-tray",
+   "name": "Filter tray",
+   "assembly": "3-core",
+   "copies": 2,
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "12c7bc21ceb54822a5e7e59b50f1a6d032e917b172eba3ad01dd6159395ed82b",
+   "files": {
+    "step": {
+     "path": "3-core/core-filter-tray.step",
+     "sha256": "2c121563221e3f5361efdf32ad8f20de3ebfe8d7981b40133d0701bafe0ef922",
+     "bytes": 1356642
+    },
+    "3mf": {
+     "path": "3-core/core-filter-tray.3mf",
+     "sha256": "a455b6ed3effb95da31debccaa446993db89a7219bdb3ff7863b67a5a64feb21",
+     "bytes": 414373
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "FilterInsert",
+     "part": "core-filter-tray",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/ea1a82adc1e9f1635fbd287c",
+     "partId": "JJD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/core-filter-tray.glb",
+     "version": 2,
+     "updated": "2026-12-02"
+    },
+    "print": null
+   },
+   "check": {
+    "volume": 7636.0,
+    "bbox": [
+     49.79,
+     115.85,
+     5.0
+    ],
+    "watertight": true,
+    "orientedLike": "op:core-hepa-filter-tray.step",
+    "orientP95": 0.618,
+    "vsRenderP95": 0.11,
+    "vsRenderMax": 0.175
+   }
+  },
+  {
+   "id": "core-filter-cover",
+   "name": "Filter cover",
+   "assembly": "3-core",
+   "copies": 2,
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "679ee1097f6866b6f620401dfb0fffcd62adeafb4e2303fedbcd14e13e8f4508",
+   "files": {
+    "step": {
+     "path": "3-core/core-filter-cover.step",
+     "sha256": "1194f2f99ae4bd8b6b6dc322f84e5b8dbd95d540ba765b207ab5fefea7b2a296",
+     "bytes": 1398352
+    },
+    "3mf": {
+     "path": "3-core/core-filter-cover.3mf",
+     "sha256": "172f11f44127e37cf2142bc4594091b6fb6785dd5e5017e8ac02da9ca678b731",
+     "bytes": 1026414
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "FilterInsert",
+     "part": "core-filter-cover",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/ea1a82adc1e9f1635fbd287c",
+     "partId": "JvD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/core-filter-cover.glb",
+     "version": 2,
+     "updated": "2026-12-02"
+    },
+    "print": null
+   },
+   "check": {
+    "volume": 5372.5,
+    "bbox": [
+     49.66,
+     108.52,
+     3.0
+    ],
+    "watertight": false,
+    "orientedLike": "op:core-hepa-filter-cover.step",
+    "orientP95": 8.0,
+    "vsRenderP95": 0.023,
+    "vsRenderMax": 0.032
+   }
+  },
+  {
+   "id": "core-motormount-xiaomi-dreame",
+   "name": "Motor mount (Xiaomi/Dreame)",
+   "assembly": "3-core",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "3342964eee59b4cd7b4dbbe498e23869faf2747e65651b927b95a3c8555bb83f",
+   "files": {
+    "step": {
+     "path": "3-core/core-motormount-xiaomi-dreame.step",
+     "sha256": "0490ee3124c7bd61829c93fca998ea2eb31c5d60943e3ad915ea155ff2798707",
+     "bytes": 635583
+    },
+    "3mf": {
+     "path": "3-core/core-motormount-xiaomi-dreame.3mf",
+     "sha256": "2b6c38ad9b3f786efa66a254a218ac02270897baf2fcc78d0c3b96e0ff35a29d",
+     "bytes": 482645
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Xiaomi/Dreame Motormount",
+     "part": "core-motormount-xiaomi-dreame",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/b1f6e6f9a612bb4faf0b481e",
+     "partId": "JHD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/core-motormount-xiaomi-dreame.glb",
+     "version": 2,
+     "updated": "2026-12-02"
+    },
+    "print": null
+   },
+   "check": {
+    "volume": 65539.0,
+    "bbox": [
+     65.5,
+     65.5,
+     43.7
+    ],
+    "watertight": true,
+    "orientedLike": "stable",
+    "orientP95": null,
+    "vsRenderP95": 1.107,
+    "vsRenderMax": 3.059
+   }
+  },
+  {
+   "id": "core-batteryadapter-base",
+   "name": "Parkside battery adapter base",
+   "assembly": "3-core",
+   "when": "battery-adapter",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "5419b71383a3a0fcb2fb3f62d36e799137d7aaee1a79a4f6b8b63e1863e808bb",
+   "files": {
+    "step": {
+     "path": "3-core/core-batteryadapter-base.step",
+     "sha256": "0e15255943d493b3cdf6829bd78cba6d44c5eb021e565f8cd5d462998afb37cf",
+     "bytes": 227618
+    },
+    "3mf": {
+     "path": "3-core/core-batteryadapter-base.3mf",
+     "sha256": "0434c0013b4f8480a06790b66fd7ada757ed81c5e4b419906fdf3fa941ffff05",
+     "bytes": 97826
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Battery-Insert-Parkside",
+     "part": "core-batteryadapter-base",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/b6fe4faa8929097204403629",
+     "partId": "RMBD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "core-batteryadapter-base",
+     "part": "core-batteryadapter-base",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/dd4dc6ede27a9c388791335b",
+     "partId": "R2BD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/core-batteryadapter-base.glb",
+     "version": 2,
+     "updated": "2026-12-02"
+    },
+    "print": {
+     "file": "cad/library/prints/core-batteryadapter-base.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 13713.2,
+    "bbox": [
+     84.83,
+     88.58,
+     3.6
+    ],
+    "watertight": true,
+    "orientedLike": "op:core-batteryadapter-base.step",
+    "orientP95": 1.213,
+    "vsRenderP95": 0.229,
+    "vsRenderMax": 0.537
+   }
+  },
+  {
+   "id": "core-batteryadapter-snap",
+   "name": "Parkside battery adapter snap",
+   "assembly": "3-core",
+   "when": "battery-adapter",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "2a80af19b33aec115432653ad3e046e32ae34766c32a7550860060edf5d98081",
+   "files": {
+    "step": {
+     "path": "3-core/core-batteryadapter-snap.step",
+     "sha256": "26bf70743ab13e1428eafe8c489693619f1ac735cd084e004d06d06692c30d82",
+     "bytes": 293737
+    },
+    "3mf": {
+     "path": "3-core/core-batteryadapter-snap.3mf",
+     "sha256": "45b9a71b7a60627d6280f0ffcc0608063832fbab0b91eff6493b8ab53d1c3ac5",
+     "bytes": 171422
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Battery-Insert-Parkside",
+     "part": "core-batteryadapter-snap",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/b6fe4faa8929097204403629",
+     "partId": "RMBH"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "core-batteryadapter-snap",
+     "part": "core-batteryadapter-snap",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/65aaaa990bcde82800e7c792",
+     "partId": "R2BD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/core-batteryadapter-snap.glb",
+     "version": 2,
+     "updated": "2026-12-02"
+    },
+    "print": {
+     "file": "cad/library/prints/core-batteryadapter-snap.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 30736.1,
+    "bbox": [
+     84.04,
+     80.55,
+     6.0
+    ],
+    "watertight": true,
+    "orientedLike": "op:core-batteryadapter-snap.step",
+    "orientP95": 0.042,
+    "vsRenderP95": 0.11,
+    "vsRenderMax": 0.225
+   }
+  },
+  {
+   "id": "core-batteryadapter-slot",
+   "name": "Parkside battery adapter slot",
+   "assembly": "3-core",
+   "when": "battery-adapter",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "27ff10cbc21dad11a3a8c18085916ce1dde6fe98cbb47c993e2ce8157550fd61",
+   "files": {
+    "step": {
+     "path": "3-core/core-batteryadapter-slot.step",
+     "sha256": "551890d1b0fabd0797c8268ceb5c5a9246dc3854306c42ff7f72fbbca0b7c65e",
+     "bytes": 477601
+    },
+    "3mf": {
+     "path": "3-core/core-batteryadapter-slot.3mf",
+     "sha256": "24ae2ac3d7e5811d62cd73e1afb89404682085ecc7a3338555d48ff31e3c6b3f",
+     "bytes": 381859
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Battery-Insert-Parkside",
+     "part": "core-batteryadapter-slot",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/b6fe4faa8929097204403629",
+     "partId": "JiD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "core-batteryadapter-slot",
+     "part": "core-batteryadapter-slot",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/450a709a4d8bce5c2c813824",
+     "partId": "R2BD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/core-batteryadapter-slot.glb",
+     "version": 2,
+     "updated": "2026-12-02"
+    },
+    "print": {
+     "file": "cad/library/prints/core-batteryadapter-slot.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 28364.4,
+    "bbox": [
+     84.04,
+     69.29,
+     15.68
+    ],
+    "watertight": false,
+    "orientedLike": "op:core-batteryadapter-slot.step",
+    "orientP95": 0.045,
+    "vsRenderP95": 0.023,
+    "vsRenderMax": 0.03
+   }
+  },
+  {
+   "id": "core-pcb-frame",
+   "name": "PCB frame",
+   "assembly": "3-core",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "2cc3b9c412b301f11ce98e1c50aa4f3f73706f12014c5345933922a060d4fd45",
+   "files": {
+    "step": {
+     "path": "3-core/core-pcb-frame.step",
+     "sha256": "c7fe065d58baff9c7a5034b75f0055fe49c00be09c68bd3c9739044451db12fc",
+     "bytes": 352372
+    },
+    "3mf": {
+     "path": "3-core/core-pcb-frame.3mf",
+     "sha256": "37393bcc2cac8398bb850a7b5167c5898514b720cc60c68fbde7bd30f477f9b8",
+     "bytes": 212038
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/core-pcb-frame-2026-11-30.step",
+     "sha256": "f5833977aed1a0b6914e59828e06b997165182f8545e5e6022e41c414ac7a58e",
+     "modified": "2026-12-07"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "core-pcb-frame",
+     "part": "core-pcb-frame",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/36d37bf8c55c751c79ac4eff",
+     "partId": "JID"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "core-pcb-frame",
+     "part": "core-pcb-frame",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/50b088c244e81655334acaa7",
+     "partId": "J+D"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/core-pcb-frame.glb",
+     "version": 9,
+     "updated": "2026-12-02"
+    },
+    "print": {
+     "file": "cad/library/prints/core-pcb-frame.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 18200.8,
+    "bbox": [
+     72.71,
+     122.08,
+     9.0
+    ],
+    "watertight": true,
+    "orientedLike": "op:core-pcb-frame.step",
+    "orientP95": 5.829,
+    "vsRenderP95": 0.032,
+    "vsRenderMax": 0.064
+   }
+  },
+  {
+   "id": "core-coverplate",
+   "name": "Core rear cover plate",
+   "assembly": "3-core",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "96f7d6d489dcbe6edb8bd0269d0a604b6353a0e8044b2abb8faa6ad589374f5f",
+   "files": {
+    "step": {
+     "path": "3-core/core-coverplate.step",
+     "sha256": "7441d274111c2e20dc8b4a55a1c5294145d53657cc48995687bd9abf8b74e543",
+     "bytes": 1340455
+    },
+    "3mf": {
+     "path": "3-core/core-coverplate.3mf",
+     "sha256": "cd9d2df0931e1aa3554bbfcb9a0d5b17486c61419d0879f51c899d0bb8ee3129",
+     "bytes": 133115
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Core",
+     "part": "core-coverplate",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/f26f18ba8dc61a498107babb",
+     "partId": "RoND"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "core-coverplate",
+     "part": "core-coverplate",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/6ab8547bd1aad8514d712f5c",
+     "partId": "RfPD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/core-coverplate.glb",
+     "version": 2,
+     "updated": "2026-12-02"
+    },
+    "print": {
+     "file": "cad/library/prints/core-coverplate.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 5697.0,
+    "bbox": [
+     36.93,
+     105.09,
+     3.33
+    ],
+    "watertight": true,
+    "orientedLike": "op:core-coverplate.step",
+    "orientP95": 0.097,
+    "vsRenderP95": 0.066,
+    "vsRenderMax": 0.195
+   }
+  },
+  {
+   "id": "core-alignmentring",
+   "name": "Alignment ring",
+   "assembly": "3-core",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "3251007988f16d34c1dfa06af022b736008534773202b420d36ff88d6559961e",
+   "files": {
+    "step": {
+     "path": "3-core/core-alignmentring.step",
+     "sha256": "94519b04a35110860d7aa70df4c8450a983a4aa3f5641219862eefb718f6ad3b",
+     "bytes": 162779
+    },
+    "3mf": {
+     "path": "3-core/core-alignmentring.3mf",
+     "sha256": "e808d5e70c7fdf95cf8b7852fbe9aa75d3b9ae1363f85e377b1a34b50db03fab",
+     "bytes": 89175
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Dustbin",
+     "part": "core-alignmentring",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/1a1d74521bfab5fce0a7973c",
+     "partId": "RNED"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "core-alignmentring",
+     "part": "core-alignmentring",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/7bfb6660ab49e8ebf2b456f7",
+     "partId": "RwLD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/core-alignmentring.glb",
+     "version": 2,
+     "updated": "2026-12-02"
+    },
+    "print": {
+     "file": "cad/library/prints/core-alignmentring.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 7502.0,
+    "bbox": [
+     162.0,
+     154.55,
+     5.3
+    ],
+    "watertight": true,
+    "orientedLike": "op:core-alignmentring.step",
+    "orientP95": 0.774,
+    "vsRenderP95": 1.266,
+    "vsRenderMax": 2.939
+   }
+  },
+  {
+   "id": "lid-base",
+   "name": "Lid",
+   "assembly": "4-lid",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "76b1d38342257f611b0becda73f8487adeb8848c10fbb181cd7a0747b1d8f6f0",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-base.step",
+     "sha256": "a5e7d386036bf23da4ec67c5be50e649572fb18dff3033cc5a251999f95c15c3",
+     "bytes": 4060317
+    },
+    "3mf": {
+     "path": "4-lid/lid-base.3mf",
+     "sha256": "839f81fbab03c7d14d148d179f55f4927df2bb404383f21060f29b2d379dacba",
+     "bytes": 1565893
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Lidv1.1",
+     "part": "lid-base",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/7890df55620d37c448fca337",
+     "partId": "RRED"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "lid-base",
+     "part": "lid-base",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/91a9d04e06670ec084edb21c",
+     "partId": "RfFD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/lid-base.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/lid-base.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 184244.3,
+    "bbox": [
+     165.0,
+     165.0,
+     27.0
+    ],
+    "watertight": true,
+    "orientedLike": "op:lid-base.step",
+    "orientP95": 0.046,
+    "vsRenderP95": 0.017,
+    "vsRenderMax": 0.091
+   }
+  },
+  {
+   "id": "lid-center-insert",
+   "name": "Lid centre insert",
+   "assembly": "4-lid",
+   "when": "center-insert",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "d0d5433cccf9ecde78fa2f5d197e53c44f1ea0fc21b24661674a572678088db8",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-center-insert.step",
+     "sha256": "9eaf38740155308be78f27aefe7672a978f8a43fb97c147b5d5c33b4edd2287e",
+     "bytes": 181793
+    },
+    "3mf": {
+     "path": "4-lid/lid-center-insert.3mf",
+     "sha256": "cf4533ff1b1c266433fddb904f4af8c8e6c82e79218f108e51dc9df607049b48",
+     "bytes": 108921
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Lidv1.1",
+     "part": "lid-center-insert",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/7890df55620d37c448fca337",
+     "partId": "R0CD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "lid-center-insert",
+     "part": "lid-center-insert",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/89a91c552aa4efcd88883c9a",
+     "partId": "RfFD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/lid-center-insert.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/lid-center-insert.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 13699.3,
+    "bbox": [
+     52.64,
+     52.64,
+     9.0
+    ],
+    "watertight": true,
+    "orientedLike": "op:lid-center-insert.step",
+    "orientP95": 3.688,
+    "vsRenderP95": 0.0,
+    "vsRenderMax": 0.0
+   }
+  },
+  {
+   "id": "lid-insert-led",
+   "name": "LED insert",
+   "assembly": "4-lid",
+   "when": "led",
+   "colour": "dual",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "cd127d31242f7f9a7700446084f56925edc8025314a59d385dda7f7e68155c24",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-led.step",
+     "sha256": "1b749cf607f0eea34c351cf5270fb3982b5165d1f6d21420abb78ca95af339bf",
+     "bytes": 1131543
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-led.3mf",
+     "sha256": "a2844790d7664c6d892c0c6968125d01f6e75ef9147b46bf80b8badfb2726ef3",
+     "bytes": 340873
+    }
+   },
+   "source": [
+    {
+     "file": "ref:LidInsert-LED-v2/LidInsert-LED-v2_B_5050.step",
+     "sha256": "cbf89aa4196cd131af6720ae55553b2f436576fda0634ba2cab53b7cec8ca3b9",
+     "modified": "2026-12-04"
+    },
+    {
+     "file": "ref:LidInsert-LED-v2/LidInsert-LED-v2_B_5050_Inlay-Fenster.step",
+     "sha256": "312991a6bf7d4f34e57cb5d8d83c0bdac14a052b9b32a158ba2da04832984007",
+     "modified": "2026-11-20"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "LidLEDInsertv1.1",
+     "part": "lid-insert-led",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/5c21deb1774ae9f13dac35fb",
+     "partId": "JLD",
+     "match": "superseded: geometry from ref-cad SolidCraft model"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/lid-insert-led.glb",
+     "version": 3,
+     "updated": "2026-11-27"
+    },
+    "print": {
+     "file": "cad/library/prints/lid-insert-led.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 25479.6,
+    "bbox": [
+     96.6,
+     57.0,
+     20.0
+    ],
+    "watertight": true,
+    "orientedLike": "ref:druck/LidInsert-LED-v2_B_5050.3mf",
+    "orientP95": 0.008,
+    "vsRenderP95": 0.362,
+    "vsRenderMax": 2.196
+   }
+  },
+  {
+   "id": "lid-insert-led-mono",
+   "name": "LED insert",
+   "assembly": "4-lid",
+   "when": "led",
+   "colour": "single",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "7877a9dd73e5a55d9d517a54671fff68c4fe3f04a7f31459d631ed7bba9c591f",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-led-mono.step",
+     "sha256": "d986cf78a5843b51591089ced068ad876cb7ddaaa1a4ba27873cc8af0058fd08",
+     "bytes": 1093851
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-led-mono.3mf",
+     "sha256": "90b215698c58095626c12ece1c9dfdce57ee7ef4c577c8e095a4f05fc4a07c69",
+     "bytes": 332516
+    }
+   },
+   "source": [
+    {
+     "file": "ref:LidInsert-LED-v2/LidInsert-LED-v2_B_5050.step",
+     "sha256": "cbf89aa4196cd131af6720ae55553b2f436576fda0634ba2cab53b7cec8ca3b9",
+     "modified": "2026-12-04"
+    },
+    {
+     "file": "ref:LidInsert-LED-v2/LidInsert-LED-v2_B_5050_Inlay-Fenster.step",
+     "sha256": "312991a6bf7d4f34e57cb5d8d83c0bdac14a052b9b32a158ba2da04832984007",
+     "modified": "2026-11-20"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "LidLEDInsertv1.1-mono",
+     "part": "lid-insert-led-mono",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/88d62298c4cf8b46da9d1454",
+     "partId": "RtB/",
+     "match": "superseded: geometry from ref-cad SolidCraft model"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/lid-insert-led.glb",
+     "version": 3,
+     "updated": "2026-11-27"
+    },
+    "print": {
+     "file": "cad/library/prints/lid-insert-led-mono.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 25479.6,
+    "bbox": [
+     96.6,
+     57.0,
+     20.0
+    ],
+    "watertight": true,
+    "orientedLike": "ref:druck/LidInsert-LED-v2_B_5050.3mf",
+    "orientP95": 0.025,
+    "vsRenderP95": 0.478,
+    "vsRenderMax": 2.392
+   }
+  },
+  {
+   "id": "lid-insert-buttons",
+   "name": "Button insert",
+   "assembly": "4-lid",
+   "when": "buttons",
+   "colour": "dual",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "3c9fb893c485f94a48b99fc35da524264ca8bcad89de6b8129f37967b78b8d22",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-buttons.step",
+     "sha256": "c8760148a8ffde75a24abae49d93d032ff02eb19a6d92dc6b270cfa408b81c8f",
+     "bytes": 1837298
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-buttons.3mf",
+     "sha256": "dba3018b9dce950dc3813537f630b0aa6a16539f3c9485f729fd4b65bfe17d9e",
+     "bytes": 548430
+    }
+   },
+   "source": [
+    {
+     "file": "ref:LidInsert-Buttons-v2/LidInsert-Buttons-v2.step",
+     "sha256": "7f700c65390655e9cc137a521fb61b63bbd4a4a6e022ce9170f8227eaef5d8ee",
+     "modified": "2026-12-04"
+    },
+    {
+     "file": "ref:LidInsert-Buttons-v2/LidInsert-Buttons-v2_Inlay-Ringe.step",
+     "sha256": "ed4a5ddbc97269c60a95b6a86284f039ef2f64e84f3786e8fc9e70dcbc5e32b1",
+     "modified": "2026-12-03"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "LidInsert-Buttonsv1.2",
+     "part": "lid-insert-buttons",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/9c19273644d63537a5e02c51",
+     "partId": "J4D",
+     "match": "superseded: geometry from ref-cad SolidCraft model"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/lid-insert-buttons.glb",
+     "version": 4,
+     "updated": "2026-12-03"
+    },
+    "print": {
+     "file": "cad/library/prints/lid-insert-buttons.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 27069.8,
+    "bbox": [
+     96.6,
+     57.0,
+     20.0
+    ],
+    "watertight": true,
+    "orientedLike": "ref:druck/LidInsert-Buttons-v2.3mf",
+    "orientP95": 0.017,
+    "vsRenderP95": 0.076,
+    "vsRenderMax": 0.105
+   }
+  },
+  {
+   "id": "lid-insert-buttons-mono",
+   "name": "Button insert",
+   "assembly": "4-lid",
+   "when": "buttons",
+   "colour": "single",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "8c928aff0014b93bfc069c311a08cca2002a5926328c545e0feb66f44827e6fa",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-buttons-mono.step",
+     "sha256": "c6a337b07b42eb7351beef3ef9723803a376ab603bd21e95b2137069baa25e08",
+     "bytes": 1774107
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-buttons-mono.3mf",
+     "sha256": "aace6719c60c97c934de7caa3bed4dfc9f90a511dde3d866cec87b0811f5f62a",
+     "bytes": 459146
+    }
+   },
+   "source": [
+    {
+     "file": "ref:LidInsert-Buttons-v2/LidInsert-Buttons-v2.step",
+     "sha256": "7f700c65390655e9cc137a521fb61b63bbd4a4a6e022ce9170f8227eaef5d8ee",
+     "modified": "2026-12-04"
+    },
+    {
+     "file": "ref:LidInsert-Buttons-v2/LidInsert-Buttons-v2_Inlay-Ringe.step",
+     "sha256": "ed4a5ddbc97269c60a95b6a86284f039ef2f64e84f3786e8fc9e70dcbc5e32b1",
+     "modified": "2026-12-03"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "LidInsert-Buttonsv1.2-mono",
+     "part": "lid-insert-buttons-mono",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/08cd7b75ee44ed6ea5ede3a4",
+     "partId": "J+D",
+     "match": "superseded: geometry from ref-cad SolidCraft model"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/lid-insert-buttons.glb",
+     "version": 4,
+     "updated": "2026-12-03"
+    },
+    "print": {
+     "file": "cad/library/prints/lid-insert-buttons-mono.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 27069.8,
+    "bbox": [
+     96.6,
+     57.0,
+     20.0
+    ],
+    "watertight": true,
+    "orientedLike": "ref:druck/LidInsert-Buttons-v2.3mf",
+    "orientP95": 0.03,
+    "vsRenderP95": 0.027,
+    "vsRenderMax": 0.206
+   }
+  },
+  {
+   "id": "lid-insert-blank",
+   "name": "Blank insert",
+   "assembly": "4-lid",
+   "when": "blank",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "8dfedf0ce5cd6ba88609328f8ac591524a1917d0697fa6044dfc88e7d8351bda",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-blank.step",
+     "sha256": "47f616eee578818ff8792c3f84787c69d0e616ecd885adc7c284d4f6d92c1e72",
+     "bytes": 274072
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-blank.3mf",
+     "sha256": "c7621ed56da58af8b6ec9aec72ddbb96f12f1323982c27c70ce117f709bec397",
+     "bytes": 142973
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/blank.step",
+     "sha256": "d2f9a0be1661d19b865591807763053c948648bc0f2e0c19d2f70167b4774beb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "OtherParts",
+     "part": "lid-insert-blank",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/668ac69590b6594b64241dc4",
+     "partId": "RkTD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/lid-insert-blank.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/lid-insert-blank.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 48191.8,
+    "bbox": [
+     57.0,
+     95.76,
+     20.0
+    ],
+    "watertight": true,
+    "orientedLike": "glb:lib:prints/lid-insert-blank.glb",
+    "orientP95": 0.08,
+    "vsRenderP95": 0.034,
+    "vsRenderMax": 0.078
+   }
+  },
+  {
+   "id": "lid-insert-handlebase",
+   "name": "Handle base",
+   "assembly": "4-lid",
+   "when": [
+    "fronthandle",
+    "backhandle"
+   ],
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "26a9782de9de10c5a371c02d5c9b0f7ab832ee04b67c4b9bd47aacf1350ff77d",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-handlebase.step",
+     "sha256": "7d7037cc4c83c456fa57dfea83eb73bbe2f2c0de420550f4c8d2ad9b4fb722ff",
+     "bytes": 621887
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-handlebase.3mf",
+     "sha256": "8f5e9679a6b46aa9add716d3dc2852ea33c856e033c8e3a11846af3069c97017",
+     "bytes": 221203
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/frontgrip-2026-12-04.step",
+     "sha256": "f6a53528e110f185d5178261039eee195ce3f37f731049c2baf31fcc65d4d0da",
+     "modified": "2026-12-07"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Frontgrip",
+     "part": "lid-insert-handlebase",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/036ebff26496e41458545a63",
+     "partId": "RYfD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/preview/lid-insert-handlebase.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": null
+   },
+   "check": {
+    "volume": 34513.3,
+    "bbox": [
+     95.76,
+     57.0,
+     20.0
+    ],
+    "watertight": false,
+    "orientedLike": "op:lid-insert-handlebase.step",
+    "orientP95": 0.591,
+    "vsRenderP95": 0.061,
+    "vsRenderMax": 0.164
+   }
+  },
+  {
+   "id": "lid-insert-fronthandle-left",
+   "name": "Front handle, left half",
+   "assembly": "4-lid",
+   "when": "fronthandle",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "249c22dc58a4f09731366784adef074aec793fbaac9e6ae4fad9ce1123a7bc8f",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-fronthandle-left.step",
+     "sha256": "fe6ef7e46f089d34ea54844c2d3ab2900d4f167a652ff50aee80b6fc23b2d7cc",
+     "bytes": 1142024
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-fronthandle-left.3mf",
+     "sha256": "c845ec36da7edcdf373b95ba86243858df3b64d04a6ae358aee396988b4ea70e",
+     "bytes": 422441
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/frontgrip-2026-12-04.step",
+     "sha256": "f6a53528e110f185d5178261039eee195ce3f37f731049c2baf31fcc65d4d0da",
+     "modified": "2026-12-07"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Frontgrip",
+     "part": "lid-insert-fronthandle-left",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/036ebff26496e41458545a63",
+     "partId": "RVgH"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "lid-insert-fronthandle-left",
+     "part": "lid-insert-fronthandle-left",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/4ad69fc5c092dc80f33c940b",
+     "partId": "RqhD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/preview/lid-insert-fronthandle-left.glb",
+     "version": 4,
+     "updated": "2026-12-04"
+    },
+    "print": null
+   },
+   "check": {
+    "volume": 63325.4,
+    "bbox": [
+     121.54,
+     139.25,
+     23.02
+    ],
+    "watertight": false,
+    "orientedLike": "flat",
+    "orientP95": null,
+    "vsRenderP95": 0.018,
+    "vsRenderMax": 0.061
+   }
+  },
+  {
+   "id": "lid-insert-fronthandle-right",
+   "name": "Front handle, right half",
+   "assembly": "4-lid",
+   "when": "fronthandle",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "7d415e8546129db685bf075db684c71402b01b5d5c539bd88c1070fc6371e393",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-fronthandle-right.step",
+     "sha256": "73e7033c5d493ef396a40277c6884c944da71f1e58e5cd77ee34230eb37f7bc9",
+     "bytes": 1500410
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-fronthandle-right.3mf",
+     "sha256": "32b40c95f280f52b66a5f452699bc862495ef3f3ced72e7a01c307ca3290d2fb",
+     "bytes": 460710
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/frontgrip-2026-12-04.step",
+     "sha256": "f6a53528e110f185d5178261039eee195ce3f37f731049c2baf31fcc65d4d0da",
+     "modified": "2026-12-07"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Frontgrip",
+     "part": "lid-insert-fronthandle-right",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/036ebff26496e41458545a63",
+     "partId": "RVgD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "lid-insert-fronthandle-right",
+     "part": "lid-insert-fronthandle-right",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/0d147a0e319f2165bf7bbe15",
+     "partId": "RqhD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/preview/lid-insert-fronthandle-right.glb",
+     "version": 4,
+     "updated": "2026-12-04"
+    },
+    "print": null
+   },
+   "check": {
+    "volume": 62787.5,
+    "bbox": [
+     121.57,
+     139.23,
+     23.03
+    ],
+    "watertight": false,
+    "orientedLike": "flat",
+    "orientP95": null,
+    "vsRenderP95": 0.049,
+    "vsRenderMax": 0.091
+   }
+  },
+  {
+   "id": "lid-insert-fronthandle-cover",
+   "name": "Front handle, top cover",
+   "assembly": "4-lid",
+   "when": "fronthandle",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "1231bbc9cd7644292b6e256a841cb6d9ff14de455db5a5e316145e8ccdd65d9f",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-fronthandle-cover.step",
+     "sha256": "3edb365ec305fb792b2f32c4762210ea17afe316249cb676633566b15d9412d9",
+     "bytes": 699633
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-fronthandle-cover.3mf",
+     "sha256": "ffacbe27825d430651d364d98c26438d33dbf3ef97235dc890f75958e0e07a7c",
+     "bytes": 414202
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/frontgrip-2026-12-04.step",
+     "sha256": "f6a53528e110f185d5178261039eee195ce3f37f731049c2baf31fcc65d4d0da",
+     "modified": "2026-12-07"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Frontgrip",
+     "part": "lid-insert-fronthandle-cover",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/036ebff26496e41458545a63",
+     "partId": "R2hD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "lid-insert-fronthandle-cover",
+     "part": "lid-insert-fronthandle-cover",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/4d46a652001223e54210dbfc",
+     "partId": "RqhD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/preview/lid-insert-fronthandle-cover.glb",
+     "version": 4,
+     "updated": "2026-12-04"
+    },
+    "print": null
+   },
+   "check": {
+    "volume": 20464.4,
+    "bbox": [
+     32.0,
+     143.63,
+     6.0
+    ],
+    "watertight": false,
+    "orientedLike": "stable",
+    "orientP95": null,
+    "vsRenderP95": 0.057,
+    "vsRenderMax": 0.101
+   }
+  },
+  {
+   "id": "lid-insert-backhandle-left",
+   "name": "Back handle, left half",
+   "assembly": "4-lid",
+   "when": "backhandle",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "77a758ea943bce80fda3977604cbd33a609752f9c9bea9146a045a61fea4b5d3",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-backhandle-left.step",
+     "sha256": "fe5218bba856954a099e2d1bd644befa6004ff1a2d222e6bab7b216568929d9e",
+     "bytes": 1140209
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-backhandle-left.3mf",
+     "sha256": "67d0a26e308bde9974cc7ba93de33c2fdd27de5c33e0696e10f8a52043fdbdd2",
+     "bytes": 456033
+    }
+   },
+   "source": [
+    {
+     "file": "ref:Backgrip_Main/Backgrip - lid-insert-fronthandle-left.step",
+     "sha256": "09cbb70d1611af112f4eb0a62f3d8b4987d3cbd533ebc7f901f88ddb4b979cdb",
+     "modified": "2026-11-20"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Backgrip",
+     "part": "lid-insert-fronthandle-left",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/c78208e3ccbe5fad611bb180",
+     "partId": "R+gD",
+     "match": "fuzzy: named fronthandle in Backgrip"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/preview/lid-insert-backhandle-left.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/lid-insert-backhandle-left.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 76419.7,
+    "bbox": [
+     116.96,
+     148.79,
+     23.01
+    ],
+    "watertight": false,
+    "orientedLike": "flat",
+    "orientP95": null,
+    "vsRenderP95": 0.034,
+    "vsRenderMax": 0.087
+   }
+  },
+  {
+   "id": "lid-insert-backhandle-right",
+   "name": "Back handle, right half",
+   "assembly": "4-lid",
+   "when": "backhandle",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "3f4698689b9ce84974f6e434c832ef492b1018729d91ca4239d7933c6c984127",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-backhandle-right.step",
+     "sha256": "ede8cf08c1251134a36a7d0805e360473ea8f31c800803ccf49ae116036090cb",
+     "bytes": 1631942
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-backhandle-right.3mf",
+     "sha256": "379532de5533a6cdaae7772e28957ef6b6c1c7cd4202b2c20bd5a01e21ba174a",
+     "bytes": 471964
+    }
+   },
+   "source": [
+    {
+     "file": "ref:Backgrip_Main/Backgrip - lid-insert-fronthandle-right.step",
+     "sha256": "e684e9a316e7818f9954412d70ffebb399836c1c89f9c4c804191be3fad2e308",
+     "modified": "2026-11-20"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Backgrip",
+     "part": "lid-insert-fronthandle-right",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/c78208e3ccbe5fad611bb180",
+     "partId": "R+gH",
+     "match": "fuzzy: named fronthandle in Backgrip"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/preview/lid-insert-backhandle-right.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/lid-insert-backhandle-right.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 75830.8,
+    "bbox": [
+     116.96,
+     148.79,
+     23.01
+    ],
+    "watertight": false,
+    "orientedLike": "flat",
+    "orientP95": null,
+    "vsRenderP95": 0.037,
+    "vsRenderMax": 0.095
+   }
+  },
+  {
+   "id": "lid-insert-backhandle-cover",
+   "name": "Back handle, top cover",
+   "assembly": "4-lid",
+   "when": "backhandle",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "e5b7b69f3f36be9f9ed09a045d1286c288c83381379b6d9b9b910fa53820fe05",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-backhandle-cover.step",
+     "sha256": "6d0960663505bf33a95edd215a1c7103d7f355c3d047c35d9c610ab3e08b1b3d",
+     "bytes": 729592
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-backhandle-cover.3mf",
+     "sha256": "bb17bc565e75aa66997ed922f15fbf92ca7c221747eecc1f4c419d79e4311d99",
+     "bytes": 378601
+    }
+   },
+   "source": [
+    {
+     "file": "ref:Backgrip_Main/Backgrip - Part 4.step",
+     "sha256": "5d5e8867f17ae2a15b370cb7d8c89e4e583e1bf5a436c31be98f8c50d91122f5",
+     "modified": "2026-11-20"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Backgrip",
+     "part": "Part 4",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/c78208e3ccbe5fad611bb180",
+     "partId": "RWjD",
+     "match": "fuzzy: unnamed Part 4"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/preview/lid-insert-backhandle-cover.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": null
+   },
+   "check": {
+    "volume": 20234.0,
+    "bbox": [
+     32.0,
+     143.19,
+     6.0
+    ],
+    "watertight": false,
+    "orientedLike": "stable",
+    "orientP95": null,
+    "vsRenderP95": 0.089,
+    "vsRenderMax": 0.184
+   }
+  },
+  {
+   "id": "lid-insert-buckethandle-left",
+   "name": "Bucket grip, left half",
+   "assembly": "4-lid",
+   "when": "grip",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "8bc14d35df6b3be361518f8ca4655233d91a2dd3a7557fecc9d74061eb94b6a7",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-buckethandle-left.step",
+     "sha256": "72f529ee875bd9e996222c9cb7bd596b25ae35b4cf472d87890686ec4c3f7fa1",
+     "bytes": 1098949
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-buckethandle-left.3mf",
+     "sha256": "95603f0b69320448a6af181533fa5b30a02bebe2b8b8e84e89b49d255ba657cc",
+     "bytes": 693052
+    }
+   },
+   "source": [
+    {
+     "file": "ref:Assembly 5/Assembly 5 - lid-insert-backhandle-male.step",
+     "sha256": "1e4d655cd312bbca000801097b72d00081760414814614b107020e7ee6712a9c",
+     "modified": "2026-11-20"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "BucketGrip",
+     "part": "lid-insert-backhandle-male",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/92a6ccb67894047f64d48b63",
+     "partId": "RucD",
+     "match": "fuzzy"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "lid-insert-bucketgrip-male",
+     "part": "lid-insert-bucketgrip-male",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/7d32ae7ea4b430b76acea9d5",
+     "partId": "RBfD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/lid-insert-buckethandle-left.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/lid-insert-buckethandle-left.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 124406.2,
+    "bbox": [
+     46.03,
+     134.71,
+     80.62
+    ],
+    "watertight": true,
+    "orientedLike": "op:lid-insert-bucketgrip-male.step",
+    "orientP95": 0.793,
+    "vsRenderP95": 0.886,
+    "vsRenderMax": 5.106
+   }
+  },
+  {
+   "id": "lid-insert-buckethandle-right",
+   "name": "Bucket grip, right half",
+   "assembly": "4-lid",
+   "when": "grip",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "256043e049f283e9fa132df26195aea3b08b921b65f59fa1bf431aff71b44840",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-buckethandle-right.step",
+     "sha256": "7c36e84fe64440ffec3e595b841c162f5c950af669d8af38197f44da04a530fd",
+     "bytes": 1138492
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-buckethandle-right.3mf",
+     "sha256": "24efd8b16ab232bfa62e70a6fdf409c3938067260a0bb55d4e49fff560061626",
+     "bytes": 689028
+    }
+   },
+   "source": [
+    {
+     "file": "ref:Assembly 5/Assembly 5 - lid-insert-backhandle-female.step",
+     "sha256": "8b13a004b2afb991db496da0d870bc8a859bd7aa9bdeb79d679c13dbfadb7895",
+     "modified": "2026-11-20"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "BucketGrip",
+     "part": "lid-insert-backhandle-female",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/92a6ccb67894047f64d48b63",
+     "partId": "RpeH",
+     "match": "fuzzy"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "lid-insert-bucketgrip-female",
+     "part": "lid-insert-bucketgrip-female",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/cb3fd66bedd2a8a98bc9b561",
+     "partId": "RBfD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/lid-insert-buckethandle-right.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/lid-insert-buckethandle-right.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 121915.6,
+    "bbox": [
+     46.03,
+     135.03,
+     80.63
+    ],
+    "watertight": false,
+    "orientedLike": "op:lid-insert-bucketgrip-female.step",
+    "orientP95": 1.033,
+    "vsRenderP95": 0.871,
+    "vsRenderMax": 5.082
+   }
+  },
+  {
+   "id": "lid-insert-buckethandle-base",
+   "name": "Bucket grip base",
+   "assembly": "4-lid",
+   "when": "grip",
+   "copies": 2,
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "51fcb249ee57cd42d1ef90e62b0625468fff94e86269e95bc8374b391b936b92",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-buckethandle-base.step",
+     "sha256": "a77bc661fbd8a37caf0a7007f6a92db4669fbfddfa831ae15e1b737b4e7c9fdd",
+     "bytes": 496556
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-buckethandle-base.3mf",
+     "sha256": "1685d6316594056cf8daa1c213e9d8419d7aaeb5dafd3504c5b117557ae5ff74",
+     "bytes": 182421
+    }
+   },
+   "source": [
+    {
+     "file": "ref:Assembly 5/Assembly 5 - lid-insert-handlebase.step",
+     "sha256": "09bf10e9074810b4c2b9736012f65bab31153ad8c76e33ba51b774630c0cb2f8",
+     "modified": "2026-11-20"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "BucketGrip",
+     "part": "lid-insert-handlebase",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/92a6ccb67894047f64d48b63",
+     "partId": "RbcD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "lid-insert-handlebase",
+     "part": "lid-insert-bucketgrip-base",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/afecfe103fb4f3380dcb540e",
+     "partId": "RBfD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/lid-insert-buckethandle-base.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/lid-insert-buckethandle-base.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 35298.5,
+    "bbox": [
+     95.76,
+     57.0,
+     20.0
+    ],
+    "watertight": true,
+    "orientedLike": "op:lid-insert-bucketgrip-base.step",
+    "orientP95": 0.046,
+    "vsRenderP95": 0.155,
+    "vsRenderMax": 3.663
+   }
+  },
+  {
+   "id": "core-cyclone",
+   "name": "Cyclone",
+   "assembly": "5-final-assembly",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "0304e2c68ef43b8590a5848028021d7b3248f6136389cc266493aa83397743fd",
+   "files": {
+    "step": {
+     "path": "5-final-assembly/core-cyclone.step",
+     "sha256": "0651f3fc3eb22fcde6b740263397e63e2589d64be229626046479f3cdafcca7f",
+     "bytes": 4173112
+    },
+    "3mf": {
+     "path": "5-final-assembly/core-cyclone.3mf",
+     "sha256": "2c78d28a518c9947c973f3bd2da501bb84139b1dddb8b361f693ec1d903f823b",
+     "bytes": 12839523
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Cyclobev2",
+     "part": "core-cyclone",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/0d23ac2135c53a72f80607f1",
+     "partId": "JHD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/core-cyclone.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/core-cyclone.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 486481.5,
+    "bbox": [
+     106.0,
+     106.0,
+     95.0
+    ],
+    "watertight": true,
+    "orientedLike": "glb:lib:prints/core-cyclone.glb",
+    "orientP95": 0.149,
+    "vsRenderP95": 0.027,
+    "vsRenderMax": 0.374
+   }
+  },
+  {
+   "id": "dustbin-adapter-stick-xiaomi-shell",
+   "name": "Stick adapter shell",
+   "assembly": "5-final-assembly",
+   "when": "stick-xiaomi",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "4ef136f3ebd6860c7395b33c97a9b0576262762922a894aceeefe726afb5392f",
+   "files": {
+    "step": {
+     "path": "5-final-assembly/dustbin-adapter-stick-xiaomi-shell.step",
+     "sha256": "cc438fd593beb46b2e53f9de925eba14f2750a012a0a5204bce7f4248ead77fd",
+     "bytes": 729615
+    },
+    "3mf": {
+     "path": "5-final-assembly/dustbin-adapter-stick-xiaomi-shell.3mf",
+     "sha256": "b07c2fc6c3dae3d0f9c528648a313a2d36e342ab8011583ffdc6571b185e5be8",
+     "bytes": 178828
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/pogo-adapter.step",
+     "sha256": "4e543bb65a9d9a8a6ecb52cf7e008944aa3e49edf50b45c32a80e6edf3e8ff2b",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "PogopinAdapter",
+     "part": "dustbin-adapter-stick-xiaomi-shell",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/9cf5b66849537ef3e54c3c5d",
+     "partId": "RQcD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-adapter-stick-xiaomi-shell.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-adapter-stick-xiaomi-shell.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 66367.3,
+    "bbox": [
+     79.0,
+     79.0,
+     48.51
+    ],
+    "watertight": true,
+    "orientedLike": "flat",
+    "orientP95": null,
+    "vsRenderP95": 2.951,
+    "vsRenderMax": 9.015
+   }
+  },
+  {
+   "id": "dustbin-adapter-stick-xiaomi-insert",
+   "name": "Stick adapter (Xiaomi)",
+   "assembly": "5-final-assembly",
+   "when": "stick-xiaomi",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "7687bc8e371cca85ea4ea45dcf27a6451807485424d0782dae7b413d34124d36",
+   "files": {
+    "step": {
+     "path": "5-final-assembly/dustbin-adapter-stick-xiaomi-insert.step",
+     "sha256": "414ab76b1eb7c9a23845b59aa062d219eca4a3875269fcc1a220bf4b035c05fa",
+     "bytes": 314745
+    },
+    "3mf": {
+     "path": "5-final-assembly/dustbin-adapter-stick-xiaomi-insert.3mf",
+     "sha256": "bcdbe34bb36efd6acfe6397c4e00375871f85363f18c99f05e65ffc68c1830ab",
+     "bytes": 254689
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/pogo-adapter.step",
+     "sha256": "4e543bb65a9d9a8a6ecb52cf7e008944aa3e49edf50b45c32a80e6edf3e8ff2b",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "PogopinAdapter",
+     "part": "dustbin-adapter-stick-xiaomi-insert",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/9cf5b66849537ef3e54c3c5d",
+     "partId": "JHD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-adapter-stick-xiaomi-insert.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-adapter-stick-xiaomi-insert.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 102366.8,
+    "bbox": [
+     85.0,
+     85.0,
+     78.67
+    ],
+    "watertight": true,
+    "orientedLike": "glb:lib:prints/dustbin-adapter-stick-xiaomi-insert.glb",
+    "orientP95": 1.199,
+    "vsRenderP95": 1.083,
+    "vsRenderMax": 5.856
+   }
+  },
+  {
+   "id": "dustbin-adapter-hose-siemens",
+   "name": "Hose adapter (Siemens)",
+   "assembly": "5-final-assembly",
+   "when": "hose-siemens",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "217d075c03df8786296536ebb37d54a08c2ed3705d3acfa5df62ba5501ec0151",
+   "files": {
+    "step": {
+     "path": "5-final-assembly/dustbin-adapter-hose-siemens.step",
+     "sha256": "8337c27cc2df51a3e714450571fd5bbedebfc73e7cd376d3d919d4c117a7d586",
+     "bytes": 131827
+    },
+    "3mf": {
+     "path": "5-final-assembly/dustbin-adapter-hose-siemens.3mf",
+     "sha256": "c2213fc16d458272b0f7fdb526ed4c094d0e297d3e52eb9fe06c1b5f3377e9a6",
+     "bytes": 309627
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/hose-siemens.step",
+     "sha256": "659aae1c7987d7a14f2c00e2499174833d2b45b93b053926ae1aa17044d00a9d",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "HoseAdapterSiemens",
+     "part": "dustbin-adapter-hose-siemens",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/71bc74c91ef93fe28b84afc0",
+     "partId": "JHD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-adapter-hose-siemens.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-adapter-hose-siemens.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 79651.8,
+    "bbox": [
+     66.5,
+     66.5,
+     83.04
+    ],
+    "watertight": true,
+    "orientedLike": "glb:lib:prints/dustbin-adapter-hose-siemens.glb",
+    "orientP95": 0.162,
+    "vsRenderP95": 0.067,
+    "vsRenderMax": 2.895
+   }
+  },
+  {
+   "id": "dustbin-adapter-generic-32",
+   "name": "Generic adapter (32 mm)",
+   "assembly": "5-final-assembly",
+   "when": "generic-32",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "f6e298d8c712b0e55c6e869f9c46570352f2bd98089fffb6166fe4d192a0a1b5",
+   "files": {
+    "step": {
+     "path": "5-final-assembly/dustbin-adapter-generic-32.step",
+     "sha256": "26328cc402d07edf64f3c6c94e8e1b799ccee8faea01cc9ffb079b926c8deaf2",
+     "bytes": 98096
+    },
+    "3mf": {
+     "path": "5-final-assembly/dustbin-adapter-generic-32.3mf",
+     "sha256": "8ac7c61322d897fb301b1a4abb37c0c2a2d63af0c6bb5e91d61c581565dd23a2",
+     "bytes": 339594
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/generic-32-2026-12-07.step",
+     "sha256": "17b3d08d581f550d88d26a2cf80185b32252250cbf6b4a5a7121fc4f49030085",
+     "modified": "2026-12-07"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "HoseAdapterGenericv2",
+     "part": "dustbin-adapter-generic-32",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/a882e2821aac4afb25416d11",
+     "partId": "JHD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/preview/dustbin-adapter-generic-32.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": null
+   },
+   "check": {
+    "volume": 78538.6,
+    "bbox": [
+     55.0,
+     55.0,
+     82.67
+    ],
+    "watertight": true,
+    "vsRenderP95": 0.05,
+    "vsRenderMax": 2.814
+   }
+  }
+ ]
+}
