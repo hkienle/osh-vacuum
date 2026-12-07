@@ -21,7 +21,7 @@ export const INFO = {
   protectCellMin: 'The motor stops when a cell falls below this voltage, to protect the battery.',
   protectTemp: 'The motor stops when the temperature probe reads above this value.',
   sleepAfter: 'The device sleeps after this long without motor activity or button presses. 0 = never.',
-  bleMode: 'Always: anyone nearby can connect. Button: visible for 2 minutes after PLUS and MINUS are held together for 2 seconds; a connection made then stays. Off: USB only.',
+  bleMode: 'Always: anyone nearby can connect. Button: visible for 2 minutes after PLUS and MINUS are held together for 2 seconds, or, with a display that shows the device menu, after its row Bluetooth visible; a connection made then stays. Off: USB only.',
   deviceName: 'Also the Bluetooth name.',
 
   mcp: 'AI tools connect to this address and can do everything the app can. Changes show up here live and can be undone.',

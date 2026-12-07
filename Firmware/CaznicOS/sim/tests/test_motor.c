@@ -504,12 +504,22 @@ static void test_preview_inhibit_and_arm( void ) {
   TEST_ASSERT_EQUAL_INT( NODE_DISARMED, harnessNodeState( "motor" ) );
   GRAPH_EXPECT( "motor.level", "70" );  // what it would do
   GRAPH_EXPECT( "motor.running", "false" );
-  safetyArm( true );
+  safetyArm( true );  // a request held through the inhibit must be seen off first, like after a fault
+  harnessRun( 500 );
+  TEST_ASSERT_FALSE( isRunning() );
+  harnessButton( BTN_TRIG, false );
+  harnessRun( 50 );
+  harnessButton( BTN_TRIG, true );
   TEST_ASSERT_LESS_OR_EQUAL_UINT32( 400, harnessRunUntil( isRunning, 1000 ) );
   TEST_ASSERT_EQUAL_INT( NODE_OK, harnessNodeState( "motor" ) );
   safetyArm( false );
   harnessRunUntil( isStopping, 100 );
-  safetyArm( true );  // the inhibit is no fault: the held request runs again
+  safetyArm( true );
+  harnessRun( 100 );
+  TEST_ASSERT_FALSE( isRunning() );
+  harnessButton( BTN_TRIG, false );
+  harnessRun( 50 );
+  harnessButton( BTN_TRIG, true );
   TEST_ASSERT_LESS_OR_EQUAL_UINT32( 20, harnessRunUntil( isRunning, 100 ) );
   safetySetPreview( false );
   TEST_ASSERT_FALSE( safetyArmed() );
@@ -586,6 +596,7 @@ static uint8_t displayMode( void ) {
 // The device menu does not open while the motor runs (the display says why), and keeps it off while open.
 static void test_the_device_menu_and_the_motor( void ) {
 
+  harnessReplay( "ssd1306_128x64", 0, -1, 0x3D );  // the menu opens only on a display that works
   harnessLoad( "{'caznic':1,'id':'t','name':'T','nodes':[{'id':'trig','type':'button'},{'id':'on','type':'toggle'},"
                "{'id':'speed','type':'const_num','params':{'value':50}},{'id':'motor','type':'motor'},"
                "{'id':'d','type':'drv:ssd1306_128x64'}],"

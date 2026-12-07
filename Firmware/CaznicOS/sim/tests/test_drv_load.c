@@ -60,7 +60,7 @@ static const bad_t kBad[] = {
   { "[1]", "", 0, "JSON object" },
   { "{" H ",'outputs':[{'id':'o','name':'O','type':'num','expert':1}],'init':[]}", "/outputs/0/expert", -1, "true or false" },
   { "{'driver':2,'id':'tt','version':'1.0.0','name':'T','summary':'S','category':'sensor','i2c':{'addr':['0x44']},'init':[]}", "/driver", 0, "must be 1" },
-  { "{" H ",'requires':2,'init':[]}", "/requires", 0, "interpreter level" },
+  { "{" H ",'requires':3,'init':[]}", "/requires", 0, "interpreter level" },
   { "{'driver':1,'id':'Tt','version':'1.0.0','name':'T','summary':'S','category':'sensor','i2c':{'addr':['0x44']},'init':[]}", "/id", 0, "[a-z]" },
   { "{'driver':1,'id':'tt','version':'1.0','name':'T','summary':'S','category':'sensor','i2c':{'addr':['0x44']},'init':[]}", "/version", 0, "semantic" },
   { "{'driver':1,'id':'tt','version':'1.0.0','name':'A name that is far too long','summary':'S','category':'sensor','i2c':{'addr':['0x44']},'init':[]}", "/name", 0, "" },

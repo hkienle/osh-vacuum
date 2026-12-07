@@ -70,7 +70,8 @@ static void allocPorts( arena_t * t_a, node_ctx_t * t_n ) {
   }
 }
 
-static void allocParams( arena_t * t_a, node_ctx_t * t_n, const cfg_node_t * t_c ) {
+// A set value runs only for a parameter this document pins: one that a dropped preview pinned stays without effect.
+static void allocParams( arena_t * t_a, node_ctx_t * t_n, const config_t * t_cfg, const cfg_node_t * t_c ) {
 
   const node_desc_t * d = t_n->desc;
   t_n->params           = take( t_a, d->paramCount * sizeof( param_val_t ) );
@@ -81,7 +82,8 @@ static void allocParams( arena_t * t_a, node_ctx_t * t_n, const cfg_node_t * t_c
     t_n->params[k].str    = t_n->params[k].strCap ? take( t_a, t_n->params[k].strCap ) : NULL;
     if ( !t_a->failed ) {
 
-      layersParam( t_c, &d->params[k], true, &t_n->params[k], why, sizeof why );
+      bool pinned = layersPinned( t_cfg, t_c->id, d->params[k].id );
+      layersParam( t_c, &d->params[k], pinned, &t_n->params[k], why, sizeof why );
     }
   }
   for ( uint8_t k = 0; t_n->in && t_n->params && k < d->inCount; ++k ) {
@@ -118,7 +120,7 @@ static void allocNode( graph_t * t_g, uint16_t t_k ) {
   n->index                  = t_k;
   n->status                 = NODE_OK;
   allocPorts( &t_g->arena, n );
-  allocParams( &t_g->arena, n, c );
+  allocParams( &t_g->arena, n, t_g->cfg, c );
   n->state = take( &t_g->arena, e->stateSize );
   allocResources( &t_g->arena, n );
 }

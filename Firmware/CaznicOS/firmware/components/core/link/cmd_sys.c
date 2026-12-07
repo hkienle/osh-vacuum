@@ -9,6 +9,7 @@
 #include "graph/catalog.h"
 #include "link/cmds.h"
 #include "link/device.h"
+#include "link/setvals.h"
 #include "services/kvstore.h"
 #include "services/storage.h"
 #include "vm/drvvm.h"
@@ -178,6 +179,7 @@ static err_t cmdFactoryReset( proto_req_t * t_req ) {
     return protoFail( t_req, ERR_BAD_ARGS, "Pass \"confirm\": \"erase\" to erase all stored configurations, drivers and settings" );
   }
   kvstoreFreeze();  // a running code package must not write its store back into the erased storage
+  setvalsFreeze();  // nor the reboot's flush the kept values and pending set values
   if ( ERR_OK != storageFormat() ) {
 
     return protoFail( t_req, ERR_STORAGE, "The storage could not be erased" );

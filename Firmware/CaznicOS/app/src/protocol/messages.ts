@@ -184,8 +184,9 @@ export const ConfigNode = z.looseObject({
   id: z.string(),
   type: z.string(),
   params: z.record(z.string(), ParamValue).optional(),
+  /** Canvas position and label; the firmware and the schema allow a `ui` without position (then 0, 0). */
   ui: z
-    .looseObject({ x: z.number(), y: z.number(), label: z.string().optional() })
+    .looseObject({ x: z.number().default(0), y: z.number().default(0), label: z.string().optional() })
     .optional(),
 });
 export type ConfigNode = z.infer<typeof ConfigNode>;
@@ -194,7 +195,8 @@ export type ConfigNode = z.infer<typeof ConfigNode>;
 export const ConfigLink = z.tuple([z.string(), z.string()]);
 export type ConfigLink = z.infer<typeof ConfigLink>;
 
-export const SettingPin = z.object({ node: z.string(), param: z.string(), label: z.string().optional() });
+/** Unknown keys of a pin are kept (CONFIG-FORMAT.md), like everywhere else in the document. */
+export const SettingPin = z.looseObject({ node: z.string(), param: z.string(), label: z.string().optional() });
 export type SettingPin = z.infer<typeof SettingPin>;
 
 export const ConfigDoc = z.looseObject({

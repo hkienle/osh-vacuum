@@ -44,14 +44,16 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 | Key | Required | Content |
 |---|---|---|
 | `driver` | yes | Format version, `1`. |
-| `requires` | | Interpreter level the file needs (default 1). A device with a lower level refuses the file. |
+| `requires` | | Interpreter level the file needs (default 1). A device with a lower level refuses the file. Level 2 brought the `actuator` block, and an actuator must say `"requires": 2`. |
 | `id` | yes | `[a-z][a-z0-9_]{1,23}`, equal to the file name. The node type is `drv:<id>`. |
 | `version` | yes | Semantic version (`1.2.0`, `1.3.0-beta.1`). Bump it with every change. |
 | `name` · `summary` | yes | Shown in the palette: name ≤ 24 characters, one functional line ≤ 60 characters. |
 | `search` | | Up to 16 more words the block search finds the driver by, English and German (`["co2", "air quality", "luftqualität"]`), each ≤ 32 characters. |
+| `info` | | A longer text about the block, beside `summary`. |
+| `expert` | | `true`: the palette offers the block in expert mode only. |
 | `category` | yes | `sensor`, `input`, `display`, `light`, `io` or `actuator` (the palette groups all drivers under "Devices"). `actuator` needs the `actuator` block. |
 | `vendor` · `links` | | Free text; `links: { "product": url, "datasheet": url }`. |
-| `i2c` · `spi` · `uart` | one of them | The module's bus, see below and [SPI and UART on J40](#spi-and-uart-on-j40). `i2c`: `addr`: selectable addresses as strings (`"0x44"`), the first is the default, at most 8. `aux`: further fixed addresses the device occupies (at most 4, claimed as resources). `speed`: highest bus clock the device supports (100 000 – 1 000 000 Hz, default 400 000; the bus runs at the slowest device of the graph). `current_ma`: typical supply current for the rail budget. `0x45` (the on-board current sensor) is never allowed. |
+| `i2c` · `spi` · `uart` | one of them | The module's bus, see below and [SPI and UART on J40](#spi-and-uart-on-j40). `i2c`: `addr`: selectable addresses as strings (`"0x44"`), the first is the default, at most 16. `aux`: further fixed addresses the device occupies (at most 4, claimed as resources). `speed`: highest bus clock the device supports (100 000 – 1 000 000 Hz, default 400 000; the bus runs at the slowest device of the graph). `current_ma`: typical supply current for the rail budget. `0x45` (the on-board current sensor) is never allowed. |
 | `params` | | Parameters of the node: `num`, `bool`, `enum` (numeric `options`) or `color`, with the usual keys (`default`, `min`, `max`, `step`, `unit`, `options`, `info`, `setting`, `expert`, `hardware`, `show_if`). `"hardware": true` marks a fact about the vacuum that the device keeps in its hardware profile (CONFIG-FORMAT.md "Hardware values"). `"live": true` means a change runs `write` instead of re-running `init`. |
 | `outputs` | | Output ports: `id`, `name`, `type` (`num`, `bool`, `color`), `unit`, `range`, `decimals`, `widget`, `info`, `expert`. |
 | `inputs` | | Input ports: `id`, `name`, `type`, `default`, `expert`. Not allowed with `display`. |
@@ -69,7 +71,12 @@ Contents: [File layout](#file-layout) · [Ops](#ops) · [Byte templates](#byte-t
 | `tests` | bundled: yes | Test vectors, see [Test vectors](#test-vectors). |
 
 Names (parameter, port, var, local and buffer ids) follow `[a-z][a-z0-9_]{0,15}` and share one namespace per driver.
-`addr`, `mux_ch`, `cs` and `text_size` are reserved.
+A parameter, port or var must not take a name of the parameters the node type adds: `addr`, `mux_ch`, `cs`,
+`text_size`, `decimals`, `screen1`…`screen4`, `labels1`…`labels4` and `icon1`…`icon4`.
+
+A `unit` (of a parameter or a port) is one the device knows, or none: `V`, `A`, `W`, `°C`, `rpm`, `mm`, `lx`, `hPa`,
+`g`, `°/s`, `µT`, `°`, `s`, `ms`, `h`, `Hz`, `%`, `1/s`, `steps`, `ppm`. An I2C address (`addr`, `aux`, `at`) is a
+string from `"0x03"` to `"0x77"`.
 
 ## Ops
 
@@ -92,11 +99,11 @@ A sequence is a list of ops. Each op is an object whose first key is the verb. U
 | set | `{ "set": { "t": "u16be(d,0) / 100" } }` | Evaluate and assign, in the order written. A target is an output, a var, or else a local of this run. `nan` marks an output invalid. |
 | check | `{ "check": "u8(id,0) == 0xB4", "else": "wrong chip id" }` | Stop the sequence with this message (code `check`) if false. |
 | if | `{ "if": "u8(m,0) & 1", "then": [...], "else": [...] }` | Conditional. |
-| until | `{ "until": "u8(s,0) & 4", "do": [...], "timeout": 50, "every": 2 }` | Run `do`, test, wait `every` ms (default 1), repeat until true. `timeout` (≤ 2000 ms) is mandatory; reaching it stops the sequence (code `timeout`). `every` must not be longer than `timeout`; the sequence's time budget counts `timeout` + `every`. |
+| until | `{ "until": "u8(s,0) & 4", "do": [...], "timeout": 50, "every": 2 }` | Run `do`, test, wait `every` ms (default 1), repeat until true. `timeout` (≤ 2000 ms) is mandatory; reaching it stops the sequence (code `timeout`). `every` is at most 1000 ms and not longer than `timeout`; the sequence's time budget counts `timeout` + `every`. |
 | repeat | `{ "repeat": 12, "as": "k", "do": [...] }` | 1–64 times; the counter (0, 1, …) is the local `k` (a new local name, not an output or var). |
 | call | `{ "call": "pixels" }` | Run a named sequence. It shares the caller's locals. No recursion. |
-| fb | `{ "fb": { "prefix": "40", "chunk": 32 } }` | Displays: the whole framebuffer in chunks, each preceded by `prefix` (I2C). On SPI `{ "fb": {} }`: pixel data with D/C high, no prefix, `chunk` optional. |
-| fb_pages | `{ "fb_pages": { "cmd": "00 {0xB0 + page} 10 00", "prefix": "40", "chunk": 32 } }` | Displays: per 8-pixel page, `cmd` (with the local `page`), then that page's bytes in chunks. On SPI `cmd` goes with D/C low and the page with D/C high. |
+| fb | `{ "fb": { "prefix": "40", "chunk": 32 } }` | Displays: the whole framebuffer in chunks, each preceded by `prefix` (I2C: both required, `prefix` + `chunk` ≤ 64 bytes). On SPI `{ "fb": {} }`: pixel data with D/C high, no prefix, `chunk` optional (1–4096; none with `rgb565`). |
+| fb_pages | `{ "fb_pages": { "cmd": "00 {0xB0 + page} 10 00", "prefix": "40", "chunk": 32 } }` | Displays: per 8-pixel page, `cmd` (with the local `page`), then that page's bytes in chunks, as `fb`. On SPI `cmd` goes with D/C low and the page with D/C high. |
 
 Which ops a driver may use depends on its bus: I2C `w`, `r`, `writes`, `at`; SPI `w`, `r`, `writes`, `x`, `dc`; UART
 `tx`, `rx`, `rx_until`, `rx_flush`. A NACK, a bus error or a bus timeout in any bus op stops the sequence. Nesting of `if`, `until`, `repeat` and `call`
@@ -276,13 +283,13 @@ The loader generates the node type descriptor (`catalog.get`) from the file:
 | What | Limit |
 |---|---|
 | File size | 16 KB |
-| Addresses · aux addresses | 8 · 4 |
+| Addresses · aux addresses | 16 · 4 |
 | Parameters · ports (inputs + outputs) · vars · locals | 16 · 24 · 16 · 16 |
 | Buffers | 8, 256 bytes together, a read ≤ 64 bytes (a UART receive ≤ 128) |
 | Ops (all sequences) · named sequences | 512 · 16 |
 | Nesting (if, until, repeat, call) | 4 levels |
 | `repeat` | 1–64 |
-| `wait`, `until.timeout` | ≤ 2000 ms |
+| `wait`, `until.timeout` · `until.every` | ≤ 2000 ms · ≤ 1000 ms |
 | Worst-case duration: `detect` · `init` · `poll` · `write` · `deinit` · `flush` | 100 · 2000 · 150 · 100 · 100 · 100 ms |
 | Op executions per run | 2000 |
 | `poll.every_ms` | 10 – 60 000 |
@@ -325,6 +332,11 @@ version that is higher than in the base revision when the file changed (`--base 
 vectors present and, for non-display drivers, at least one with a non-empty `expect`. It also checks
 `configs/*.json` against `schema/config-1.schema.json` and the device validator.
 
+The schema is stricter than the device in two ways, so a typo shows in the editor and in CI: it refuses keys it does
+not know (except in a parameter), and a `poll` or `write` without `ops`. The device refuses unknown keys only in `spi`,
+`uart`, `actuator` and an op's own keys; elsewhere (the top level, `i2c`, `poll`, `write`, `display`, ports, test
+vectors) it ignores them, and it takes a missing `ops` as no sequence.
+
 ## Contributing a driver
 
 1. Copy the closest bundled driver (sensor: `sht40`, registers with banks: `icm20948`, ready polling: `lps33hw`,
@@ -353,10 +365,10 @@ vectors present and, for non-display drivers, at least one with a non-empty `exp
 | `ssd1306_128x64` | 1.3" OLED 128×64 | display | Live `contrast`, `flip`. |
 | `ssd1306_128x32` | 0.91" OLED 128×32 | display | Live `contrast`, `flip`. |
 | `sh1107_128x128` | 1.12" OLED 128×128 | display | Paged flush (`fb_pages`), max 5 frames per second. Waits 100 ms before display-on (power-on sequence). |
-| `max31855` | Analog Devices MAX31855 (J40 SPI) | temperature, cold_junction, fault | K-type thermocouple, read-only 32-bit frame at 1 MHz. `detect` checks the reserved bits (an empty bus reads FF). On a probe fault (open, short to GND or 3.3 V) the temperature is invalid and `fault` is true. |
-| `pca9685_servo` | NXP PCA9685 servo board | · servo1…servo4 (°) | Actuator ("the servos"). 50 Hz (prescale 0x79), pulses from `min_ms` at 0° to `max_ms` at 180° (expert, live), angles clamped to 0–180. Safe bytes `FD 10`: every channel fully off, so the servos go limp. `detect` reads the sub-address registers (E2, E0 from power-on). Addresses 0x40–0x47 without 0x45. |
+| `max31855` | Analog Devices MAX31855 (J40 SPI) | temperature, cold_junction, fault | K-type thermocouple, read-only 32-bit frame at 1 MHz. `detect` checks the reserved bits (an empty bus reads FF), and so does every poll: a module pulled out while running stops showing values (node error `check`, "no MAX31855 answers"). On a probe fault (open, short to GND or 3.3 V) the temperature is invalid and `fault` is true. |
+| `pca9685_servo` | NXP PCA9685 servo board | · servo1…servo4 (°) | Actuator ("the servos"). 50 Hz (prescale 0x79), pulses from `min_ms` at 0° to `max_ms` at 180° (expert, live), angles clamped to 0–180. Safe bytes `FD 10`: every channel fully off, so the servos go limp. `detect` reads the sub-address registers (E2, E0 from power-on). Addresses 0x40–0x47 without 0x45. From power-on until `init` clears it, the chip also answers its ALLCALL address 0x70: a scan before then shows a device at 0x70 that is not there, and a PCA9546 multiplexer at 0x70 on the same segment is not recognised (both answer the multiplexer's test). Set the multiplexer to 0x71–0x77, or scan after the node has started (and again after the servo board lost power). |
 | `modbus_relay4` | Modbus RTU relay board, 4 channels (J40 UART, RS-485, 9600 8N1) | on1…on4 · relay1…relay4 | Actuator ("the relays"). `unit` is the board's address. Write: function 0x0F (write coils), the echo checked with its CRC; poll every second: function 0x01 (read coils). Safe bytes: all coils off. Needs an RS-485 adapter with a pull-down on DE (IO2). |
-| `mhz19` | Winsen MH-Z19B (J40 UART, 9600 8N1) | co2 (ppm) | Request "read CO₂" every 2 s, checksum-checked 9-byte answer. `abc` switches the automatic baseline correction (sent in `init`). Needs 3 minutes to warm up after power-on; 5 V supply, 3.3 V logic. |
+| `mhz19` | Winsen MH-Z19B (J40 UART, 9600 8N1) | co2 (ppm) | Request "read CO₂" every 2 s, checksum-checked 9-byte answer. `abc` switches the automatic baseline correction (sent in `init`). Needs 3 minutes to warm up after power-on; 5 V supply (about 60 mA from 5V_EXT, so `current_ma` is 1), 3.3 V logic. |
 | `ssd1306_spi_128x64` | 1.3" OLED 128×64 (J40 SPI, D/C on IO2) | display | As `ssd1306_128x64`, pixel data with D/C high at 8 MHz. J40 has no reset line: RST needs an RC reset (10 kΩ to 3.3 V, 1 µF to GND). |
 | `st7735_160x128` | 1.8" colour TFT 160×128 (ST7735R, J40 SPI, D/C on IO2) | display | `rgb565` layout at 12 MHz, white on black, max 5 frames per second (a frame is 40 KB, about 30 ms). Software reset, sleep out, 16-bit colour, landscape (`flip` turns it). RST as above; LITE to 3.3 V. |
 
@@ -373,22 +385,30 @@ the outputs are held (proposal §2.5).
 
 - `moves` (3–40 characters) names what moves, as the arm switch says it: "Arming lets the motor, the brush and the
   relays move."
-- `safe`: 1–4 byte templates the device itself sends to hold the actuator: a write on I2C and SPI, a send on the
-  UART. They may use parameters only (no inputs, outputs or vars), so they are known before anything runs.
+- `safe`: 1–4 byte templates the device itself sends to hold the actuator: a write on I2C and SPI (with D/C low, a
+  command, on a driver with a D/C line: `c …` in the test vector), a send on the UART. They may use parameters only
+  (no inputs, outputs or vars), so they are known before anything runs.
+- An actuator says `"requires": 2`: a level-1 firmware ignores the `actuator` block it does not know and would run
+  the driver with no hold, so it must refuse the file instead.
 - An actuator needs a `write` sequence, is never a display, and needs a test vector with a `safe` transcript. It is
   installed (`drv.install`) and tested on a device (`drv.test`) only when its test vectors pass.
 - **When it is held**: STOP, a protection fault, the boot, an unarmed preview, the device menu, a preview whose app
   has gone (until it comes back or the preview is dropped), and before sleep or a reset.
 - **What holding does**: within one io cycle the safe bytes go out once and the node is `disarmed`. From then on
-  every op that sends fails with code `refused`: I2C writes, SPI writes and full-duplex transfers, UART sends.
-  Reads go on (an I2C or SPI write-read is a read), so a poll that only reads keeps its outputs live. A poll that
-  would send ends there: the node goes quiet and its outputs are invalid until the hold is over. No `init`, `write`
-  or presence probe runs while held.
+  every op that sends fails with code `refused`: I2C writes and write-reads that write more than one byte, every SPI
+  transfer that writes bytes of its own (writes, write-reads, full-duplex), UART sends. Reads go on (an I2C read, an
+  I2C write-read whose write is one byte, a register pointer; an SPI read, which clocks out zeros; a UART receive),
+  so a poll that only reads keeps its outputs live. A poll that would send ends there: the node goes quiet and its
+  outputs are invalid until the hold is over. No `init`, `write` or presence probe runs while held.
+- **A hold that begins during a sequence** (STOP in the middle of `init`, `write` or a poll) ends it at its next
+  transaction or `wait`, which stops waiting: nothing more of the sequence goes out, and the safe bytes follow at
+  once. A transaction already under way finishes first, a UART receive up to its timeout.
 - **Release**: the node starts again (`init`, then `write` with the current inputs), since the module may have been
   reset or moved by hand meanwhile.
 - Removed from the graph, an actuator runs `deinit` and then sends its safe bytes; a held one sends only the safe
-  bytes. After three failed polls or writes, before it starts over, it sends them too. `drv.test` ends with them
-  (trace phase `safe`).
+  bytes. After a failed start, and after three failed polls or writes before it starts over, it sends them too.
+  `drv.test` ends with them (trace phase `safe`); a hold that begins during the test ends the run and the polls,
+  and `deinit` is skipped.
 - **What is promised**: no bytes leave after the cause, and the safe bytes go out. Nothing can promise that the
   module obeys them (a bus servo holds its last position unless told otherwise; that is the safe bytes' job). This
   is best effort at io priority, not the hard cut of the motor and brush rails, and the current limits do not see a
@@ -418,18 +438,19 @@ and IO2 (pin 13). All signals are unprotected 3.3 V logic.
 | `uart.format` | Data bits, parity, stop bits: `8N1` (default), `8E1`, `7E1`, `8N2` … |
 | `uart.port` | `j40` (the only one: the motor owns J61's UART). |
 | `uart.rs485` | IO2 drives an RS-485 transceiver's DE/RE, high while sending. IO2 floats at reset: give DE a pull-down. |
-| `current_ma` | Typical current from 3V3_EXT, counted in the `rail_budget` warning with the Qwiic modules. |
+| `current_ma` | Typical current from 3V3_EXT, counted in the `rail_budget` warning with the Qwiic modules. A module that runs from 5V_EXT counts only what it takes from 3.3 V. |
 
 - **The J40 UART and the debug console share the pads.** While a configuration runs a UART module (or `drv.test`
   or a raw `uart.xfer` uses the port) the pads belong to UART1 and the log console is off them; the device log still
   reaches the app (Device → Log). The app asks once before a configuration first takes the UART. The bootloader is
-  silent, but the ROM prints a few lines at every reset (and a wake from sleep is a reset): a module on the UART must
-  tolerate them.
+  silent, but at every boot and every wake from sleep (a reset too) the ROM's lines and the firmware's startup log
+  reach the TX pad, and so does every log line while no node holds the UART: a module on it must tolerate them.
 - Several SPI sensors share the bus on their own chip selects (IO10 and IO2); an SPI display takes IO2 for D/C and
   is the only SPI device.
 - J40 has no reset or backlight pin: tie a display's RST to an RC reset and its backlight to 3.3 V.
 - Raw access for exploring a module before its driver exists: `spi.xfer` and `uart.xfer` (PROTOCOL.md), in the app
-  `spi_transfer` and `uart_transfer` (MCP). Both refuse a chip select, IO2 or the UART that a running module owns.
+  `spi_transfer` and `uart_transfer` (MCP). Both refuse a chip select, IO2 or the UART that a running module owns,
+  and while STOP or a protection fault is latched they only read: whatever is wired there may be an actuator.
 
 ## Native Qwiic drivers
 
@@ -451,7 +472,7 @@ A custom block is a driver or a logic block written in C (proposal §1). It is b
 and the device runs that module in a VM with fixed memory and a budget per call. Bundled, reviewed packages can be
 compiled into the firmware instead. This section is the guide to read before writing one (`drivers_guide` with
 section `code`); `sdk/examples/demo_counter` (a logic block) and `sdk/examples/demo_servo` (an I2C actuator) are the
-worked examples.
+worked examples, and [Examples](#examples) lists the larger ones.
 
 ### When to write code
 
@@ -526,8 +547,8 @@ keys differ:
 | `tests` | yes | At least one test vector, see [Test vectors of code](#test-vectors-of-code). |
 
 `requires`, `vars`, `detect`, `init`, `poll`, `deinit`, `seq` and `display` are refused ("… is not part of a code
-package: its code does that"). The package id follows `[a-z][a-z0-9_]{1,23}`; port and parameter ids follow the
-driver rules, and `addr`, `mux_ch`, `cs` and `text_size` stay reserved.
+package: its code does that"). The package id follows `[a-z][a-z0-9_]{1,23}`; port and parameter ids, their units
+and the I2C addresses follow the driver rules, reserved names included.
 
 ### The C API
 
@@ -541,7 +562,7 @@ A package defines these functions; the build exports them by name. They return `
 
 | Function | Required | Runs |
 |---|---|---|
-| `int drv_detect(void)` | | At every start, before `drv_init`: `CZ_OK` when the device is the expected one, else `CZ_ERR_CHECK`. Reads only. The bus scan never runs code. |
+| `int drv_detect(void)` | | At every start, before `drv_init`: `CZ_OK` when the device is the expected one, else `CZ_ERR_CHECK`. It leaves the device as it found it: it writes only what it needs to identify the chip and puts back what it changed. The bus scan never runs code. |
 | `int drv_init(void)` | yes | At every start: when the node is created, after a parameter that is not `live` changed, after the node failed, and when a hold ends. |
 | `int drv_poll(void)` | yes | Every `period_ms`. |
 | `int drv_write(void)` | | When an input or a live parameter changed, at most every `write.min_ms`, and once after every start with the current inputs. |
@@ -904,8 +925,9 @@ Without the desktop app, build on the command line and give the bundle text to `
 The same sources and the same imports serve both, so test vectors give the same results. Which one runs: a bundled
 package runs natively when it is compiled in; an installed package runs in the VM when the firmware has one, else
 natively when it is compiled in, else not at all (`unsupported`). A native package is ordinary firmware code: it is
-reviewed like any native node, since nothing contains it. M23 bundles no package; for comparing back ends,
-`caznic-tool` builds `sdk/examples` and `sim/tests/packages` natively with `-DCAZNIC_NATIVE_EXTRA=<dir>`.
+reviewed like any native node, since nothing contains it. The firmware bundles `bno085` and `icm20948_fusion`
+(M24); for comparing back ends, `caznic-tool` builds `sdk/examples` and `sim/tests/packages` natively with
+`-DCAZNIC_NATIVE_EXTRA=<dir>`.
 
 ### The node type a package becomes
 
@@ -917,3 +939,43 @@ reviewed like any native node, since nothing contains it. M23 bundles no package
   has none of them.
 - Resources as for a driver file, aux addresses included; a logic block takes none.
 - `drv.list` marks packages with `code` (`wasm` or `native`) and `bytes`.
+
+### Examples
+
+- **`sdk/examples/pid`** is the reference for code logic: a PID controller to read next to the built-in *PID* block
+  (`math_pid.c`), with the same parameters and behaviour (derivative on the measurement, anti-windup that stops the
+  integral exactly at the limit, Min…Max, Reverse, "Output when off"). It takes dt from `cz_micros()` rather than the
+  nominal period, so the gains keep their meaning per second when polls come late; the first poll after a start is P
+  only, and a gap over 0.5 s starts the time base again. Its gains and limits are `live`: an empty `drv_write` (with
+  `write.min_ms` 1000) keeps the integral when they change instead of restarting the block. The setpoint is an input
+  only, because a package input cannot fall back to a parameter: wire a *Number* block for a fixed one. Seven logic
+  vectors cover P, the integral, anti-windup, the derivative, Enable, invalid inputs and Reverse. 837 bytes, about 100
+  instructions per poll.
+- **`drivers/icm20948_fusion`** is the bundled driver example, compiled natively into the firmware. Every 10 ms it
+  reads the ICM-20948's accelerometer and gyroscope and the AK09916 compass (aux 0x0C, through bypass), and a Madgwick
+  filter fuses them into *Roll*, *Pitch* and a magnetic *Heading* (0–360°); the quaternion, the raw axes and a
+  *Compass* flag are expert outputs, *Drift correction* is the filter gain β, and hard-iron offsets correct the
+  compass. The first sample sets the orientation directly (gravity and the tilt-corrected compass); later ones
+  integrate the gyroscope over the real time since the last one (`cz_micros`), correct roll and pitch with Madgwick's
+  gravity step and, while the compass has a reading from the last 100 ms, turn the heading alone towards north (6-DOF
+  otherwise): the compass reading, levelled by the estimate, gives the heading error, which is turned out about the
+  vertical axis by at most 2β rad/s, the rate of Madgwick's step. The compass never tilts the estimate: in Madgwick's
+  joint step its vertical part (44 µT in central Europe, against 20 µT level) let a disturbed reading tilt roll and
+  pitch by up to 15° at rest. Whenever the board lies still for a second (1 ± 0.1 g, every rate within ±5 °/s and
+  changing by less than 1 °/s), the mean rate becomes the gyroscope's offset, subtracted from then on (also from *gx*…
+  *gz*); it is stored under `gyro_offset` when it moved by more than 0.1 °/s, at most every 10 minutes, and the next
+  start begins with it, so the heading without a compass drifts only by what is left of the offset (an offset of
+  1 °/s alone turned it 60° a minute). A steady turn slower than 5 °/s held for a whole second looks the same as an
+  offset. Fusion belongs inside the driver that reads the sensor, not in a logic block over another driver's outputs,
+  which would mix three unsynchronised rates. It replaces the declarative `icm20948` driver: the resource check
+  refuses both on one chip. Nine vectors carry init and poll transcripts with the fused values they must give (the
+  first also detect); a poll uses about 1 400 instructions and under 1 ms of bus time.
+- **`drivers/bno085`** (BNO085, BNO080, BNO086) is a bundled code driver, compiled natively into the firmware. It is a
+  small SHTP/SH-2 client of its own rather than CEVA's SH-2 library. `drv_detect` asks for the product ID; `drv_init`
+  soft-resets the hub, waits for its reset message and enables a rotation report at the poll period (*Heading from*:
+  the rotation vector with the magnetometer, or the game rotation vector without it). Packets longer than one
+  256-byte transfer are read as continuations, and a malformed header fails the call instead of reading on. `drv_poll`
+  keeps the last values when no report came, enables the report again when the hub's reset message shows up or after
+  a second without reports, and fails after three seconds so the node restarts the hub. Its vectors show what
+  transcripts of a stateful protocol look like: a full boot with a continued advertisement, a batched packet, a hub
+  reset and an empty poll.

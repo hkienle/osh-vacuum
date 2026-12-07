@@ -4,6 +4,7 @@
 // to a new graph by memcpy).
 #include "driver/drv_node.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -95,12 +96,18 @@ static uint8_t screenType( node_ctx_t * t_n, uint8_t t_screen ) {
 
 static uint8_t slotInput( uint8_t t_screen, uint8_t t_slot ) { return (uint8_t)( t_screen * kDrvDispSlots + t_slot ); }
 
-// The number at the start of a text (a slot showing "23.5 °C"), rounded to 0.01 as the mirror sends it; NaN if none.
+// The number at the start of a text (a slot showing "23.5 °C"), rounded to 0.01 as the mirror sends it; NaN if none,
+// and for a number the rounding takes beyond the float range (above about 3.4e36): a Trend cannot scale infinity.
 static float textNumber( const char * t_text ) {
 
   char * end = NULL;
   double v   = strtod( t_text, &end );
-  return end == t_text || !isfinite( v ) ? NAN : roundf( (float)v * 100.0f ) / 100.0f;
+  if ( end == t_text || !( fabs( v ) <= FLT_MAX ) ) {
+
+    return NAN;
+  }
+  float r = roundf( (float)v * 100.0f ) / 100.0f;
+  return isfinite( r ) ? r : NAN;
 }
 
 // Every kTrendTicks: one sample of the number shown by each Trend screen.
@@ -355,8 +362,9 @@ static void publish( node_ctx_t * t_n, const drv_inst_t * t_inst ) {
   runtimeUnlock();
 }
 
-// A held actuator's bus refuses every op that sends (proposal §2.5); a poll refused that way leaves no outputs, since
-// the values from before the hold are no longer true.
+// A held actuator's bus refuses every op that sends (proposal §2.5), and a hold that begins during the run ends it
+// (drvBusFor watches it); a run refused either way leaves no outputs, since the values from before the hold are no
+// longer true. Only a hold refuses.
 static err_t run( node_ctx_t * t_n, const drv_inst_t * t_inst, uint16_t t_seq ) {
 
   const drv_state_t * s = t_n->state;
@@ -364,7 +372,7 @@ static err_t run( node_ctx_t * t_n, const drv_inst_t * t_inst, uint16_t t_seq ) 
   drvBusFor( &bus, t_inst->m, s->muxCh, s->cs );
   bus.held  = t_n->ioHeld;
   err_t err = drvExecRun( t_inst, t_seq, &bus, &t_n->ioErr );
-  if ( ERR_REFUSED == err && t_n->ioHeld ) {
+  if ( ERR_REFUSED == err ) {
 
     drvInstReset( t_inst );  // outputs invalid (vars restart too: the node starts again after the hold)
   }

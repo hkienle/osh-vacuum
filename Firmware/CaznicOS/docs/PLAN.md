@@ -455,8 +455,8 @@ flasher from the flash size it detects (the largest layout that fits; 32 MB chip
   `--flash-size`. The flashers then write every image unchanged (`flashSize: 'keep'`, espflash raw segments).
 - The partition tables come from `tools/esp-image.mjs`, which writes them as `gen_esp32part.py` does. Each run checks
   it against the build: the 16 MB table and bootloader must come out byte for byte as ESP-IDF built them, every layout
-  must fit its chip, and the app must fit the smallest slot (1.5 MB; the app is 0.8 MB at M16, and WAMR adds about
-  93 kB at M23).
+  must fit its chip, and the app must fit the smallest slot (1.5 MB; the app is 0.8 MB at M16, 1.04 MB with WAMR at
+  M23, 1.07 MB with the two bundled code drivers at M24 and 1.08 MB after the review pass at M25).
 - The module also needs 8 MB of octal PSRAM (`CONFIG_SPIRAM_MODE_OCT`, `R8` modules such as N8R8): without it the
   firmware stops at boot. Quad-PSRAM (`R2`) and PSRAM-less modules are not supported.
 
@@ -497,7 +497,8 @@ only if its version is higher). NVS is used only by ESP-IDF itself (PHY, BLE).
    (should be impossible, covered by a test): empty graph. The reason is kept as `boot_note` and shown by the app.
 9. Start `io`, `control`, `link`; lift the boot inhibit; start BLE. It advertises under the device name (default
    `Caznic-XXXX`, last two MAC bytes) as `ble.mode` allows: `always`; `button` only for 2 minutes after PLUS and MINUS
-   were held together for 2 s; `off` not at all (and ends a connection).
+   were held together for 2 s (with a display the device menu can open on, that chord opens the menu instead, and
+   its row *Bluetooth visible* starts the 2 minutes); `off` not at all (and ends a connection).
 10. If the wake cause is a button (deep-sleep wake), that button is reported as pressed in the first tick so the
     press that woke the device is not lost.
 
@@ -550,11 +551,22 @@ to find the source, records the fault, puts the motor state machine into `FAULT`
 
 - **Stop latch**: `safety.stop` (the STOP button, MCP `device_stop`, or all three buttons held 1 s on the device)
   cuts motor and brush with a soft stop and blocks them until `safety.reset`. The latch survives link loss and is
-  cleared by reboot.
+  cleared by reboot. STOP also ends the arm (below), and so does a latched protection fault (a hard cut): after the
+  reset the user arms again.
 - **Output inhibit during preview**: when a session loads a preview graph (`graph.load`) and has not armed outputs
   (`safety.arm`), motor and brush stay off while everything else runs live. The motor node keeps computing and reports
   what it would do. Standalone operation and stored configurations are never inhibited. The inhibit is tied to the
   session and ends on disconnect by reverting to the stored configuration (see below).
+- **The arm ends** (event `safety` `armed` off, telemetry `safety.armed`) when the preview ends, on STOP, on a latched
+  protection fault, as soon as the session that controls the preview ends (even while other sessions stay connected;
+  until a controlling session is back the preview's actuators are held and `safety.arm` has no effect), and when a new
+  preview adds a node that moves or commands that the running graph did not have under the same id and type (a motor, a
+  brush, a driver `actuator`, a driver that `commands` and is no display).
+- **No start by itself after a block**: motor and brush run only once their run request was seen off after the last
+  block ended – a fault, the stop latch, or an inhibit (an unarmed preview lifted by Apply or `safety.arm`, the
+  device menu). A trigger held, or a toggle left on, through the block waits for its release, like after an
+  under-voltage stop. The boot inhibit ends before the first control tick, so the press that wakes the device still
+  starts the motor (§3.7).
 - **Virtual button presses and overrides** expire: each needs a refresh within 1 s (the app refreshes every 300 ms
   while the pointer is down); all are cleared when the link drops.
 - **Link loss with an unsaved preview**: the preview keeps running for 10 s (BLE hiccup tolerance), then the device
@@ -562,12 +574,12 @@ to find the source, records the fault, puts the motor state machine into `FAULT`
 
 **Actuators held** (proposal §2.5): a driver of category `actuator` (servos, relays, pumps on I2C, SPI or the J40 UART)
 is held whenever the motor and brush are: STOP, a protection fault, the boot, an unarmed preview, the device menu, a
-preview without its app, and before sleep or a reset (the link asks for it, then waits up to 200 ms). Holding sends
-the driver's safe bytes once, within one io cycle, and from then on refuses every op that sends; reads go on, so a
-sensor part keeps its outputs live, and a poll that would send makes the node quiet with invalid outputs. The node
-reports `disarmed`; on release it starts again with `init` and a `write` of the current inputs. This is best effort at
-io priority, not the hard cut of (a): the module must obey its safe bytes, and the current limits do not see a module
-with its own supply. An actuator installs only if its test vectors, including the safe bytes, pass (§5.3).
+preview without its controlling app, and before sleep or a reset (the link asks for it, then waits up to 200 ms).
+Holding sends the driver's safe bytes once, within one io cycle, and from then on refuses every op that sends; reads go
+on, so a sensor part keeps its outputs live, and a poll that would send makes the node quiet with invalid outputs. The
+node reports `disarmed`; on release it starts again with `init` and a `write` of the current inputs. This is best
+effort at io priority, not the hard cut of (a): the module must obey its safe bytes, and the current limits do not see
+a module with its own supply. An actuator installs only if its test vectors, including the safe bytes, pass (§5.3).
 
 **Hardware resource ownership**: every node type declares the resources it needs; `compile` refuses a graph in which
 two nodes claim the same one (§4.5). Services additionally assert a single owner at runtime.
@@ -680,11 +692,15 @@ Invalid stays invalid through a conversion; as text it renders `--`.
 - **Stale samples** (§3.4) are invalid.
 - **Time** inside nodes comes from the tick counter (10 ms steps), not from a clock, so behaviour is deterministic and
   testable; the simulator and the tests advance virtual time.
-- **Hot swap.** A new graph is compiled next to the running one and swapped between two ticks. State is carried over
-  for every node whose id, type and type revision are unchanged (a toggle stays toggled, a counter keeps its value);
-  driver instances with unchanged driver, address and parameters are not re-initialised; the motor keeps running if the
-  same motor node still requests it. Changing a single parameter uses `graph.param` and does not recompile unless the
-  node type marks the parameter as structural (`rebuild: true`, e.g. LED count, I2C address).
+- **Hot swap.** A new graph is compiled next to the running one and swapped between two ticks. Within one
+  configuration (the same id, or the id a rename gave it) state is carried over for every node whose id, type and type
+  revision are unchanged (a toggle stays toggled, a counter keeps its value); driver instances with unchanged driver,
+  address and parameters are not re-initialised; the motor keeps running if the same motor node still requests it.
+  Another configuration, `cfg.activate` and a revert (a preview left without Apply) start every node fresh, so nothing
+  of a dropped preview or of another configuration carries over. After an Apply that lifted the preview inhibit,
+  motor and brush wait for their run request to go off once (§3.8). Changing a single parameter uses `graph.param`
+  and does not recompile unless the node type marks the parameter as structural (`rebuild: true`, e.g. LED count, I2C
+  address).
 - **Overrides** (test controls): any port can be forced to a value for a limited time. An overridden output port
   replaces the node's result; an overridden input port replaces its link. Overrides are session state, never stored.
 
@@ -722,7 +738,7 @@ generated full list.
 
 | Type · Name | Outputs | Parameters | Behaviour · Resource |
 |---|---|---|---|
-| `button` · Button | `down` bool · `pressed` pulse · `released` pulse · `click` pulse · `long` pulse | `button` trig \| plus \| minus (D trig) · `long_ms` 600 | Debounced 20 ms, OR-ed with the virtual button from the app. `click` fires on release before `long_ms`; `long` fires once when held `long_ms`. Resource `btn:<button>`. |
+| `button` · Button | `down` bool · `pressed` pulse · `released` pulse · `click` pulse · `long` pulse | `button` trig \| plus \| minus (D trig) · `long_ms` 600 | Debounced 20 ms, OR-ed with the virtual button from the app. `click` fires on release before `long_ms`; `long` fires once when held `long_ms`. While PLUS and MINUS are held for the device menu they fire no `long`, and a press the menu takes over ends without `click`, `long` or `released`. Resource `btn:<button>`. |
 | `battery` · Battery | `voltage` V · `current` A · `power` W · `percent` % · `on_battery` bool | `cells` auto \| 3…7 (D auto) · `cell_empty_v` 3.3 · `cell_full_v` 4.2 | INA237 at 20 Hz. Current is motor + brush only (hardware). `percent` is a resting-voltage estimate, low-pass 5 s, frozen while current > 2 A. `on_battery` false when voltage < 2 V (USB only); then `voltage`, `percent` invalid. Resource `battery`. |
 | `ntc` · Temperature probe | `temperature` °C | `r25_ohm` 10000 · `beta` 3950 | External NTC on J53. Invalid when open or shorted. Resource `ntc`. |
 | `chip_temp` · Board temperature | `temperature` °C | – | ESP32 internal sensor. |
@@ -740,7 +756,7 @@ The motor's tacho is an output port of the `motor` node (one physical resource, 
 |---|---|---|---|---|
 | `motor` · Motor | `speed` % (0) · `enable` bool (true) | `rpm` rpm · `running` bool · `level` % | `protocol` pwm \| servo \| xiaomi(E) · `logic_level` 3.3 V \| 5 V (D 3.3 V; must match jumper JP60) · `max_speed` % 100 **S** · `ramp_up_s` 0.5 **S** · `ramp_down_s` 0.3 · `tacho_ppr` 2 · pwm: `freq_hz` 1000, `duty_min` 0, `duty_max` 100, `invert` false · servo: `rate_hz` 50, `pulse_min_us` 1000, `pulse_max_us` 2000 · xiaomi: `eco_below` 34, `boost_above` 67 | Run request = `enable` and `speed` > 0.5 (both valid). Target = `min(speed, max_speed)`, slew-limited, mapped to the protocol range. Start, coast-down and switch-off are done by the motor service (§3.8c). `level` is the level actually output; `rpm` is invalid without a tacho signal. Resource `motor`. |
 | `brush` · Brush | `on` bool (false) | – | – | On/off only (the hardware switch is slow; PWM is not offered). Follows safety like the motor. Resource `brush`. |
-| `led_strip` · LED strip | `level` % (100) · `color` color (param) · `on` bool (true) | – | `first` 0 · `count` 10 **S** · `effect` bar \| solid \| dot (D bar) · `color` #FF5A00 · `background` #000000 · `brightness` % 30 **S** · `reverse` false | `bar`: fills `level` of the pixel range, last pixel dimmed proportionally. `solid`: all pixels, `level` scales brightness. `dot`: one pixel at `level`. Several nodes may drive one strip if their ranges do not overlap. Resource `led:<first>..<first+count-1>`. Total ≤ 256 pixels. |
+| `led_strip` · LED strip | `level` % (100) · `color` color (param) · `on` bool (true) | – | `first` 0 · `count` 10 (a hardware value of "My vacuum", §4.7.1) · `effect` bar \| solid \| dot (D bar) · `color` #FF5A00 · `background` #000000 · `brightness` % 30 **S** · `reverse` false | `bar`: fills `level` of the pixel range, last pixel dimmed proportionally. `solid`: all pixels, `level` scales brightness. `dot`: one pixel at `level`. Several nodes may drive one strip if their ranges do not overlap. Resource `led:<first>..<first+count-1>`. Total ≤ 256 pixels. |
 | `status_led` · Status LED | `on` bool (false) | – | `blink_hz` 0 | Takes the STAT LED from the system blink codes. Resource `statled`. |
 
 #### Devices (Qwiic and J40)
@@ -773,7 +789,7 @@ Resource `i2c:<mux_ch>:<addr>`.
 | `remember` · Remember | `in` num | `out` num | `start` 0 | Keeps the last valid input through power-off (§4.7.1), one tick later like Previous value, so it may close a loop without one. |
 | `hold` · Sample & hold | `in` num · `hold` bool | `out` num | – | Follows `in`; freezes while `hold` is true. |
 | `fallback` · Fallback | `in` num | `out` num · `valid` bool | `value` 0 | Outputs `in` when valid, otherwise `value`. `out` is always valid. |
-| `previous` · Previous value | `in` num | `out` num | `start` 0 | Last tick's input. Required in every feedback loop. **E** |
+| `previous` · Previous value | `in` num | `out` num | `start` 0 | Last tick's input. A feedback loop needs it or a Remember. **E** |
 
 #### Math
 
@@ -788,7 +804,7 @@ Resource `i2c:<mux_ch>:<addr>`.
 | `deadband` · Deadband | `in` num | `out` num | `width` 1 | Output changes only when the input moved more than `width` from the last output (noisy sliders). |
 | `accumulate` · Accumulate | `in` num · `reset` bool | `value` num | `gain` 1 · `min` 0 · `max` 100 · `start` 0 **S** | Adds `gain ×` each change of `in` to `value`, clamped. Turns an endless encoder position into a bounded level without a dead zone. |
 | `expression` · Expression | `a` `b` `c` `d` num | `out` num | `expr` "a" | Formula in the driver expression language (§5.5) over the inputs. **E** |
-| `pid` · PID | `setpoint` num (param) · `measured` num · `enable` bool (true) | `out` num · `error` num | `kp` 1 · `ki` 0 · `kd` 0 · `out_min` 0 · `out_max` 100 · `off_value` 0 · `reverse` false | Derivative on the measurement, anti-windup by conditional integration; off or invalid gives `off_value` and clears the integral. **E** |
+| `pid` · PID | `setpoint` num (param) · `measured` num · `enable` bool (true) | `out` num · `error` num | `kp` 1 · `ki` 0 · `kd` 0 · `out_min` 0 · `out_max` 100 · `off_value` 0 · `reverse` false | Derivative on the measurement, anti-windup that stops the integral where the output reaches a limit; off or invalid gives `off_value` and clears the integral. **E** |
 | `rate` · Rate of change | `value` num | `rate` num/s | `smooth` 0.2 s | Change per second, smoothed. **E** |
 | `peak` · Peak hold | `value` num · `reset` bool | `peak` num | `mode` max \| min | Highest (lowest) value since the last rising `reset`. **E** |
 
@@ -847,7 +863,7 @@ trip); the **device** validates everything again on `graph.load` and is authorit
 | `port` | Link endpoints exist; direction output → input |
 | `type` | Types equal or implicitly convertible (§4.1) |
 | `fan_in` | At most one link per input port |
-| `cycle` | No cycle without a `previous` node |
+| `cycle` | No cycle without a `previous` or `remember` node (a type with `breaks_loops`) |
 | `resource` | No resource claimed twice: one `motor`, one `brush`, one node per button, LED ranges disjoint, I2C `(mux_ch, addr)` unique, never `0x45` (INA237) nor the mux address |
 | `i2c_mux` | `mux_ch` set only if the configuration declares a mux (`i2c.mux`) |
 | `expr` | Expressions compile; only known identifiers |
@@ -896,11 +912,14 @@ A parameter runs with the first of these that applies (`graph/layers.c`, used by
 
 1. **A set value** (`/cfg/<id>.values.json`, keyed `"<node>.<param>"`): what a person changed while using the vacuum,
    in Settings, on the dashboard or (M18) in the device menu. Only for parameters the configuration pins in
-   `settings` and that change live: no `rebuild`, no `hardware`, no `expr`. A set value that does not fit the
-   parameter is ignored. It never changes the document (I7), takes effect at once and is stored at once. A preview runs
-   with the set values of the active configuration. Apply (`cfg.write`, `cfg.save`) keeps those that still fit,
-   removes those equal to the stored value ("Use as default") and reports the rest as `dropped`; renaming a
-   configuration takes them along, deleting it deletes them, a configuration saved as a new one starts with them.
+   `settings` and that change live: no `rebuild`, no `hardware`, no `expr`. A set value runs only where the running
+   graph pins its parameter, and one that does not fit the parameter is ignored. It never changes the document (I7)
+   and takes effect at once; the file is written about 1 s after the last change (at the latest 10 s after the first),
+   and at once before sleep, a restart, and switching, renaming or deleting the configuration. A preview runs with
+   the set values of the active configuration; a setting only the preview pins is refused until Apply. Apply
+   (`cfg.write`, `cfg.save`) keeps those that still fit, removes those equal to the stored value ("Use as default")
+   and reports the rest as `dropped`; renaming a configuration takes them along, deleting it deletes them, a
+   configuration saved as a new one starts with them.
 2. **The document's value.**
 3. **The hardware profile** (`/sys/hardware.json`, keyed `"<type>.<param>"`): facts about the vacuum for parameters
    with `"hardware": true` in the descriptor (motor signal and its timing, LED count, battery cells and cell voltages,
@@ -916,9 +935,12 @@ A differing value stays as that configuration's override (the app reports it as 
 **Kept values (M19).** *Remember* and *Timer* keep a number through power-off in `/sys/remember.json`, keyed
 `"<config>.<node>"` (at most 32, `services/remember.c`), so each configuration keeps its own. They are not parameters
 and never touch the document. The link task writes changes at most every 10 s, and at once before deep sleep and a
-restart; a power cut loses at most the last 10 s. Renaming a configuration takes its kept values along, deleting it
-deletes them. Nodes carried into another configuration by a hot swap load that configuration's value
-(`nodeNewConfig`).
+restart; a failed write is tried again 10 s later; a factory reset writes nothing back. A power cut loses at most the
+last 10 s. Renaming a configuration takes its kept values along (its nodes go on, `nodeNewConfig`), deleting it
+deletes them. Storing or activating a configuration drops the values of nodes it no longer has as Remember or Timer
+with Keep, and the values of previews that were never stored once they end. A Timer keeps its total when it stops
+running, also when its node leaves. When all places are used, a node that cannot keep its value reports the error
+`full`.
 
 ### 4.8 Default configuration (`configs/default.json`, built into the firmware)
 
@@ -966,7 +988,7 @@ A VL6180X distance sensor sets the speed: the closer the hand, the faster. TRIG 
     { "id": "idle",   "type": "fallback", "params": { "value": 0 }, "ui": { "x": 560, "y": 260 } },
     { "id": "smooth", "type": "smooth", "params": { "time_ms": 200 }, "ui": { "x": 780, "y": 260 } },
     { "id": "motor",  "type": "motor", "ui": { "x": 1020, "y": 60 } },
-    { "id": "leds",   "type": "led_strip", "params": { "count": 10 }, "ui": { "x": 1020, "y": 320 } }
+    { "id": "leds",   "type": "led_strip", "ui": { "x": 1020, "y": 320 } }
   ],
   "links": [
     ["trig.pressed", "run.trigger"], ["run.state", "motor.enable"],
@@ -998,7 +1020,7 @@ The rotary encoder sets the speed, its push button toggles start, and the motor 
     { "id": "ok",    "type": "logic", "params": { "op": "and" }, "ui": { "x": 560, "y": 240 } },
     { "id": "tint",  "type": "select_color", "params": { "a": "#FF5A00", "b": "#FF1744" }, "ui": { "x": 560, "y": 420 } },
     { "id": "motor", "type": "motor", "ui": { "x": 820, "y": 60 } },
-    { "id": "leds",  "type": "led_strip", "params": { "count": 10 }, "ui": { "x": 820, "y": 320 } }
+    { "id": "leds",  "type": "led_strip", "ui": { "x": 820, "y": 320 } }
   ],
   "links": [
     ["enc.position", "speed.in"], ["enc.button", "run.trigger"],
@@ -1486,9 +1508,11 @@ then picks it up from the device catalog with no frontend change.
   unless `force: true`.
 - **Automatic install**: when the app loads a configuration that uses `drv:x` and the device lacks it (or has an
   older version than the app bundles), the session installs it first and says so in the activity feed.
-- **Compatibility**: `driver: 1` files stay loadable forever. New ops or functions bump the minor capability number
-  reported in `hello.drv_caps`; a file can require it with `"requires": 2`. Unknown top-level keys and unknown hint
-  values are ignored.
+- **Compatibility**: `driver: 1` files stay loadable forever. `hello.drv_caps` reports the interpreter level, 2 since
+  M25: level 1 covers the ops and functions up to M21 (the J40 ones included), level 2 the `actuator` block (M22). A
+  device ignores unknown top-level keys, so a level-1 firmware would run an actuator without its hold: an actuator
+  file must say `"requires": 2`, which such a firmware refuses. A later new op or function raises the level again in
+  the same way. A device refuses an op it does not know; unknown hint values are ignored.
 - **Remove**: `drv.remove` deletes the file; refused while the running or active configuration uses it.
 
 ### 5.8 CI for drivers
@@ -1545,7 +1569,7 @@ to a WebAssembly module (proposal §1). The guide for authors, people and AI ali
   most 4 packages and 6 code blocks.
 - **Native back end**: bundled, reviewed packages (`drivers/<id>/` with `"native": true`) compile into the firmware
   from the same sources (`native_packages.cmake`) and run without the VM, with the import-time budget only and one
-  instance per package. M23 bundles none.
+  instance per package. The firmware bundles `bno085` and `icm20948_fusion` (M24).
 - **Building**: `@caznic/sdk` builds with clang and wasm-ld of LLVM 21 compiled to WebAssembly (`@yowasp/clang`), so
   Node and the desktop app (`drivers_build`) give byte-identical modules. `caznic-tool driver check|test|build`
   checks packages on the host, on either back end.
@@ -1604,10 +1628,10 @@ Up to 4 requests may be in flight per link; responses come in request order.
 (`"o": <offset into the map>`). Optional LED mirror: `{ "t": "led", "px": "<hex RRGGBB per pixel>" }`, ≤ 10 Hz, only
 when changed. Optional display mirror: `{ "t": "disp", "node": "oled", "lines": ["1840 rpm", "", "", ""], "bar": 60 }`.
 
-**Events** (`k`): `node` (state change: `ok`, `init`, `missing`, `error`, `overrun`), `safety` (fault raised/cleared,
-stop, inhibit), `motor` (state change), `button` (`{btn, down, virtual}`), `graph.changed` (`{g, by}`), `sub.map`,
-`cfg.changed` (list changed, active changed, reverted), `catalog.changed` (`{hash}`), `session` (control lost),
-`log` (`{lvl, msg}`).
+**Events** (`k`): `node` (state change: `ok`, `init`, `missing`, `error`, `overrun`, `disarmed`), `safety` (fault
+raised/cleared, stop, reset, inhibit, armed), `motor` (state change), `button` (`{btn, down, virtual}`), `graph.changed`
+(`{g, by}`), `sub.map`, `cfg.changed` (list changed, active changed, reverted, set values, hardware profile),
+`catalog.changed` (`{hash}`), `session` (control lost), `log` (`{lvl, msg}`).
 
 ### 6.3 Commands
 
@@ -1617,7 +1641,7 @@ stop, inhibit), `motor` (state change), `button` (`{btn, down, virtual}`), `grap
 
 | `cmd` | Arguments | Result `r` |
 |---|---|---|
-| `hello` | `client` ("web 1.0.0"), `control` bool | `proto` 1 · `fw` · `build` · `board` "main-pcb-v2" · `name` · `mac` · `caps` (["ble"], plus "sim" in the simulator) · `cfg_formats` [1] · `drv_caps` 1 · `catalog_hash` · `limits` {line, chunk, nodes, links, …} · `safe_mode` · `boot_note` · `control` |
+| `hello` | `client` ("web 1.0.0"), `control` bool | `proto` 1 · `fw` · `build` · `board` "main-pcb-v2" · `name` · `mac` · `caps` (["ble", "values"], "sim" after "ble" in the simulator, "code" at the end with the code-block VM) · `code?` {abi, budgets} with "code" · `cfg_formats` [1] · `drv_caps` 2 · `catalog_hash` · `limits` {line, chunk, nodes, links, …} · `safe_mode` · `boot_note` · `control` |
 | `ping` | – | `{ms}` |
 | `sys.get` | – | Settings `{name, protect:{current_a, cells, cell_min_v, ntc_max_c}, power:{sleep_after_min}, ble:{mode}}` + chip info, flash/PSRAM size, reset reason, storage usage |
 | `sys.set` C | any subset of the settings | applied + stored |
@@ -1701,7 +1725,8 @@ stop, inhibit), `motor` (state change), `button` (`{btn, down, virtual}`), `grap
 | `xfer.drop` | `x` | Frees the buffer |
 
 A consuming command (`graph.load`, `cfg.write`, `drv.install`, `drv.check`, `drv.test`) verifies size and CRC first
-and frees the buffer. At most 2 buffers exist at a time (PSRAM, ≤ 64 kB each).
+and frees the buffer. At most 2 buffers exist at a time (PSRAM): an upload of at most 196 608 bytes (a code module;
+each consuming command checks its own cap), a document the device offers of at most 262 144 bytes.
 
 **Simulator only** (`caps` contains `sim`): `sim.get`, `sim.set {battery_v, ntc_c, motor: {tacho, inertia_s},
 fault: "overcurrent" | "rail_3v3" | null}`, `sim.device.add {driver, addr, mux_ch}`, `sim.device.remove`,
@@ -1917,12 +1942,14 @@ runs in controlled mode (`nodes`, `edges` derived from the working graph by a me
   *Use* (the configuration's pinned settings with a configuration switcher), *My vacuum* (the hardware profile, by
   node type, plus the Qwiic modules found), *Safety* (protection limits; read-only in Simple, Expert asks before a
   limit protects less than the default), *Device* (name, Bluetooth in plain words, sleep, firmware, configurations,
-  log, factory reset) and *App* (mode, design, theme, follow AI, AI access on the desktop). *Use* is derived, not
-  designed per configuration: `model/settings.ts` maps the `settings` pins to fields using each parameter's
-  descriptor, grouped by node. A change there is a set value (`settings.set` → `values.set`), stored at once and never
-  in the configuration; firmware without `values` in its caps gets the older behaviour (the change edits the working
-  graph). Every row has a scope line ("For “Default”", "Every configuration") and Reset when changed. Offline the
-  device sections show the last known values, read-only. The dashboard shows the same settings as a card.
+  log, factory reset) and *App* (mode, design, theme; follow AI and AI access on the desktop, which has an AI
+  connection). *Use* is derived, not designed per configuration: `model/settings.ts` maps the `settings` pins to fields
+  using each parameter's descriptor, grouped by node. A change there is a set value (`settings.set` → `values.set`),
+  applied at once, stored a second later (§4.7.1) and never in the configuration; firmware without `values` in its caps
+  gets the older behaviour (the change edits the working graph). Every row has a scope line ("For “Default”", "Every
+  configuration") and Reset when changed; a setting pinned only in the unsaved changes reads *Apply first* instead and
+  waits for Apply. Offline the device sections show the last known values, read-only. The dashboard shows the same
+  settings as a card.
 - **The inspector** shows a pinned parameter with a set value as "Default · set in Settings: …" with *Use as default*
   (copies it into the configuration for Apply) and *Reset*. A hardware parameter edits My vacuum
   (`hardware.set`); in Expert mode *Only here* makes it an override of this configuration.
@@ -1937,14 +1964,17 @@ runs in controlled mode (`nodes`, `edges` derived from the working graph by a me
   0x0 and `<n>mb/partition-table.bin` 0x8000, shared `ota_data_initial.bin` 0xf000 and `caznicos.bin` 0x20000
   (§3.6). Flashers load and check every image of every layout before touching the chip, and refuse an image whose
   SHA-256 differs from the manifest. A manifest without layouts counts as no firmware.
-- Flow (the same component drives the native flasher on desktop): pick port → detect chip (must be ESP32-S3) and its
-  flash size (picks the layout; the progress line says "8 MB flash") → choose *Update* (keeps configurations) or
-  *Erase everything* → write with progress → reset → connect automatically.
+- Flow (the same component drives the native flasher on desktop): pick port → detect chip (must be ESP32-S3 with 8 MB
+  of octal PSRAM, §3.6, read from eFuse) and its flash size (picks the layout; the progress line says "8 MB flash") →
+  choose *Update* (keeps configurations) or *Erase everything* → write with progress → reset → connect automatically.
 - `esptool-js` works over Web Serial in Chromium browsers and has a reset strategy for USB-Serial-JTAG (verified in its
   documentation). End-to-end flashing of this board from the browser is **to verify** on hardware; the flow therefore
   always offers the manual fallback with a picture: hold BOOT, press RESET, release BOOT, pick the port again.
-- "Blank or other ESP32": only an ESP32-S3 with ≥ 4 MB flash whose size can be read is accepted; anything else gets a
-  clear refusal ("CaznicOS needs at least 4 MB of flash; this board has 2 MB.").
+- "Blank or other ESP32": only an ESP32-S3 with 8 MB of octal PSRAM and ≥ 4 MB flash whose size can be read is
+  accepted; anything else gets a clear refusal ("CaznicOS needs at least 4 MB of flash; this board has 2 MB.", "This
+  board has no 8 MB PSRAM. CaznicOS needs an ESP32-S3 module with 8 MB of octal PSRAM, such as N8R8 or N16R8."). The
+  PSRAM is the one in the chip's package as eFuse records it (`PSRAM_CAP` = 8 MB, esptool's "Embedded PSRAM 8MB"):
+  N8 (none) and R2 modules (2 MB quad) are refused, and so is PSRAM outside the package, which eFuse does not record.
 
 ### 7.9 Simulator
 
@@ -2034,20 +2064,27 @@ MCP client ──HTTP (streamable)──▶ rmcp server (127.0.0.1:47821/mcp)
   it changes, the webview sends `[{name, title, description, inputSchema, annotations}]`. (M14: works with `rmcp` 3.12.
   The list is fixed for an app version, so `tools.listChanged` is not announced; `tools/list` waits up to 5 s for a
   window that is still starting.)
-- A call waits on a oneshot channel with a timeout (30 s; 180 s for `firmware_flash`). If the webview is not ready the
-  call fails with a clear message. Results are returned as `structuredContent` plus the same JSON as text; failures
-  set `isError` and carry `{code, message, hint}`.
+- A call waits on a oneshot channel with a timeout (30 s; 180 s for `firmware_flash`, `drivers_build`, `drivers_test`
+  and `drivers_install`). If the webview is not ready the call fails with a clear message. A call that timed out is
+  cancelled by its id ("mcp:cancel"): the webview drops it if it still waits in the command queue, or withdraws the
+  question it waits on, so it never runs later. Results are returned as `structuredContent` plus the same JSON as
+  text; failures set `isError` and carry `{code, message, hint}`.
 - **Network exposure**: binds to `127.0.0.1` only; validates the `Origin` and `Host` headers (DNS-rebinding
   protection required by the MCP transport specification); default port 47821, next free port if taken, shown in the
   UI. Optional bearer token (Q7).
-- **Visibility**: every MCP call appears in the activity feed with its arguments and result; changed nodes flash
-  once; a header chip shows "AI connected" and pulses on activity; with *Follow AI* on (default), the UI switches to
-  the tab the call affects. The STOP button always wins.
+- **Visibility**: every MCP call appears in the activity feed with the command's title, a one-line summary and, if it
+  failed, the error (a no to a question shows as cancelled, not failed); changed nodes flash once; a header chip shows
+  "AI connected" and pulses on activity; with *Follow AI* on (default), the UI switches to the tab the call affects.
+  The STOP button always wins.
 - The server `instructions` tell a model how to work: read `device_status` and `graph_get` first, edit with small
   graph commands, check `problems` after each edit, read live values to verify, and ask the user before `configs_save`
   if they did not request persistence.
 - `mcp-stdio` sub-command of the app binary: a stdio ↔ HTTP proxy for clients that can only launch local commands
-  (Claude Desktop). It starts the app if it is not running.
+  (Claude Desktop). It starts the app if it is not running. When the app quits or restarts while the client stays
+  connected, a request that found nobody at the address or a server that does not know the session (404) has not run:
+  the proxy reads the address again (starting the app when it is closed), replays the client's `initialize` and
+  `notifications/initialized` for a new session and sends the request once more. A request whose connection broke
+  while it ran is not repeated.
 
 ### 8.4 MCP tool list
 
@@ -2063,14 +2100,15 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `connection_disconnect` | Disconnect | – |
 | `connection_take_control` | Take control back after another app took it (the app is view-only meanwhile) | – |
 | `device_status` | Name, firmware, safety state, motor state, rails, battery, temperatures, active configuration, preview flag | – |
-| `device_get_settings` · `device_set_settings` | Device settings: name, protection limits, sleep, Bluetooth mode. Turning Bluetooth off over a Bluetooth link asks the user | subset of settings |
+| `device_get_settings` · `device_set_settings` | Device settings: name, protection limits, sleep, Bluetooth mode. Turning Bluetooth off over a Bluetooth link asks the user, so does a limit past its default; limits change only in Expert mode | subset of settings |
 | `device_stop` · `device_reset_stop` | Stop latch | – |
-| `device_arm_outputs` | Allow motor and brush during preview | `armed` |
+| `device_arm_outputs` | Allow motor, brush and actuator modules (relays, servos) during a preview. Asks the user first, every time, when actuators or modules that send commands are in the running graph; a preview that adds one drops the arm | `armed` |
 | `device_reboot` | Reboot | `mode`: normal \| safe |
 | `device_log` | Recent device log and events | `n`, `since`? |
 | `catalog_list` | Node types: type, name, category, summary | `category`?, `query`? |
 | `catalog_get` | Full descriptor(s): ports, parameters with ranges and info | `types` |
 | `configs_list` | Stored configurations and the active one | – |
+| `configs_new` | Start a new working configuration under a new id, empty or a copy of the current one; Apply stores it | `name`, `copy`? |
 | `configs_get` | A stored configuration as JSON | `id` |
 | `configs_activate` | Switch the device to a stored configuration; asks the user first when unsaved edits would be lost | `id` |
 | `configs_save` | Apply: store the working graph. Replacing another stored configuration asks the user | `id`?, `name`? (new id = save as) |
@@ -2080,12 +2118,17 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `graph_get` | Working graph, problems, node states | `include_ui`? |
 | `graph_set` | Replace the whole working graph | `json` |
 | `graph_add_node` | Add a node | `type`, `id`?, `params`?, `label`?, `near`? |
+| `graph_insert_between` | Put a new node into an existing link (from → node → to), using its first fitting input and output | `type`, `from`, `to`, `params`? |
+| `graph_insert_node` | Put an existing node into a link (a node dropped onto a wire); optionally move it | `node`, `from`, `to`, `x`?, `y`? |
 | `graph_remove_nodes` | Remove nodes and their links | `nodes` |
+| `graph_duplicate_nodes` | Copy nodes with their parameters and the links between them; the copies get new ids and are selected | `nodes` |
 | `graph_set_params` | Set parameters of a node | `node`, `params` |
 | `graph_connect` · `graph_disconnect` | Link / unlink two ports | `from`, `to` |
 | `graph_rename_node` | Change id and/or label | `node`, `id`?, `label`? |
+| `graph_rename_config` | Name (and optionally id and note) of the working configuration; stored with `configs_save` | `name`, `id`?, `note`? |
 | `graph_layout` | Tidy the canvas automatically | `nodes`? |
 | `graph_pin_settings` | Choose which parameters appear in the Settings tab | `settings` list |
+| `graph_set_menu` | Turn the device menu (PLUS + MINUS held 2 s) on or off and choose the display it opens on | `on`, `display`? (default: the first display) |
 | `graph_validate` | Validate the working graph (local + device); `device_behind` says the device runs an older graph | – |
 | `graph_send` | Send the whole working graph to the device (after a reconnect, or when `device_behind`) | – |
 | `graph_undo` · `graph_redo` | History | – |
@@ -2098,6 +2141,7 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `live_override` · `live_clear_overrides` | Force a port value for a limited time | `port`, `value`, `duration_ms` |
 | `i2c_scan` | Addresses on the bus and matching drivers | `detect`? |
 | `i2c_transfer` | Raw write / read to a free address | `addr`, `write`? hex, `read`? n, `mux_ch`? |
+| `i2c_recover` | Clock a stuck bus free; reports whether SDA and SCL are high again | – |
 | `spi_transfer` | Raw SPI transaction on J40 to a free chip select | `cs`?, `write`? hex, `read`? n, `duplex`?, `hz`?, `mode`?, `dc`? |
 | `uart_transfer` | Raw send / receive on the J40 UART when no module holds it | `baud`, `format`?, `rs485`?, `send`? hex, `receive`? n, `until`?, `timeout_ms`?, `flush`? |
 | `drivers_guide` | Driver format reference, examples, JSON Schema; section `code`: custom blocks in C (M23) | `section`? |
@@ -2108,6 +2152,7 @@ All tools are App API commands (dots become underscores). "Device" = needs a con
 | `drivers_install` · `drivers_remove` | Install on the device and in the local library; remove. Installing a code package, or a driver that moves or commands something, asks the user | `json`, `bundle` or `id` / `id` |
 | `firmware_info` | Firmware bundled with the app vs. on the device | – |
 | `firmware_flash` | Flash the bundled firmware. Asks the user to confirm in the app | `port`, `erase`? |
+| `simulator_get` | Simulator only: battery, temperature, motor model, fault and the attached fake modules (Qwiic, J40 SPI and UART) | – |
 | `simulator_set` | Simulator only: plant values, fake devices, injected values, faults | see `sim.*` |
 
 No MCP resources: everything an AI needs is a tool (`drivers_guide` with section "schema", `catalog_get`, `graph_get`),
@@ -2429,7 +2474,7 @@ Blender is the reference; deviations favour discoverability.
 | Copy / paste, duplicate | `Ctrl/Cmd+C/V/D`; pasted nodes get fresh ids; resource conflicts are flagged, not prevented |
 | Undo / redo | `Ctrl/Cmd+Z`, `Shift+Ctrl/Cmd+Z`; unlimited within the session; covers LLM edits |
 | Preview and Apply | Every valid edit runs on the device within about 200 ms; the header shows `PREVIEW`. Apply stores it. With errors the device keeps the last valid graph and the problems bar says exactly what blocks the preview |
-| Output safety | During preview, motor and brush nodes carry a `DISARMED` tag and show the level they would output; the `OUTPUTS ARMED` switch (header-level, also on the Dashboard bar) enables them after one confirmation per session |
+| Output safety | During preview, motor and brush nodes carry a `DISARMED` tag and show the level they would output; the `Outputs armed` switch on the Dashboard bar enables them. With only motor and brush it arms at once; with actuators or modules that send commands it asks first every time and names them, and a preview that adds one drops the arm |
 
 Node anatomy: title bar (category glyph, label, state stripe), inputs left / outputs right aligned in rows, inline
 fields below, fixed width 208 px (wide variant 272 px for displays). Category is shown by the glyph and a thin
@@ -2588,8 +2633,17 @@ Emscripten), WAMR 2.4.6 with metering, the `drvvm` task and the iosched hand-off
 native back end, `caznic-tool driver`, and from M24's list already `drivers_build` and the guide's code section
 (§5.10, DRIVERS.md "Code"). Verified without hardware by `test_vm` (module rules, budgets, traps), `test_code_*`
 (loader, nodes, vectors, back-end parity, end to end), `test_kvstore` and `test_proto_code`, SDK reproducibility
-(`caznic-driver build --check`) and the app's Vitest cases; on hardware by HARDWARE-SMOKE-TEST.md §17. Next: M24
-(code examples `icm20948_fusion`, `bno085`, `pid`) and M25 (review pass).
+(`caznic-driver build --check`) and the app's Vitest cases; on hardware by HARDWARE-SMOKE-TEST.md §17. **M24, custom
+blocks: AI and examples, is done**: `pid` as the SDK example of a logic block, and `bno085` (SH-2 over SHTP) and
+`icm20948_fusion` (Madgwick) as bundled native drivers, each with test vectors that both back ends pass; the catalog
+lists bundled code packages. On hardware by HARDWARE-SMOKE-TEST.md §18. **M25, the review pass, is done**: as M16, in
+both designs, in Simple and Expert. Eight reviews (firmware core, set values and swaps, J40 and actuators, drivers,
+the app's logic, the editor, dashboard and settings, docs and the desktop shell) found about 100 defects; the fixes
+each come with a regression test (`test_swap_values`, `test_actuator_hold`, `test_menu_chord`, `test_drivers_review`,
+the app's `review-fixes` tests and the e2e specs `review` and `editor-review`). Among them: a swap that adds a module
+that moves drops the arm, as do STOP and a latched fault, and an app that is gone; STOP holds an actuator in the
+middle of its sequence; releasing SPI leaves an RS-485 DE line alone; the device menu opens only on a display that
+works; dialogs no longer block STOP. The driver interpreter level is 2, and an actuator file requires it (§5.7).
 
 ---
 

@@ -48,6 +48,8 @@ export interface ActivityEntry {
   /** The same in plain words (Simple mode); empty when the title says it all. */
   plain: string;
   ok: boolean;
+  /** Not ok, but not failed either: the person said no to the command's question (error code `cancelled`). */
+  cancelled?: boolean;
   error?: ErrorInfo;
 }
 

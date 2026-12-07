@@ -49,7 +49,7 @@
   animation: fadeIn var(--t-fast);
 }
 
-/* Dialog */
+/* Dialog. Its scrim covers everything but STOP (z-index 45, shell.module.css), menus, tooltips and toasts. */
 
 .scrim {
   position: fixed;
@@ -65,7 +65,8 @@
   top: 50%;
   left: 50%;
   width: min(440px, calc(100vw - 32px));
-  max-height: calc(100vh - 64px);
+  /* clear of the header, so STOP never sits on the dialog */
+  max-height: calc(100dvh - 2 * var(--header-h) - 16px);
   overflow: auto;
   transform: translate(-50%, -50%);
   background: var(--surface);
@@ -102,11 +103,11 @@
   align-self: flex-start;
 }
 
-/* Drawer: slides from the right edge, below the header. */
+/* Drawer: slides from the right edge, below the header, under a dialog's scrim. */
 
 .drawer {
   position: fixed;
-  z-index: 41;
+  z-index: 30;
   top: var(--header-h);
   right: 0;
   bottom: 0;
@@ -119,11 +120,9 @@
   animation: slideIn var(--t-fast);
 }
 
-.drawerScrim {
-  position: fixed;
-  inset: var(--header-h) 0 0 0;
-  z-index: 40;
-  background: transparent;
+/* only scopes the panel's own header (see Drawer.tsx); the layout is the drawer's */
+.drawerContent {
+  display: contents;
 }
 
 /* Toasts */
@@ -192,6 +191,22 @@
   from {
     transform: translateX(24px);
     opacity: 0;
+  }
+}
+
+/*
+ * Reduced motion: no animation rather than one of 0 ms. Radix keeps a closing layer mounted until its animation ends,
+ * and a 0 ms one whose start it never heard never ends: a closed tooltip stayed in the page and took every Escape (the
+ * Device panel would not close).
+ */
+@media (prefers-reduced-motion: reduce) {
+  .tooltip,
+  .popover,
+  .scrim,
+  .dialog,
+  .drawer,
+  .toast {
+    animation: none;
   }
 }
 

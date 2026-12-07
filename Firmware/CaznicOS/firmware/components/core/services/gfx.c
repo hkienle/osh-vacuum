@@ -88,8 +88,73 @@ int gfxTextWidth( const char * t_text, uint8_t t_scale ) {
   return n ? (int)n * kGfxCharW * scale - scale : 0;
 }
 
+enum { CLIP_LEFT = 1, CLIP_RIGHT = 2, CLIP_TOP = 4, CLIP_BOTTOM = 8 };
+
+static int outcode( const gfx_fb_t * t_fb, int64_t t_x, int64_t t_y ) {
+
+  return ( t_x < 0 ? CLIP_LEFT : t_x >= t_fb->width ? CLIP_RIGHT : 0 ) |
+         ( t_y < 0 ? CLIP_TOP : t_y >= t_fb->height ? CLIP_BOTTOM : 0 );
+}
+
+// Cohen–Sutherland: moves the ends of a segment onto the framebuffer, so drawing it takes at most width + height steps
+// whatever the coordinates; false when no part of it is on the framebuffer. A segment inside is left as it is.
+static bool clipLine( const gfx_fb_t * t_fb, int * t_x0, int * t_y0, int * t_x1, int * t_y1 ) {
+
+  int64_t x0 = *t_x0, y0 = *t_y0, x1 = *t_x1, y1 = *t_y1;
+  int64_t xMax = t_fb->width - 1, yMax = t_fb->height - 1;
+  for ( int round = 0; round < 8; ++round ) {  // each round puts one end on an edge; rounding may need a second
+
+    int c0 = outcode( t_fb, x0, y0 ), c1 = outcode( t_fb, x1, y1 );
+    if ( !( c0 | c1 ) ) {
+
+      *t_x0 = (int)x0;
+      *t_y0 = (int)y0;
+      *t_x1 = (int)x1;
+      *t_y1 = (int)y1;
+      return true;
+    }
+    if ( c0 & c1 ) {
+
+      return false;
+    }
+    int     c = c0 ? c0 : c1;
+    int64_t x, y;  // the products stay below 2^63: a difference is below 2^32, a distance to an edge below 2^31
+    if ( c & CLIP_TOP ) {
+
+      x = x0 + ( x1 - x0 ) * ( 0 - y0 ) / ( y1 - y0 );
+      y = 0;
+    } else if ( c & CLIP_BOTTOM ) {
+
+      x = x0 + ( x1 - x0 ) * ( yMax - y0 ) / ( y1 - y0 );
+      y = yMax;
+    } else if ( c & CLIP_LEFT ) {
+
+      y = y0 + ( y1 - y0 ) * ( 0 - x0 ) / ( x1 - x0 );
+      x = 0;
+    } else {
+
+      y = y0 + ( y1 - y0 ) * ( xMax - x0 ) / ( x1 - x0 );
+      x = xMax;
+    }
+    if ( c == c0 ) {
+
+      x0 = x;
+      y0 = y;
+    } else {
+
+      x1 = x;
+      y1 = y;
+    }
+  }
+  return false;  // only grazes a corner
+}
+
 void gfxLine( const gfx_fb_t * t_fb, int t_x0, int t_y0, int t_x1, int t_y1, bool t_on ) {
 
+  if ( !clipLine( t_fb, &t_x0, &t_y0, &t_x1, &t_y1 ) ) {
+
+    return;
+  }
   int dx = abs( t_x1 - t_x0 ), sx = t_x0 < t_x1 ? 1 : -1;
   int dy = -abs( t_y1 - t_y0 ), sy = t_y0 < t_y1 ? 1 : -1;
   int err = dx + dy;

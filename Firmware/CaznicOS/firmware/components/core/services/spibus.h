@@ -46,7 +46,8 @@ void spibusEndKeep( void );
 void spibusLock( void );
 void spibusUnlock( void );
 
-// Frees the bus when it was used: its pins and IO2 float again (a configuration without SPI modules is running).
+// Frees the bus when it was used (a configuration without SPI modules is running): its pins float again, and IO2 if
+// SPI drove it; an RS-485 J40 UART keeps its direction line (halSpiRelease).
 void spibusRelease( void );
 
 // Failed transactions since boot.

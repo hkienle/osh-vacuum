@@ -13,6 +13,7 @@ import { Button, EmptyState, Select } from '../components';
 import { useHasControl, useOnline, useUnsaved } from '../hooks';
 import { switchConfiguration } from '../config-actions';
 import { PinListDialog } from './PinListDialog';
+import { APPLY_FIRST, useApplyFirst } from './apply-first';
 import type { SectionView } from './types';
 
 /** How the Use section stores a change: as a set value, in the working graph (older firmware), or not at all. */
@@ -24,15 +25,18 @@ export function useUseSection(): SectionView {
   const values = useStore((st) => st.device.values);
   const hasValues = useStore((st) => Boolean(st.device.hello?.caps.includes('values')));
   const configs = useStore((st) => st.configs);
+  const preview = useStore((st) => st.graph.preview);
   const online = useOnline();
   const control = useHasControl();
   const unsaved = useUnsaved();
   const [editingPins, setEditingPins] = useState(false);
   const groups = useMemo(() => deriveSettings(doc, catalog, values?.values), [doc, catalog, values]);
+  const applyFirst = useApplyFirst();
 
   const storage: Storage = online && hasValues ? 'values' : values ? 'offline' : 'graph';
   const readOnly = storage === 'offline' || (online && !control);
-  const name = configs.items.find((c) => c.id === configs.active)?.name ?? doc.name;
+  // The device keeps set values for its stored active configuration, also while it previews another one.
+  const stored = configs.items.find((c) => c.id === configs.active)?.name ?? configs.stored?.name ?? doc.name;
   const anySet = groups.some((g) => g.fields.some((f) => f.set));
 
   const status =
@@ -41,22 +45,28 @@ export function useUseSection(): SectionView {
       : online && !control
         ? 'Another app controls the device'
         : storage === 'values'
-          ? 'Stored on the device at once'
+          ? preview
+            ? `Preview · changes are stored for “${stored}”`
+            : 'Stored on the device at once'
           : unsaved
             ? 'Not stored · Apply to keep'
             : 'Everything stored';
 
+  /** Pinned only in the unsaved changes: the device takes a set value for it after Apply. */
+  const waits = (field: SettingField) => storage === 'values' && applyFirst.has(field.key);
+
   const note = (field: SettingField) => {
-    if (storage === 'graph') return `For “${name}” · stored with Apply`;
+    if (storage === 'graph') return `For “${doc.name}” · stored with Apply`;
     if (!field.settable) {
       return field.param.hardware ? 'A fact of the vacuum: change it in My vacuum' : 'Changes the configuration: edit it in Configuration';
     }
-    return field.set ? `Changed for “${name}” · its default is ${formatValue(field.configured, field.param)}` : `For “${name}”`;
+    if (waits(field)) return <span className={s.applyFirst}>{APPLY_FIRST}</span>;
+    return field.set ? `Changed for “${stored}” · its default is ${formatValue(field.configured, field.param)}` : `For “${stored}”`;
   };
 
   return {
     id: 'use',
-    title: `Settings of ${name}`,
+    title: preview ? `Settings of ${doc.name} · preview` : `Settings of ${stored}`,
     status,
     lead: (
       <>
@@ -91,7 +101,7 @@ export function useUseSection(): SectionView {
             label={field.label}
             value={field.value}
             slider
-            disabled={readOnly || (storage === 'values' && !field.settable)}
+            disabled={readOnly || (storage === 'values' && !field.settable) || waits(field)}
             onChange={(value) => void act('settings.set', { values: { [field.key]: value } })}
             note={note(field)}
             actions={

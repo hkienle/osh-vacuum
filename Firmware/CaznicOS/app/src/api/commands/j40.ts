@@ -27,10 +27,12 @@ export async function confirmJ40Uart(ctx: CommandContext, nodes: readonly Config
   const askActuator = Boolean(actuator) && !(await ctx.platform.prefs.get<boolean>(J40_UART_ACTUATOR_ACK_KEY));
   if (!user || (!askBasic && !askActuator)) return;
   const moves = actuator ? catalog.get(actuator.type)?.driver?.actuator?.moves : undefined;
+  // Simple mode has no Device → Log to point to.
+  const expert = getState().ui.mode === 'expert';
   const ok = await askUser({
     title: 'Use the J40 UART?',
     body: [
-      `The J40 UART is used by this module (${catalog.title(user)}). The debug log moves to the app (Device → Log).`,
+      `The J40 UART is used by this module (${catalog.title(user)}).${expert ? ' The debug log moves to the app (Device → Log).' : ''}`,
       moves
         ? `The chip prints a short boot text on these pins at every reset and wake-up, before CaznicOS takes them. A module with its own supply sees it: make sure the module that moves ${moves} ignores stray bytes.`
         : '',

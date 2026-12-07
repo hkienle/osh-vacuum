@@ -2,7 +2,7 @@
  * One parameter as a Field with the right control for its type (PLAN §9.4). Used by the editor's inspector, inline
  * on nodes, and by the Settings tab, so a parameter looks and behaves the same everywhere.
  */
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ParamDesc, ParamValue } from '../../protocol/messages';
 import { ColorField, Field, ListField, NumberField, Segmented, Select, Slider, TextField, Toggle } from '../components';
 import { paramIssue } from '../../model/validate';
@@ -31,9 +31,10 @@ export interface ParamFieldProps {
 
 export function ParamField({ param, value, onChange, label, stacked, slider, pin, disabled, addresses, note, actions }: ParamFieldProps) {
   const issue = value === undefined ? null : paramIssue(param, value);
+  const shown = label ?? param.name;
   return (
-    <Field label={label ?? param.name} info={param.info} error={issue} stacked={stacked} pin={pin} note={note}>
-      <ParamControl param={param} value={value} onChange={onChange} slider={slider} disabled={disabled} addresses={addresses} invalid={Boolean(issue)} />
+    <Field label={shown} info={param.info} error={issue} stacked={stacked} pin={pin} note={note}>
+      <ParamControl param={param} label={shown} value={value} onChange={onChange} slider={slider} disabled={disabled} addresses={addresses} invalid={Boolean(issue)} />
       {actions}
     </Field>
   );
@@ -43,6 +44,8 @@ interface ControlProps {
   param: ParamDesc;
   value: ParamValue | undefined;
   onChange(value: ParamValue): void;
+  /** The accessible name: the label shown next to the control (default: the parameter's name). */
+  label?: string | undefined;
   slider?: boolean | undefined;
   disabled?: boolean | undefined;
   invalid?: boolean;
@@ -51,33 +54,27 @@ interface ControlProps {
 }
 
 /** The bare control for a parameter type, without label (also used inline on nodes). */
-export function ParamControl({ param, value, onChange, slider, disabled, invalid, addresses, size = 'm' }: ControlProps) {
-  const label = param.name;
+export function ParamControl({ param, value, onChange, label: shown, slider, disabled, invalid, addresses, size = 'm' }: ControlProps) {
+  const label = shown ?? param.name;
   switch (param.type) {
-    case 'num': {
-      const number = typeof value === 'number' ? value : undefined;
-      const field = (
-        <NumberField value={number} onChange={onChange} min={param.min} max={param.max} step={param.step} unit={param.unit} disabled={disabled} invalid={invalid} size={size} aria-label={label} />
-      );
-      if (!slider || param.min === undefined || param.max === undefined) return field;
-      return (
-        <span className={s.sliderRow}>
-          <Slider value={number} onChange={onChange} min={param.min} max={param.max} step={param.step} disabled={disabled} aria-label={label} />
-          {field}
-        </span>
-      );
-    }
+    case 'num':
+      return <NumberControl param={param} value={typeof value === 'number' ? value : undefined} onChange={onChange} label={label} slider={slider} disabled={disabled} invalid={invalid} size={size} />;
     case 'bool':
       return <Toggle on={value === true} onChange={onChange} disabled={disabled} aria-label={label} />;
     case 'enum': {
       const options = (param.options ?? []).map((o) => ({ value: String(o.v), label: o.label }));
-      const current = value === undefined ? undefined : String(value);
       // Option values may be numbers on the wire; give back the original type.
       const pick = (v: string) => onChange(param.options?.find((o) => String(o.v) === v)?.v ?? v);
-      return options.length <= 4 && options.every((o) => o.label.length <= 10) ? (
-        <Segmented value={current} options={options} onChange={pick} disabled={disabled} size={size} aria-label={label} />
-      ) : (
-        <Select value={current} options={options} onChange={pick} disabled={disabled} size={size} aria-label={label} />
+      return (
+        <EnumControl
+          key={options.map((o) => o.label).join('\n')}
+          options={options}
+          value={value === undefined ? undefined : String(value)}
+          onChange={pick}
+          disabled={disabled}
+          size={size}
+          label={label}
+        />
       );
     }
     case 'color':
@@ -101,6 +98,77 @@ export function ParamControl({ param, value, onChange, slider, disabled, invalid
         />
       );
   }
+}
+
+interface NumberControlProps {
+  param: ParamDesc;
+  value: number | undefined;
+  onChange(value: number): void;
+  label: string;
+  slider?: boolean | undefined;
+  disabled?: boolean | undefined;
+  invalid?: boolean | undefined;
+  size: 'm' | 's';
+}
+
+/** A number, with a slider beside it when asked and the range is known; the number follows a slider drag. */
+function NumberControl({ param, value, onChange, label, slider, disabled, invalid, size }: NumberControlProps) {
+  const [dragged, setDragged] = useState<number | null>(null);
+  const field = (
+    <NumberField value={dragged ?? value} onChange={onChange} min={param.min} max={param.max} step={param.step} unit={param.unit} disabled={disabled} invalid={invalid} size={size} aria-label={label} />
+  );
+  if (!slider || param.min === undefined || param.max === undefined) return field;
+  return (
+    <span className={s.sliderRow}>
+      <Slider value={value} onChange={onChange} onDrag={setDragged} min={param.min} max={param.max} step={param.step} disabled={disabled} aria-label={label} />
+      {field}
+    </span>
+  );
+}
+
+interface EnumControlProps {
+  options: { value: string; label: string }[];
+  value: string | undefined;
+  onChange(value: string): void;
+  disabled?: boolean | undefined;
+  size: 'm' | 's';
+  label: string;
+}
+
+/**
+ * A short choice as a segmented control while its options fit on one line in the room there is, otherwise (or with
+ * many or long options) a dropdown. Option texts keep their case: they are values, often with units ("±1000 °/s").
+ */
+function EnumControl({ options, value, onChange, disabled, size, label }: EnumControlProps) {
+  const short = options.length <= 4 && options.every((o) => o.label.length <= 10);
+  const box = useRef<HTMLSpanElement>(null);
+  /** The segmented control's own width, measured while it was shown. */
+  const natural = useRef<number | null>(null);
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!short || !el) return;
+    const measure = () => {
+      const group = el.querySelector<HTMLElement>('[role="radiogroup"]');
+      if (group) natural.current = group.scrollWidth;
+      if (natural.current !== null) setFits(natural.current <= el.clientWidth + 0.5);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    const group = el.querySelector('[role="radiogroup"]');
+    if (group) observer.observe(group); // its width changes once the web fonts are in
+    return () => observer.disconnect();
+  }, [short]);
+  return (
+    <span ref={box} className={s.enum} data-enum>
+      {short && fits ? (
+        <Segmented value={value} options={options} onChange={onChange} disabled={disabled} size={size} keepCase aria-label={label} />
+      ) : (
+        <Select value={value} options={options} onChange={onChange} disabled={disabled} size={size} keepCase aria-label={label} />
+      )}
+    </span>
+  );
 }
 
 /** I2C address: a choice when the driver lists its addresses, otherwise hex text. */

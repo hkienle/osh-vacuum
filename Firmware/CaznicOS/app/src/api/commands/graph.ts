@@ -1,7 +1,7 @@
 /** Graph commands: everything that edits the working graph (PLAN §8.4 "graph_*"). */
 import { z } from 'zod';
 import { defineCommand } from '../registry';
-import { applyDoc, commitEdit, history } from '../edit';
+import { applyDoc, commitEdit, endEditMerge, history } from '../edit';
 import { ConfigIdText, Empty, NodeIdText, ParamValueInput, PortRefText, follow, ref } from './common';
 import { getState, patch } from '../../state/store';
 import { AppError } from '../../protocol/errors';
@@ -9,7 +9,7 @@ import { ConfigDoc, ConfigLink, ConfigNode, GraphLoadResult } from '../../protoc
 import * as graph from '../../model/graph';
 import { tidyLayout } from '../../model/layout';
 import { migrateConfig } from '../../model/migrate';
-import { hasErrors, validateConfig } from '../../model/validate';
+import { hasErrors, mergeProblems, validateConfig } from '../../model/validate';
 import { typesCompatible } from '../../model/ports';
 import { linksHiddenBy } from '../../model/wiring';
 import { getSession } from '../../device/session';
@@ -53,7 +53,7 @@ export const graphCommands = {
       const document = input.include_ui ? state.graph.doc : stripUi(state.graph.doc);
       return {
         config: document,
-        problems: [...state.graph.problems, ...state.graph.deviceProblems],
+        problems: mergeProblems(state.graph.problems, state.graph.deviceProblems),
         preview: state.graph.preview,
         unsaved: isUnsaved(),
         nodes: state.device.nodeStatus,
@@ -417,7 +417,7 @@ export const graphCommands = {
     needs: 'none',
     readOnly: true,
     run: async () => {
-      const local = validateConfig(doc(), catalog());
+      const local = validateConfig(doc(), catalog(), getState().device.hello?.limits);
       const session = getSession();
       const device_behind = Boolean(session) && getState().graph.behind;
       if (!session || hasErrors(local)) return { ok: !hasErrors(local), problems: local, device_behind };
@@ -450,6 +450,7 @@ export const graphCommands = {
     run: async () => {
       const previous = history.undo(doc());
       if (!previous) throw new AppError('not_found', 'Nothing to undo');
+      endEditMerge();
       return EditResult(applyDoc(previous, { kind: 'structure' }));
     },
   }),
@@ -463,6 +464,7 @@ export const graphCommands = {
     run: async () => {
       const next = history.redo(doc());
       if (!next) throw new AppError('not_found', 'Nothing to redo');
+      endEditMerge();
       return EditResult(applyDoc(next, { kind: 'structure' }));
     },
   }),

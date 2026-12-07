@@ -11,8 +11,11 @@
 #include "base/hexbytes.h"
 #include "driver/drv_load.h"
 #include "services/i2cbus.h"
+#include "services/safety.h"
 #include "services/spibus.h"
 #include "services/uartport.h"
+
+enum { kWaitSliceUs = 1000 };  // an actuator's wait looks at the hold this often
 
 typedef struct {
   drv_block_t blk;
@@ -72,16 +75,49 @@ static err_t fail( run_t * t_r, const drv_op_t * t_op, err_t t_code, const char 
 
 static uint64_t now( const run_t * t_r ) { return t_r->bus->virtualTime ? t_r->bus->nowUs : i2cbusNowUs(); }
 
-static void wait( run_t * t_r, uint32_t t_us ) {
+static err_t held( run_t * t_r, const drv_op_t * t_op ) {
 
-  if ( t_r->bus->virtualTime ) {
+  return fail( t_r, t_op, ERR_REFUSED, "held by safety: an actuator only reads until it may move again" );
+}
 
-    t_r->bus->nowUs += t_us;
+// The hold (proposal §2.5) before a transaction or wait that t_sends or not. A run that starts held (bus.held) only
+// reads. A hold that begins while an actuator's run is under way (STOP in the middle of a 2 s init) ends the run at
+// once, reads included, so no further byte leaves and the safe bytes need not wait for the rest of the sequence.
+// The safe bytes themselves are never held.
+static bool refused( const run_t * t_r, bool t_sends ) {
+
+  const drv_bus_t * b = t_r->bus;
+  if ( kDrvNone == t_r->seq ) {
+
+    return false;
   }
-  else {
+  return b->held ? t_sends : b->actuator && !b->virtualTime && safetyActuatorsHeld();
+}
+
+// On the device an actuator's wait ends early when a hold begins, failing the run as held.
+static err_t wait( run_t * t_r, const drv_op_t * t_op, uint32_t t_us ) {
+
+  drv_bus_t * b = t_r->bus;
+  if ( b->virtualTime ) {
+
+    b->nowUs += t_us;
+    return ERR_OK;
+  }
+  if ( !b->actuator || b->held ) {
 
     i2cbusWaitUs( t_us );
+    return ERR_OK;
   }
+  uint64_t end = i2cbusNowUs() + t_us;
+  for ( uint64_t at = i2cbusNowUs(); at < end; at = i2cbusNowUs() ) {
+
+    if ( refused( t_r, false ) ) {
+
+      return held( t_r, t_op );
+    }
+    i2cbusWaitUs( end - at < kWaitSliceUs ? (uint32_t)( end - at ) : kWaitSliceUs );
+  }
+  return ERR_OK;
 }
 
 static err_t eval( run_t * t_r, const drv_op_t * t_op, uint16_t t_expr, double * t_out ) {
@@ -146,16 +182,12 @@ static size_t build( run_t * t_r, const drv_op_t * t_op, uint16_t t_tpl, uint8_t
   return n;
 }
 
-static err_t held( run_t * t_r, const drv_op_t * t_op ) {
-
-  return fail( t_r, t_op, ERR_REFUSED, "held by safety: an actuator only reads until it may move again" );
-}
-
+// While held an I2C write-read may write one byte at most (a register pointer), as code may (cz_i2c_write_read).
 static err_t xfer( run_t * t_r, const drv_op_t * t_op, const uint8_t * t_w, size_t t_wn, uint8_t * t_rd, size_t t_rn ) {
 
   bool     aux  = t_op->at > 0;
   uint8_t  addr = aux ? t_r->m->aux[t_op->at - 1] : t_r->inst->addr;
-  if ( t_r->bus->held && t_wn && !t_rn ) {
+  if ( refused( t_r, t_wn > ( t_rn ? 1u : 0u ) ) ) {
 
     return held( t_r, t_op );
   }
@@ -173,11 +205,12 @@ static err_t xfer( run_t * t_r, const drv_op_t * t_op, const uint8_t * t_w, size
   return fail( t_r, t_op, err, "%s 0x%02X", what, addr );
 }
 
-// One SPI transaction or UART operation, traced and reported like xfer.
+// One SPI transaction or UART operation, traced and reported like xfer. While held SPI sends no byte of its own: a
+// read clocks out zeros only.
 static err_t busIo( run_t * t_r, const drv_op_t * t_op, drv_io_t * t_io ) {
 
-  bool sends = DRV_IO_TX == t_io->kind || ( DRV_IO_SPI == t_io->kind && t_io->wn && ( t_io->duplex || !t_io->rn ) );
-  if ( t_r->bus->held && sends ) {
+  bool sends = DRV_IO_TX == t_io->kind || ( DRV_IO_SPI == t_io->kind && t_io->wn );
+  if ( refused( t_r, sends ) ) {
 
     return held( t_r, t_op );
   }
@@ -439,7 +472,7 @@ static err_t step( run_t * t_r, const drv_op_t * t_o ) {
 
     case DRV_OP_XFER: return opXfer( t_r, t_o );
     case DRV_OP_WRITES: return opWrites( t_r, t_o );
-    case DRV_OP_WAIT: wait( t_r, t_o->us ); return ERR_OK;
+    case DRV_OP_WAIT: return wait( t_r, t_o, t_o->us );
     case DRV_OP_SET: return opSet( t_r, t_o );
     case DRV_OP_FB:
     case DRV_OP_FB_PAGES: return opFb( t_r, t_o );
@@ -474,9 +507,8 @@ static err_t endFrame( run_t * t_r, frame_t * t_f ) {
 
       return fail( t_r, o, ERR_TIMEOUT, "condition not met within %u ms", (unsigned)( o->us / 1000 ) );
     }
-    wait( t_r, o->everyUs );
     t_f->pc = 0;
-    return ERR_OK;
+    return wait( t_r, o, o->everyUs );
   }
   t_r->sp--;
   return ERR_OK;
@@ -509,11 +541,12 @@ err_t drvExecSafe( const drv_inst_t * t_inst, drv_bus_t * t_bus, node_err_t * t_
   run_t               r = { .inst = t_inst, .m = m, .bus = t_bus, .err = t_err, .seq = kDrvNone };
   r.env                 = ( expr_env_t ){ .nums = t_inst->nums, .bufs = r.bufPtrs, .bufLens = t_inst->bufLens };
   err_t first           = ERR_OK;
+  int8_t dc             = DRV_BUS_SPI == m->bus && m->spi.dc ? 0 : -1;  // commands, as the compiler describes them
   for ( uint8_t k = 0; k < m->safeCount; ++k ) {
 
     _Static_assert( (int)kUartRxMax >= (int)kI2cXferMax, "a send is built from an I2C-sized template" );
     uint8_t  w[kI2cXferMax];
-    drv_op_t op  = { .kind = DRV_OP_TX, .dc = -1, .tpl = m->safeTpl[k], .path = m->safePath[k], .msg = kDrvNone };
+    drv_op_t op  = { .kind = DRV_OP_TX, .dc = dc, .tpl = m->safeTpl[k], .path = m->safePath[k], .msg = kDrvNone };
     size_t   wn  = build( &r, &op, op.tpl, w );
     drv_io_t io  = { .kind = DRV_IO_TX, .dc = -1, .w = w, .wn = wn, .until = -1 };
     err_t    err = 0 == wn                     ? ERR_RANGE
@@ -578,6 +611,7 @@ static err_t busUart( drv_bus_t * t_bus, drv_io_t * t_io ) {
 void drvBusFor( drv_bus_t * t_bus, const drv_model_t * t_m, int t_muxCh, uint8_t t_cs ) {
 
   drvBusI2c( t_bus, t_muxCh );
+  t_bus->actuator = t_m->actuator;
   if ( DRV_BUS_SPI == t_m->bus ) {
 
     t_bus->xfer    = NULL;

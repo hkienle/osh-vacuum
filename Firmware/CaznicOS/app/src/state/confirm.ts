@@ -16,6 +16,8 @@ export interface ConfirmRequest {
 
 interface Pending extends ConfirmRequest {
   id: number;
+  /** The MCP call whose command asked, if any (see `setQuestionOwner`). */
+  owner: number | undefined;
   resolve(answer: boolean): void;
 }
 
@@ -26,6 +28,15 @@ interface ConfirmState {
 export const useConfirm = create<ConfirmState>()(() => ({ pending: null }));
 
 let seq = 0;
+let owner: number | undefined;
+
+/**
+ * Names the MCP call whose queued command runs now (the App API registry sets it; queued commands run one at a
+ * time), so that its questions can be withdrawn without touching anyone else's.
+ */
+export function setQuestionOwner(callId: number | undefined): void {
+  owner = callId;
+}
 
 /** Shows the confirmation dialog and resolves with the answer. A newer request cancels an older one. */
 export function askUser(request: ConfirmRequest): Promise<boolean> {
@@ -36,6 +47,7 @@ export function askUser(request: ConfirmRequest): Promise<boolean> {
       pending: {
         ...request,
         id,
+        owner,
         resolve: (answer) => {
           if (useConfirm.getState().pending?.id === id) useConfirm.setState({ pending: null });
           resolve(answer);
@@ -45,8 +57,8 @@ export function askUser(request: ConfirmRequest): Promise<boolean> {
   });
 }
 
-/** Withdraws a question an AI caused (its MCP call timed out): answered "no", so the action never runs later. */
-export function dismissAiQuestion(): void {
+/** Withdraws the question an MCP call asked (the call timed out): answered "no", so the action never runs later. */
+export function dismissAiQuestion(callId: number): void {
   const pending = useConfirm.getState().pending;
-  if (pending?.requestedBy === 'ai') pending.resolve(false);
+  if (pending?.requestedBy === 'ai' && pending.owner === callId) pending.resolve(false);
 }

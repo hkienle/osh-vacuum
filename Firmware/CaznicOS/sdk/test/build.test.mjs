@@ -49,7 +49,7 @@ test('the flags are the contract’s', () => {
   assert.deepEqual([...LDFLAGS], ['--no-entry', '--stack-first', '-z', 'stack-size=16384', '--initial-memory=131072', '--max-memory=131072', '--strip-all', ...exports]);
 });
 
-for (const id of ['demo_counter', 'demo_servo']) {
+for (const id of ['demo_counter', 'demo_servo', 'pid']) {
   test(`${id} rebuilds to its checked-in bytes`, { timeout: 120000 }, async () => {
     const dir = join(examples, id);
     const files = readPackageDir(dir);

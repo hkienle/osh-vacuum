@@ -154,6 +154,12 @@ static void test_pid( void ) {
     { "enable=true measured=0", 1, "out=1" },  // switching off cleared the integral
   };
   GRAPH_RUN( i );
+  graphEnvSingle( "pid", "{'kp':0,'ki':15}" );  // 1.5 per tick: the step that crosses Max ends exactly on it
+  static const node_step_t w[] = {
+    { "setpoint=10 measured=0", 70, "out=100" },
+    { "measured=20", 1, "out=98.5" },
+  };
+  GRAPH_RUN( w );
   graphEnvSingle( "pid", "{'kp':0,'kd':0.1,'out_min':-100}" );
   static const node_step_t d[] = {
     { "measured=1", 1, "out=-10" },  // −Kd · d(measured)/dt

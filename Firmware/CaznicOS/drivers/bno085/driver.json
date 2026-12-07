@@ -1,0 +1,76 @@
+{
+  "$schema": "../../schema/package-1.schema.json",
+  "driver": 1, "id": "bno085", "version": "1.0.0",
+  "name": "BNO085", "summary": "Orientation sensor with its own sensor fusion", "category": "sensor",
+  "vendor": "CEVA",
+  "search": ["imu", "orientation", "heading", "compass", "quaternion", "fusion", "gyro", "bno080", "bno086",
+             "Lage", "Ausrichtung", "Kompass", "Neigung", "Lagesensor"],
+  "links": { "product": "https://www.adafruit.com/product/4754" },
+  "bus": "i2c",
+  "i2c": { "addr": ["0x4A", "0x4B"], "current_ma": 12 },
+  "period_ms": 20,
+  "params": [
+    { "id": "mode", "name": "Heading from", "type": "enum", "default": 0,
+      "options": [ { "v": 0, "label": "Compass (magnetic north)" }, { "v": 1, "label": "Gyro only (start direction)" } ],
+      "info": "Compass gives a true heading, but steel, magnets and motors close by bend it. Gyro only ignores the magnetometer: heading 0 is the direction at start, and it drifts slowly over the hours." }
+  ],
+  "outputs": [
+    { "id": "heading", "name": "Heading", "type": "num", "unit": "°", "range": [0, 360], "decimals": 0,
+      "info": "Where the X arrow on the board points, clockwise: 0 north, 90 east (with Gyro only: from the start direction)." },
+    { "id": "pitch", "name": "Pitch", "type": "num", "unit": "°", "range": [-90, 90], "decimals": 0,
+      "info": "Tilt of the X arrow: positive when it points down." },
+    { "id": "roll", "name": "Roll", "type": "num", "unit": "°", "range": [-180, 180], "decimals": 0,
+      "info": "Tilt about the X arrow: positive when the Y side rises." },
+    { "id": "accuracy", "name": "Heading accuracy", "type": "num", "unit": "°", "range": [0, 90], "decimals": 0,
+      "info": "The sensor's own estimate of its heading error. Only with Compass; it shrinks after a few slow turns." },
+    { "id": "calibration", "name": "Calibration", "type": "num", "range": [0, 3], "decimals": 0, "expert": true,
+      "info": "Status of the report: 0 unreliable, 1 low, 2 medium, 3 high." },
+    { "id": "qw", "name": "Quaternion w", "type": "num", "range": [-1, 1], "decimals": 4, "expert": true,
+      "info": "Rotation from the board to east-north-up, as the sensor reports it." },
+    { "id": "qx", "name": "Quaternion x", "type": "num", "range": [-1, 1], "decimals": 4, "expert": true },
+    { "id": "qy", "name": "Quaternion y", "type": "num", "range": [-1, 1], "decimals": 4, "expert": true },
+    { "id": "qz", "name": "Quaternion z", "type": "num", "range": [-1, 1], "decimals": 4, "expert": true }
+  ],
+  "dashboard": { "widget": "imu", "ports": { "pitch": "pitch", "roll": "roll", "yaw": "heading" } },
+  "code": { "abi": 1, "wasm_sha256": "0fab7b9d0a0d8e20809549dd7c43787152336be4290462879adc9080fb3d2edf", "native": true },
+  "tests": [
+    {
+      "name": "flat, X arrow east",
+      "detect": ["r 00 00 00 00", "w 06 00 02 00 F9 00", "r 00 00 00 00", "r 14 00 02 00", "r 14 00 02 00 F8 01 03 02 98 A4 98 00 07 00 00 00 0D 00 00 00"],
+      "init": ["w 05 00 01 00 01", "r 00 00 00 00", "r 14 01 00 00", "r 14 01 00 00 00 01 04 00 00 00 00 80 06 31 2E 30 2E 30 00 02 02 80 01 03 02 80 01 04 02 80 01 05 02 80 01 01 04 01 00 00 00 08 0B 65 78 65 63 75 74 61 62 6C 65 00 06 01 01 09 07 64 65 76 69 63 65 00 01 04 02 00 00 00 08 0A 73 65 6E 73 6F 72 68 75 62 00 06 01 02 09 08 63 6F 6E 74 72 6F 6C 00 06 01 03 09 0C 69 6E 70 75 74 4E 6F 72 6D 61 6C 00 07 01 04 09 0A 69 6E 70 75 74 57 61 6B 65 00 06 01 05 09 0C 69 6E 70 75 74 47 79 72 6F 52 76 00 81 80 74 65 73 74 20 61 64 76 65 72 74 69 73 65 6D 65 6E 74 20 74 65 73 74 20 61 64 76 65 72 74 69 73 65 6D 65 6E 74 20 74 65 73 74 20 61 64 76 65 72 74 69 73 65 6D 65 6E 74 20 74 65 73 74 20 61 64 76 65 72 74 69 73 65 6D 65 6E 74 20 74 65 73 74 20 61 64 76 65 72 74 69 73 65 6D 65 6E 74 20 74 65 73 74 20 61 64 76 65 72 74 69 73", "r 18 80 00 01 65 6D 65 6E 74 20 74 65 73 74 20 61 64 76 65 72 74 69 73 00", "r 05 00 01 00", "r 05 00 01 00 01", "r 14 00 02 00", "r 14 00 02 00 F1 00 84 00 00 00 00 00 00 00 00 00 00 00 00 00", "r 00 00 00 00", "w 15 00 02 00 FD 05 00 00 00 20 4E 00 00 00 00 00 00 00 00 00 00"],
+      "poll": ["r 17 00 03 00", "r 17 00 03 00 FB 00 00 00 00 05 00 03 00 00 00 00 00 00 00 00 40 00 01", "r 00 00 00 00"],
+      "expect": {"heading": [90.0, 0.05], "pitch": [0.0, 0.05], "roll": [0.0, 0.05], "accuracy": [3.581, 0.01], "calibration": 3, "qw": [1.0, 0.0005], "qx": [0.0, 0.0005], "qy": [0.0, 0.0005], "qz": [0.0, 0.0005]}
+    },
+    {
+      "name": "heading 30, pitch -20, roll 15",
+      "init": ["w 05 00 01 00 01", "r 05 00 01 00", "r 05 00 01 00 01", "r 00 00 00 00", "w 15 00 02 00 FD 05 00 00 00 20 4E 00 00 00 00 00 00 00 00 00 00"],
+      "poll": ["r 17 00 03 00", "r 17 00 03 00 FB 78 00 00 00 05 07 02 00 A2 0C 92 FA 80 20 64 35 00 04", "r 00 00 00 00"],
+      "expect": {"heading": [30.0, 0.05], "pitch": [-20.001, 0.05], "roll": [14.998, 0.05], "accuracy": [14.324, 0.01], "calibration": 2, "qw": [0.8342, 0.0005], "qx": [0.1974, 0.0005], "qy": [-0.0848, 0.0005], "qz": [0.5078, 0.0005]}
+    },
+    {
+      "name": "gyro only: start is heading 0",
+      "params": {"mode": 1},
+      "init": ["w 05 00 01 00 01", "r 05 00 01 00", "r 05 00 01 00 01", "r 00 00 00 00", "w 15 00 02 00 FD 08 00 00 00 20 4E 00 00 00 00 00 00 00 00 00 00"],
+      "poll": ["r 15 00 03 00", "r 15 00 03 00 FB 00 00 00 00 08 00 01 00 4C F3 0E F5 C7 2F 25 27", "r 00 00 00 00"],
+      "expect": {"heading": [0.0, 0.05], "pitch": [4.999, 0.05], "roll": [-30.002, 0.05], "accuracy": null, "calibration": 1, "qw": [0.6116, 0.0005], "qx": [-0.1985, 0.0005], "qy": [-0.171, 0.0005], "qz": [0.7465, 0.0005]}
+    },
+    {
+      "name": "batched: the newest report",
+      "init": ["w 05 00 01 00 01", "r 05 00 01 00", "r 05 00 01 00 01", "r 00 00 00 00", "w 15 00 02 00 FD 05 00 00 00 20 4E 00 00 00 00 00 00 00 00 00 00"],
+      "poll": ["r 17 00 03 00", "r 17 00 03 00 FB 00 00 00 00 05 00 03 00 00 00 00 00 94 05 C2 3F 80 00", "r 2A 00 03 01", "r 2A 00 03 01 FB C8 00 00 00 05 01 03 00 00 00 00 00 1D 0B 07 3F 80 00 FA 64 00 00 00 05 02 03 00 A1 16 5F 09 5F C9 A1 16 80 00", "r 00 00 00 00"],
+      "expect": {"heading": [224.996, 0.05], "pitch": [45.0, 0.05], "roll": [0.005, 0.05], "accuracy": [1.79, 0.01], "calibration": 3, "qw": [0.3536, 0.0005], "qx": [0.3536, 0.0005], "qy": [0.1464, 0.0005], "qz": [-0.8535, 0.0005]}
+    },
+    {
+      "name": "hub reset: report enabled again",
+      "init": ["w 05 00 01 00 01", "r 05 00 01 00", "r 05 00 01 00 01", "r 00 00 00 00", "w 15 00 02 00 FD 05 00 00 00 20 4E 00 00 00 00 00 00 00 00 00 00"],
+      "poll": ["r 05 00 01 01", "r 05 00 01 01 01", "r 00 00 00 00", "w 15 00 02 01 FD 05 00 00 00 20 4E 00 00 00 00 00 00 00 00 00 00"],
+      "expect": {"heading": null, "pitch": null, "roll": null}
+    },
+    {
+      "name": "no report yet",
+      "init": ["w 05 00 01 00 01", "r 05 00 01 00", "r 05 00 01 00 01", "r 00 00 00 00", "w 15 00 02 00 FD 05 00 00 00 20 4E 00 00 00 00 00 00 00 00 00 00"],
+      "poll": ["r 00 00 00 00"],
+      "expect": {"heading": null, "pitch": null, "roll": null, "accuracy": null}
+    }
+  ]
+}

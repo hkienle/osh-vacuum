@@ -1,5 +1,5 @@
 /** Text, colour and number-list inputs. They commit on blur or Enter, never on every keystroke. */
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Plus, X } from 'lucide-react';
 import s from './controls.module.css';
 import { cx } from '../cx';
@@ -7,7 +7,8 @@ import { NumberField } from './NumberField';
 
 interface TextFieldProps {
   value: string;
-  onChange(value: string): void;
+  /** Called with a valid, changed draft. A promise that resolves to false (refused) puts the stored value back. */
+  onChange(value: string): unknown;
   maxLength?: number | undefined;
   placeholder?: string;
   size?: 'm' | 's';
@@ -15,22 +16,28 @@ interface TextFieldProps {
   invalid?: boolean;
   /** Rejects a draft before committing; return a message to show it as invalid. */
   validate?(value: string): string | null;
+  /** Hears the draft's problem (or null) as it changes, to show the message next to the field. */
+  onProblem?(problem: string | null): void;
   'aria-label'?: string;
   className?: string;
 }
 
-/** Single-line text. Escape restores the stored value. */
-export function TextField({ value, onChange, maxLength, placeholder, size = 'm', disabled, invalid, validate, className, ...aria }: TextFieldProps) {
+/** Single-line text. Escape, an invalid draft and a refused value restore the stored value. */
+export function TextField({ value, onChange, maxLength, placeholder, size = 'm', disabled, invalid, validate, onProblem, className, ...aria }: TextFieldProps) {
   const [draft, setDraft] = useState(value);
+  const stored = useRef(value);
+  stored.current = value;
   useEffect(() => setDraft(value), [value]);
   const problem = validate?.(draft) ?? null;
+  useEffect(() => onProblem?.(problem), [problem, onProblem]);
 
   const commit = () => {
     if (problem || draft === value) {
       setDraft(value);
       return;
     }
-    onChange(draft);
+    const result = onChange(draft);
+    if (result instanceof Promise) void result.then((ok) => ok === false && setDraft(stored.current));
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {

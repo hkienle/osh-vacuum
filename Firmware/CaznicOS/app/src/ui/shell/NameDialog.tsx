@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Dialog } from '../components';
 import c from '../components/controls.module.css';
 
@@ -16,19 +16,25 @@ interface Props {
 export function NameDialog({ open, title, confirm, initial, maxLength = 40, onCancel, onConfirm }: Props) {
   const [name, setName] = useState(initial);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => setName(initial), [initial, open]);
-  // Typing replaces the suggested name; the selection waits a frame for the value to arrive.
-  useEffect(() => {
-    if (!open) return;
-    const frame = requestAnimationFrame(() => input.current?.select());
-    return () => cancelAnimationFrame(frame);
-  }, [open]);
+  // The suggestion is set while rendering the opening, not in an effect after it: keys typed at once must not be
+  // overwritten a moment later.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setName(initial);
+  }
   const valid = name.trim().length > 0;
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => !next && onCancel()}
       title={title}
+      // Focus and select the name as the dialog opens, so typing replaces the suggestion.
+      onOpenAutoFocus={(e) => {
+        e.preventDefault();
+        input.current?.focus();
+        input.current?.select();
+      }}
       actions={
         <>
           <Button onClick={onCancel}>Cancel</Button>
@@ -43,7 +49,6 @@ export function NameDialog({ open, title, confirm, initial, maxLength = 40, onCa
           ref={input}
           className={c.input}
           style={{ width: '100%' }}
-          autoFocus
           aria-label="Name"
           maxLength={maxLength}
           value={name}

@@ -22,14 +22,13 @@ import type { ConfigNode } from '../../protocol/messages';
 import { parsePortRef } from '../../model/ports';
 import { isTyping } from '../shell/shortcuts';
 import { copiedFragment, copyFragment, parseFragment } from './clipboard';
-import { FIT_OPTIONS, wiresOf, NODE_WIDTH, type Wire } from './graph-view';
+import { NARROW_QUERY, fitNow, narrowScreen, wiresOf, NODE_WIDTH, type Wire } from './graph-view';
 import type { ModuleNode } from './NodeView';
 import type { AddMenuRequest } from './AddMenu';
 import { setEditor, useEditor } from './editor-state';
 import { menuTargetAt, openMenu } from './ContextMenu';
 import { cancelWireDrag, completeWire, connectionEnds, dropWire, isValidConnection, portRef, setLifted, type Link } from './wire-drag';
 
-export { FIT_OPTIONS };
 
 type Point = { x: number; y: number };
 
@@ -207,6 +206,20 @@ export function useWiring(openAddMenu: (request: AddMenuRequest) => void) {
   return { isValidConnection, onConnect, onConnectEnd, onReconnectStart, onReconnect, onReconnectEnd };
 }
 
+/** The editor in its phone layout (NARROW_QUERY), following the window as it is resized or turned. */
+export function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(narrowScreen);
+  useEffect(() => {
+    const query = window.matchMedia?.(NARROW_QUERY);
+    if (!query) return;
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return narrow;
+}
+
 /** Snap radius for a dragged wire: 24 px, 40 px with a finger (proposal §9.1). Set per pointer, before a drag starts. */
 const SNAP = { mouse: 24, touch: 40 } as const;
 /** A press this long without moving opens the context menu on touch. */
@@ -352,9 +365,10 @@ export function useCanvasKeys(openMenuAt: (client: Point) => void, pointer: RefO
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
       const selection = getState().graph.selection;
+      const fit = () => fitNow(getState().ui.mode === 'expert');
       if (!mod && key === 'a') openMenuAt(pointer.current ?? centre());
-      else if (!mod && key === 'f') void flow.fitView(selection.length ? { ...FIT_OPTIONS, maxZoom: 1.25, nodes: selection.map((id) => ({ id })) } : FIT_OPTIONS);
-      else if (!mod && key === 'home') void flow.fitView(FIT_OPTIONS);
+      else if (!mod && key === 'f') void flow.fitView(selection.length ? { ...fit(), maxZoom: 1.25, nodes: selection.map((id) => ({ id })) } : fit());
+      else if (!mod && key === 'home') void flow.fitView(fit());
       else if (mod && key === 'a') void act('ui.select', { nodes: getState().graph.doc.nodes.map((n) => n.id) });
       else if (mod && key === 'd' && selection.length) void act('graph.duplicate_nodes', { nodes: selection });
       else if (mod && key === 'c' && selection.length && !hasTextSelection()) copyFragment(getState().graph.doc, selection);

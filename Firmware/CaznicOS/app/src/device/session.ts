@@ -141,7 +141,7 @@ export class DeviceSession {
     if (await this.refreshGraph({ keepEdits: resumed })) {
       patch('device', { notice: 'Reconnected. Your edits are kept in the editor; Send in the problems bar puts them on the device.' });
     } else if (!resumed) {
-      await restoreDraft(this.platform.prefs);
+      await restoreDraft(this.platform.prefs, { unstored: true });
     }
     await this.refreshSettings();
     await this.refreshLayers();
@@ -185,10 +185,23 @@ export class DeviceSession {
       current = handle.hash ?? hash ?? null;
       if (current) await this.platform.prefs.set(`catalog:${current}`, descriptors);
     }
-    const drivers = await this.client.request('drv.list', {}, { schema: z.array(DriverListItem) });
+    const drivers = await this.listDrivers();
     patch('catalog', { index: new CatalogIndex(descriptors, getState().device.hardware ?? {}), hash: current, drivers });
     const hello = getState().device.hello;
     if (hello && current && hello.catalog_hash !== current) patch('device', { hello: { ...hello, catalog_hash: current } });
+  }
+
+  /**
+   * Every driver on the device. `drv.list` answers as many as fit one line, starting at `from`; the list ends with an
+   * empty page (PROTOCOL.md). A page that adds nothing new ends it too, so a confused answer cannot loop.
+   */
+  private async listDrivers(): Promise<DriverListItem[]> {
+    const drivers: DriverListItem[] = [];
+    for (;;) {
+      const page = await this.client.request('drv.list', { from: drivers.length }, { schema: z.array(DriverListItem) });
+      if (!page.length || page.every((d) => drivers.some((known) => known.id === d.id))) return drivers;
+      drivers.push(...page);
+    }
   }
 
   /** A cached catalog, or null when there is none or it no longer parses (older app version, damaged storage). */
@@ -218,7 +231,7 @@ export class DeviceSession {
       return true;
     }
     const catalog = getState().catalog.index;
-    patch('graph', { ...device, doc, behind: false, problems: validateConfig(doc, catalog), selection: [] });
+    patch('graph', { ...device, doc, behind: false, problems: validateConfig(doc, catalog, getState().device.hello?.limits), selection: [] });
     return false;
   }
 
@@ -231,9 +244,11 @@ export class DeviceSession {
     return parseConfigText((await this.fetchDocument('cfg.read', { id }, XferHandle)).text);
   }
 
+  /** Device settings; a new name also goes where the header and the Device group read it (`hello.name`). */
   async refreshSettings(): Promise<void> {
     const settings = await this.client.request('sys.get', {}, { schema: SysGetResult });
-    patch('device', { settings });
+    const hello = getState().device.hello;
+    patch('device', { settings, ...(hello && hello.name !== settings.name ? { hello: { ...hello, name: settings.name } } : {}) });
   }
 
   /** The device keeps set values and a hardware profile (firmware with `values` in its caps). */
@@ -269,7 +284,7 @@ export class DeviceSession {
     const index = getState().catalog.index.withHardware(profile);
     patch('device', { hardware: profile });
     patch('catalog', { index });
-    patch('graph', { problems: validateConfig(getState().graph.doc, index) });
+    patch('graph', { problems: validateConfig(getState().graph.doc, index, getState().device.hello?.limits) });
   }
 
   /**
@@ -410,6 +425,16 @@ export class DeviceSession {
     if (sys.preview !== getState().graph.preview) patch('graph', { preview: sys.preview });
   }
 
+  /**
+   * The arm state as the device just reported it (its `armed` event, the answer to `safety.arm`), ahead of the next
+   * `sys` frame: the switch and the next arm question must never go by an arm the device dropped (a swap that added an
+   * actuator, STOP).
+   */
+  setArmed(armed: boolean): void {
+    const sys = getState().device.sys;
+    if (sys && sys.safety.armed !== armed) patch('device', { sys: { ...sys, safety: { ...sys.safety, armed } } });
+  }
+
   private async handleEvent(event: Record<string, unknown>): Promise<void> {
     switch (event.k) {
       case 'sub.map':
@@ -439,6 +464,10 @@ export class DeviceSession {
         return;
       case 'session':
         this.loseControl();
+        return;
+      case 'safety':
+        if (event.what === 'armed') this.setArmed(Boolean(event.on));
+        this.appendLog('event', JSON.stringify(event));
         return;
       default:
         this.appendLog('event', JSON.stringify(event));

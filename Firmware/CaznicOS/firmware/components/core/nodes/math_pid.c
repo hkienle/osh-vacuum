@@ -20,7 +20,7 @@ static const char kDescriptor[] = CZ_JSON( {
   "category": "math",
   "expert": true,
   "summary": "Drives an output so a measurement follows a setpoint, e.g. a constant motor speed.",
-  "info": "Output = Kp · error + Ki · ∫error dt − Kd · d(measurement)/dt, limited to Min…Max. Error = setpoint − measurement (Reverse: measurement − setpoint).",
+  "info": "Output = Kp · error + Ki · ∫error dt − Kd · d(measurement)/dt, limited to Min…Max, with error = setpoint − measurement. Reverse inverts the controller's action (all three terms change sign). The Error output is always setpoint − measurement.",
   "search": [ "pid", "regler", "controller", "control loop", "regelung", "closed loop", "feedback", "setpoint", "sollwert" ],
   "inputs": [
     { "id": "setpoint", "name": "Setpoint", "type": "num", "param": "setpoint" },
@@ -42,6 +42,21 @@ static const char kDescriptor[] = CZ_JSON( {
     { "id": "reverse", "name": "Reverse", "type": "bool", "default": false, "info": "For outputs that lower the measurement when they rise (cooling)." }
   ]
 } );
+
+// Anti-windup: the integral after one step from t_now to t_next, where t_lo and t_hi are the integrals that put the
+// output exactly on Min and Max. It grows only until the output reaches Max and shrinks only until it reaches Min, so
+// the output gets to the limit and the integral stops there. An integral already past a limit (Min or Max changed while
+// running) is not pulled back; it can only move towards the range.
+static float limitIntegral( float t_now, float t_next, float t_lo, float t_hi ) {
+
+  if ( t_next > t_now ) {
+
+    float top = t_hi > t_now ? t_hi : t_now;
+    return t_next < top ? t_next : top;
+  }
+  float bottom = t_lo < t_now ? t_lo : t_now;
+  return t_next > bottom ? t_next : bottom;
+}
 
 static void pidTick( node_ctx_t * t_n ) {
 
@@ -77,12 +92,7 @@ static void pidTick( node_ctx_t * t_n ) {
   float p     = paramNum( t_n, "kp" ) * err;
   float d     = paramNum( t_n, "kd" ) * deriv;
   float next  = st->integral + paramNum( t_n, "ki" ) * err * dt;
-  float out   = p + next + d;
-  // Anti-windup: the integral only grows while the output is inside the limits, or when it moves it back inside.
-  if ( ( out <= hi || next < st->integral ) && ( out >= lo || next > st->integral ) ) {
-
-    st->integral = next;
-  }
+  st->integral = limitIntegral( st->integral, next, lo - p - d, hi - p - d );
   st->lastMeas = meas;
   st->known    = true;
   outNum( t_n, OUT_OUT, nodeClamp( p + st->integral + d, lo, hi ) );

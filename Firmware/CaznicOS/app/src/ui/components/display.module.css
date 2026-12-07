@@ -17,7 +17,7 @@
 }
 
 .badge[data-tone='accent'] {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .badge[data-tone='warn'] {

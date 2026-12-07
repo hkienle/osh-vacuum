@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/driver-1.schema.json",
-  "driver": 1, "id": "pca9685_servo", "version": "1.0.0",
+  "driver": 1, "requires": 2, "id": "pca9685_servo", "version": "1.0.1",
   "name": "PCA9685 servos", "summary": "Drives 4 hobby servos (50 Hz PWM)", "category": "actuator",
   "vendor": "NXP", "search": ["servo", "pwm", "motor", "lid", "flap", "Klappe"],
   "links": { "product": "https://www.adafruit.com/product/815", "datasheet": "https://www.nxp.com/docs/en/data-sheet/PCA9685.pdf" },
@@ -11,10 +11,10 @@
     { "id": "max_ms", "name": "Pulse at 180°", "type": "num", "unit": "ms", "default": 2, "min": 1.5, "max": 2.5, "step": 0.01, "live": true, "expert": true }
   ],
   "inputs": [
-    { "id": "servo1", "name": "Servo 1", "type": "num", "default": 90 },
-    { "id": "servo2", "name": "Servo 2", "type": "num", "default": 90 },
-    { "id": "servo3", "name": "Servo 3", "type": "num", "default": 90 },
-    { "id": "servo4", "name": "Servo 4", "type": "num", "default": 90 }
+    { "id": "servo1", "name": "Servo 1", "type": "num", "unit": "°", "range": [0, 180], "default": 90 },
+    { "id": "servo2", "name": "Servo 2", "type": "num", "unit": "°", "range": [0, 180], "default": 90 },
+    { "id": "servo3", "name": "Servo 3", "type": "num", "unit": "°", "range": [0, 180], "default": 90 },
+    { "id": "servo4", "name": "Servo 4", "type": "num", "unit": "°", "range": [0, 180], "default": 90 }
   ],
   "actuator": { "moves": "the servos", "safe": ["FD 10"] },
   "detect": [

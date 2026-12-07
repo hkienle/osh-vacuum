@@ -27,3 +27,5 @@ void   portBleSet( const char * t_name, hal_ble_t t_state );  // name and visibi
 // J40 IO2 is a chip select, a display's D/C line or the RS-485 direction (hal_spi.c, hal_uart.c). Whoever takes it
 // for one role makes hal_spi.c forget the others, so a cached SPI device never drives a pad routed elsewhere.
 void portSpiForgetIo2( void );
+// True while the J40 UART is open in RS-485 mode: IO2 is its direction line, which releasing SPI must not touch.
+bool portUartRs485( void );

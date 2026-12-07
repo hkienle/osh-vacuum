@@ -76,6 +76,19 @@ const cJSON * layersSetValue( const char * t_node, const char * t_param ) { retu
 
 bool layersSettable( const param_desc_t * t_d ) { return !t_d->rebuild && !t_d->hardware && PT_EXPR != t_d->type; }
 
+bool layersPinned( const config_t * t_cfg, const char * t_node, const char * t_param ) {
+
+  for ( uint16_t k = 0; t_cfg && k < t_cfg->settingCount; ++k ) {
+
+    const cfg_setting_t * s = &t_cfg->settings[k];
+    if ( s->node && s->param && 0 == strcmp( s->node, t_node ) && 0 == strcmp( s->param, t_param ) ) {
+
+      return true;
+    }
+  }
+  return false;
+}
+
 bool layersParam( const cfg_node_t * t_n, const param_desc_t * t_d, bool t_setValues, param_val_t * t_out, char * t_why,
                   size_t t_whyLen ) {
 

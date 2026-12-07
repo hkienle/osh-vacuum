@@ -19,7 +19,8 @@ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
 
 # ---------------------------------------------------------------- console: logs on UART0 (J40 pins 11/12)
 # USB-Serial-JTAG carries only the link protocol. A module on the J40 UART takes these pads with UART1 (proposal
-# §2.1); the bootloader stays silent so that only the ROM's lines at a reset reach it.
+# §2.1). The bootloader stays silent, but the ROM's lines and the app's startup log still reach a module at every
+# boot and wake from sleep, and so does every log line while no node holds the UART (the log level is unchanged).
 CONFIG_ESP_CONSOLE_UART_DEFAULT=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y

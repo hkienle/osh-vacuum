@@ -30,7 +30,11 @@
   min-width: 0;
 }
 
-/* Nothing in the header gives way by squeezing into its neighbour: only the tabs shrink (and scroll), see below. */
+/*
+ * Nothing in the header squeezes into its neighbour. When the row is too short, the configuration and device groups
+ * give way first (their names shorten down to a minimum: flex-shrink far above the tabs'); only then do the tabs
+ * shrink, and scroll.
+ */
 .header > * {
   flex-shrink: 0;
 }
@@ -59,8 +63,22 @@
   scrollbar-width: none;
 }
 
+/* The row scrolls: a fade on the edge that hides more tabs says that there is more. */
+.tabs[data-fade='end'] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+
+.tabs[data-fade='start'] {
+  mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent);
+}
+
+.tabs[data-fade='both'] {
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
 .tab {
   position: relative;
+  flex: none;
   border: none;
   background: transparent;
   padding: 0 var(--s2);
@@ -102,6 +120,34 @@
   min-width: 0;
 }
 
+/* These two give way before the tabs, down to their smallest content (the switcher's and the link's minimum). */
+.configGroup,
+.deviceGroup {
+  flex-shrink: 1000;
+  min-width: auto;
+}
+
+.configGroup > *,
+.deviceGroup > * {
+  flex-shrink: 0;
+}
+
+.configGroup > .switcher,
+.deviceGroup > .link {
+  flex-shrink: 1;
+}
+
+.badgeWrap {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* Revert and Apply: words in a wide window, icons in a narrower one (see below). */
+.actionIcon {
+  display: none;
+}
+
 .divider {
   width: 1px;
   align-self: stretch;
@@ -116,6 +162,7 @@
   align-items: center;
   gap: var(--s2);
   height: var(--control-h);
+  min-width: 96px;
   max-width: 220px;
   padding: 0 var(--s2) 0 var(--s3);
   border: 1px solid var(--line);
@@ -128,10 +175,23 @@
   border-color: var(--focus-line);
 }
 
-.switcherName {
+/*
+ * One line ending in an ellipsis, but allowed to break anywhere: so the name's smallest width is a letter, not the
+ * whole name, and the switcher (not the tabs) gives way when the header runs short.
+ */
+.switcherName,
+.linkName {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}
+
+.switcherName {
   font-weight: 500;
 }
 
@@ -201,11 +261,98 @@
   width: 36px;
 }
 
+/* STOP: always at the far right, and above the scrim of any dialog (STOP always wins). */
+
+.stop {
+  position: relative;
+  z-index: 45;
+  flex: none;
+  height: 36px;
+  min-width: 88px;
+  padding: 0 var(--s4);
+  border: 2px solid var(--error);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--error-text);
+  font-family: var(--font-label);
+  font-weight: 500;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+
+.stop:hover:not(:disabled),
+.stop[data-latched='true'] {
+  background: var(--error);
+  color: var(--raised);
+}
+
+.stop:disabled {
+  opacity: 0.35;
+}
+
+/* The faults' names give way before the tabs too (the tooltip and the dashboard's State still name them). */
+.fault {
+  flex-shrink: 1000;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-label);
+  font-size: var(--fs-label);
+  letter-spacing: var(--tracking-label);
+  color: var(--error-text);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 /*
  * Narrower windows: the header keeps STOP, the configuration actions, the tabs and the state of the link, and drops
- * details that a tooltip still shows (battery voltage and cells, the device name), then the wordmark. Only below
- * that do the tabs scroll.
+ * details that a tooltip still shows: PREVIEW becomes its dot, Revert and Apply icons, the latched STOP two short
+ * lines; then the battery voltage and cells, the wordmark and the device name. Only below that do the tabs scroll.
  */
+@media (max-width: 1200px) {
+  /* the badge's dot says it; the info dot next to it explains */
+  .badgeText,
+  .actionText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .actionIcon {
+    display: block;
+  }
+
+  /* (two classes: the Button's own padding comes later in the bundle) */
+  .configGroup .configAction {
+    width: var(--control-h);
+    padding: 0;
+  }
+
+  .stop[data-latched='true'] {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 76px;
+    padding: 0 var(--s2);
+    font-size: 11px;
+    line-height: 13px;
+    letter-spacing: 0.1em;
+  }
+
+  .stopSep {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
 @media (max-width: 1180px) {
   .header {
     gap: var(--s3);
@@ -234,37 +381,31 @@
   .tab {
     padding: 0 var(--s1);
   }
+
+  .tab[aria-selected='true']::after {
+    left: var(--s1);
+    right: var(--s1);
+  }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .brand {
     display: none;
   }
 }
 
-@media (max-width: 760px) {
-  .header {
-    gap: var(--s2);
-  }
-
-  /* The tabs may scroll now; fading the right edge shows that there is more. */
-  .tabs {
-    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
-  }
-}
-
 /*
- * Phone: two lines. First the tabs and STOP (faults get a line of their own below), a rule, then the configuration
- * (its name gives way) and the device state.
+ * Narrow windows and phones: two lines. First the tabs and STOP (faults get a line of their own below), a rule, then
+ * the configuration (its name gives way) and the device state. One line would leave the tabs too little room.
  */
-@media (max-width: 640px) {
+@media (max-width: 800px) {
   .frame {
     grid-template-rows: auto minmax(0, 1fr) var(--footer-h);
   }
 
   .header {
     flex-wrap: wrap;
-    row-gap: 0;
+    gap: 0 var(--s2);
     padding: 0 var(--s3);
   }
 
@@ -276,7 +417,6 @@
     order: 1;
     flex: 1 1 0;
     height: 44px;
-    mask-image: none;
   }
 
   .stop {
@@ -304,23 +444,21 @@
   .configGroup {
     order: 5;
     flex: 1 1 0;
+    min-width: 0;
     height: 44px;
   }
 
-  .configGroup > * {
-    flex-shrink: 0;
-  }
-
   .configGroup .switcher {
-    flex-shrink: 1;
     min-width: 64px;
   }
 
   .deviceGroup {
     order: 6;
   }
+}
 
-  /* the footer: the activity gets the room; the version gives way (the Firmware tab names the versions) */
+/* Phones: the footer's activity gets the room; the version gives way (the Firmware tab names the versions). */
+@media (max-width: 640px) {
   .footer {
     gap: var(--s2);
     padding: 0 var(--s2) 0 var(--s3);
@@ -329,19 +467,49 @@
   .version {
     display: none;
   }
+}
 
-  /* the badge's dot says it; the info dot next to it explains */
-  .badgeText {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
+/* Small phones: the three tabs and STOP share one line, so the tab labels close up a little. */
+@media (max-width: 420px) {
+  .tab {
+    padding: 0 3px;
+    letter-spacing: 0.03em;
+  }
+
+  .tab[aria-selected='true']::after {
+    left: 3px;
+    right: 3px;
+  }
+
+  :global([data-design='modern']) .tab {
+    font-size: 10px;
+  }
+
+  .stop {
+    min-width: 64px;
+    padding: 0 var(--s2);
   }
 }
 
-/* Smallest phones (320 px): Revert and Apply need the row, the battery is on the dashboard in large print anyway. */
+/*
+ * Smallest phones (320 px): the header's margins close up so the three tabs still fit beside a latched STOP; the
+ * battery is on the dashboard in large print anyway.
+ */
 @media (max-width: 359px) {
+  .header {
+    gap: 0 var(--s1);
+    padding: 0 var(--s2);
+  }
+
+  .header::after {
+    flex-basis: calc(100% + 2 * var(--s2));
+    margin: 0 calc(-1 * var(--s2));
+  }
+
+  .tabs {
+    gap: 2px;
+  }
+
   .deviceGroup .battery {
     display: none;
   }
@@ -354,6 +522,7 @@
   align-items: center;
   gap: var(--s2);
   height: var(--control-h);
+  min-width: 0;
   max-width: 200px;
   padding: 0 var(--s3);
   border: 1px solid var(--line);
@@ -377,10 +546,6 @@
   color: var(--error-text);
 }
 
-.linkName {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 .linkDot {
   width: 6px;
@@ -422,44 +587,8 @@
 }
 
 .aiChip[data-busy='true'] {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-/* STOP: always at the far right */
-
-.stop {
-  height: 36px;
-  min-width: 88px;
-  padding: 0 var(--s4);
-  border: 2px solid var(--error);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--error-text);
-  font-family: var(--font-label);
-  font-weight: 500;
-  font-size: 13px;
-  letter-spacing: 0.12em;
-  transition: background var(--t-fast), color var(--t-fast);
-}
-
-.stop:hover:not(:disabled),
-.stop[data-latched='true'] {
-  background: var(--error);
-  color: var(--raised);
-}
-
-.stop:disabled {
-  opacity: 0.35;
-}
-
-.fault {
-  font-family: var(--font-label);
-  font-size: var(--fs-label);
-  letter-spacing: var(--tracking-label);
-  color: var(--error-text);
-  text-transform: uppercase;
-  white-space: nowrap;
+  border-color: var(--accent-text);
+  color: var(--accent-text);
 }
 
 /* ---------------------------------------------------------------- Footer */
@@ -507,8 +636,8 @@
 }
 
 .source[data-source='ai'] {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-text);
+  color: var(--accent-text);
 }
 
 .command {

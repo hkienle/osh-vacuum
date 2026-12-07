@@ -25,7 +25,7 @@ async function failing(id, change) {
   return res.msg;
 }
 
-for (const id of ['demo_counter', 'demo_servo']) {
+for (const id of ['demo_counter', 'demo_servo', 'pid']) {
   test(`${id}: every vector passes`, async () => {
     const { manifest, wasm } = example(id);
     const results = await runVectors(manifest, wasm);

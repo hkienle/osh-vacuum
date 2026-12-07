@@ -29,7 +29,8 @@ enum {
   kDrvMaxAux      = 4,      // further fixed addresses
   kDrvMaxSafe     = 4,      // safe-byte transactions of an actuator
   kDrvMinPollMs   = 10,
-  kDrvCaps        = 1,      // capability level of this interpreter (`hello.drv_caps`, `requires`)
+  kDrvCaps        = 2,      // capability level of this interpreter (`hello.drv_caps`, `requires`); 2: actuators
+  kDrvCapsActuator = 2,      // level an `actuator` file must require, so a firmware without the hold refuses it
   kDrvNone        = 0xFFFF, // "no template / expression / block"
 };
 

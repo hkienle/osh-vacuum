@@ -41,11 +41,17 @@ export function Readout({ label, value, unit, size = 'm', sub, className }: Read
   );
 }
 
+/** What a level says to a screen reader when its caller knows more than the fraction: range, unit, no reading. */
+export type MeterAria =
+  | { role: 'meter'; 'aria-label': string; 'aria-valuemin': number; 'aria-valuemax': number; 'aria-valuenow': number; 'aria-valuetext': string }
+  | { role: 'img'; 'aria-label': string };
+
 /** Horizontal bar, `fraction` 0..1. */
-export function Meter({ fraction, tone, label }: { fraction: number | null | undefined; tone?: 'accent' | 'warn' | 'error'; label?: string }) {
+export function Meter({ fraction, tone, label, aria }: { fraction: number | null | undefined; tone?: 'accent' | 'warn' | 'error'; label?: string; aria?: MeterAria }) {
   const f = fraction === null || fraction === undefined || !Number.isFinite(fraction) ? 0 : Math.max(0, Math.min(1, fraction));
+  const spoken = aria ?? { role: 'meter', 'aria-label': label, 'aria-valuenow': Math.round(f * 100), 'aria-valuemin': 0, 'aria-valuemax': 100 };
   return (
-    <div className={s.meter} data-tone={tone} role="meter" aria-label={label} aria-valuenow={Math.round(f * 100)} aria-valuemin={0} aria-valuemax={100}>
+    <div className={s.meter} data-tone={tone} {...spoken}>
       <div className={s.meterFill} style={{ width: `${f * 100}%` }} />
     </div>
   );

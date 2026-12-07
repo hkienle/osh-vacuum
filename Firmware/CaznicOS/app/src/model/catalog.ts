@@ -148,11 +148,14 @@ export function nodeTitle(node: Pick<ConfigNode, 'type' | 'ui' | 'params'>, desc
   return [descriptor.name, ...picked].join(' · ');
 }
 
-/** Substitutes `{param}` placeholders in a resource template; addresses become decimal numbers. */
+/**
+ * Substitutes `{param}` placeholders in a resource template. Addresses are written in hex, as the firmware writes them
+ * and as fixed addresses in templates already are ("i2c:-1:0x44", "i2c:{mux_ch}:0x0C"), so both compare.
+ */
 export function expandResource(template: string, values: Record<string, ParamValue>): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => {
     const value = values[key];
-    if (key === 'addr') return String(parseAddr(value));
+    if (key === 'addr' && !Number.isNaN(parseAddr(value))) return formatAddr(parseAddr(value));
     return value === undefined || value === null ? 'none' : String(value);
   });
 }

@@ -126,6 +126,7 @@ static void test_set_value_runs_at_once_and_survives_a_reset( void ) {
   r = linkEnvOk( USB, "{'cmd':'hello'}" );
   TEST_ASSERT_FALSE( cJSON_IsTrue( cJSON_GetObjectItem( r, "preview" ) ) );
   cJSON_Delete( r );
+  harnessRun( 1000 );  // the file is written about 1 s after the last change
   simDeviceReboot();
   harnessRun( 20 );
   GRAPH_EXPECT( "speed.value", "40" );
@@ -285,6 +286,7 @@ static void test_the_device_menu_keeps_what_it_changes( void ) {
     "{'id':'k','type':'const_num','params':{'value':42}},"
     "{'id':'m','type':'math','params':{'op':'multiply','b':2}},{'id':'d','type':'drv:ssd1306_128x64'}],"
     "'links':[['k.out','m.a']],'settings':[{'node':'k','param':'value'}]}";
+  harnessReplay( "ssd1306_128x64", 0, -1, 0x3D );  // the menu opens only on a display that works
   control();
   cJSON_Delete( withDoc( "{'cmd':'cfg.write','x':%u,'activate':true}", kWithDisplay ) );
   harnessRun( 20 );

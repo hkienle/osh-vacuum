@@ -20,7 +20,7 @@ async function tiny(wasm = new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0])) {
   return { manifest, files: { 'src/tiny.c': 'int x;\n' }, wasm, sha };
 }
 
-for (const id of ['demo_counter', 'demo_servo']) {
+for (const id of ['demo_counter', 'demo_servo', 'pid']) {
   test(`${id} survives a roundtrip`, async () => {
     const pkg = example(id);
     const text = await packBundle(pkg);

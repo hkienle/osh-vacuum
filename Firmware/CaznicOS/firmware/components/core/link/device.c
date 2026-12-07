@@ -7,6 +7,7 @@
 #include "base/log.h"
 #include "driver/drv_code.h"
 #include "graph/iosched.h"
+#include "graph/menu.h"
 #include "link/setvals.h"
 #include "services/battery.h"
 #include "services/brush.h"
@@ -45,6 +46,8 @@ void deviceInit( const core_platform_t * t_platform ) {
   m_request     = REQ_NONE;
   m_activityMs  = halNowMs();
   m_bootCleared = false;
+  m_bleHeldSinceMs    = 0;  // the simulator and the tests boot again in one process
+  m_bleVisibleUntilMs = 0;
   storageSettingsDefaults( &m_settings );
 }
 
@@ -168,22 +171,26 @@ static void runRequest( uint32_t t_now, bool t_txIdle ) {
   safetySetShutdown( false );  // the simulator reboots by itself
 }
 
-// ble.mode → visibility. "button": holding PLUS and MINUS (not TRIG) for kBleHoldMs opens a kBleWindowMs window.
+// ble.mode → visibility. "button": holding PLUS and MINUS (not TRIG) for kBleHoldMs opens a kBleWindowMs window, unless
+// the chord is the device menu's (a display it can open on is there): then its "Bluetooth visible" row opens it.
 static hal_ble_t bleState( uint32_t t_now ) {
 
-  bool combo = buttonDown( BTN_PLUS ) && buttonDown( BTN_MINUS ) && !buttonDown( BTN_TRIG );
+  bool combo = buttonDown( BTN_PLUS ) && buttonDown( BTN_MINUS ) && !buttonDown( BTN_TRIG ) && !menuHasChord();
   m_bleHeldSinceMs = !combo ? 0 : m_bleHeldSinceMs ? m_bleHeldSinceMs : ( t_now ? t_now : 1 );
-  if ( m_bleHeldSinceMs && t_now - m_bleHeldSinceMs >= kBleHoldMs ) {
+  if ( menuTakeBluetooth() || ( m_bleHeldSinceMs && t_now - m_bleHeldSinceMs >= kBleHoldMs ) ) {
 
     m_bleVisibleUntilMs = t_now + kBleWindowMs;
   }
-  switch ( m_settings.bleMode ) {
+  hal_ble_t state = HAL_BLE_VISIBLE;
+  if ( BLE_MODE_OFF == m_settings.bleMode ) {
 
-    case BLE_MODE_OFF: return HAL_BLE_OFF;
-    case BLE_MODE_BUTTON:
-      return m_bleVisibleUntilMs && (int32_t)( m_bleVisibleUntilMs - t_now ) > 0 ? HAL_BLE_VISIBLE : HAL_BLE_HIDDEN;
-    default: return HAL_BLE_VISIBLE;
+    state = HAL_BLE_OFF;
+  } else if ( BLE_MODE_BUTTON == m_settings.bleMode ) {
+
+    state = m_bleVisibleUntilMs && (int32_t)( m_bleVisibleUntilMs - t_now ) > 0 ? HAL_BLE_VISIBLE : HAL_BLE_HIDDEN;
   }
+  menuSetBluetooth( BLE_MODE_BUTTON == m_settings.bleMode, HAL_BLE_VISIBLE == state );
+  return state;
 }
 
 void deviceStep( bool t_txIdle ) {

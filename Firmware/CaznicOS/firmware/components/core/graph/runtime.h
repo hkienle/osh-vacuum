@@ -20,13 +20,28 @@ void runtimeShutdown( void );
 
 // ---------------------------------------------------------------- link context
 
+// How a queued graph takes over from the running one (PLAN §4.3 "Hot swap").
+typedef enum {
+  RUNTIME_CARRY = 0,  // node state carries for nodes of the same configuration id (edits, Apply, reloads)
+  RUNTIME_FRESH,      // every node starts anew: a preview left without Apply, cfg.activate (a sticky choice: a graph
+                      // that replaces a queued fresh one starts fresh too)
+} runtime_start_t;
+
 // Validates t_cfg (ownership taken in every case), compiles it and queues it; the control task swaps it in at the
 // start of its next tick. Returns ERR_INVALID_GRAPH with the problems, ERR_NO_MEMORY, or ERR_OK with the generation
-// the new graph will have. A queued graph that was not yet swapped in is replaced.
+// the new graph will have. A queued graph that was not yet swapped in is replaced. When the new graph has a node that
+// moves something or sends commands (motor, brush, an actuator driver, a driver with `commands`) under an id and type
+// the running graph does not have, the arm of a preview is dropped (safety.arm asks again).
 err_t runtimeLoad( config_t * t_cfg, problems_t * t_problems, uint32_t * t_gen );
 
-// Same from document text.
+// Same from document text, with RUNTIME_CARRY or with the start t_start.
 err_t runtimeLoadText( const char * t_text, size_t t_len, problems_t * t_problems, uint32_t * t_gen );
+err_t runtimeLoadTextAs( const char * t_text, size_t t_len, runtime_start_t t_start, problems_t * t_problems,
+                         uint32_t * t_gen );
+
+// cfg.rename of the running configuration: the next swap treats t_from and t_to as one configuration, so its nodes
+// carry across the new id (no Start pulse; Remember and Timer go on under the new id).
+void runtimeRenamed( const char * t_from, const char * t_to );
 
 // The configuration document of the newest graph (queued or active) as text (memAlloc; free with memFree) and its
 // generation; NULL when there is none. graph.get uses it so a reply right after a load already shows the new graph.
@@ -41,7 +56,8 @@ err_t runtimeParam( const char * t_node, const char * t_param, const cJSON * t_v
 
 // Set values (graph/layers.h): changes a settable parameter of the running graph in place, without touching the
 // document, after the caller changed the layer. t_value NULL puts the document's value back. Errors as runtimeParam,
-// plus ERR_REFUSED for a parameter that is not settable.
+// plus ERR_REFUSED for a parameter that is not settable or (with a value) not pinned in the running document's
+// `settings`.
 err_t runtimeParamValue( const char * t_node, const char * t_param, const cJSON * t_value, problems_t * t_problems );
 
 // Forces a port ("node.port", output or input) to t_value for t_ttlMs (1…5000). Refreshing an existing override

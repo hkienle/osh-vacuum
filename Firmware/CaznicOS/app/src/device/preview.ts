@@ -16,10 +16,12 @@ import { AppError } from '../protocol/errors';
 import { getSession, type DeviceSession } from './session';
 import { getState, patch } from '../state/store';
 import { hasErrors } from '../model/validate';
+import { reachesBeyond } from '../model/reach';
 
 const LOAD_DEBOUNCE_MS = 150;
 const PARAM_THROTTLE_MS = 50;
 const ParamResult = z.looseObject({ g: z.number().optional() });
+export const ArmResult = z.looseObject({ armed: z.boolean().optional() });
 
 type Work = (session: DeviceSession, isCurrent: () => boolean) => Promise<void>;
 
@@ -31,6 +33,8 @@ class PreviewSync {
   private inFlight: Promise<void> = Promise.resolve();
   /** Bumped by `reset()`: work queued before a reset is dropped, answers that arrive after it are ignored. */
   private epoch = 0;
+  /** The last graph this app loaded that the device took; null after a reset (it runs the stored one then). */
+  private running: ConfigDoc | null = null;
 
   /** Schedules a full reload of the device graph from `doc`. */
   scheduleLoad(doc: ConfigDoc): void {
@@ -74,6 +78,7 @@ class PreviewSync {
     this.epoch++;
     clearTimeout(this.loadTimer);
     this.pendingDoc = null;
+    this.running = null;
     this.cancelParams();
     await this.inFlight;
     patch('graph', { behind: false });
@@ -105,6 +110,7 @@ class PreviewSync {
   private async load(session: DeviceSession, doc: ConfigDoc, isCurrent: () => boolean): Promise<void> {
     patch('graph', { syncing: true });
     try {
+      await this.disarmForNewModules(session, doc);
       const result = await session.ownChange(async () => {
         const answer = await session.sendDocument('graph.load', JSON.stringify(doc), {}, GraphLoadResult);
         if (isCurrent() && answer.g !== undefined) patch('graph', { generation: answer.g });
@@ -112,12 +118,29 @@ class PreviewSync {
       });
       if (!isCurrent()) return;
       patch('graph', { deviceProblems: result.problems, behind: hasErrors(result.problems) });
+      if (!hasErrors(result.problems)) this.running = doc;
       await session.refreshStatus();
     } catch (error) {
       if (isCurrent()) this.reportLoadError(error);
     } finally {
       patch('graph', { syncing: false });
     }
+  }
+
+  /**
+   * The arm covers what the person confirmed. A preview that adds an actuator or a module that commands its own (a relay
+   * board, a J40 driver that sends) drops it first, so arming asks again and names it. Firmware since M25 drops the arm
+   * itself on such a swap; older firmware keeps it, and the app talks to both.
+   */
+  private async disarmForNewModules(session: DeviceSession, doc: ConfigDoc): Promise<void> {
+    const { device, catalog, configs } = getState();
+    if (!device.sys?.safety.armed) return;
+    const reaching = (d: ConfigDoc | null) =>
+      (d?.nodes ?? []).filter((n) => reachesBeyond(catalog.index.get(n.type))).map((n) => `${n.id}:${n.type}`);
+    const before = new Set(reaching(this.running ?? configs.stored));
+    if (reaching(doc).every((key) => before.has(key))) return;
+    const answer = await session.client.request('safety.arm', { armed: false }, { schema: ArmResult });
+    session.setArmed(answer.armed ?? false);
   }
 
   private async flushParam(key: string): Promise<void> {

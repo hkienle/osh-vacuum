@@ -84,7 +84,7 @@ function ActivityStrip() {
               <span className={s.summary} title={entry.error?.hint ?? summaryText(entry, expert)}>
                 {summaryText(entry, expert)}
               </span>
-              <Result ok={entry.ok} />
+              <Result entry={entry} />
             </div>
           ))}
         </Popover.Content>
@@ -99,7 +99,7 @@ function ActivityLine({ entry, expert }: { entry: ActivityEntry; expert: boolean
       <Source source={entry.source} />
       <span className={s.command} data-plain={!expert}>{commandText(entry, expert)}</span>
       <span className={s.summary}>{summaryText(entry, expert)}</span>
-      <Result ok={entry.ok} />
+      <Result entry={entry} />
     </span>
   );
 }
@@ -115,9 +115,10 @@ const Source = ({ source }: { source: ActivityEntry['source'] }) => (
   </span>
 );
 
-const Result = ({ ok }: { ok: boolean }) => (
-  <span className={`label ${s.result}`} data-ok={ok}>
-    {ok ? 'ok' : 'failed'}
+/** ok, failed, or cancelled (the person said no), which is neither and keeps the neutral label colour. */
+const Result = ({ entry }: { entry: ActivityEntry }) => (
+  <span className={`label ${s.result}`} data-ok={entry.cancelled ? undefined : entry.ok}>
+    {entry.cancelled ? 'cancelled' : entry.ok ? 'ok' : 'failed'}
   </span>
 );
 

@@ -1,0 +1,32 @@
+// cz_ports.h – generated from driver.json by caznic-driver build; do not edit.
+#pragma once
+#define CZ_PACKAGE_ID "icm20948_fusion"
+#define CZ_PACKAGE_VERSION "1.1.0"
+#define CZ_PERIOD_MS 10
+#define CZ_NUM_IN 0
+#define CZ_NUM_OUT 18
+#define CZ_NUM_PARAM 6
+#define CZ_OUT_ROLL 0
+#define CZ_OUT_PITCH 1
+#define CZ_OUT_HEADING 2
+#define CZ_OUT_COMPASS 3
+#define CZ_OUT_QW 4
+#define CZ_OUT_QX 5
+#define CZ_OUT_QY 6
+#define CZ_OUT_QZ 7
+#define CZ_OUT_AX 8
+#define CZ_OUT_AY 9
+#define CZ_OUT_AZ 10
+#define CZ_OUT_GX 11
+#define CZ_OUT_GY 12
+#define CZ_OUT_GZ 13
+#define CZ_OUT_MX 14
+#define CZ_OUT_MY 15
+#define CZ_OUT_MZ 16
+#define CZ_OUT_TEMPERATURE 17
+#define CZ_PARAM_BETA 0
+#define CZ_PARAM_ACCEL_RANGE 1
+#define CZ_PARAM_GYRO_RANGE 2
+#define CZ_PARAM_MAG_OFFSET_X 3
+#define CZ_PARAM_MAG_OFFSET_Y 4
+#define CZ_PARAM_MAG_OFFSET_Z 5

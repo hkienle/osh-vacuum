@@ -2,14 +2,14 @@
 import s from './widgets.module.css';
 import { useLiveValue } from '../../../state/live';
 import { Readout } from '../../components';
-import { fractionOf, portText, type PortWidgetProps } from './shared';
+import { fractionOf, meterProps, portText, type PortWidgetProps } from './shared';
 
 export function ThermoWidget({ item, prominent, caption }: PortWidgetProps) {
   const value = useLiveValue(item.key);
   const fraction = fractionOf(item.port, typeof value === 'number' ? value : null);
   return (
     <div className={s.row}>
-      <span className={s.tube} role="meter" aria-label={item.port.name} aria-valuenow={fraction === null ? undefined : Math.round(fraction * 100)}>
+      <span className={s.tube} {...meterProps(item.port, value)}>
         <span className={s.tubeFill} style={{ height: `${(fraction ?? 0) * 100}%` }} />
       </span>
       <Readout label={caption ? item.port.name : undefined} value={portText(item.port, value)} unit={item.port.unit} size={prominent ? 'l' : 'm'} />

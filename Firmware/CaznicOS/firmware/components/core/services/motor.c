@@ -1,7 +1,8 @@
 // motor.c – Motor sequencing. Rules (PLAN §3.8c): MOT_EN goes high only from OFF after the minimum off time; a run
 // request during STOPPING returns to RUNNING without touching MOT_EN; MOT_EN goes low only when the tacho reads
-// < 50 rpm for 300 ms or after the coast-down timeout; a hard cut switches off at once (FAULT). After safety stopped
-// the motor (fault or stop latch, not the preview inhibit) the run request must be released before it starts again.
+// < 50 rpm for 300 ms or after the coast-down timeout; a hard cut switches off at once (FAULT). A run request seen
+// while safety blocks the outputs (fault, stop latch) or inhibits them (boot, unarmed preview, device menu) must be
+// released once before the motor starts: lifting a block never starts it by itself (Apply, arming, closing the menu).
 #include "services/motor.h"
 
 #include <string.h>
@@ -321,9 +322,9 @@ void motorStep( void ) {
 
     m_needRelease = false;
   }
-  else if ( safetyBlocked() ) {
+  else if ( safetyBlocked() || safetyInhibited() ) {
 
-    m_needRelease = true;  // no automatic restart after a fault or the stop latch
+    m_needRelease = true;  // no automatic start when a fault, the stop latch or an inhibit ends
   }
   if ( safetyHardCut() && MOTOR_OFF != m_state && MOTOR_FAULT != m_state ) {
 

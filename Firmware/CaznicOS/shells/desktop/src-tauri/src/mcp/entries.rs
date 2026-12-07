@@ -193,11 +193,116 @@ pub fn old_claude_entry(places: &Places, launch: &Launch) -> Option<(PathBuf, St
     (entry.state(launch) != State::Foreign && entry.url.is_none()).then_some((file, text))
 }
 
-/// The settings text without our old entry; everything else stays.
+/// The settings text without our old entry, cut out of the text itself: everything else stays as Claude wrote it
+/// (key order, numbers such as `1.50` or large integers, spacing). None when there is no such entry, or when the cut
+/// text would differ from the file in anything but that entry.
 pub fn without_entry(text: &str, name: &str) -> Option<String> {
-    let mut root: Value = serde_json::from_str(text).ok()?;
-    root.get_mut("mcpServers")?.as_object_mut()?.remove(name)?;
-    Some(serde_json::to_string_pretty(&root).ok()? + "\n")
+    let (top, _) = members(text, 0)?;
+    let servers = top.iter().find(|member| member.key == "mcpServers")?;
+    let (list, end) = members(text, servers.value)?;
+    let index = list.iter().position(|member| member.key == name)?;
+    // With the separator: the comma after it, or before it when it is the last one; `{}` when it is the only one.
+    let cut = match (index.checked_sub(1).map(|i| &list[i]), list.get(index + 1)) {
+        (_, Some(next)) => list[index].start..next.start,
+        (Some(previous), None) => previous.end..list[index].end,
+        (None, None) => servers.value + 1..end - 1,
+    };
+    let cleaned = format!("{}{}", &text[..cut.start], &text[cut.end..]);
+    let mut expected: Value = serde_json::from_str(text).ok()?;
+    expected.get_mut("mcpServers")?.as_object_mut()?.remove(name)?;
+    (serde_json::from_str::<Value>(&cleaned).ok()? == expected).then_some(cleaned)
+}
+
+/// One member of a JSON object in the text: its key, where it starts (the key's quote), where its value starts and
+/// where the value ends.
+struct Member {
+    key: String,
+    start: usize,
+    value: usize,
+    end: usize,
+}
+
+/// The members of the object whose `{` is at or after `at` (after white space), and the offset after its `}`.
+fn members(text: &str, at: usize) -> Option<(Vec<Member>, usize)> {
+    let bytes = text.as_bytes();
+    let mut at = skip_space(bytes, at);
+    if bytes.get(at) != Some(&b'{') {
+        return None;
+    }
+    at += 1;
+    let mut list = Vec::new();
+    loop {
+        at = skip_space(bytes, at);
+        if bytes.get(at) == Some(&b'}') {
+            return Some((list, at + 1));
+        }
+        if !list.is_empty() {
+            (bytes.get(at) == Some(&b',')).then_some(())?;
+            at = skip_space(bytes, at + 1);
+        }
+        let start = at;
+        at = skip_string(bytes, at)?;
+        let key: String = serde_json::from_str(&text[start..at]).ok()?;
+        at = skip_space(bytes, at);
+        (bytes.get(at) == Some(&b':')).then_some(())?;
+        let value = skip_space(bytes, at + 1);
+        at = skip_value(bytes, value)?;
+        list.push(Member { key, start, value, end: at });
+    }
+}
+
+fn skip_space(bytes: &[u8], mut at: usize) -> usize {
+    while matches!(bytes.get(at), Some(b' ' | b'\t' | b'\n' | b'\r')) {
+        at += 1;
+    }
+    at
+}
+
+/// The offset after the string whose `"` is at `at`.
+fn skip_string(bytes: &[u8], mut at: usize) -> Option<usize> {
+    (bytes.get(at) == Some(&b'"')).then_some(())?;
+    at += 1;
+    loop {
+        match bytes.get(at)? {
+            b'\\' => at += 2,
+            b'"' => return Some(at + 1),
+            _ => at += 1,
+        }
+    }
+}
+
+/// The offset after the value that starts at `at`: a string, a nested object or array, or a number or literal.
+fn skip_value(bytes: &[u8], mut at: usize) -> Option<usize> {
+    match bytes.get(at)? {
+        b'"' => skip_string(bytes, at),
+        b'{' | b'[' => {
+            let mut depth = 0usize;
+            loop {
+                match bytes.get(at)? {
+                    b'"' => {
+                        at = skip_string(bytes, at)?;
+                        continue;
+                    }
+                    b'{' | b'[' => depth += 1,
+                    b'}' | b']' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return Some(at + 1);
+                        }
+                    }
+                    _ => {}
+                }
+                at += 1;
+            }
+        }
+        _ => {
+            let start = at;
+            while bytes.get(at).is_some_and(|c| !matches!(c, b',' | b'}' | b']' | b' ' | b'\t' | b'\n' | b'\r')) {
+                at += 1;
+            }
+            (at > start).then_some(at)
+        }
+    }
 }
 
 /// Codex's `[mcp_servers.<name>]` table, as `codex mcp add` writes it.
@@ -389,6 +494,33 @@ mod tests {
             r#"{"mcpServers":{"caznicos":{"command":"npx"}}}"#,
         );
         assert!(old_claude_entry(&places, &launch).is_none());
+    }
+
+    #[test]
+    fn removing_the_old_entry_keeps_the_rest_of_the_text_as_it_was() {
+        let ours = r#""caznicos": {"command": "/x/caznicos", "args": ["mcp-stdio"], "env": {"A": "}\"]"}}"#;
+        let other = r#""files": {"command": "npx", "args": ["-y", "a,b"]}"#;
+        let file = |servers: &str| {
+            format!(
+                "{{\n  \"zoom\": 1.50,\n  \"id\": 12345678901234567890,\n  \"mcpServers\": {{{servers}}},\n  \"a\": \"\\u00e9\"\n}}\n"
+            )
+        };
+        let cases = [
+            (format!("\n    {ours},\n    {other}\n  "), format!("\n    {other}\n  ")),
+            (format!("\n    {other},\n    {ours}\n  "), format!("\n    {other}\n  ")),
+            (format!("{other}, {ours}, {other}"), format!("{other}, {other}")),
+            (format!("\n    {ours}\n  "), String::new()),
+        ];
+        for (before, after) in cases {
+            assert_eq!(without_entry(&file(&before), "caznicos"), Some(file(&after)), "{before}");
+        }
+        assert_eq!(without_entry(&file(other), "caznicos"), None, "nothing to remove");
+        assert_eq!(without_entry(r#"{"mcpServers": {"caznicos": {}"#, "caznicos"), None, "cut off");
+        let nested = r#"{"other": {"mcpServers": {"caznicos": {}}}, "mcpServers": {"caznicos": {}, "b": 1}}"#;
+        assert_eq!(
+            without_entry(nested, "caznicos").as_deref(),
+            Some(r#"{"other": {"mcpServers": {"caznicos": {}}}, "mcpServers": {"b": 1}}"#)
+        );
     }
 
     #[test]

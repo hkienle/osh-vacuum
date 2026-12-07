@@ -66,7 +66,7 @@ function problems(bytes) {
 
 // ------------------------------------------------------------------ tests
 
-for (const id of ['demo_counter', 'demo_servo']) {
+for (const id of ['demo_counter', 'demo_servo', 'pid']) {
   test(`${id}.wasm keeps every rule`, () => {
     const r = checkModule(new Uint8Array(readFileSync(join(examples, id, `${id}.wasm`))));
     assert.deepEqual(r.problems, []);

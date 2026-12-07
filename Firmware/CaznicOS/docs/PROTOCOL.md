@@ -92,13 +92,16 @@ fit are lost.
 | `invalid_graph` | Validation failed. `details` is the problem list (see CONFIG-FORMAT.md); `msg` is the first problem's text. |
 | `invalid_driver` | A driver file does not load. `details` is a list of `{rule: "driver", severity, path, col?, msg}`. For a code package also a module whose SHA-256 differs from `code.wasm_sha256` (path `/code/wasm_sha256`) or that the VM refuses (path `/code`, `msg` the reason, e.g. `start function not allowed`). |
 | `i2c` | A raw bus transaction failed. `details` is `{code: "nack" \| "bus" \| "timeout", addr: "0x44"}`. |
-| `refused` | A safety or ownership rule: writing the INA237 (0x45) or the multiplexer, deleting or re-keying `default`, removing a bundled driver. |
+| `bus` | A raw transfer on J40 failed: `spi.xfer`, or `uart.xfer` when the port fails (a device that does not answer in time is a result, not an error); `drv.test` of a UART driver when the J40 UART cannot be opened. `msg` names the cause. |
+| `timeout` | `spi.xfer` did not get the SPI bus or finish the transaction in time. |
+| `refused` | A safety or ownership rule: writing the INA237 (0x45) or the multiplexer, a raw `i2c.xfer`, `spi.xfer` or `uart.xfer` that sends while STOP or a protection fault is latched, `drv.test` of an actuator while actuators are held, deleting or re-keying `default`, removing a bundled driver. |
 | `storage` | File system error, store full (16 configurations, 48 drivers), not enough room for a code package ("Not enough storage: 213000 bytes needed, 180000 free"), or settings applied but not stored. |
 | `unsupported` | A code package on a firmware that has no VM and does not have the package compiled in (`drv.check`, `drv.test`, `drv.install`). |
 | `internal` | A bug or memory exhausted; also logged. |
 
-The codes `nack`, `bus`, `timeout`, `check`, `range`, `budget`, `trap` and `stopped` appear only inside node and
-driver error objects (`err.code` of `node` events, `graph.status`, `drv.test`), never as a top-level `err.code`.
+The codes `nack`, `check`, `range`, `budget`, `trap` and `stopped` appear only inside node and driver error objects
+(`err.code` of `node` events, `graph.status`, `drv.test`), never as a top-level `err.code`. `bus` and `timeout` appear
+there too, and as a top-level `err.code` only from `spi.xfer`, `uart.xfer` and `drv.test` (rows above).
 Code blocks (DRIVERS.md "Code") add `trap` (a crashed call) and `stopped` (three traps or exhausted budgets in a
 row), and use `budget` for a call over its instruction or import-time budget.
 
@@ -111,13 +114,13 @@ content of `r`.
 
 | `cmd` | C | Arguments | Result and notes |
 |---|---|---|---|
-| `hello` | | `control?` bool (false); `client?` text, ignored | `{proto: 1, fw, build, board, name, mac, caps, code?, cfg_formats: [1], drv_caps: 1, catalog_hash, limits, safe_mode, boot_note, control}`. `caps` is `["ble", "values"]`, with `"sim"` after `"ble"` in the simulator and `"code"` at the end when the firmware runs code blocks in its VM; `"values"`: the device has set values and a hardware profile (`values.*`, `hw.*`). `code` comes with `"code"`: `{abi: 1, budgets: {"drv_detect": [2000000, 150], "drv_init": [20000000, 2000], "drv_poll": [2000000, 150], "drv_write": [2000000, 150], "drv_stop": [500000, 100], "drv_safe": [500000, 100]}}`, instructions and import-time milliseconds per call. `catalog_hash` is 8 hex digits. `boot_note` is text or `null`. `control`: this link holds control now. |
+| `hello` | | `control?` bool (false); `client?` text, ignored | `{proto: 1, fw, build, board, name, mac, caps, code?, cfg_formats: [1], drv_caps: 2, catalog_hash, limits, safe_mode, boot_note, control}`. `caps` is `["ble", "values"]`, with `"sim"` after `"ble"` in the simulator and `"code"` at the end when the firmware runs code blocks in its VM; `"values"`: the device has set values and a hardware profile (`values.*`, `hw.*`). `code` comes with `"code"`: `{abi: 1, budgets: {"drv_detect": [2000000, 150], "drv_init": [20000000, 2000], "drv_poll": [2000000, 150], "drv_write": [2000000, 150], "drv_stop": [500000, 100], "drv_safe": [500000, 100]}}`, instructions and import-time milliseconds per call. `catalog_hash` is 8 hex digits. `boot_note` is text or `null`. `control`: this link holds control now. |
 | `ping` | | – | `{ms}` (device uptime). |
 | `sys.get` | | – | `{name, protect: {current_a, cells, cell_min_v, ntc_max_c}, power: {sleep_after_min}, ble: {mode}, chip: {model, mac, cpu_mhz}, flash_mb, psram_mb, reset_reason, fw, storage?: {total, used}}`; `cells` is a number or `"auto"`. |
 | `sys.set` | C | Any subset of the settings, beside `cmd`: `name` (1–24 printable ASCII), `protect.current_a` 1–24, `protect.cells` `"auto"` or 3–7, `protect.cell_min_v` 2.5–3.7, `protect.ntc_max_c` 40–120, `power.sleep_after_min` 0–240 (0 = never), `ble.mode` `always` \| `button` \| `off` | `{name, protect, power, ble}` as in `sys.get`. Every field is checked before anything changes (`bad_args`). `storage` = applied but not stored. |
 | `sys.reboot` | C | `mode?` `normal` \| `bootloader` \| `safe` (`normal`) | `{}`; reboots once the response has left (at most 500 ms later). |
 | `sys.sleep` | C | – | `{}`; deep sleep after the response; TRIG, PLUS or MINUS wakes the device (a normal boot). |
-| `sys.factory_reset` | C | `confirm` = `"erase"` | `{}`; erases all stored files (configurations, drivers, settings), then reboots. |
+| `sys.factory_reset` | C | `confirm` = `"erase"` | `{}`; erases all stored files (configurations, drivers, settings, kept and set values), then reboots; nothing pending is written back before the reboot. |
 | `sys.log` | | `n?` 1–64 (20) | `{lines: [{ms, lvl, msg}], truncated?}`, oldest first, as many of the newest n as fit. `lvl` is `error`, `warn` or `info`. |
 
 The `limits` object of `hello`: `line` 2048, `chunk` 1024, `xfer` 196608 (largest upload: a code module), `nodes` 64,
@@ -134,8 +137,8 @@ The device also goes to sleep by itself after `power.sleep_after_min` without mo
 | `catalog.get` | | – | `{x, size, crc, hash}`: download handle of the catalog JSON (an array of node type descriptors, up to 256 kB). |
 | `cfg.list` | | – | `{active, items: [{id, name, note?, size, crc, builtin}], truncated?}`. `active` is `null` when none (safe mode). Notes are cut to 80 characters and left out entirely if the list would not fit otherwise. The built-in `default` is listed (`builtin: true`) unless a stored `default` replaces it. |
 | `cfg.read` | | `id` | `{x, size, crc}`; `id` `default` without a stored file gives the built-in document. |
-| `cfg.write` | C | `x` (staged document), `activate?` bool (false) | `{problems, g?, dropped?}`: validated and stored under the document's own `id`; with `activate` then run (`g`) and made active (stored first: if the start fails, the document stays stored but not active). `problems` holds the warnings. Hardware values move into the hardware profile first (see [Settings](#settings-set-values-and-the-hardware-profile)). The configuration's set values are checked against the new document: `dropped` lists those that no longer fit; one equal to the stored value goes silently. A new `id` written with `activate` starts with the set values that ran ("save as"). `invalid_graph`, `storage` (store full or write failed). |
-| `cfg.activate` | C | `id` | `{g, problems}`: runs a stored (or the built-in) configuration, makes it active, ends any preview. |
+| `cfg.write` | C | `x` (staged document), `activate?` bool (false) | `{problems, g?, dropped?}`: validated and stored under the document's own `id`; with `activate` then run (`g`) and made active (stored first: if the start fails, the document stays stored but not active). `problems` holds the warnings. Hardware values move into the hardware profile once the document is stored (see [Settings](#settings-set-values-and-the-hardware-profile)); a refused document changes nothing. The configuration's set values are checked against the new document: `dropped` lists those that no longer fit; one equal to the stored value goes silently. A new `id` written with `activate` starts with the set values that ran ("save as"). `invalid_graph`, `storage` (store full or write failed). |
+| `cfg.activate` | C | `id` | `{g, problems}`: runs a stored (or the built-in) configuration, makes it active, ends any preview. Every module starts anew: no state of a preview or of another configuration carries over. |
 | `cfg.save` | C | `id?`, `name?` (1–40 characters) | `{id, g, dropped?}`: **Apply.** Stores the running graph under `id` (default: the active id), with `name` if given, makes it active and ends the preview. A new `id` is "save as"; the set values come along. Set values are kept as with `cfg.write` (`dropped`). If id or name changed, or values were dropped, the graph is reloaded so `graph.get` returns what was stored (new `g`). `bad_args` when there is no id (safe mode) and none is given. |
 | `cfg.revert` | C | – | `{g, problems}`: discards the preview and runs the stored active configuration. `not_found` when none is active. |
 | `cfg.rename` | C | `id`, `name?`, `new_id?` (at least one) | `{}`. `exists` if `new_id` is taken (`default` counts as taken), `refused` when `default` would get another id. The active pointer follows a renamed active configuration. |
@@ -152,10 +155,12 @@ runs with: its **set value** (settable parameters only), else the document's val
 (hardware parameters only), else the descriptor's default.
 
 - **Set values** are what a person changed while using the vacuum. They belong to one stored configuration
-  (`/cfg/<id>.values.json`, keyed `"<node>.<param>"`), take effect at once, are stored at once and never change the
-  document. Only parameters the configuration pins in `settings` can have one, and only if they change live (no
-  `rebuild`, no `hardware`, no `expr`). A preview runs with the set values of the active configuration; Apply keeps
-  those that still fit (`dropped` in `cfg.write` / `cfg.save`).
+  (`/cfg/<id>.values.json`, keyed `"<node>.<param>"`), take effect at once and never change the document; the file is
+  written about 1 s after the last change, and at once before sleep, a restart, and switching, renaming or deleting
+  the configuration. Only parameters the configuration pins in `settings` can have one, and only if they change live
+  (no `rebuild`, no `hardware`, no `expr`); a set value runs only where the running graph pins its parameter. A preview
+  runs with the set values of the active configuration; Apply keeps those that still fit (`dropped` in `cfg.write` /
+  `cfg.save`).
 - **The hardware profile** holds facts about the vacuum, the same for every configuration (`/sys/hardware.json`, keyed
   `"<type>.<param>"`): parameters with `"hardware": true` in the descriptor. A document that carries such a value
   overrides the profile for that configuration. When a configuration is stored or activated, its hardware values move
@@ -165,8 +170,8 @@ runs with: its **set value** (settable parameters only), else the document's val
 | `cmd` | C | Arguments | Result and notes |
 |---|---|---|---|
 | `values.get` | | – | `{cfg, values}`: the configuration the set values belong to (`null` when none runs: safe mode, fallback) and its set values. |
-| `values.set` | C | `values`: `{"<node>.<param>": value, …}` | `{values}` (all set values now). Every entry is checked against the running graph before anything changes (`bad_args` names the first that does not fit: no such module or parameter, not pinned, a hardware fact, needs a rebuild, out of range). `refused` when no stored configuration runs; `busy` while a new graph starts; `storage` = applied but not stored. |
-| `values.reset` | C | `keys?`: list of `"<node>.<param>"` (all) | `{values}`; the document's value runs again. Unknown keys are ignored. |
+| `values.set` | C | `values`: `{"<node>.<param>": value, …}` | `{values}` (all set values now). Every entry is checked against the running graph before anything changes (`bad_args` names the first that does not fit: no such module or parameter, not pinned, a hardware fact, needs a rebuild, out of range; in a preview also a setting the stored configuration does not pin: "… is a setting only in the unsaved changes: Apply first"). `refused` when no stored configuration runs; `busy` while a new graph starts; `storage` = applied, but the last write of the file failed (tried again). |
+| `values.reset` | C | `keys?`: list of `"<node>.<param>"` (all) | `{values}`; the document's value runs again. Unknown keys are ignored. `busy` while a new graph starts. |
 | `hw.get` | | – | `{params}`: the hardware profile, `{"<type>.<param>": value, …}`. |
 | `hw.set` | C | `params`: `{"<type>.<param>": value or null, …}` | `{params, g?, problems}`: `null` removes an entry (the default applies again). The running configuration restarts with the new profile (`g`, `graph.changed` with `by: "hardware"`); if it does not start with it, nothing changes (`invalid_graph` with the problems). `bad_args` for a parameter that is no hardware fact or a value that does not fit. |
 
@@ -191,7 +196,7 @@ A new generation runs from the next control tick (within 10 ms). Responses carry
 | `input.button` | C | `btn` `trig` \| `plus` \| `minus`, `down` bool | `{}`. A virtual press lasts 1 s unless sent again; released when the session ends. |
 | `override.set` | C | `port` `"node.port"` (output or input), `value` (`null` = invalid), `ttl_ms?` 1–5000 (1000) | `{}`. Forces the port until the TTL runs out; send again to keep it. `not_found`, `bad_args` (value does not fit the type), `busy` (16 overrides). |
 | `override.clear` | C | `port?` (all) | `{cleared}`: false if there was nothing to clear. |
-| `safety.arm` | C | `armed` bool | `{armed}`. Allows motor and brush while a preview runs; cleared when the preview ends. |
+| `safety.arm` | C | `armed` bool | `{armed}`. Allows motor and brush while a preview runs. Cleared (event `safety` `armed`, telemetry `safety.armed`) when the preview ends, on STOP, on a latched protection fault, when the controlling session ends, and when a new preview adds a module that moves or commands; see [Preview](#preview). |
 | `safety.stop` | | – | `{}`. Sets the stop latch (outputs off until `safety.reset`). Accepted from every link, with or without control. |
 | `safety.reset` | C | – | `{state}`: clears the stop latch and latched faults (a cause still present raises them again). `state`: `ok`, `inhibited`, `stopped`, `fault`. |
 
@@ -202,7 +207,7 @@ Port values are numbers, `true` / `false`, colors as `"#RRGGBB"`, texts as strin
 | `cmd` | C | Arguments | Result and notes |
 |---|---|---|---|
 | `i2c.scan` | | `detect?` bool (false) | `{bus: {sda, scl}, mux, found: [{addr, mux_ch, used_by, matches}], truncated?}`. `mux` is `null` or `{addr, configured}`: the configuration's multiplexer, or without one a PCA9546 the scan found at 0x70–0x77 (it reads back channel masks written to it; addresses a running node owns are not tried); channels of either are scanned, and `configured: false` means a configuration that uses them must declare `i2c.mux`. `addr` like `"0x44"`; `mux_ch` `null` (main segment) or 0–3; `used_by` `null`, the id of the running node that owns the address, or `"system"` (INA237, multiplexer); `matches` the driver ids listing this address (empty for `system`). With `detect`, each candidate's `detect` sequence runs too (drivers without one stay listed); never on owned addresses. `sda`/`scl`: true = line high. |
-| `i2c.xfer` | C | `addr` (number or `"0x44"`, 0x08–0x77), `mux_ch?` 0–3, `w?` hex bytes (`"00 E3"`, ≤ 64), `r?` 0–64 (0) | `{r, ms}`: write, repeated START, read; neither `w` nor `r` probes the address. `refused` for a write to 0x45 or to the multiplexer (reads are allowed); `in_use` for an address a running node owns on this channel (a main-segment claim counts on every channel); `i2c` on bus failure. |
+| `i2c.xfer` | C | `addr` (number or `"0x44"`, 0x08–0x77), `mux_ch?` 0–3, `w?` hex bytes (`"00 E3"`, ≤ 64), `r?` 0–64 (0) | `{r, ms}`: write, repeated START, read; neither `w` nor `r` probes the address. `refused` for a write to 0x45 or to the multiplexer (reads are allowed), and while STOP or a protection fault is latched for any write other than a one-byte register pointer before a read ("Actuators are held (stopped): …"; not during an unarmed preview); `in_use` for an address a running node owns on this channel (a main-segment claim counts on every channel); `i2c` on bus failure. |
 | `i2c.recover` | C | – | `{sda, scl}` after nine SCL clocks and a STOP. |
 
 `mux_ch` needs a multiplexer in the running configuration (`i2c.mux`), otherwise `bad_args`. (During `i2c.scan` a
@@ -215,8 +220,8 @@ with `in_use` what a running node owns: its chip select, IO2 (as chip select, D/
 
 | `cmd` | C | Arguments | Result and notes |
 |---|---|---|---|
-| `spi.xfer` | C | `cs?` `"io10"` (default) \| `"io2"`, `hz?` 100 000–20 000 000 (1 000 000), `mode?` 0–3 (0), `dc?` 0 \| 1, `w?` hex bytes (≤ 128), `r?` 0–128 (0), `duplex?` bool (false) | `{r, ms}`: one transaction with the chip select low: `w` goes out, then `r` bytes are read while zeros go out. With `duplex` `r` is what came in while `w` went out (as many bytes; `r` must be left out). `dc` drives IO2 as a display's D/C line during the transaction (`bad_args` with `cs` `"io2"`). `bus` or `timeout` on failure. |
-| `uart.xfer` | C | `baud` 1200–1 000 000, `format?` (`"8N1"`), `rs485?` bool, `flush?` bool (true), `tx?` hex bytes (≤ 128), `rx?` 0–128 (0), `until?` one hex byte, `timeout_ms?` 1–2000 (100) | `{rx, got, timeout}`: opens the UART with these settings, drops bytes that came unasked (unless `flush` is false), sends `tx`, then receives `rx` bytes, or up to and with the byte `until` (at most 128 when `rx` is absent), within `timeout_ms`. A device that does not answer in time is a result: `timeout` true with what came. The port is closed afterwards, so the console gets its pads back (unless a running node holds it). `bus` if the port fails. The link waits for the answer: allow `timeout_ms` plus a second. |
+| `spi.xfer` | C | `cs?` `"io10"` (default) \| `"io2"`, `hz?` 100 000–20 000 000 (1 000 000), `mode?` 0–3 (0), `dc?` 0 \| 1, `w?` hex bytes (≤ 128), `r?` 0–128 (0), `duplex?` bool (false) | `{r, ms}`: one transaction with the chip select low: `w` goes out, then `r` bytes are read while zeros go out. With `duplex` `r` is what came in while `w` went out (as many bytes; `r` must be left out). `dc` drives IO2 as a display's D/C line during the transaction (`bad_args` with `cs` `"io2"`). While STOP or a protection fault is latched only a read without `w` is allowed, else `refused` ("Actuators are held (stopped): …"; not during an unarmed preview). `bus` or `timeout` on failure. |
+| `uart.xfer` | C | `baud` 1200–1 000 000, `format?` (`"8N1"`), `rs485?` bool, `flush?` bool (true), `tx?` hex bytes (≤ 128), `rx?` 0–128 (0), `until?` one hex byte, `timeout_ms?` 1–2000 (100) | `{rx, got, timeout}`: opens the UART with these settings, drops bytes that came unasked (unless `flush` is false), sends `tx`, then receives `rx` bytes, or up to and with the byte `until` (at most 128 when `rx` is absent), within `timeout_ms`. A device that does not answer in time is a result: `timeout` true with what came. The port is closed afterwards, so the console gets its pads back (unless a running node holds it). While STOP or a protection fault is latched only a receive without `tx` is allowed, else `refused` ("Actuators are held (stopped): …"; not during an unarmed preview). `bus` if the port fails. The link waits for the answer: allow `timeout_ms` plus a second. |
 
 ### Drivers
 
@@ -354,7 +359,7 @@ they do not know.
 | `button` | `btn`, `down`, `virtual` | A debounced press or release (`trig`, `plus`, `minus`, `boot`), physical or virtual. |
 | `graph.changed` | `g`, `by` | A new generation started. `by`: `load`, `param`, `activate`, `revert`, `save`, `rename`, `driver`, `hardware`, `boot`. Not sent to the link whose `graph.load` or `graph.param` caused it (its response carried `g`); for every other cause all links get it. If two changes are queued before the first is announced, the first is reported with `by: "load"` to all links. |
 | `sub.map` | `g`, `map` | See [Telemetry](#telemetry); only to subscribed links. |
-| `cfg.changed` | `what`, `id`, `reverted?: true` | `what`: `list` (stored set changed), `active` (active configuration changed), `reverted` (a preview was dropped after the app was gone), `values` (the set values of configuration `id` changed), `hardware` (the hardware profile changed; `id` is empty). |
+| `cfg.changed` | `what`, `id?`, `reverted?: true` | `what`: `list` (stored set changed), `active` (active configuration changed), `reverted` (a preview was dropped after the app was gone), `values` (the set values of configuration `id` changed), `hardware` (the hardware profile changed; no `id`). |
 | `catalog.changed` | `hash` | A driver was installed or removed. |
 | `session` | `what: "control_lost"` | Only to the link that lost control to another `hello`. |
 | `log` | `lvl`, `msg` | Every log line of level `error`, `warn` or `info`. |
@@ -368,6 +373,14 @@ safety state `inhibited`) until `safety.arm {"armed": true}`. Actuator drivers a
 go out once, they only read, and they report `disarmed` (also on STOP, a fault, in the device menu and, without a
 controlling app, until the preview reverts). A preview ends with `cfg.save` (it is stored and becomes
 active), `cfg.revert`, `cfg.activate` or `cfg.write` with `activate`; arming ends with it.
+
+The arm also ends, with the `armed` event (`on: false`), on STOP and on a latched protection fault (after `safety.reset`
+the user arms again), at once when the controlling session ends (even while other sessions stay; until a `hello` with
+`control: true` arrives, actuators are held and `safety.arm` answers `armed: false`), and when a `graph.load` adds a
+module that moves or commands (motor, brush, a driver with `actuator`, a driver that `commands` and is no display) that
+the running graph did not have under the same id and type. After the inhibit ends (arming, Apply), motor and brush start
+only once their run request was off: a trigger held, or a toggle left on, has to be released first. Apply carries the
+state of the preview's modules into the stored configuration; a revert starts it anew.
 
 If the controlling session ends, or the last session ends, the preview reverts **10 s** later to the stored active
 configuration (`cfg.changed` with `what: "reverted"`, `graph.changed` with `by: "revert"`), unless a `hello` with
@@ -450,7 +463,7 @@ The staged document is a two-node configuration (`const_num` 21 into `math` mult
   frame fields) do not bump it; clients ignore unknown fields and event kinds. A breaking change bumps it. The app
   supports the current and the previous `proto`.
 - `cfg_formats` lists the configuration format versions the firmware reads (`[1]`); `drv_caps` is the driver
-  interpreter level (a driver's `requires` must not exceed it).
+  interpreter level, 2 (a driver's `requires` must not exceed it; an actuator requires 2).
 - `fw` is a semantic version; `catalog_hash` (CRC-32 of the catalog JSON) changes whenever a node type is added,
   replaced or removed, so apps can cache the catalog per hash.
 
@@ -489,8 +502,8 @@ the port's own business.
 | | `halI2cSetSpeed`, `halI2cRecover`, `halI2cLineLevels` | Clock in Hz; nine clocks + STOP; line levels (true = high). |
 | SPI (J40) | `halSpiXfer` | One transaction with the chip select (IO10 or IO2) low and IO2 as D/C when asked: any length (the port splits it for DMA, CS stays low), zeros out when there is no send buffer. `ERR_OK`, `ERR_BUS` or `ERR_TIMEOUT`. Called only under the core's SPI lock. |
 | | `halSpiXferEx` | As `halSpiXfer`; with `keepCs` the chip select stays low after the transfer until the next transfer without it, or `halSpiRelease` (code blocks, `CZ_SPI_KEEP_CS`). |
-| | `halSpiRelease` | Frees the bus; its pins and IO2 float again (the core calls it when no running node uses SPI). |
-| UART (J40) | `halUartOpen`, `halUartClose` | Opening routes the TXD0 / RXD0 pads from the debug console to this UART (baud, data bits, parity, stop bits, RS-485 direction on IO2, high while sending); closing gives them back. Open again = reconfigure. |
+| | `halSpiRelease` | Frees the bus; its pins float again, MISO pulled up (an empty bus reads FF), and IO2 if SPI drove it, never while it is the direction line of an open RS-485 UART (the core calls it when no running node uses SPI). |
+| UART (J40) | `halUartOpen`, `halUartClose` | Opening routes the TXD0 / RXD0 pads from the debug console to this UART (baud, data bits, parity, stop bits, RS-485 direction on IO2, high while sending); closing gives them back. Open again = reconfigure, without giving the pads back in between. |
 | | `halUartWrite`, `halUartRead`, `halUartFlushRx` | Write returns once the bytes are out (bounded wait); read never blocks; flush drops what came. |
 | Files | `halFsRead` | `ERR_NOT_FOUND`; `ERR_TOO_LARGE` if the file is longer than the buffer. |
 | | `halFsWrite` | Atomic (temp file + rename). Paths: `/cfg/<id>.json`, `/cfg/active`, `/drv/<id>.json`, `/drv/<id>.wasm` (a code package's module), `/kv/<id>.json` (a code package's store), `/sys/settings.json`. |

@@ -12,5 +12,5 @@ export { Tooltip, TooltipProvider } from './Tooltip';
 export { Dialog, ConfirmHost } from './Dialog';
 export { Drawer } from './Drawer';
 export { Toaster } from './Toaster';
-export { Badge, Readout, Meter, Cells, EmptyState, PortGlyph, type Tone } from './display';
+export { Badge, Readout, Meter, Cells, EmptyState, PortGlyph, type MeterAria, type Tone } from './display';
 export { Screen, useScreenRenderer, viewText, type ScreenType, type ScreenView } from './Screen';

@@ -9,6 +9,10 @@
 #include "caznic/limits.h"
 #include "hal/hal.h"
 
+// What drives J40's IO2, as the port routes it: nothing, an SPI chip select, the SPI D/C output, or the RS-485
+// direction line of the J40 UART.
+typedef enum { HOST_IO2_FLOAT = 0, HOST_IO2_CS, HOST_IO2_DC, HOST_IO2_DE } host_io2_t;
+
 // Everything the core can switch or read through the HAL, as plain state.
 typedef struct {
   // outputs driven by the core
@@ -49,6 +53,7 @@ typedef struct {
   bool           j40UartOpen;            // halUartOpen took the J40 pads (the console is off them)
   hal_uart_cfg_t j40Uart;                // its settings
   uint32_t       j40UartOpens;           // halUartOpen calls
+  uint8_t        j40Io2;                 // host_io2_t
   // system
   uint32_t     bootCounter;
   hal_wake_t   wake;

@@ -3,7 +3,8 @@ import { coreModule, eventModule, tauri } from './test/tauri-fakes';
 
 const bridge = vi.hoisted(() => ({
   manifest: vi.fn(() => [{ name: 'device_status', title: 'Device status', description: '', inputSchema: {}, annotations: {} }]),
-  call: vi.fn(async (_tool: string, _input: unknown): Promise<unknown> => ({ motor: 'off' })),
+  call: vi.fn(async (_tool: string, _input: unknown, _callId?: number): Promise<unknown> => ({ motor: 'off' })),
+  cancel: vi.fn((_callId: number) => undefined),
 }));
 
 vi.mock('@tauri-apps/api/core', () => coreModule());
@@ -30,8 +31,14 @@ describe('MCP host', () => {
     await serveMcp();
     tauri.emit('mcp:call', { callId: 7, name: 'device_status', args: {} });
     await settle();
-    expect(bridge.call).toHaveBeenCalledWith('device_status', {});
+    expect(bridge.call).toHaveBeenCalledWith('device_status', {}, 7);
     expect(tauri.argsOf('mcp_result')).toEqual({ callId: 7, ok: true, result: { motor: 'off' } });
+  });
+
+  it('cancels only the call the server gave up on', async () => {
+    await serveMcp();
+    tauri.emit('mcp:cancel', { callId: 12 });
+    expect(bridge.cancel).toHaveBeenCalledExactlyOnceWith(12);
   });
 
   it('returns failures with code, message and hint', async () => {

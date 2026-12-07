@@ -1,0 +1,72 @@
+{
+  "$schema": "../../../schema/package-1.schema.json",
+  "driver": 1, "id": "pid", "version": "1.0.0",
+  "name": "PID (code example)", "summary": "Drives an output so a measurement follows a setpoint", "category": "logic",
+  "search": ["pid", "controller", "control loop", "closed loop", "feedback", "setpoint", "example", "Regler",
+             "Regelung", "Sollwert", "Beispiel"],
+  "bus": "none",
+  "period_ms": 20,
+  "write": { "min_ms": 1000 },
+  "params": [
+    { "id": "kp", "name": "Kp", "type": "num", "default": 1, "min": 0, "live": true },
+    { "id": "ki", "name": "Ki", "type": "num", "default": 0, "min": 0, "unit": "1/s", "live": true },
+    { "id": "kd", "name": "Kd", "type": "num", "default": 0, "min": 0, "unit": "s", "live": true },
+    { "id": "out_min", "name": "Min", "type": "num", "default": 0, "live": true },
+    { "id": "out_max", "name": "Max", "type": "num", "default": 100, "live": true },
+    { "id": "off_value", "name": "Output when off", "type": "num", "default": 0, "live": true },
+    { "id": "reverse", "name": "Reverse", "type": "bool", "default": false,
+      "info": "For outputs that lower the measurement when they rise (cooling)." }
+  ],
+  "inputs": [
+    { "id": "setpoint", "name": "Setpoint", "type": "num", "default": 0,
+      "info": "Wire a Number block for a fixed setpoint." },
+    { "id": "measured", "name": "Measured", "type": "num", "default": 0 },
+    { "id": "enable", "name": "Enable", "type": "bool", "default": true,
+      "info": "Off: the output takes \"Output when off\" and the integral starts again from 0." }
+  ],
+  "outputs": [
+    { "id": "out", "name": "Output", "type": "num",
+      "info": "Kp · error + Ki · ∫error dt − Kd · d(measured)/dt, limited to Min…Max. Reverse turns the signs round." },
+    { "id": "error", "name": "Error", "type": "num", "info": "Setpoint − measured." }
+  ],
+  "code": { "abi": 1, "wasm_sha256": "fc4fdb881e867b6cf0ed246d5a1b8e8e5d56fd6f3f67c10e3e450288058a7620" },
+  "tests": [
+    { "name": "P only, limited to Min and Max", "params": { "kp": 2, "out_min": -20, "out_max": 30 }, "steps": [
+      { "inputs": { "setpoint": 50, "measured": 40 }, "after_ms": 20, "expect": { "out": 20, "error": 10 } },
+      { "inputs": { "measured": 20 }, "after_ms": 20, "expect": { "out": 30, "error": 30 } },
+      { "inputs": { "measured": 70 }, "after_ms": 20, "expect": { "out": -20, "error": -20 } }
+    ] },
+    { "name": "the integral accumulates", "params": { "kp": 0, "ki": 10 }, "steps": [
+      { "inputs": { "setpoint": 10 }, "after_ms": 20, "expect": { "out": 0, "error": 10 } },
+      { "after_ms": 100, "expect": { "out": [10, 0.001] } },
+      { "after_ms": 200, "expect": { "out": [30, 0.001] } }
+    ] },
+    { "name": "anti-windup at Max", "params": { "kp": 0, "ki": 15 }, "steps": [
+      { "inputs": { "setpoint": 10 }, "after_ms": 1000, "expect": { "out": [100, 0.001] } },
+      { "inputs": { "measured": 20 }, "after_ms": 20, "expect": { "out": [97, 0.001], "error": -10 } }
+    ] },
+    { "name": "derivative on the measurement", "params": { "kp": 0, "kd": 0.1, "out_min": -100 }, "steps": [
+      { "inputs": { "measured": 30 }, "after_ms": 20, "expect": { "out": 0 } },
+      { "inputs": { "measured": 31 }, "after_ms": 20, "expect": { "out": [-5, 0.001] } },
+      { "after_ms": 20, "expect": { "out": 0 } },
+      { "inputs": { "setpoint": 50 }, "after_ms": 20, "expect": { "out": 0, "error": 19 } }
+    ] },
+    { "name": "Enable off clears the integral", "params": { "kp": 0, "ki": 10, "off_value": 7 }, "steps": [
+      { "inputs": { "setpoint": 10 }, "after_ms": 220, "expect": { "out": [20, 0.001] } },
+      { "inputs": { "enable": false }, "after_ms": 20, "expect": { "out": 7, "error": 10 } },
+      { "inputs": { "enable": true }, "after_ms": 20, "expect": { "out": 0 } },
+      { "after_ms": 20, "expect": { "out": [2, 0.001] } }
+    ] },
+    { "name": "an invalid input gives the off value", "params": { "kp": 2, "off_value": 5 }, "steps": [
+      { "inputs": { "setpoint": 50, "measured": 40 }, "after_ms": 20, "expect": { "out": 20, "error": 10 } },
+      { "inputs": { "measured": null }, "after_ms": 20, "expect": { "out": 5, "error": null } },
+      { "inputs": { "measured": 45 }, "after_ms": 20, "expect": { "out": 10, "error": 5 } },
+      { "inputs": { "setpoint": null }, "after_ms": 20, "expect": { "out": 5, "error": null } }
+    ] },
+    { "name": "Reverse", "params": { "kp": 1, "kd": 0.1, "reverse": true }, "steps": [
+      { "inputs": { "setpoint": 20, "measured": 30 }, "after_ms": 20, "expect": { "out": 10, "error": -10 } },
+      { "inputs": { "measured": 31 }, "after_ms": 20, "expect": { "out": [16, 0.001], "error": -11 } },
+      { "inputs": { "measured": 10 }, "after_ms": 20, "expect": { "out": 0, "error": 10 } }
+    ] }
+  ]
+}

@@ -28,7 +28,7 @@
 // A flap on I2C 0x40: init wakes it, write sets the position, the poll reads where it is (a write-read), deinit puts
 // it to sleep, the safe bytes switch it off.
 #define ACT_HEAD                                                                                                     \
-  "{'driver':1,'id':'act','version':'1.0.0','name':'Flap','summary':'Test actuator','category':'actuator',"         \
+  "{'driver':1,'requires':2,'id':'act','version':'1.0.0','name':'Flap','summary':'Test actuator','category':'actuator',"         \
   "'i2c':{'addr':['0x40']},'params':[{'id':'off','name':'Off','type':'num','default':16}],"                       \
   "'inputs':[{'id':'pos','name':'Pos','type':'num','default':5}],'outputs':[{'id':'at','name':'At','type':'num'}]," \
   "'init':[{'w':'00 20'}],'write':{'min_ms':0,'ops':[{'w':'06 {pos}'}]},'deinit':[{'w':'00 10'}],"                \
@@ -190,9 +190,26 @@ static void test_loader_rules( void ) {
                  "names what it moves" );
   expectProblem( ACT_HEAD "'actuator':{'moves':'the flap','safe':['{crc:modbus} FD']},'tests':[{'name':'t','safe':['w FD']}]}",
                  "put it after them" );
-  expectProblem( "{'driver':1,'id':'act','version':'1.0.0','name':'F','summary':'S','category':'io','i2c':{'addr':['0x40']},"
+  expectProblem( "{'driver':1,'requires':2,'id':'act','version':'1.0.0','name':'F','summary':'S','category':'io','i2c':{'addr':['0x40']},"
                  "'init':[{'w':'00'}],'actuator':{'moves':'the flap','safe':['FD 10']},'tests':[{'name':'t','safe':['w FD 10']}]}",
                  "\"write\" sequence, which is missing" );
+}
+
+// A level-1 firmware ignores the actuator block it does not know and would run the driver unheld: an actuator file
+// says "requires": 2, which such a firmware refuses, and this one refuses a level above its own.
+static void test_an_actuator_requires_level_2( void ) {
+
+  static const char kReq[] = "'requires':2,";
+  const char *      at     = strstr( kAct, kReq );
+  TEST_ASSERT_NOT_NULL( at );
+  char   json[sizeof kAct];
+  size_t head = (size_t)( at - kAct );
+  memcpy( json, kAct, head );
+  strcpy( json + head, at + strlen( kReq ) );
+  expectProblem( json, "an actuator driver says \"requires\": 2" );
+  memcpy( json, kAct, sizeof kAct );
+  json[head + strlen( kReq ) - 2] = '3';
+  expectProblem( json, "needs interpreter level 3, this firmware has 2" );
 }
 
 static void test_crc_modbus_in_templates( void ) {
@@ -378,6 +395,7 @@ int main( void ) {
   UNITY_BEGIN();
   RUN_TEST( test_loader_reads_the_actuator_block );
   RUN_TEST( test_loader_rules );
+  RUN_TEST( test_an_actuator_requires_level_2 );
   RUN_TEST( test_crc_modbus_in_templates );
   RUN_TEST( test_install_proves_the_safe_bytes );
   RUN_TEST( test_stop_holds_and_reset_starts_again );

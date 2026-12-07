@@ -61,7 +61,7 @@ const qwiic = (ref: string, name: string): Connector => ({
 
 const button = (ref: string, name: string, io: string, live: LiveKey): Connector => ({
   ref,
-  name: `${name} button`,
+  name: `${name} button connector (${ref})`, // not just "TRIG button": the board has one of its own (SW50)
   purpose: `External ${name} button. Works in parallel with the ${name} button on the board.`,
   part: 'JST PH 2.0 mm, 2 pins',
   pins: [

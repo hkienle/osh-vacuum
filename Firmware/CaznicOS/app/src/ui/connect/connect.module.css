@@ -110,7 +110,7 @@
 }
 
 .step[data-state='active'] {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .step[data-state='todo'] {

@@ -50,9 +50,18 @@ function continuesLastEdit(edit: EditKind): boolean {
   return continues;
 }
 
+/**
+ * Ends the current run of merged parameter edits. Undo and redo call it: an edit right after them starts a new undo
+ * step, even of the same parameter, instead of joining a step that history no longer holds.
+ */
+export function endEditMerge(): void {
+  lastParamKey = null;
+  lastParamAt = 0;
+}
+
 /** Replaces the working document without touching history (undo, redo, load). */
 export function applyDoc(doc: ConfigDoc, edit: EditKind) {
-  const problems = validateConfig(doc, getState().catalog.index);
+  const problems = validateConfig(doc, getState().catalog.index, getState().device.hello?.limits);
   patch('graph', { doc, problems, canUndo: history.canUndo, canRedo: history.canRedo });
   if (getSession()) sendPreview(doc, edit);
   return problems;

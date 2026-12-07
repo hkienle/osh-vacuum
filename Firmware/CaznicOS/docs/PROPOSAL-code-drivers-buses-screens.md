@@ -3,7 +3,9 @@
 **Status:** v2 approved 2026-12-04; built milestone by milestone (§6). Done: M17 set values and settings, M18 screens
 and the device menu, M19 logic blocks and search words, M20 the node editor (§9), M21 SPI and UART on J40, M22
 actuators (safe bytes, the hold, the arm and install dialogs; a PCA9685 servo board and a Modbus relay board), M23 the
-custom-block runtime (WAMR with metering, packages, native back end, SDK and in-app compiler).
+custom-block runtime (WAMR with metering, packages, native back end, SDK and in-app compiler), M24 the custom-block
+examples (`pid`, and `bno085` and `icm20948_fusion` bundled into the firmware), M25 the review pass (as M16, in both
+designs, in Simple and Expert). Every milestone of this proposal is done.
 
 **What v2 changes:**
 - It folds in Fable's review of v1: blockers B1–B3, important I1–I7, and the proposed cuts.
@@ -269,6 +271,9 @@ It is unprotected 3.3 V logic.
 - The bootloader log is set to none.
 - The ROM still prints at every reset, and a wake from deep sleep is a reset. Suppressing that permanently would need
   a one-time eFuse, which the owner decides (D2).
+- The app's log level stays as it is, so its startup log reaches the pads at every boot and wake too, and so does
+  every log line while no node holds the J40 UART. A module only stops seeing the console once the UART is open; a
+  reconfiguration keeps the pads.
 - **A UART module on J40 never collides with a UART motor.**
 - **The confirmation this needs is about the debug console**, not the motor. The first time a configuration uses the
   J40 UART: "The J40 UART is used by this module. The debug log moves to the app (Device → Log)." Actuators get a
@@ -406,10 +411,14 @@ The guide and the arm dialog say this.
 ### 3.3 The device menu
 
 - **Opening and closing.** Hold PLUS + MINUS for 2 s: a menu opens on the display chosen in the configuration (the
-  first display by default). The same chord closes it, as does 20 s without a press.
+  first display by default), if that display works; otherwise on the first display that works. Without one the chord
+  does not open the menu and the buttons stay with the graph; a display that stops working closes it. The same chord
+  closes it, as does 20 s without a press.
 - **Contents.** The menu is built automatically from the configuration's **settings** (§5) that are num, bool or enum
   (I7; lists such as speed levels come later), in the Settings order and with the same names, units and ranges.
-  Below them are "Info" (battery, temperature, firmware) and "Close".
+  Below them are "Bluetooth visible" (only in Bluetooth's "button" mode: it makes the device visible for 2 minutes,
+  because the chord that would do that opens the menu when there is a display), "Info" (battery, temperature,
+  firmware) and "Close".
 - **Navigation is fixed** (simple to learn, one rule everywhere):
   - PLUS / MINUS move the cursor;
   - TRIG click edits the value and confirms it;
@@ -421,8 +430,9 @@ The guide and the arm dialog say this.
 - **Recognising the chord.** It is recognised when PLUS and MINUS are both down for 2 s. Single presses are not
   delayed.
 - **Configurations with a device menu** step speeds on `click` (on release). `in_button.c` already suppresses `click`
-  after a long press.
-  - Validation warns when `pressed` of PLUS or MINUS is wired while the device menu is on.
+  after a long press. While PLUS and MINUS are held for the menu they fire no `long`, and the press the menu takes
+  over ends without `click`, `long` or `released`.
+  - Validation warns when `pressed` or `down` of PLUS or MINUS is wired while the device menu is on.
   - The default configuration moves to `click`.
 - **All three buttons for 1 s is still STOP** (PLAN §3.8d), and it wins over the chord.
 - **While the menu is open,** PLUS, MINUS and TRIG belong to the menu, and the graph's Button nodes see them released.

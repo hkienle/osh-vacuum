@@ -114,6 +114,7 @@
   background: transparent;
   padding: 0 var(--s2);
   min-width: 28px;
+  white-space: nowrap; /* "3.3 V" is one option: a choice that does not fit becomes a dropdown (ParamField) */
   border-radius: calc(var(--radius) - 1px);
   font-family: var(--font-label);
   font-size: var(--fs-label);
@@ -241,9 +242,15 @@
   border-color: var(--error);
 }
 
+/* Read-only values still carry information (Safety in Simple mode): muted, never faint. */
 .number[data-disabled='true'] {
   cursor: default;
-  color: var(--text-faint);
+  color: var(--text-muted);
+  border-style: dashed;
+}
+
+.number[data-disabled='true'] :global(.unit) {
+  color: inherit;
 }
 
 .numberText {
@@ -317,7 +324,22 @@
 }
 
 .sliderThumb:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
+}
+
+/* Disabled: muted with a hollow thumb, like the dashed read-only number beside it. */
+.slider[data-disabled] {
+  cursor: default;
+}
+
+.slider[data-disabled] .sliderRange {
+  background: var(--text-muted);
+}
+
+.slider[data-disabled] .sliderThumb {
+  background: var(--raised);
+  border: 1.5px solid var(--text-muted);
+  transform: none;
 }
 
 /* Select (Radix) */
@@ -327,7 +349,7 @@
   justify-content: space-between;
   gap: var(--s2);
   height: var(--control-h);
-  min-width: 96px;
+  min-width: min(96px, 100%); /* where even that is too wide, it gives way and the value ends in an ellipsis */
   max-width: 100%;
   padding: 0 var(--s2);
   border: 1px solid var(--line);
@@ -356,8 +378,20 @@
   height: var(--control-h-s);
 }
 
-.selectTrigger:hover {
+.selectTrigger:hover:not(:disabled) {
   border-color: var(--text-muted);
+}
+
+/* Disabled looks like a read-only number: dashed, muted, without the arrow. */
+.selectTrigger:disabled {
+  cursor: default;
+  color: var(--text-muted);
+  border-style: dashed;
+  background: transparent;
+}
+
+.selectTrigger:disabled > svg {
+  visibility: hidden;
 }
 
 .selectContent {
@@ -451,9 +485,10 @@
 
 /* ---------------------------------------------------------------- Field */
 
+/* The label column is never narrower than the label's longest word: labels break between words only. */
 .field {
   display: grid;
-  grid-template-columns: minmax(96px, 40%) 1fr;
+  grid-template-columns: minmax(min-content, 40%) minmax(0, 1fr);
   align-items: center;
   gap: var(--s2);
   min-height: var(--control-h);
@@ -473,7 +508,6 @@
 
 .fieldLabelText {
   min-width: 0;
-  overflow-wrap: break-word; /* a long name wraps onto a second line instead of losing its end */
 }
 
 .fieldControl {
@@ -481,6 +515,12 @@
   align-items: center;
   gap: var(--s2);
   min-width: 0;
+}
+
+/* A choice (ParamField) keeps a dropdown's width; what follows it wraps instead of squeezing or covering it. */
+.fieldControl:has(> [data-enum]) {
+  flex-wrap: wrap;
+  row-gap: var(--s1);
 }
 
 .fieldError {
