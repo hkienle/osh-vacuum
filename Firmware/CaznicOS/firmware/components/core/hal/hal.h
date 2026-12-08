@@ -38,7 +38,9 @@ void halBrushEnable( bool t_on );   // BRUSH_EN (IO45)
 void halOutputsKill( void );        // ISR-safe: MOT_EN and BRUSH_EN low immediately
 
 // ---------------------------------------------------------------- fault line PWR_FLT_N (IO39)
-typedef void ( *hal_fault_fn )( void );
+// t_low: the line's level when the interrupt ran. False means the pulse had already ended (a glitch shorter than the
+// interrupt latency, a few microseconds); a real fault holds the line low until its source is switched off.
+typedef void ( *hal_fault_fn )( bool t_low );
 bool halFaultLineLow( void );                        // true while the line is asserted
 void halFaultSetHandler( hal_fault_fn t_handler );   // called from ISR context after halOutputsKill()
 

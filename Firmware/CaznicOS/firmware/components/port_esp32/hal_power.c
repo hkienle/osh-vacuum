@@ -7,8 +7,9 @@
 #include "port.h"
 #include "soc/gpio_struct.h"
 
-// MOT_EN (IO42) and BRUSH_EN (IO45) sit in the second GPIO bank (pins 32..53).
-#define KILL_MASK ( ( 1UL << ( PIN_MOT_EN - 32 ) ) | ( 1UL << ( PIN_BRUSH_EN - 32 ) ) )
+// MOT_EN (IO42), BRUSH_EN (IO45) and PWR_FLT_N (IO39) sit in the second GPIO bank (pins 32..53).
+#define KILL_MASK  ( ( 1UL << ( PIN_MOT_EN - 32 ) ) | ( 1UL << ( PIN_BRUSH_EN - 32 ) ) )
+#define FAULT_MASK ( 1UL << ( PIN_PWR_FLT_N - 32 ) )
 
 static const int kRailPins[RAIL_COUNT] = { PIN_EN_3V3_EXT, PIN_EN_5V_EXT };
 
@@ -32,11 +33,12 @@ static void outputLow( int t_pin ) {
 static void IRAM_ATTR faultIsr( void * t_arg ) {
 
   (void)t_arg;
+  bool low = 0 == ( GPIO.in1.data & FAULT_MASK );  // one register read before the cut: the level that interrupted
   halOutputsKill();
   hal_fault_fn handler = m_faultHandler;
   if ( handler ) {
 
-    handler();  // placed in IRAM by linker.lf
+    handler( low );  // placed in IRAM by linker.lf
   }
 }
 

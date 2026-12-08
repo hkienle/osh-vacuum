@@ -28,6 +28,7 @@ typedef enum { PROBE_IDLE = 0, PROBE_OUTPUTS, PROBE_5V, PROBE_3V3 } probe_t;
 
 static volatile uint32_t m_faults;
 static volatile bool     m_isrFlag;
+static volatile bool     m_isrLow;  // the line's level when the ISR ran (false: the pulse was already over)
 static volatile uint32_t m_aliveMs;
 static volatile bool     m_aliveSeen;
 static bool              m_stopped;
@@ -48,7 +49,12 @@ static bool              m_heldFired;
 static probe_t           m_probe;
 static uint32_t          m_probeAtMs;
 
-static void onFaultIsr( void ) { m_isrFlag = true; }  // ISR context: outputs are already off
+// ISR context: outputs are already off.
+static void onFaultIsr( bool t_low ) {
+
+  m_isrLow  = t_low;
+  m_isrFlag = true;
+}
 
 static void postInhibit( bool t_before ) {
 
@@ -105,6 +111,7 @@ void safetyInit( void ) {
 
   m_faults      = 0;
   m_isrFlag     = false;
+  m_isrLow      = false;
   m_aliveSeen   = false;
   m_stopped     = false;
   m_bootInhibit = true;
@@ -165,6 +172,8 @@ static void stepProbe( uint32_t t_now, bool t_low ) {
   }
   if ( PROBE_OUTPUTS == m_probe ) {
 
+    logWrite( HAL_LOG_INFO, t_low ? "Fault line still low with motor and brush off: probing the rails"
+                                  : "Fault line released once motor and brush were off" );
     m_probe     = t_low ? PROBE_5V : PROBE_IDLE;
     m_probeAtMs = t_now;
     if ( t_low ) {
@@ -190,17 +199,39 @@ static void stepProbe( uint32_t t_now, bool t_low ) {
   }
 }
 
+// One line per handled edge, so a log shows what pulled the line: its level at the interrupt (high there means a
+// pulse shorter than the interrupt latency), at this step and after reading DIAG_ALRT (which releases a latched INA237
+// alert), and the DIAG_ALRT flags.
+static void logFaultLine( bool t_isr, bool t_isrLow, bool t_low, bool t_ina, uint16_t t_diag ) {
+
+  const char * isr = !t_isr ? "none" : t_isrLow ? "low" : "high";
+  const char * now = halFaultLineLow() ? "low" : "high";
+  if ( t_ina ) {
+
+    logWrite( HAL_LOG_WARN, "Fault line: interrupt %s, step %s, after DIAG %s; DIAG 0x%04X", isr,
+              t_low ? "low" : "high", now, t_diag );
+  }
+  else {
+
+    logWrite( HAL_LOG_WARN, "Fault line: interrupt %s, step %s, now %s; DIAG unread", isr, t_low ? "low" : "high",
+              now );
+  }
+}
+
 static void checkFaultLine( uint32_t t_now ) {
 
-  bool low  = halFaultLineLow();
-  bool edge = m_isrFlag || ( low && !m_lineLow );
-  m_isrFlag = false;
-  m_lineLow = low;
+  bool isr    = m_isrFlag;
+  bool isrLow = m_isrLow;
+  bool low    = halFaultLineLow();
+  bool edge   = isr || ( low && !m_lineLow );
+  m_isrFlag   = false;
+  m_lineLow   = low;
   if ( edge && PROBE_IDLE == m_probe ) {
 
     halOutputsKill();
     uint16_t diag = 0;
     bool     ina  = ERR_OK == batteryReadAlert( &diag );
+    logFaultLine( isr, isrLow, low, ina, diag );
     if ( ina && ( diag & kInaDiagShuntOver ) ) {
 
       raise( FAULT_OVERCURRENT );
@@ -302,9 +333,18 @@ static void checkTemps( void ) {
   hysteresis( FAULT_OVERTEMP_BOARD, die > 100.0f || chip > 95.0f, die < 90.0f && chip < 85.0f );
 }
 
+// Milliseconds since the control loop last reported. The stamp can be newer than t_now: safetyStep takes its time
+// before a blocking I2C read during which the control task runs, and the watchdog timer runs on the other core. Such a
+// stamp means no idle time (unsigned, the difference would wrap to about 49 days and raise a false stall).
+static uint32_t controlIdleMs( uint32_t t_now ) {
+
+  int32_t idle = (int32_t)( t_now - m_aliveMs );
+  return idle > 0 ? (uint32_t)idle : 0;
+}
+
 static void checkStall( uint32_t t_now ) {
 
-  if ( m_aliveSeen && t_now - m_aliveMs > kSafetyStallMs ) {
+  if ( m_aliveSeen && controlIdleMs( t_now ) > kSafetyStallMs ) {
 
     raise( FAULT_STALL );
   }
@@ -343,7 +383,7 @@ void safetyStep( void ) {
 
 void safetyWatchdog( void ) {
 
-  uint32_t idle = halNowMs() - m_aliveMs;
+  uint32_t idle = controlIdleMs( halNowMs() );
   if ( !m_aliveSeen || idle <= kSafetyStallMs ) {
 
     return;

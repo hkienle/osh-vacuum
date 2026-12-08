@@ -81,10 +81,24 @@ void halHostSetFaultLine( bool t_asserted ) {
     halOutputsKill();
     if ( m_faultHandler ) {
 
-      m_faultHandler();
+      m_faultHandler( true );
     }
   }
 }
+
+void halHostFaultGlitch( void ) {
+
+  if ( !m_board.faultLow ) {
+
+    halOutputsKill();
+    if ( m_faultHandler ) {
+
+      m_faultHandler( false );
+    }
+  }
+}
+
+host_i2c_fn halHostI2c( void ) { return m_i2c; }
 
 void halHostSetLogEcho( bool t_on ) { m_logEcho = t_on; }
 

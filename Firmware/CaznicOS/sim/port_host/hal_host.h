@@ -90,6 +90,7 @@ void halHostFailAllocAfter( int32_t t_n );
 
 // Routes I2C transactions (fake bus); NULL = every address NACKs.
 void halHostSetI2c( host_i2c_fn t_fn );
+host_i2c_fn halHostI2c( void );  // the installed bus, so a test can wrap it
 
 // Routes SPI transfers and J40 UART bytes to fake devices; NULL = nothing attached.
 void halHostSetSpi( host_spi_fn t_fn );
@@ -103,6 +104,9 @@ void halHostSetLink( hal_link_t t_link, host_link_fn t_fn, bool t_connected );
 
 // Raises the fault line (asserted = true): calls the registered fault handler on the falling edge, like the ISR.
 void halHostSetFaultLine( bool t_asserted );
+
+// A pulse on the fault line that is over before the ISR reads the level: the handler runs with the line high again.
+void halHostFaultGlitch( void );
 
 // Silences halLog output on stderr (tests) or enables it (tool).
 void halHostSetLogEcho( bool t_on );

@@ -4,8 +4,11 @@
 #include <math.h>
 #include <string.h>
 
+#include "base/log.h"
 #include "graph/runtime.h"
+#include "hal_host.h"
 #include "services/battery.h"
+#include "services/i2cbus.h"
 #include "services/motor.h"
 #include "services/rails.h"
 #include "services/safety.h"
@@ -19,6 +22,20 @@ void tearDown( void ) { harnessTearDown(); }
 static bool isRunning( void ) { return MOTOR_RUNNING == motorState(); }
 static bool isOff( void ) { return MOTOR_OFF == motorState(); }
 static bool hasFault( safety_fault_t t_f ) { return 0 != ( safetyFaults() & ( 1u << t_f ) ); }
+
+static bool logHas( const char * t_text ) {
+
+  char     line[kLogLineMax];
+  uint32_t ms;
+  for ( size_t k = 0; k < logCount(); ++k ) {
+
+    if ( logLine( k, line, sizeof line, &ms ) >= 0 && strstr( line, t_text ) ) {
+
+      return true;
+    }
+  }
+  return false;
+}
 
 // Trigger runs motor and brush at 80 %, an LED strip and a temperature sensor on the Qwiic bus.
 static void loadRig( void ) {
@@ -134,12 +151,56 @@ static void test_motor_switch_fault_is_not_blamed_on_a_rail( void ) {
   TEST_ASSERT_FALSE( hasFault( FAULT_RAIL_3V3 ) );
   TEST_ASSERT_TRUE( railsOn( RAIL_5V_EXT ) );
   TEST_ASSERT_TRUE( railsOn( RAIL_3V3_EXT ) );
+  TEST_ASSERT_TRUE( logHas( "Fault line: interrupt low, step low, after DIAG low; DIAG 0x" ) );
+  TEST_ASSERT_TRUE( logHas( "Fault line released once motor and brush were off" ) );
   harnessRun( 1000 );
   TEST_ASSERT_TRUE_MESSAGE( hasFault( FAULT_POWER ), "latched until reset" );
   plantCfg()->fault = PLANT_FAULT_NONE;
   safetyReset();
   harnessRun( 20 );
   TEST_ASSERT_EQUAL_UINT32( 0, safetyFaults() );
+}
+
+// A pulse already over when the ISR reads the line: the cut and the power fault stay as they were, the log says the
+// line was high at the interrupt (the hint that it was a glitch, not a load switch).
+static void test_fault_line_glitch_is_logged( void ) {
+
+  loadRig();
+  runMotor();
+  halHostFaultGlitch();
+  TEST_ASSERT_FALSE( halHostBoard()->motorEn );
+  harnessRun( 100 );
+  TEST_ASSERT_TRUE( hasFault( FAULT_POWER ) );
+  TEST_ASSERT_FALSE( hasFault( FAULT_STALL ) );
+  TEST_ASSERT_TRUE( logHas( "Fault line: interrupt high, step high, after DIAG high; DIAG 0x" ) );
+}
+
+// While the safety task waits for the INA237 over I2C, the control task runs and stamps a time newer than the one the
+// safety step took before the read. That is no stall (unsigned, the difference used to wrap and latch one).
+static host_i2c_fn m_bus;
+
+static err_t slowDiagRead( uint8_t t_addr, const uint8_t * t_w, size_t t_wn, uint8_t * t_r, size_t t_rn ) {
+
+  if ( kI2cInaAddr == t_addr && 1 == t_wn && 0x0B == t_w[0] && t_rn ) {
+
+    halHostAdvanceUs( 2000 );
+    safetyControlAlive();
+  }
+  return m_bus( t_addr, t_w, t_wn, t_r, t_rn );
+}
+
+static void test_alive_stamp_during_the_alert_read_is_no_stall( void ) {
+
+  loadRig();
+  runMotor();
+  m_bus = halHostI2c();
+  halHostSetI2c( slowDiagRead );
+  plantCfg()->fault = PLANT_FAULT_MOTOR_SWITCH;
+  harnessRun( 100 );
+  halHostSetI2c( m_bus );
+  TEST_ASSERT_TRUE( hasFault( FAULT_POWER ) );
+  TEST_ASSERT_FALSE( hasFault( FAULT_STALL ) );
+  TEST_ASSERT_EQUAL_UINT32( 0, halHostBoard()->resetRequests );
 }
 
 static void test_undervoltage_soft_stop_and_recovery( void ) {
@@ -280,6 +341,8 @@ int main( void ) {
   RUN_TEST( test_rail_3v3_fault_is_named_and_recovers );
   RUN_TEST( test_rail_5v_fault );
   RUN_TEST( test_motor_switch_fault_is_not_blamed_on_a_rail );
+  RUN_TEST( test_fault_line_glitch_is_logged );
+  RUN_TEST( test_alive_stamp_during_the_alert_read_is_no_stall );
   RUN_TEST( test_undervoltage_soft_stop_and_recovery );
   RUN_TEST( test_temperatures );
   RUN_TEST( test_control_watchdog );
