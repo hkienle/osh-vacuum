@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "generated": "2026-12-07",
+ "generated": "2026-12-08",
  "parts": [
   {
    "id": "dustbin-top",
@@ -2024,6 +2024,124 @@
     "orientP95": 0.03,
     "vsRenderP95": 0.027,
     "vsRenderMax": 0.206
+   }
+  },
+  {
+   "id": "lid-insert-buttons-dual",
+   "name": "Two-button insert",
+   "assembly": "4-lid",
+   "when": "buttons-dual",
+   "colour": "dual",
+   "version": 1,
+   "updated": "2026-12-08",
+   "geometry": "5f64546bdf1c6d41f13210b14ca1bd0c8e9528014f0c5538008970f1591fc40d",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-buttons-dual.step",
+     "sha256": "518620898639c9369682ad38ed786f6d9631356af789d90563bce9892d1bef4e",
+     "bytes": 1469914
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-buttons-dual.3mf",
+     "sha256": "76e593fd6f133dcbf764257ead9fbf077a1692d256d7845b69c178e238880c7e",
+     "bytes": 448827
+    }
+   },
+   "source": [
+    {
+     "file": "ref:LidInsert-Buttons-Dual-v2/LidInsert-Buttons-Dual-v2.step",
+     "sha256": "dc2c512fe7d9e7ba4fdc07f4ee7c404daa545bcfd07e9a188762fb770262a1b8",
+     "modified": "2026-12-08"
+    },
+    {
+     "file": "ref:LidInsert-Buttons-Dual-v2/LidInsert-Buttons-Dual-v2_Inlay-Ringe.step",
+     "sha256": "3a159c031bd24e69fc1a21d0c49cf80e5699eb39bb597faee205aa05341872de",
+     "modified": "2026-12-08"
+    }
+   ],
+   "onshape": {
+    "development": null,
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/lid-insert-buttons-dual.glb",
+     "version": 1,
+     "updated": "2026-12-08"
+    },
+    "print": null
+   },
+   "check": {
+    "volume": 28664.4,
+    "bbox": [
+     96.6,
+     57.0,
+     20.0
+    ],
+    "watertight": true,
+    "orientedLike": "ref:druck/LidInsert-Buttons-Dual-v2.3mf",
+    "orientP95": 0.007,
+    "vsRenderP95": 0.03,
+    "vsRenderMax": 0.042
+   }
+  },
+  {
+   "id": "lid-insert-buttons-dual-mono",
+   "name": "Two-button insert",
+   "assembly": "4-lid",
+   "when": "buttons-dual",
+   "colour": "single",
+   "version": 1,
+   "updated": "2026-12-08",
+   "geometry": "3947ff1209ce5090c9ccc309a411ab1a6ca5f174f4f05080bb9c651aacb6088a",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-buttons-dual-mono.step",
+     "sha256": "6bf23f552448505b66c2c7981c581e4427900d07a5dac900ab78d874e2f8ea54",
+     "bytes": 1424106
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-buttons-dual-mono.3mf",
+     "sha256": "1a076b48297c456417a68a4c2f7963e94a367cd44da2fef90847d70c16f77a03",
+     "bytes": 392153
+    }
+   },
+   "source": [
+    {
+     "file": "ref:LidInsert-Buttons-Dual-v2/LidInsert-Buttons-Dual-v2.step",
+     "sha256": "dc2c512fe7d9e7ba4fdc07f4ee7c404daa545bcfd07e9a188762fb770262a1b8",
+     "modified": "2026-12-08"
+    },
+    {
+     "file": "ref:LidInsert-Buttons-Dual-v2/LidInsert-Buttons-Dual-v2_Inlay-Ringe.step",
+     "sha256": "3a159c031bd24e69fc1a21d0c49cf80e5699eb39bb597faee205aa05341872de",
+     "modified": "2026-12-08"
+    }
+   ],
+   "onshape": {
+    "development": null,
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/blender/lid-insert-buttons-dual.glb",
+     "version": 1,
+     "updated": "2026-12-08"
+    },
+    "print": null
+   },
+   "check": {
+    "volume": 28664.4,
+    "bbox": [
+     96.6,
+     57.0,
+     20.0
+    ],
+    "watertight": true,
+    "orientedLike": "ref:druck/LidInsert-Buttons-Dual-v2.3mf",
+    "orientP95": 0.031,
+    "vsRenderP95": 0.039,
+    "vsRenderMax": 0.193
    }
   },
   {
