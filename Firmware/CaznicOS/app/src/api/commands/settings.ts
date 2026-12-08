@@ -29,6 +29,20 @@ function valuesSession(): DeviceSession | null {
   return session?.hasValues && getState().connection.status === 'ready' ? session : null;
 }
 
+/** Checks set values against the pins and sends them to the device (values.set), which stores them a moment later. */
+async function sendValues(session: DeviceSession, values: Record<string, ParamValue>): Promise<void> {
+  requireControl();
+  const doc = getState().graph.doc;
+  for (const [key, value] of Object.entries(values)) {
+    const { param } = pinnedSetting(doc, key);
+    refusePendingPin(doc, key);
+    const issue = paramIssue(param, value);
+    if (issue) throw new AppError('bad_args', `${key}: ${issue}`);
+  }
+  const result = await session.client.request('values.set', { values }, { schema: ValuesResult });
+  storeValues(result);
+}
+
 function requireValuesSession(): DeviceSession {
   const session = valuesSession();
   if (session) return session;
@@ -176,16 +190,7 @@ export const settingsCommands = {
         if (getState().device.values) requireValuesSession();  // connected before: read-only until it is back
         return setInGraph(input.values);
       }
-      requireControl();
-      const doc = getState().graph.doc;
-      for (const [key, value] of Object.entries(input.values)) {
-        const { param } = pinnedSetting(doc, key);
-        refusePendingPin(doc, key);
-        const issue = paramIssue(param, value);
-        if (issue) throw new AppError('bad_args', `${key}: ${issue}`);
-      }
-      const result = await session.client.request('values.set', { values: input.values }, { schema: ValuesResult });
-      storeValues(result);
+      await sendValues(session, input.values);
       return { ok: true, stored: true, problems: [] };
     },
     summarize: (input) => Object.entries(input.values).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', '),
@@ -193,6 +198,21 @@ export const settingsCommands = {
       Object.entries(input.values)
         .map(([k, v]) => `${names.ref(k)} = ${names.value(k, v)}`)
         .join(', '),
+  }),
+
+  drag: defineCommand({
+    name: 'settings.drag',
+    title: 'Change a setting while dragging',
+    description: 'settings.set for each step of a slider drag: takes effect on the device at once, without an activity entry. The drag ends with settings.set. Without a device it does nothing.',
+    input: z.object({ values: z.record(SettingKey, ParamValueInput) }),
+    needs: 'none',
+    mcp: false,
+    log: 'never',
+    run: async (_ctx, input) => {
+      const session = valuesSession();
+      if (session && Object.keys(input.values).length) await sendValues(session, input.values);
+      return {};
+    },
   }),
 
   reset: defineCommand({

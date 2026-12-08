@@ -44,6 +44,7 @@ function SettingControl({ card }: CompositeProps) {
       disabled={offline || (online && !control) || waits}
       note={offline ? 'Connect to change it' : waits ? <span className={s.applyFirst}>{APPLY_FIRST}</span> : undefined}
       onChange={(value) => void act('settings.set', { values: { [field.key]: value } })}
+      onLive={online && hasValues ? (value) => void act('settings.drag', { values: { [field.key]: value } }) : undefined}
     />
   );
 }

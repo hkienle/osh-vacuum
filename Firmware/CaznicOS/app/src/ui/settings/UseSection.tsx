@@ -103,6 +103,7 @@ export function useUseSection(): SectionView {
             slider
             disabled={readOnly || (storage === 'values' && !field.settable) || waits(field)}
             onChange={(value) => void act('settings.set', { values: { [field.key]: value } })}
+            onLive={storage === 'values' ? (value) => void act('settings.drag', { values: { [field.key]: value } }) : undefined}
             note={note(field)}
             actions={
               field.set && storage === 'values' ? (

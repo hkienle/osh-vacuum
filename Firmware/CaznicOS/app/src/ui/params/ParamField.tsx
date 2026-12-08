@@ -2,11 +2,12 @@
  * One parameter as a Field with the right control for its type (PLAN §9.4). Used by the editor's inspector, inline
  * on nodes, and by the Settings tab, so a parameter looks and behaves the same everywhere.
  */
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ParamDesc, ParamValue } from '../../protocol/messages';
 import { ColorField, Field, ListField, NumberField, Segmented, Select, Slider, TextField, Toggle } from '../components';
 import { paramIssue } from '../../model/validate';
 import { formatAddr, parseAddr } from '../../model/catalog';
+import { useThrottled } from '../components/throttled';
 import s from './params.module.css';
 
 export interface ParamFieldProps {
@@ -19,6 +20,8 @@ export interface ParamFieldProps {
   stacked?: boolean;
   /** Adds a slider next to numbers with a range (Settings tab). */
   slider?: boolean;
+  /** Called while a slider is dragged, a few times a second with the latest value; `onChange` still ends the drag. */
+  onLive?: ((value: number) => void) | undefined;
   pin?: { pinned: boolean; onToggle(): void } | undefined;
   disabled?: boolean;
   /** Addresses offered for `addr` parameters (from the driver descriptor). */
@@ -29,12 +32,12 @@ export interface ParamFieldProps {
   actions?: ReactNode;
 }
 
-export function ParamField({ param, value, onChange, label, stacked, slider, pin, disabled, addresses, note, actions }: ParamFieldProps) {
+export function ParamField({ param, value, onChange, label, stacked, slider, onLive, pin, disabled, addresses, note, actions }: ParamFieldProps) {
   const issue = value === undefined ? null : paramIssue(param, value);
   const shown = label ?? param.name;
   return (
     <Field label={shown} info={param.info} error={issue} stacked={stacked} pin={pin} note={note}>
-      <ParamControl param={param} label={shown} value={value} onChange={onChange} slider={slider} disabled={disabled} addresses={addresses} invalid={Boolean(issue)} />
+      <ParamControl param={param} label={shown} value={value} onChange={onChange} slider={slider} onLive={onLive} disabled={disabled} addresses={addresses} invalid={Boolean(issue)} />
       {actions}
     </Field>
   );
@@ -47,6 +50,7 @@ interface ControlProps {
   /** The accessible name: the label shown next to the control (default: the parameter's name). */
   label?: string | undefined;
   slider?: boolean | undefined;
+  onLive?: ((value: number) => void) | undefined;
   disabled?: boolean | undefined;
   invalid?: boolean;
   addresses?: readonly string[] | undefined;
@@ -54,11 +58,11 @@ interface ControlProps {
 }
 
 /** The bare control for a parameter type, without label (also used inline on nodes). */
-export function ParamControl({ param, value, onChange, label: shown, slider, disabled, invalid, addresses, size = 'm' }: ControlProps) {
+export function ParamControl({ param, value, onChange, label: shown, slider, onLive, disabled, invalid, addresses, size = 'm' }: ControlProps) {
   const label = shown ?? param.name;
   switch (param.type) {
     case 'num':
-      return <NumberControl param={param} value={typeof value === 'number' ? value : undefined} onChange={onChange} label={label} slider={slider} disabled={disabled} invalid={invalid} size={size} />;
+      return <NumberControl param={param} value={typeof value === 'number' ? value : undefined} onChange={onChange} label={label} slider={slider} onLive={onLive} disabled={disabled} invalid={invalid} size={size} />;
     case 'bool':
       return <Toggle on={value === true} onChange={onChange} disabled={disabled} aria-label={label} />;
     case 'enum': {
@@ -106,21 +110,33 @@ interface NumberControlProps {
   onChange(value: number): void;
   label: string;
   slider?: boolean | undefined;
+  onLive?: ((value: number) => void) | undefined;
   disabled?: boolean | undefined;
   invalid?: boolean | undefined;
   size: 'm' | 's';
 }
 
+/** How often a dragged slider passes its value on (`onLive`): about 15 times a second, the latest value last. */
+const LIVE_MS = 66;
+
 /** A number, with a slider beside it when asked and the range is known; the number follows a slider drag. */
-function NumberControl({ param, value, onChange, label, slider, disabled, invalid, size }: NumberControlProps) {
+function NumberControl({ param, value, onChange, label, slider, onLive, disabled, invalid, size }: NumberControlProps) {
   const [dragged, setDragged] = useState<number | null>(null);
+  const live = useThrottled(onLive, LIVE_MS);
+  const onDrag = useCallback(
+    (v: number | null) => {
+      setDragged(v);
+      live(v);
+    },
+    [live],
+  );
   const field = (
     <NumberField value={dragged ?? value} onChange={onChange} min={param.min} max={param.max} step={param.step} unit={param.unit} disabled={disabled} invalid={invalid} size={size} aria-label={label} />
   );
   if (!slider || param.min === undefined || param.max === undefined) return field;
   return (
     <span className={s.sliderRow}>
-      <Slider value={value} onChange={onChange} onDrag={setDragged} min={param.min} max={param.max} step={param.step} disabled={disabled} aria-label={label} />
+      <Slider value={value} onChange={onChange} onDrag={onDrag} min={param.min} max={param.max} step={param.step} disabled={disabled} aria-label={label} />
       {field}
     </span>
   );

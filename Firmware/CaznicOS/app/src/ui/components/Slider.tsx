@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Slider as RadixSlider } from 'radix-ui';
 import s from './controls.module.css';
 import { useHeld } from './held';
@@ -19,6 +19,8 @@ interface Props {
 /** Thin track with a square thumb. Always shown next to a NumberField with the exact value. */
 export function Slider({ value, onChange, onDrag, min, max, step, disabled, ...aria }: Props) {
   const held = useHeld(value);
+  /** The value when the drag began: one passed on live meanwhile may already have come back as `value`. */
+  const from = useRef<number | undefined>(undefined);
   useEffect(() => onDrag?.(held.held), [held.held, onDrag]);
   return (
     <RadixSlider.Root
@@ -28,10 +30,16 @@ export function Slider({ value, onChange, onDrag, min, max, step, disabled, ...a
       max={max}
       step={step ?? (max - min >= 20 ? 1 : (max - min) / 100)}
       disabled={disabled}
-      onValueChange={([next]) => next !== undefined && held.move(next)}
+      onValueChange={([next]) => {
+        if (next === undefined) return;
+        if (from.current === undefined) from.current = value;
+        held.move(next);
+      }}
       onValueCommit={([next]) => {
+        const start = from.current ?? value;
+        from.current = undefined;
         held.end();
-        if (next !== undefined && next !== value) onChange(next);
+        if (next !== undefined && next !== start) onChange(next);
       }}
     >
       <RadixSlider.Track className={s.sliderTrack}>

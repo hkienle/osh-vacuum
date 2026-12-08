@@ -393,6 +393,16 @@ describe('settings and My vacuum on the simulated device', () => {
     expect(getState().device.values?.values).toEqual({});
   });
 
+  it('takes a dragged setting at once without an activity entry; the drag ends with one', async () => {
+    const entries = () => getState().activity.filter((a) => a.command.startsWith('settings.')).map((a) => a.command);
+    for (const low of [35, 45, 55]) await run('settings.drag', { values: { 'speed.levels': [low, 70, 100] } });
+    await until(async () => (await liveValue('speed.value')) === 55);
+    expect(entries()).toEqual([]);
+    await run('settings.set', { values: { 'speed.levels': [55, 70, 100] } });
+    expect(entries()).toEqual(['settings.set']);
+    await run('settings.reset', { keys: ['speed.levels'] });
+  });
+
   it('refuses what is no setting of the configuration', async () => {
     await expect(run('settings.set', { values: { 'leds.count': 20 } })).rejects.toMatchObject({ code: 'bad_args', message: expect.stringMatching(/hardware_set/) });
     await expect(run('settings.set', { values: { 'motor.ramp_down_s': 1 } })).rejects.toMatchObject({ code: 'bad_args' });
