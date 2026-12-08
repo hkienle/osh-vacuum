@@ -63,6 +63,7 @@ export class DeviceClient {
   private nextId = 1;
   private lastSendAt = 0;
   private silentPings = 0;
+  private pinging = false;
   /** Writes go out one after another, so two lines never interleave on any transport. */
   private writing: Promise<void> = Promise.resolve();
   private heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -159,19 +160,25 @@ export class DeviceClient {
       });
   }
 
-  /** Pings an idle link; a device that answers nothing at all for several pings is treated as gone. */
+  /**
+   * Pings when nothing went out for a heartbeat, also while requests are still in flight: the device ends a session it
+   * has not heard from for 3 s, and answers that are lost or slow must not make the app fall silent. A device that
+   * answers no ping while nothing else was waiting is treated as gone; one busy with a slow command (drv.test) is not.
+   */
   private beat(): void {
-    if (this.closed) return;
-    const idle = this.inFlight.size === 0 && this.queue.length === 0;
-    if (idle && Date.now() - this.lastSendAt >= this.opts.heartbeatMs) {
-      this.request('ping', {}, { timeoutMs: 3000 }).catch((error: unknown) => {
-        if (error instanceof AppError && error.code === 'timeout' && ++this.silentPings >= this.opts.maxSilentPings) {
+    if (this.closed || this.pinging || Date.now() - this.lastSendAt < this.opts.heartbeatMs) return;
+    const busy = this.inFlight.size > 0 || this.queue.length > 0;
+    this.pinging = true;
+    this.request('ping', {}, { timeoutMs: 3000, urgent: true })
+      .catch((error: unknown) => {
+        if (busy || !(error instanceof AppError) || error.code !== 'timeout') return;
+        if (++this.silentPings >= this.opts.maxSilentPings) {
           // Shut down first, so the reason given is this one and not the transport's "closed".
           this.shutdown('The device stopped answering');
           void this.transport.close().catch(() => undefined);
         }
-      });
-    }
+      })
+      .finally(() => (this.pinging = false));
   }
 
   private expire(id: number): void {

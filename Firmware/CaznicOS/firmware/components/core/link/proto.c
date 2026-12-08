@@ -30,6 +30,7 @@ typedef struct {
 
 typedef struct {
   bool     active;
+  bool     lapsed;  // ended by silence while the link stayed up: the app may not know yet
   uint32_t lastMs;
 } session_t;
 
@@ -146,9 +147,15 @@ static void checkSessions( void ) {
   for ( int l = 0; l < LINK_COUNT; ++l ) {
 
     session_t * s = &m_sessions[l];
-    if ( s->active && ( !halLinkConnected( (hal_link_t)l ) || now - s->lastMs > kSessionTimeoutMs ) ) {
+    bool connected = halLinkConnected( (hal_link_t)l );
+    if ( s->active && ( !connected || now - s->lastMs > kSessionTimeoutMs ) ) {
 
       endSession( (hal_link_t)l );
+      s->lapsed = connected;
+    }
+    else if ( !connected ) {
+
+      s->lapsed = false;  // a new connection starts with hello anyway
     }
   }
 }
@@ -243,7 +250,16 @@ void protoHandleLine( hal_link_t t_link, const char * t_line, size_t t_len ) {
   req.link     = t_link;
   cJSON * args = jsonParse( t_line, t_len );
   req.args     = args;
+  // A request on a link whose session ended by silence: the app still thinks it holds control and telemetry, which
+  // it does not any more. Tell it before the answer, so it says hello again before the unsaved preview reverts.
+  bool lapsed = m_sessions[t_link].lapsed && !m_sessions[t_link].active;
+  m_sessions[t_link].lapsed = false;
   touchSession( t_link );
+  if ( lapsed && !( cJSON_IsObject( args ) && 0 == strcmp( jsonStr( args, "cmd", "" ), "hello" ) ) ) {
+
+    sendEvent( t_link, "{\"t\":\"evt\",\"k\":\"session\",\"what\":\"expired\"}" );
+    logWrite( HAL_LOG_INFO, "%s link back after a silence: the app was asked to say hello again", kLinkNames[t_link] );
+  }
   err_t err = ERR_BAD_JSON;
   if ( cJSON_IsObject( args ) ) {
 

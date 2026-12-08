@@ -65,10 +65,15 @@ fit are lost.
 
 - **Any request starts a session** on its link (not only `hello`) and keeps it alive. A session ends after **3 s
   without a request** or when the transport reports a disconnect (USB host gone; Bluetooth disconnected or TX
-  notifications off). An idle app sends `ping` at least once a second.
+  notifications off). The app sends `ping` whenever it has sent nothing for a second, also while answers are still
+  outstanding.
 - When a session ends, the device drops that link's subscription and its queued input and output, releases all
   virtual button presses and **all** overrides (of every link), and logs `USB link lost` / `Bluetooth link lost`. If
   the link held control, or no other session remains, an unsaved preview reverts after 10 s (see [Preview](#preview)).
+- A session that ended by silence while the link stayed connected is **told so at its next request**: before that
+  request's response the link receives `{"t":"evt","k":"session","what":"expired"}` (once; not when the next request is
+  `hello`, and not after a disconnect). The new session has no control and no subscription: the app answers with
+  `hello` (with control, if it held it) and `sub.set`; within the 10 s an unsaved preview stays.
 - **Control.** `hello` with `"control": true` gives the link control; the previous holder receives
   `{"t":"evt","k":"session","what":"control_lost"}`. A `hello` without `control` (or with `false`) leaves control
   where it is: a link that holds control keeps it. Commands marked **C** below are refused with `busy` ("Another app
@@ -361,7 +366,7 @@ they do not know.
 | `sub.map` | `g`, `map` | See [Telemetry](#telemetry); only to subscribed links. |
 | `cfg.changed` | `what`, `id?`, `reverted?: true` | `what`: `list` (stored set changed), `active` (active configuration changed), `reverted` (a preview was dropped after the app was gone), `values` (the set values of configuration `id` changed), `hardware` (the hardware profile changed; no `id`). |
 | `catalog.changed` | `hash` | A driver was installed or removed. |
-| `session` | `what: "control_lost"` | Only to the link that lost control to another `hello`. |
+| `session` | `what: "control_lost"` \| `"expired"` | `control_lost`: only to the link that lost control to another `hello`. `expired`: to a link whose session had ended by silence, at its next request other than `hello` (see [Sessions and control](#sessions-and-control)). |
 | `log` | `lvl`, `msg` | Every log line of level `error`, `warn` or `info`. |
 | `warning` | `what`, `value` | Reserved; not sent by the current firmware. |
 

@@ -177,6 +177,38 @@ static void test_heartbeat( void ) {
   cJSON_Delete( linkEnvOk( BLE, "{'cmd':'safety.reset'}" ) );  // nobody holds control any more
 }
 
+static void test_lapsed_session_is_told( void ) {
+
+  hello( USB, true );
+  harnessRun( 3500 );  // the app went quiet; the link stays up
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'ping'}" ) );
+  harnessRun( 20 );
+  TEST_ASSERT_EQUAL( 1, linkEnvCount( USB, "\"k\":\"session\",\"what\":\"expired\"" ) );
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'ping'}" ) );  // told once
+  harnessRun( 20 );
+  TEST_ASSERT_EQUAL( 1, linkEnvCount( USB, "\"what\":\"expired\"" ) );
+  cJSON * r = linkEnvOk( USB, "{'cmd':'hello','control':true}" );
+  TEST_ASSERT_TRUE( cJSON_IsTrue( cJSON_GetObjectItem( r, "control" ) ) );
+  cJSON_Delete( r );
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'safety.reset'}" ) );
+
+  // A hello right after the silence is already the answer: no notice for it.
+  linkEnvClear( USB );
+  harnessRun( 3500 );
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'hello','control':true}" ) );
+  harnessRun( 20 );
+  TEST_ASSERT_EQUAL( 0, linkEnvCount( USB, "\"what\":\"expired\"" ) );
+
+  // Nor after a disconnect: a new connection starts with hello anyway.
+  harnessRun( 3500 );
+  linkEnvClose( USB );
+  harnessRun( 20 );
+  linkEnvOpen( USB );
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'ping'}" ) );
+  harnessRun( 20 );
+  TEST_ASSERT_EQUAL( 0, linkEnvCount( USB, "\"what\":\"expired\"" ) );
+}
+
 static void test_disconnect_ends_session( void ) {
 
   hello( USB, true );
@@ -581,6 +613,7 @@ int main( void ) {
   RUN_TEST( test_control );
   RUN_TEST( test_no_holder_allows_changes );
   RUN_TEST( test_heartbeat );
+  RUN_TEST( test_lapsed_session_is_told );
   RUN_TEST( test_disconnect_ends_session );
   RUN_TEST( test_preview_and_save );
   RUN_TEST( test_dry_and_invalid_load );

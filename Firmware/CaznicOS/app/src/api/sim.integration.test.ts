@@ -103,6 +103,22 @@ describe('app against the simulated device', () => {
     expect(stored.nodes.find((n) => n.id === 'speed')?.params?.levels).toEqual([20, 40, 80]);
   });
 
+  it('says hello again after the device ended a silent session, before the unsaved preview reverts', async () => {
+    await run('graph.set_params', { node: 'speed', params: { levels: [20, 40, 80] } });
+    await until(async () => (await liveValue('speed.value')) === 20);
+    // The app falls silent for longer than the device waits (a stalled or throttled window): no heartbeat.
+    const client = (getSession() as unknown as { client: { beat: () => void } }).client;
+    const beat = client.beat;
+    client.beat = () => undefined;
+    await new Promise((r) => setTimeout(r, 3600));
+    client.beat = beat;
+    await until(() => getState().device.log.some((l) => /said hello again/.test(l.msg)), 4000);
+    expect(getState().device.hello?.control).toBe(true);
+    await new Promise((r) => setTimeout(r, 8000));  // past the 10 s the device keeps the preview of an app that is gone
+    expect(getState().device.sys?.preview).toBe(true);
+    expect(await liveValue('speed.value')).toBe(20);
+  }, 25_000);
+
   it('runs the motor while TRIG is held and reports it', async () => {
     await run('live.button_down', { button: 'trig' });
     await until(async () => (await liveValue('motor.running')) === true);

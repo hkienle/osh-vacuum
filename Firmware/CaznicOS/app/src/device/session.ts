@@ -63,6 +63,7 @@ export class DeviceSession {
   private clientRef: DeviceClient;
   private closedByApp = false;
   private reconnecting = false;
+  private resuming = false;
   /** The device stages one document at a time per session; transfers wait for each other. */
   private readonly transfers = new SerialQueue();
   /** Requests open right now that change the running graph (see `ownChange`). */
@@ -150,9 +151,9 @@ export class DeviceSession {
     await this.refreshStatus();
   }
 
-  /** `hello` with control, refused when the device speaks a protocol this app does not. */
-  private async sayHello(): Promise<HelloResult> {
-    const hello = await this.client.request('hello', { client: `${CLIENT_NAME} ${this.platform.version}`, control: true }, { schema: HelloResult });
+  /** `hello` (with control unless told otherwise), refused when the device speaks a protocol this app does not. */
+  private async sayHello(control = true): Promise<HelloResult> {
+    const hello = await this.client.request('hello', { client: `${CLIENT_NAME} ${this.platform.version}`, control }, { schema: HelloResult });
     if (SUPPORTED_PROTO.includes(hello.proto)) return hello;
     if (hello.proto > Math.max(...SUPPORTED_PROTO)) throw new AppError('fw_too_new', `This device runs newer firmware (${hello.fw}) than this app knows.`);
     throw new AppError('fw_too_old', `This device runs old firmware (${hello.fw}).`);
@@ -463,7 +464,8 @@ export class DeviceSession {
         await this.onGraphChanged(Number(event.g));
         return;
       case 'session':
-        this.loseControl();
+        if (event.what === 'expired') await this.resumeSession();
+        else this.loseControl();
         return;
       case 'safety':
         if (event.what === 'armed') this.setArmed(Boolean(event.on));
@@ -471,6 +473,30 @@ export class DeviceSession {
         return;
       default:
         this.appendLog('event', JSON.stringify(event));
+    }
+  }
+
+  /**
+   * The device ended this app's session after 3 s without a request (the app was stalled or throttled) and says so at
+   * the next one. The link is still up, so no reconnect: hello again, with control if the app had it, and subscribe
+   * again, before the unsaved preview reverts (10 s after the session ended).
+   */
+  private async resumeSession(): Promise<void> {
+    if (this.resuming) return;
+    this.resuming = true;
+    try {
+      // The device let go of held buttons and forced values with the session; do not send them again.
+      dropAllHolds();
+      const hadControl = getState().device.hello?.control !== false;
+      const hello = await this.sayHello(hadControl);
+      patch('device', { hello: { ...getState().device.hello, ...hello } });
+      await this.subscribe();
+      await this.refreshStatus();
+      this.appendLog('event', 'The device had ended the session after a silence; the app said hello again.');
+    } catch (error) {
+      this.appendLog('error', `Could not resume the session: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      this.resuming = false;
     }
   }
 

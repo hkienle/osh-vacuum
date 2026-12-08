@@ -90,6 +90,19 @@ describe('DeviceClient', () => {
     expect(reason).toBe('The device stopped answering');
   });
 
+  it('keeps pinging while an answer is overdue, without giving up on a busy device', async () => {
+    vi.useFakeTimers();
+    const { device, client } = connect(() => ({}), { heartbeatMs: 200, maxSilentPings: 2 });
+    device.answering = false;
+    const slow = client.request('drv.test', {}, { timeoutMs: 20_000 }).catch((e: AppError) => e.code);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(device.requests.filter((r) => r.cmd === 'ping').length).toBeGreaterThanOrEqual(3);
+    expect(client.isClosed).toBe(false);  // the pings went unanswered while drv.test was still running
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(await slow).toBe('timeout');
+    await client.close();
+  });
+
   it('keeps a quiet link that still sends telemetry', async () => {
     vi.useFakeTimers();
     const { device, client } = connect(() => ({}), { heartbeatMs: 200, maxSilentPings: 2 });
