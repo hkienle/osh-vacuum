@@ -391,6 +391,30 @@ static void test_sub_map_after_swap( void ) {
   TEST_ASSERT_NOT_NULL( strstr( map, "\"m.out\"" ) );
 }
 
+// "*" streams the inputs a display block marks live, next to every output: the dashboard draws what is wired in.
+static void test_sub_all_streams_live_inputs( void ) {
+
+  static const char kDisplays[] = "{'caznic':1,'id':'disp','name':'Displays','nodes':["
+                                  "{'id':'k','type':'const_num','params':{'value':7}},"
+                                  "{'id':'chart','type':'dsp_chart'},{'id':'pk','type':'dsp_peak'}],"
+                                  "'links':[['k.out','chart.a'],['k.out','pk.value']]}";
+  hello( USB, true );
+  char     req[96];
+  unsigned x = upload( USB, kDisplays );
+  snprintf( req, sizeof req, "{'cmd':'graph.load','x':%u}", x );
+  cJSON_Delete( linkEnvOk( USB, req ) );
+  harnessRun( 50 );
+  cJSON * r   = linkEnvOk( USB, "{'cmd':'sub.set','hz':10,'sys_hz':0}" );
+  char *  map = cJSON_PrintUnformatted( cJSON_GetObjectItem( r, "map" ) );
+  TEST_ASSERT_EQUAL_STRING( "[\"k.out\",\"chart.a\",\"chart.b\",\"chart.c\",\"chart.d\",\"pk.peak\",\"pk.value\"]", map );
+  cJSON_free( map );
+  cJSON_Delete( r );
+  r = linkEnvOk( USB, "{'cmd':'live.read','ports':['chart.a','pk.peak']}" );
+  TEST_ASSERT_EQUAL( 7, num( cJSON_GetObjectItem( r, "v" ), "chart.a" ) );
+  TEST_ASSERT_EQUAL( 7, num( cJSON_GetObjectItem( r, "v" ), "pk.peak" ) );
+  cJSON_Delete( r );
+}
+
 static void test_buttons_and_overrides( void ) {
 
   hello( USB, true );
@@ -569,6 +593,7 @@ int main( void ) {
   RUN_TEST( test_catalog_get );
   RUN_TEST( test_subscription );
   RUN_TEST( test_sub_map_after_swap );
+  RUN_TEST( test_sub_all_streams_live_inputs );
   RUN_TEST( test_buttons_and_overrides );
   RUN_TEST( test_safety_commands );
   RUN_TEST( test_graph_status );

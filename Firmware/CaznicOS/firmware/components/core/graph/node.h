@@ -27,6 +27,7 @@ typedef struct {
   const char * id;                   // points into the descriptor JSON, stable while the catalog entry lives
   uint8_t      type;                 // val_type_t
   bool         pulse;                // bool true for exactly one tick (drawn differently, still a bool)
+  bool         live;                 // input streamed by telemetry like an output (dashboard display blocks)
   int8_t       param;                // index of the parameter that holds the default when unconnected, -1 = none
   uint8_t      decimals;             // formatting when a num feeds a text input
   char         unit[12];             // internal text form ("\x7F" "C" for °C), "" when none

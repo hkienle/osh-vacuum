@@ -18,6 +18,9 @@ NODE( motor )
 NODE( brush )
 NODE( led_strip )
 NODE( status_led )
+NODE( dsp_value )
+NODE( dsp_chart )
+NODE( dsp_peak )
 
 // Qwiic devices with a native driver (nodes/native/); JSON drivers follow them in the catalog
 NODE( is31fl3741 )

@@ -13,7 +13,7 @@ import { visiblePorts } from '../../model/ports';
 export const PORT_WIDGETS = ['value', 'bar', 'gauge', 'thermo', 'slider', 'dial', 'toggle', 'touch', 'color', 'spark'] as const;
 export type PortWidget = (typeof PORT_WIDGETS)[number];
 
-export const COMPOSITE_WIDGETS = ['imu', 'touchpad', 'display', 'control'] as const;
+export const COMPOSITE_WIDGETS = ['imu', 'touchpad', 'display', 'control', 'big_value', 'chart', 'peak'] as const;
 export type CompositeWidget = (typeof COMPOSITE_WIDGETS)[number];
 
 /** Node types shown in the live column or the controls bar instead of as a card. */
@@ -28,7 +28,7 @@ export interface PortItem {
 
 export interface Composite {
   widget: CompositeWidget;
-  /** Widget role → live key, e.g. pitch → "imu.pitch". */
+  /** Widget role → live key, e.g. pitch → "imu.pitch". Empty when the descriptor maps no roles (the widget knows its ports). */
   ports: Record<string, string>;
   /** Widget role → port descriptor (range, unit, decimals). */
   descs: Record<string, PortDesc>;
@@ -78,11 +78,14 @@ function cardFor(node: ConfigNode, shown: NodeTypeDescriptor, descriptor: NodeTy
     title: catalog.title(node),
     type: node.type,
     address: addressOf(node, descriptor, catalog),
-    size: composite?.widget === 'display' || ports.length > 2 || hasSlider(composite, descriptor) ? 2 : 1,
+    size: WIDE_COMPOSITES.has(composite?.widget) || ports.length > 2 || hasSlider(composite, descriptor) ? 2 : 1,
     composite,
     ports,
   };
 }
+
+/** Composites that need the room of two columns: the display mirror and the chart. */
+const WIDE_COMPOSITES = new Set<CompositeWidget | undefined>(['display', 'chart']);
 
 /** A dashboard slider gets a wide card, so it is easy to drag. */
 function hasSlider(composite: Composite | null, descriptor: NodeTypeDescriptor): boolean {
@@ -95,7 +98,7 @@ function compositeFor(node: ConfigNode, descriptor: NodeTypeDescriptor): Composi
   const ports: Record<string, string> = {};
   const descs: Record<string, PortDesc> = {};
   for (const [role, portId] of Object.entries(hint.ports ?? {})) {
-    const desc = descriptor.outputs.find((p) => p.id === portId);
+    const desc = descriptor.outputs.find((p) => p.id === portId) ?? descriptor.inputs.find((p) => p.id === portId);
     if (!desc) continue;
     ports[role] = `${node.id}.${portId}`;
     descs[role] = desc;

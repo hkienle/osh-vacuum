@@ -119,14 +119,23 @@ static bool pushEntry( sub_t * t_s, const graph_t * t_g, uint16_t t_node, int16_
   return true;
 }
 
+// "*": every output of every node, plus the inputs marked live (what the dashboard's display blocks show).
 static void resolveAll( sub_t * t_s, const graph_t * t_g ) {
 
   size_t used = 0;
   for ( uint16_t k = 0; k < t_g->count; ++k ) {
 
-    for ( uint8_t o = 0; o < t_g->nodes[k].desc->outCount; ++o ) {
+    const node_desc_t * d = t_g->nodes[k].desc;
+    for ( uint8_t o = 0; o < d->outCount; ++o ) {
 
       if ( !pushEntry( t_s, t_g, k, (int16_t)o, &used ) ) {
+
+        return;
+      }
+    }
+    for ( uint8_t i = 0; i < d->inCount; ++i ) {
+
+      if ( d->inputs[i].live && !pushEntry( t_s, t_g, k, (int16_t)( -i - 1 ), &used ) ) {
 
         return;
       }

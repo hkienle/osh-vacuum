@@ -1,0 +1,282 @@
+/*
+ * The dashboard blocks (Dashboard value, chart, peak): a hero number, a line chart, a peak with its reset. Flat like the
+ * other widgets: ink on the card, mono numerals, mono uppercase labels; colour only for the chart's lines.
+ */
+
+/* Hero number: as large as the card allows. --hero-chars (the text's width in em), --hero-unit and --hero-max come
+   from HeroNumber; browsers without container units get the large readout size. */
+
+.hero,
+.peak {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hero {
+  justify-content: flex-end;
+  gap: var(--s2);
+  min-height: 76px;
+}
+
+.heroValue {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: var(--fs-readout-l);
+  font-size: clamp(24px, calc((100cqi - var(--hero-unit)) / var(--hero-chars)), var(--hero-max));
+}
+
+.heroValue[data-invalid='true'] {
+  color: var(--text-muted);
+}
+
+.heroDigits {
+  min-width: 0;
+}
+
+.heroUnit {
+  font-size: var(--fs-title);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.heroSource {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Peak */
+
+.peak {
+  gap: var(--s2);
+}
+
+.peakCaption {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.peakFoot {
+  display: flex;
+  flex-wrap: wrap; /* a narrow card puts Reset below the current value instead of squeezing it */
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.peakNow {
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peakFoot .peakReset {
+  flex: none;
+}
+
+.peakFoot .peakReset[data-lit='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* Chart. Four series colours that tell apart in both themes; the first is the design's accent. */
+
+.chart {
+  --series-1: var(--accent);
+  --series-2: #2f6bff;
+  --series-3: #0f9784;
+  --series-4: #b23bd6;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+:global(:root[data-theme='dark']) .chart {
+  --series-2: #5c8dff;
+  --series-3: #2ec4a9;
+  --series-4: #c77dff;
+}
+
+/* Modern's accent is purple: the fourth line is orange there instead of violet, the second a cooler blue. */
+:global(:root[data-design='modern']) .chart {
+  --series-2: #0284c7;
+  --series-4: #e8590c;
+}
+
+:global(:root[data-design='modern'][data-theme='dark']) .chart {
+  --series-2: #38bdf8;
+  --series-3: #2dd4bf;
+  --series-4: #fb923c;
+}
+
+.chartFrame {
+  width: 100%;
+  min-width: 0;
+}
+
+.chartSvg {
+  display: block;
+  overflow: visible;
+}
+
+.chartGrid line {
+  stroke: var(--line);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.chartGrid line[data-zero='true'] {
+  stroke: var(--text-faint);
+}
+
+.chartGrid .chartBase {
+  stroke: var(--rule);
+}
+
+.chartGrid text {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  fill: var(--text-muted);
+}
+
+.chartGrid .chartUnit {
+  fill: var(--text);
+}
+
+.series[data-series='1'],
+.swatch[data-series='1'] {
+  --c: var(--series-1);
+}
+
+.series[data-series='2'],
+.swatch[data-series='2'] {
+  --c: var(--series-2);
+}
+
+.series[data-series='3'],
+.swatch[data-series='3'] {
+  --c: var(--series-3);
+}
+
+.series[data-series='4'],
+.swatch[data-series='4'] {
+  --c: var(--series-4);
+}
+
+.seriesLine {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.seriesDot {
+  fill: var(--c);
+  stroke: var(--raised);
+  stroke-width: 1.5;
+}
+
+.legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: var(--s1) var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legendItem {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.swatch {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--c);
+}
+
+.legendName {
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legendValue {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.legendValue[data-invalid='true'] {
+  color: var(--text-muted);
+}
+
+.legendUnit {
+  margin-left: 0.3em;
+  color: var(--text-muted);
+}
+
+/* Nothing wired yet: the empty grid and one line of help. */
+
+.chartEmpty {
+  position: relative;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.chartEmptyGrid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.chartEmptyGrid line {
+  stroke: var(--line);
+  stroke-dasharray: 2 4;
+}
+
+.chartEmpty > span {
+  position: relative;
+  padding: 0 var(--s2);
+  background: var(--raised);
+}

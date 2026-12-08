@@ -296,7 +296,7 @@ read with `xfer.read`.
 ## Telemetry
 
 `sub.set` replaces the link's subscription. `ports` `"*"` (or absent) means every output of every node in graph
-order; a list may name outputs and inputs. The response returns the **map**, the ordered port keys that the `v`
+order, each node followed by its inputs marked `live` (the dashboard displays); a list may name outputs and inputs. The response returns the **map**, the ordered port keys that the `v`
 arrays of `val` frames refer to; it is cut at 256 entries or about 1850 bytes (`truncated`). Rates: `hz` value
 frames per second, capped at 50 on USB and 20 on Bluetooth (0 = none); `sys_hz` system frames (0 = none).
 

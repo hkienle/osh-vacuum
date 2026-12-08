@@ -1,6 +1,6 @@
 /**
  * Widget registry (PLAN §7.7): one component per widget kind. Port widgets show one output port; composite widgets
- * (chosen by a driver's `dashboard` block) show a whole module.
+ * (chosen by a descriptor's `dashboard` block) show a whole module: a driver, or a dashboard block such as the chart.
  */
 import type { ComponentType } from 'react';
 import type { CompositeWidget, ModuleCard, PortWidget } from '../derive';
@@ -19,6 +19,9 @@ import { ImuWidget } from './imu';
 import { TouchpadWidget } from './touchpad';
 import { DisplayWidget } from './display';
 import { ControlWidget } from './control';
+import { BigValueWidget } from './bigvalue';
+import { ChartWidget } from './chart';
+import { PeakWidget } from './peak';
 
 export interface CompositeProps {
   card: ModuleCard;
@@ -42,4 +45,7 @@ export const COMPOSITE_COMPONENTS: Record<CompositeWidget, ComponentType<Composi
   touchpad: TouchpadWidget,
   display: DisplayWidget,
   control: ControlWidget,
+  big_value: BigValueWidget,
+  chart: ChartWidget,
+  peak: PeakWidget,
 };

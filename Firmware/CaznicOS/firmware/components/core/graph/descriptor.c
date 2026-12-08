@@ -202,6 +202,8 @@ static void parsePort( check_t * t_c, const cJSON * t_it, const char * t_path, p
     fail( t_c, path, "only bool ports can be pulses" );
   }
   optional( t_c, t_it, "pulse", t_path, cJSON_IsBool, "true or false" );
+  t_p->live = jsonBool( t_it, "live", false );
+  optional( t_c, t_it, "live", t_path, cJSON_IsBool, "true or false" );
   optional( t_c, t_it, "widget", t_path, cJSON_IsString, "a string" );
   optional( t_c, t_it, "info", t_path, cJSON_IsString, "a string" );
   optional( t_c, t_it, "expert", t_path, cJSON_IsBool, "true or false" );
