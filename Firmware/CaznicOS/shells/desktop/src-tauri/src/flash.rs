@@ -1,5 +1,5 @@
 //! Native flashing (PLAN §8.6): writes the firmware bundled under `resources/firmware/` (manifest.json plus images,
-//! put there by tools/copy-firmware.mjs) with espflash. The UI flow is shared with the web shell (§7.8).
+//! put there by tools/copy-firmware.mjs and compiled into the executable by build.rs) with espflash. The UI flow is shared with the web shell (§7.8).
 //!
 //! Every image is checked against its SHA-256 before the chip is touched. Only an ESP32-S3 with 8 MB of PSRAM is
 //! accepted. The manifest has one layout per flash size (16, 8 and 4 MB, PLAN §3.6): the largest one that fits the
@@ -7,8 +7,10 @@
 //! (app/src/platform.ts).
 
 use std::collections::HashMap;
+#[cfg(test)]
 use std::fs;
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
 
 use espflash::connection::{Connection, ResetAfterOperation, ResetBeforeOperation};
 use espflash::flasher::Flasher;
@@ -18,14 +20,37 @@ use espflash::target::{Chip, ProgressCallbacks};
 use serde::{Deserialize, Serialize};
 use serialport::{SerialPortType, UsbPortInfo};
 use sha2::{Digest, Sha256};
+use tauri::State;
 use tauri::ipc::Channel;
-use tauri::path::BaseDirectory;
-use tauri::{AppHandle, Manager, State};
 
 use crate::transport::{Links, serial};
 
 const MIB: u32 = 1024 * 1024;
-const FIRMWARE_DIR: &str = "resources/firmware";
+
+mod embedded {
+    include!(concat!(env!("OUT_DIR"), "/embedded_firmware.rs"));
+}
+
+/// Where the firmware files are read from: compiled into the app, or a folder (tests).
+pub trait Files {
+    fn read(&self, name: &str) -> Option<Vec<u8>>;
+}
+
+/// The firmware compiled into the executable (build.rs).
+pub struct Embedded;
+
+impl Files for Embedded {
+    fn read(&self, name: &str) -> Option<Vec<u8>> {
+        embedded::FILES.iter().find(|(n, _)| *n == name).map(|(_, data)| data.to_vec())
+    }
+}
+
+#[cfg(test)]
+impl Files for Path {
+    fn read(&self, name: &str) -> Option<Vec<u8>> {
+        fs::read(self.join(name)).ok()
+    }
+}
 
 /// firmware/manifest.json (PLAN §7.8).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -74,23 +99,20 @@ impl Progress {
 
 /// The bundled firmware, or null when the app was built without one.
 #[tauri::command]
-pub fn flash_manifest(app: AppHandle) -> Option<Manifest> {
-    let dir = firmware_dir(&app)?;
-    read_manifest(&dir).ok()
+pub fn flash_manifest() -> Option<Manifest> {
+    read_manifest(&Embedded).ok()
 }
 
 /// Flashes the bundled firmware to `port` (or to the only board plugged in).
 #[tauri::command]
 pub async fn flash_start(
-    app: AppHandle,
     port: Option<String>,
     erase: bool,
     on_progress: Channel<Progress>,
     links: State<'_, Links>,
 ) -> Result<(), String> {
-    let dir = firmware_dir(&app).ok_or("No firmware is bundled with this app.")?;
-    let manifest = read_manifest(&dir).map_err(|_| "No firmware is bundled with this app.".to_string())?;
-    let layouts = load_layouts(&dir, &manifest)?;
+    let manifest = read_manifest(&Embedded).map_err(|_| "No firmware is bundled with this app.".to_string())?;
+    let layouts = load_layouts(&Embedded, &manifest)?;
     let port = board_port(port, serial::list()?)?;
     // The port must be free: close a session that still holds it.
     links.release_port(&port).await;
@@ -104,12 +126,9 @@ pub async fn flash_start(
     .map_err(|e| format!("Flashing stopped unexpectedly: {e}"))?
 }
 
-fn firmware_dir(app: &AppHandle) -> Option<PathBuf> {
-    app.path().resolve(FIRMWARE_DIR, BaseDirectory::Resource).ok()
-}
-
-pub fn read_manifest(dir: &Path) -> Result<Manifest, String> {
-    let text = fs::read_to_string(dir.join("manifest.json")).map_err(|e| e.to_string())?;
+pub fn read_manifest<F: Files + ?Sized>(files: &F) -> Result<Manifest, String> {
+    let bytes = files.read("manifest.json").ok_or("manifest.json is missing")?;
+    let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
     let manifest: Manifest = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     if manifest.chip != "esp32s3" {
         return Err(format!("The bundled firmware is for {}, not the ESP32-S3", manifest.chip));
@@ -120,7 +139,7 @@ pub fn read_manifest(dir: &Path) -> Result<Manifest, String> {
     Ok(manifest)
 }
 
-/// An image read from disk, checked and ready to write.
+/// An image of the bundled firmware, checked and ready to write.
 pub struct Image {
     pub offset: u32,
     pub data: Vec<u8>,
@@ -133,7 +152,7 @@ pub struct LoadedLayout {
 }
 
 /// Reads every image of every layout and checks its SHA-256 against the manifest, before the chip is touched.
-pub fn load_layouts(dir: &Path, manifest: &Manifest) -> Result<Vec<LoadedLayout>, String> {
+pub fn load_layouts<F: Files + ?Sized>(files: &F, manifest: &Manifest) -> Result<Vec<LoadedLayout>, String> {
     let mut checked: HashMap<&str, Vec<u8>> = HashMap::new();
     manifest
         .layouts
@@ -144,7 +163,7 @@ pub fn load_layouts(dir: &Path, manifest: &Manifest) -> Result<Vec<LoadedLayout>
                 .iter()
                 .map(|part| {
                     if !checked.contains_key(part.file.as_str()) {
-                        checked.insert(&part.file, load_image(dir, part)?);
+                        checked.insert(&part.file, load_image(files, part)?);
                     }
                     Ok(Image { offset: part.offset, data: checked[part.file.as_str()].clone() })
                 })
@@ -154,11 +173,11 @@ pub fn load_layouts(dir: &Path, manifest: &Manifest) -> Result<Vec<LoadedLayout>
         .collect()
 }
 
-fn load_image(dir: &Path, part: &Part) -> Result<Vec<u8>, String> {
+fn load_image<F: Files + ?Sized>(files: &F, part: &Part) -> Result<Vec<u8>, String> {
     let damaged = || format!("The bundled firmware ({}) is damaged. Reinstall the app.", part.file);
     // Without a checksum an image cannot be trusted, so it counts as damaged too.
     let expected = part.sha256.as_deref().ok_or_else(damaged)?;
-    let data = fs::read(dir.join(&part.file)).map_err(|_| damaged())?;
+    let data = files.read(&part.file).ok_or_else(damaged)?;
     if hex::encode(Sha256::digest(&data)) != expected.to_ascii_lowercase() {
         return Err(damaged());
     }
@@ -401,6 +420,16 @@ mod tests {
         assert_eq!(layouts[1].images.iter().map(|i| i.offset).collect::<Vec<_>>(), [0, 0x20000]);
         assert_eq!(layouts[1].images[0].data, [1, 2, 8]);
         assert_eq!(layouts[1].images[1].data, [4, 5, 6, 7]);
+    }
+
+    #[test]
+    fn the_embedded_firmware_is_whole_when_one_is_bundled() {
+        if embedded::FILES.is_empty() {
+            return; // a checkout without tools/copy-firmware.mjs run: the app says no firmware is bundled
+        }
+        let manifest = read_manifest(&Embedded).unwrap();
+        let layouts = load_layouts(&Embedded, &manifest).unwrap();
+        assert_eq!(layouts.len(), manifest.layouts.len());
     }
 
     #[test]

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use super::install::{self, Launch};
 
+#[cfg(unix)]
 const LOOKUP_TIME: Duration = Duration::from_secs(5);
 /// How long a client's own `mcp add` or `mcp remove` may take.
 const CLI_TIME: Duration = Duration::from_secs(20);
