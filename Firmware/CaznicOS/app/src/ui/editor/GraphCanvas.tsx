@@ -94,6 +94,9 @@ export function GraphCanvas() {
         snapGrid={SNAP_GRID}
         selectionOnDrag
         panOnDrag={[1, 2]}
+        // Two fingers on a trackpad move the canvas in every direction, a pinch zooms (as in Figma); a mouse wheel
+        // scrolls up and down, with Cmd (Ctrl) it zooms.
+        panOnScroll
         multiSelectionKeyCode="Shift"
         deleteKeyCode={['Delete', 'Backspace']}
         zoomOnDoubleClick={false}
