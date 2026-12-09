@@ -193,10 +193,9 @@ not work: the first display that works). Anything else, `true` included, is a `f
 
 ## Hardware values
 
-Parameters marked `"hardware": true` in their descriptor (the motor's signal and timing, the LED count, battery
-cells and cell voltages, NTC values) describe the vacuum, not one configuration. The device keeps them in its
-**hardware profile** (`/sys/hardware.json`), and a node that leaves such a parameter out runs with the profile's value,
-else the default. A document should therefore leave them out. When one is stored or activated, each hardware value it
+Parameters marked `"hardware": true` in their descriptor (the motor's signal and timing, the LED count, NTC values)
+describe the vacuum, not one configuration. The device keeps them in its **hardware profile** (`/sys/hardware.json`),
+and a node that leaves such a parameter out runs with the profile's value, else the default. A document should therefore leave them out. When one is stored or activated, each hardware value it
 carries moves into the profile if the profile has none for it, and is removed from the document if it equals the
 profile; a differing value stays as this configuration's override.
 

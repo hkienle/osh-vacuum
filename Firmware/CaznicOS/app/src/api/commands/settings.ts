@@ -5,8 +5,8 @@
  *   device at once for the active configuration, and never changes the configuration (`settings.reset` brings the
  *   configuration's value back, `settings.use_as_default` copies set values into the working graph for Apply).
  *   Firmware without set values (no "values" in its caps) gets the older behaviour: the change edits the working graph.
- * - **My vacuum:** the hardware profile, values of parameters marked `hardware` (motor signal, LED count, battery
- *   cells …). Device-wide, stored at once; a configuration carries one only as an override.
+ * - **My vacuum:** the hardware profile, values of parameters marked `hardware` (motor signal, LED count, NTC
+ *   values …). Device-wide, stored at once; a configuration carries one only as an override.
  */
 import { z } from 'zod';
 import { defineCommand } from '../registry';
@@ -267,7 +267,7 @@ export const settingsCommands = {
     name: 'hardware.get',
     title: 'Read My vacuum',
     description:
-      'The vacuum\'s hardware facts (motor signal, LED count, battery cells …), the same for every configuration, by module type. "default": nothing stored, the default applies. "overridden_by": modules of the configuration that set their own value.',
+      'The vacuum\'s hardware facts (motor signal, LED count, NTC …), the same for every configuration, by module type. "default": nothing stored, the default applies. "overridden_by": modules of the configuration that set their own value.',
     input: Empty,
     needs: 'none',
     readOnly: true,

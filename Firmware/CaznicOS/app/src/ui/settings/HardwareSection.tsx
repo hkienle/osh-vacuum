@@ -1,5 +1,5 @@
 /**
- * Settings › My vacuum (proposal §5.3, §5.4): facts about the hardware (motor signal, LED count, battery cells …),
+ * Settings › My vacuum (proposal §5.3, §5.4): facts about the hardware (motor signal, LED count, NTC …),
  * the same for every configuration and stored on the device at once. A configuration overrides one only on purpose
  * (Expert, in the editor); such overrides are named under the value.
  */

@@ -6,10 +6,8 @@ import { batteryEstimate } from '../battery';
 
 export function BatteryChip() {
   const bat = useStore((st) => st.device.sys?.bat);
-  const cellsSetting = useStore((st) => st.device.settings?.protect.cells);
-  const cellMin = useStore((st) => st.device.settings?.protect.cell_min_v ?? 3.0);
   if (!bat || bat.v === null) return null;
-  const estimate = batteryEstimate(bat.v, cellsSetting, cellMin);
+  const estimate = batteryEstimate(bat);
   if (!estimate) {
     return (
       <span className={`value muted ${s.battery}`}>

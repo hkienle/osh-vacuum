@@ -391,8 +391,18 @@ static void sysMeasurements( jbuf_t * t_b ) {
   jbufOptFloat( t_b, bat.valid, bat.voltage );
   jbufRaw( t_b, ",\"i\":" );
   jbufOptFloat( t_b, bat.valid, bat.current );
-  jbufPrintf( t_b, "%s%s%s},\"temp\":{\"ntc\":", bat.valid ? ",\"src\":\"" : "", bat.valid ? ( bat.onBattery ? "bat" : "usb" ) : "",
+  jbufPrintf( t_b, "%s%s%s", bat.valid ? ",\"src\":\"" : "", bat.valid ? ( bat.onBattery ? "bat" : "usb" ) : "",
               bat.valid ? "\"" : "" );
+  if ( bat.valid && bat.onBattery ) {
+
+    jbufRaw( t_b, ",\"soc\":" );
+    jbufFloat( t_b, isfinite( bat.soc ) ? roundf( bat.soc * 10.0f ) / 10.0f : NAN );
+    if ( bat.cells ) {
+
+      jbufPrintf( t_b, ",\"cells\":%u", (unsigned)bat.cells );
+    }
+  }
+  jbufRaw( t_b, "},\"temp\":{\"ntc\":" );
   jbufOptFloat( t_b, ntcOk, ntc );
   jbufRaw( t_b, ",\"chip\":" );
   jbufOptFloat( t_b, chipOk, chip );

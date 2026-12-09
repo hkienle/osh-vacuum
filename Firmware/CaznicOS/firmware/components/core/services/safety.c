@@ -141,6 +141,7 @@ void safetySetLimits( const safety_limits_t * t_limits ) {
   m_limits.cellMinV = clampf( t_limits->cellMinV, 2.5f, 3.7f );
   m_limits.ntcMaxC  = clampf( t_limits->ntcMaxC, 40.0f, 120.0f );
   batterySetOcp( m_limits.currentA );
+  batterySetPack( m_limits.cells, m_limits.cellMinV );
 }
 
 void safetyGetLimits( safety_limits_t * t_out ) { *t_out = m_limits; }

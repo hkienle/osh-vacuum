@@ -95,7 +95,7 @@
   },
   {
     "type": "battery",
-    "rev": 1,
+    "rev": 2,
     "name": "Battery",
     "category": "input",
     "summary": "Battery voltage, motor current and an estimate of the remaining charge.",
@@ -109,7 +109,7 @@
       "ladung",
       "level"
     ],
-    "info": "Measured by the current sensor on the board. The current is what the motor and the brush draw.",
+    "info": "Measured by the current sensor on the board. The current is what the motor and the brush draw. Battery cells and Stop below come from the device settings (Safety).",
     "outputs": [
       {
         "id": "voltage",
@@ -156,7 +156,7 @@
           100
         ],
         "widget": "bar",
-        "info": "Estimated from the voltage at rest; it does not change while the motor draws a high current."
+        "info": "Estimated from the voltage at rest, the same value the app shows. It holds while the motor draws more than 2 A and for 3 s after."
       },
       {
         "id": "on_battery",
@@ -165,70 +165,11 @@
         "info": "False when the board runs from USB only."
       }
     ],
-    "params": [
-      {
-        "id": "cells",
-        "name": "Cells",
-        "type": "enum",
-        "hardware": true,
-        "default": "auto",
-        "options": [
-          {
-            "v": "auto",
-            "label": "Detect"
-          },
-          {
-            "v": 3,
-            "label": "3S"
-          },
-          {
-            "v": 4,
-            "label": "4S"
-          },
-          {
-            "v": 5,
-            "label": "5S"
-          },
-          {
-            "v": 6,
-            "label": "6S"
-          },
-          {
-            "v": 7,
-            "label": "7S"
-          }
-        ],
-        "info": "Number of cells in series. Detect reads it from the voltage at start-up."
-      },
-      {
-        "id": "cell_empty_v",
-        "name": "Empty cell",
-        "type": "num",
-        "hardware": true,
-        "default": 3.3,
-        "min": 2.5,
-        "max": 4,
-        "step": 0.05,
-        "unit": "V",
-        "expert": true
-      },
-      {
-        "id": "cell_full_v",
-        "name": "Full cell",
-        "type": "num",
-        "hardware": true,
-        "default": 4.2,
-        "min": 3.5,
-        "max": 4.4,
-        "step": 0.05,
-        "unit": "V",
-        "expert": true
-      }
-    ],
     "resources": [
       "battery"
     ],
     "inputs": [],
+    "params": [],
     "source": "native"
   },
   {

@@ -275,7 +275,13 @@ static void infoRow( uint8_t t_k, scr_row_t * t_row ) {
 
     battery_t b;
     batteryGet( &b );
-    if ( b.valid && b.onBattery ) {
+    if ( b.valid && b.onBattery && isfinite( b.soc ) ) {
+
+      char pct[12], volts[12];
+      valueFormatNum( b.soc, 0, "%", pct, sizeof pct );
+      valueFormatNum( b.voltage, 1, "V", volts, sizeof volts );
+      snprintf( t_row->value, sizeof t_row->value, "%s %s", pct, volts );
+    } else if ( b.valid && b.onBattery ) {
 
       valueFormatNum( b.voltage, 1, "V", t_row->value, sizeof t_row->value );
     } else {

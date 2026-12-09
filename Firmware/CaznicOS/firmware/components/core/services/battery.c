@@ -1,6 +1,6 @@
 // battery.c – INA237 access. ADCRANGE 1 (±40.96 mV, 1.25 µV per LSB → 1.25 mA per LSB at 1 mΩ), averaging 16 at
 // 1052 µs conversion time (one full reading per 50 ms), SHUNT_CAL 4096, alert latch on. The setup is the one the
-// V2 test firmware used on the board.
+// V2 test firmware used on the board. The charge estimate runs with every reading (see battery.h).
 #include "services/battery.h"
 
 #include <math.h>
@@ -35,6 +35,11 @@ static const float kShuntLsbV = 1.25e-6f;  // V per VSHUNT LSB (ADCRANGE 1)
 static const float kShuntOhm  = 0.001f;
 static const float kBusLsbV   = 3.125e-3f;
 static const float kUsbOnlyV  = 2.0f;
+static const float kSocLoadA  = 2.0f;  // above this the voltage sags too far to read the charge from it
+
+// Li-ion resting voltage per cell → charge in %, linear between the points.
+static const float kSocCurve[][2] = { { 3.00f, 0 },  { 3.45f, 10 }, { 3.68f, 40 },
+                                      { 3.85f, 70 }, { 4.00f, 88 }, { 4.20f, 100 } };
 
 static battery_t m_state;
 static bool      m_configured;
@@ -46,6 +51,11 @@ static bool      m_everGood;
 static uint8_t   m_fails;
 static float     m_ocpA = 20.0f;
 static bool      m_ocpDirty;
+static uint8_t   m_cellSetting;    // protect.cells, 0 = detect
+static float     m_emptyV = 3.0f;  // protect.cell_min_v
+static bool      m_packDirty;      // the pack facts changed: start the estimate again
+static uint8_t   m_cellsDetected;
+static uint32_t  m_socHoldUntilMs;
 
 static bool due( uint32_t t_now, uint32_t t_at ) { return (int32_t)( t_now - t_at ) >= 0; }
 
@@ -95,15 +105,21 @@ static err_t configure( void ) {
 void batteryInit( void ) {
 
   memset( &m_state, 0, sizeof m_state );
-  m_state.ageMs = UINT32_MAX;
-  m_configured  = false;
-  m_railGen     = 0;
-  m_retryAtMs   = 0;
-  m_nextReadMs  = 0;
-  m_everGood    = false;
-  m_fails       = 0;
-  m_ocpA        = 20.0f;
-  m_ocpDirty    = false;
+  m_state.ageMs    = UINT32_MAX;
+  m_configured     = false;
+  m_railGen        = 0;
+  m_retryAtMs      = 0;
+  m_nextReadMs     = 0;
+  m_everGood       = false;
+  m_fails          = 0;
+  m_ocpA           = 20.0f;
+  m_ocpDirty       = false;
+  m_cellSetting    = 0;
+  m_emptyV         = 3.0f;
+  m_packDirty      = false;
+  m_cellsDetected  = 0;
+  m_socHoldUntilMs = 0;
+  m_state.soc      = NAN;
 }
 
 // Cell count from the resting voltage: the smallest count whose cell voltage is not above a full cell (4.25 V).
@@ -119,8 +135,75 @@ static uint8_t detectCells( float t_volts ) {
   return kBatteryCellsMax;
 }
 
+static float curveSoc( float t_cellV ) {
+
+  size_t last = sizeof kSocCurve / sizeof kSocCurve[0] - 1;
+  if ( t_cellV <= kSocCurve[0][0] ) {
+
+    return kSocCurve[0][1];
+  }
+  for ( size_t k = 1; k <= last; ++k ) {
+
+    if ( t_cellV <= kSocCurve[k][0] ) {
+
+      float f = ( t_cellV - kSocCurve[k - 1][0] ) / ( kSocCurve[k][0] - kSocCurve[k - 1][0] );
+      return kSocCurve[k - 1][1] + f * ( kSocCurve[k][1] - kSocCurve[k - 1][1] );
+    }
+  }
+  return kSocCurve[last][1];
+}
+
+// Charge at this resting cell voltage, rescaled so that the cut-off voltage reads 0 %.
+static float restingSoc( float t_cellV, float t_emptyV ) {
+
+  float lo  = curveSoc( t_emptyV );
+  float soc = ( curveSoc( t_cellV ) - lo ) / ( 100.0f - lo ) * 100.0f;
+  return soc < 0 ? 0 : soc > 100 ? 100 : soc;
+}
+
+// The next estimate from the previous one: the first reading is taken as it is, later ones are filtered; under load
+// and for kBatterySocHoldMs after it the estimate holds.
+static float nextSoc( float t_prev, float t_v, float t_i, uint8_t t_cells, float t_emptyV, uint32_t t_now ) {
+
+  if ( t_v < kUsbOnlyV || !t_cells ) {
+
+    return NAN;
+  }
+  if ( fabsf( t_i ) > kSocLoadA ) {
+
+    m_socHoldUntilMs = t_now + kBatterySocHoldMs;
+  }
+  float raw = restingSoc( t_v / t_cells, t_emptyV );
+  if ( isnan( t_prev ) ) {
+
+    return raw;
+  }
+  if ( !due( t_now, m_socHoldUntilMs ) ) {
+
+    return t_prev;
+  }
+  return t_prev + ( raw - t_prev ) * (float)kBatteryPeriodMs / (float)kBatterySocTauMs;
+}
+
 static void publish( float t_v, float t_i, float t_die, uint32_t t_now ) {
 
+  halCriticalEnter();
+  uint8_t setting = m_cellSetting;
+  float   emptyV  = m_emptyV;
+  bool    restart = m_packDirty;
+  m_packDirty     = false;
+  halCriticalExit();
+  if ( t_v < kUsbOnlyV ) {
+
+    m_cellsDetected = 0;  // battery removed: detect again when one is connected
+  }
+  else if ( !m_cellsDetected && fabsf( t_i ) < 0.5f ) {
+
+    m_cellsDetected = detectCells( t_v );
+  }
+  uint8_t cells = setting ? setting : m_cellsDetected;
+  float   prev  = restart || cells != m_state.cells ? NAN : m_state.soc;
+  float   soc   = nextSoc( prev, t_v, t_i, cells, emptyV, t_now );
   halCriticalEnter();
   m_state.present   = true;
   m_state.voltage   = t_v;
@@ -128,14 +211,8 @@ static void publish( float t_v, float t_i, float t_die, uint32_t t_now ) {
   m_state.power     = t_v * t_i;
   m_state.dieC      = t_die;
   m_state.onBattery = t_v >= kUsbOnlyV;
-  if ( !m_state.onBattery ) {
-
-    m_state.cells = 0;  // battery removed: detect again when one is connected
-  }
-  else if ( !m_state.cells && fabsf( t_i ) < 0.5f ) {
-
-    m_state.cells = detectCells( t_v );
-  }
+  m_state.cells     = cells;
+  m_state.soc       = soc;
   halCriticalExit();
   m_lastGoodMs = t_now;
   m_everGood   = true;
@@ -213,6 +290,15 @@ void batteryGet( battery_t * t_out ) {
   halCriticalExit();
   t_out->ageMs = m_everGood ? now - m_lastGoodMs : UINT32_MAX;
   t_out->valid = m_everGood && t_out->ageMs <= kBatteryStaleMs;
+}
+
+void batterySetPack( uint8_t t_cells, float t_emptyV ) {
+
+  halCriticalEnter();
+  m_packDirty   = m_packDirty || t_cells != m_cellSetting || t_emptyV != m_emptyV;
+  m_cellSetting = t_cells;
+  m_emptyV      = t_emptyV;
+  halCriticalExit();
 }
 
 void batterySetOcp( float t_amps ) {

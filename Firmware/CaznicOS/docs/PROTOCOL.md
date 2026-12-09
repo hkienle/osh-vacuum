@@ -323,7 +323,7 @@ System frame (`sys_hz`, default 2 Hz):
 { "t": "sys", "ms": 123456, "cfg": "default", "preview": false, "safe_mode": false,
   "safety": { "state": "ok", "faults": [], "armed": false, "stopped": false }, "motor": "running",
   "rails": { "3v3": true, "5v": true, "mot": true, "brush": false },
-  "bat": { "v": 24.1, "i": 3.2, "src": "bat" }, "temp": { "ntc": 31.0, "chip": 41.5, "ina": 33.0 },
+  "bat": { "v": 24.1, "i": 3.2, "src": "bat", "soc": 72.5, "cells": 6 }, "temp": { "ntc": 31.0, "chip": 41.5, "ina": 33.0 },
   "tick_us": 310, "tick_max_us": 720, "i2c_err": 0 }
 ```
 
@@ -333,7 +333,7 @@ System frame (`sys_hz`, default 2 Hz):
 | `safety` | `state` `ok` \| `inhibited` \| `stopped` \| `fault`; `faults` from `overcurrent`, `undervoltage`, `overtemp`, `overtemp_board`, `rail_3v3`, `rail_5v`, `power_fault`, `stall`, `no_current_sense`; `armed`; `stopped` (stop latch). |
 | `motor` | `off`, `starting`, `running`, `stopping`, `fault`. |
 | `rails` | 3V3_EXT, 5V_EXT, motor power (MOT_EN), brush output. |
-| `bat` | INA237 voltage (V) and current (A), `null` when unavailable; `src` (`bat` or `usb`) only when valid. |
+| `bat` | INA237 voltage (V) and current (A), `null` when unavailable; `src` (`bat` or `usb`) only when valid. On battery also `soc`, the estimated charge in % (0–100, one decimal; `null` until the cell count is known), and `cells`, the cell count in use (`protect.cells`, else detected at rest; left out until known). The INA237 has no charge counter: `soc` comes from the resting voltage per cell on a Li-ion curve with `protect.cell_min_v` as 0 %, filtered over 5 s and held while more than 2 A flow and for 3 s after. It is the value the `battery` node's `percent` gives. |
 | `temp` | NTC probe, chip and INA237 die temperature in °C, `null` when unavailable. |
 | `tick_us` · `tick_max_us` | Duration of the last graph tick; longest tick of the current or previous one-second window. |
 | `i2c_err` | Failed Qwiic bus transactions since boot. |

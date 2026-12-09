@@ -739,7 +739,7 @@ generated full list.
 | Type · Name | Outputs | Parameters | Behaviour · Resource |
 |---|---|---|---|
 | `button` · Button | `down` bool · `pressed` pulse · `released` pulse · `click` pulse · `long` pulse | `button` trig \| plus \| minus (D trig) · `long_ms` 600 | Debounced 20 ms, OR-ed with the virtual button from the app. `click` fires on release before `long_ms`; `long` fires once when held `long_ms`. While PLUS and MINUS are held for the device menu they fire no `long`, and a press the menu takes over ends without `click`, `long` or `released`. Resource `btn:<button>`. |
-| `battery` · Battery | `voltage` V · `current` A · `power` W · `percent` % · `on_battery` bool | `cells` auto \| 3…7 (D auto) · `cell_empty_v` 3.3 · `cell_full_v` 4.2 | INA237 at 20 Hz. Current is motor + brush only (hardware). `percent` is a resting-voltage estimate, low-pass 5 s, frozen while current > 2 A. `on_battery` false when voltage < 2 V (USB only); then `voltage`, `percent` invalid. Resource `battery`. |
+| `battery` · Battery | `voltage` V · `current` A · `power` W · `percent` % · `on_battery` bool | – | INA237 at 20 Hz. Current is motor + brush only (hardware). `percent` is the battery service's charge estimate, the same the app shows (`sys` frame `bat.soc`): the INA237 has no charge counter, so it is read from the resting voltage per cell on a Li-ion curve, with `protect.cell_min_v` as 0 % and the cell count from `protect.cells` (else detected at rest); low-pass 5 s, held while current > 2 A and for 3 s after (rev 2; rev 1 had its own `cells`, `cell_empty_v`, `cell_full_v`). `on_battery` false when voltage < 2 V (USB only); then `voltage`, `percent` invalid. Resource `battery`. |
 | `ntc` · Temperature probe | `temperature` °C | `r25_ohm` 10000 · `beta` 3950 | External NTC on J53. Invalid when open or shorted. Resource `ntc`. |
 | `chip_temp` · Board temperature | `temperature` °C | – | ESP32 internal sensor. |
 | `device` · Device status | `fault` bool · `linked` bool · `uptime` s · `start` pulse | – | `fault`: a protection is active. `linked`: an app is connected. `start`: one pulse after switching on and after another configuration starts (as the Start block). |
@@ -922,8 +922,8 @@ A parameter runs with the first of these that applies (`graph/layers.c`, used by
    configuration saved as a new one starts with them.
 2. **The document's value.**
 3. **The hardware profile** (`/sys/hardware.json`, keyed `"<type>.<param>"`): facts about the vacuum for parameters
-   with `"hardware": true` in the descriptor (motor signal and its timing, LED count, battery cells and cell voltages,
-   NTC values). The same for every configuration, so switching configurations cannot change the motor type.
+   with `"hardware": true` in the descriptor (motor signal and its timing, LED count, NTC values). The same for every
+   configuration, so switching configurations cannot change the motor type.
 4. **The descriptor's default.**
 
 Migration: when a configuration is stored (`cfg.write`, `cfg.save`) or activated, each hardware value in it moves into

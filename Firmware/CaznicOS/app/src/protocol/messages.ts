@@ -470,7 +470,16 @@ export const SysFrame = z.looseObject({
   safety: SafetyInfo,
   motor: z.string().default('off'),
   rails: z.record(z.string(), z.boolean()).default({}),
-  bat: z.looseObject({ v: z.number().nullable(), i: z.number().nullable(), src: z.string().optional() }).optional(),
+  bat: z
+    .looseObject({
+      v: z.number().nullable(),
+      i: z.number().nullable(),
+      src: z.string().optional(),
+      /** Estimated charge in % on battery; null until the cell count is known. Older firmware sends neither. */
+      soc: z.number().nullable().optional(),
+      cells: z.number().optional(),
+    })
+    .optional(),
   temp: z.record(z.string(), z.number().nullable()).optional(),
   tick_us: z.number().optional(),
   tick_max_us: z.number().optional(),

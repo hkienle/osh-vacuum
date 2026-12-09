@@ -45,12 +45,10 @@ const num = (value: number | null | undefined, decimals: number): string | null 
 function BatteryBlock() {
   const expert = useExpert();
   const bat = useStore((st) => st.device.sys?.bat);
-  const cells = useStore((st) => st.device.settings?.protect.cells);
-  const cellMin = useStore((st) => st.device.settings?.protect.cell_min_v ?? 3.0);
   const onUsb = !bat || bat.v === null || bat.src === 'usb';
-  const estimate = onUsb ? null : batteryEstimate(bat.v!, cells, cellMin);
+  const estimate = onUsb ? null : batteryEstimate(bat);
 
-  if (onUsb || !estimate) {
+  if (onUsb) {
     return (
       <Block title="Battery">
         <Readout value={null} size="l" />
@@ -58,15 +56,17 @@ function BatteryBlock() {
       </Block>
     );
   }
-  const percent = Math.round(estimate.fraction * 100);
+  const percent = estimate ? Math.round(estimate.fraction * 100) : null;
   return (
     <Block title="Battery">
       <div className={s.pair}>
         <Readout value={num(bat.v, 1)} unit="V" size="l" />
-        <Readout value={String(percent)} unit="%" size="l" />
+        <Readout value={percent === null ? null : String(percent)} unit="%" size="l" />
       </div>
-      <Cells count={10} on={Math.ceil(estimate.fraction * 10)} label="Battery charge" />
-      {expert && <span className={s.detail}>{`${estimate.cells}S · ${formatNumber(bat.v! / estimate.cells, 2)} V per cell`}</span>}
+      <Cells count={10} on={estimate ? Math.ceil(estimate.fraction * 10) : 0} label="Battery charge" />
+      {expert && estimate && (
+        <span className={s.detail}>{`${estimate.cells}S · ${formatNumber(bat.v! / estimate.cells, 2)} V per cell`}</span>
+      )}
     </Block>
   );
 }
