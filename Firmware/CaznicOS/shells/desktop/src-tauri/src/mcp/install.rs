@@ -419,15 +419,22 @@ pub(crate) mod tests {
             Launch { exe: PathBuf::from("/Users/me/My Apps/CaznicOS.app/Contents/MacOS/caznicos"), ..launch() };
         let fresh = clients(&launch, |_| None);
         let claude = fresh.iter().find(|c| c.id == "claude-code").unwrap();
-        assert_eq!(
-            claude.snippet,
-            "claude mcp add --scope user caznicos -- '/Users/me/My Apps/CaznicOS.app/Contents/MacOS/caznicos' mcp-stdio"
-        );
+        // The snippet quotes for the platform's terminal: single quotes on macOS, double quotes on Windows.
+        let path = if cfg!(windows) {
+            "\"/Users/me/My Apps/CaznicOS.app/Contents/MacOS/caznicos\""
+        } else {
+            "'/Users/me/My Apps/CaznicOS.app/Contents/MacOS/caznicos'"
+        };
+        assert_eq!(claude.snippet, format!("claude mcp add --scope user caznicos -- {path} mcp-stdio"));
         let having = clients(&launch, |id| (id == "claude-code").then_some(State::Outdated));
         let claude = having.iter().find(|c| c.id == "claude-code").unwrap();
         assert!(claude.snippet.starts_with("claude mcp remove --scope user caznicos\nclaude mcp add"));
         assert_eq!(claude.state, Some(State::Outdated));
-        assert_eq!(quote("it's"), r"'it'\''s'");
+        if cfg!(windows) {
+            assert_eq!(quote(r#"say "hi""#), r#""say \"hi\"""#);
+        } else {
+            assert_eq!(quote("it's"), r"'it'\''s'");
+        }
     }
 
     #[test]
