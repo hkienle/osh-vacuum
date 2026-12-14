@@ -523,3 +523,16 @@
 .flashError {
   color: var(--error-text);
 }
+
+/* Web only: where the desktop app and the firmware are published */
+.releases {
+  margin: var(--s4) 0 0;
+  font-size: var(--fs-body);
+  text-align: left;
+}
+
+.releases a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

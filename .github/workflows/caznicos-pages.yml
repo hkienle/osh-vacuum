@@ -1,0 +1,114 @@
+# CaznicOS web editor on GitHub Pages (connect.caznic.xyz, the repo's custom domain): every push to master that changes
+# CaznicOS builds the firmware (so the editor can install it over Web Serial), the WebAssembly simulator and the static
+# web app, and deploys it. The github-pages environment allows deploys from master and gh_pages_deploy only.
+# Back to the old caznic connect UI: run "Deploy GitHub Pages" (pages.yml) by hand on gh_pages_deploy.
+name: CaznicOS Pages
+
+on:
+  push:
+    branches: [master]
+    paths: ['Firmware/CaznicOS/**', '.github/workflows/caznicos-pages.yml']
+  workflow_dispatch:
+
+# Shared with pages.yml, so two deploys never overlap.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: Firmware/CaznicOS
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.0.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: bash
+        run: firmware/build.sh
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Images and manifest
+        run: node tools/copy-firmware.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pages-firmware
+          path: Firmware/CaznicOS/shells/web/public/firmware/
+          if-no-files-found: error
+
+  sim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 7.0.1
+          actions-cache-folder: emsdk-cache
+
+      - name: WebAssembly simulator
+        run: sim/wasm/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pages-sim
+          path: Firmware/CaznicOS/sim/js/wasm/
+          if-no-files-found: error
+
+  build:
+    needs: [firmware, sim]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Firmware/CaznicOS/package-lock.json
+
+      - run: npm ci
+
+      # Downloaded after the checkout, so tools/ensure-sim.mjs finds the simulator newer than its sources.
+      - uses: actions/download-artifact@v4
+        with:
+          name: pages-sim
+          path: Firmware/CaznicOS/sim/js/wasm/
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pages-firmware
+          path: Firmware/CaznicOS/shells/web/public/firmware/
+
+      - name: Web build
+        run: npm run build -w @caznic/web
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: Firmware/CaznicOS/shells/web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
