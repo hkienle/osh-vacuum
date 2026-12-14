@@ -72,7 +72,7 @@ static void vectorsOn( const pkg_t * t_p, uint8_t t_backend ) {
   int                 count = 0;
   drv_codevec_t       o     = { .backend = t_backend, .wasm = (const uint8_t *)t_p->wasm, .wasmLen = t_p->wasmLen };
   int                 failed = drvCodeVecRun( t_p->m, &o, res, 8, &count );
-  char                msg[200];
+  char                msg[512];  // room for every field at its longest, so GCC sees no truncation
   snprintf( msg, sizeof msg, "%s on %s: %s", t_p->m->id, DRV_CODE_WASM == t_backend ? "wasm" : "native",
             failed ? res[0].msg : "" );
   for ( int k = 0; k < count && k < 8 && failed; ++k ) {

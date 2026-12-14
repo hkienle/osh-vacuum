@@ -93,7 +93,7 @@ static void expectDescriptorProblem( const char * t_json, const char * t_path ) 
   }
   if ( !found ) {
 
-    char msg[160];
+    char msg[512];  // room for every field at its longest, so GCC sees no truncation
     snprintf( msg, sizeof msg, "expected a problem at %s, first: %s %s", t_path, list.count ? items[0].path : "-",
               list.count ? items[0].msg : "-" );
     TEST_FAIL_MESSAGE( msg );
