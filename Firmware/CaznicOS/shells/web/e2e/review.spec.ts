@@ -181,14 +181,18 @@ test('a dialog opened from the Device panel lies over the panel, under STOP', as
   await page.getByRole('banner').getByRole('button', { name: /^Caznic-/ }).click();
   await page.getByRole('button', { name: 'Duplicate' }).first().click();
   await expect(page.getByRole('textbox', { name: 'Name' })).toBeFocused();
-  const hits = await page.evaluate(() => {
-    const drawer = [...document.querySelectorAll('[role=dialog]')].find((d) => d.textContent?.includes('Configurations'));
-    const r = drawer!.getBoundingClientRect();
-    const corner = document.elementFromPoint(r.right - 8, r.bottom - 8);
-    const stop = document.querySelector('[data-stop]')!.getBoundingClientRect();
-    return { corner: corner?.hasAttribute('data-scrim') ?? false, stop: document.elementFromPoint(stop.x + stop.width / 2, stop.y + stop.height / 2)?.closest('[data-stop]') !== null };
-  });
-  expect(hits).toEqual({ corner: true, stop: true });
+  // Polled: on a slow runner the dialog's scrim may still be on its way in when the name field takes the focus.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const drawer = [...document.querySelectorAll('[role=dialog]')].find((d) => d.textContent?.includes('Configurations'));
+        const r = drawer!.getBoundingClientRect();
+        const corner = document.elementFromPoint(r.right - 8, r.bottom - 8);
+        const stop = document.querySelector('[data-stop]')!.getBoundingClientRect();
+        return { corner: corner?.hasAttribute('data-scrim') ?? false, stop: document.elementFromPoint(stop.x + stop.width / 2, stop.y + stop.height / 2)?.closest('[data-stop]') !== null };
+      }),
+    )
+    .toEqual({ corner: true, stop: true });
 });
 
 test('Escape closes the Device panel after a fault, with reduced motion', async ({ page }) => {
