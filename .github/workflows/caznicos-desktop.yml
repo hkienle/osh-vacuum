@@ -48,7 +48,13 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      # Only CaznicOS: Windows cannot check out Hardware/VAC_Printed_Parts/Aux (a reserved file name there).
+      # Windows reserves the name "Aux": git there refuses Hardware/VAC_Printed_Parts/Aux unless NTFS path protection is
+      # off, and the sparse checkout keeps such paths off the disk.
+      - name: Allow the Aux folder on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.protectNTFS false
+        working-directory: .
+
       - uses: actions/checkout@v4
         with:
           sparse-checkout: Firmware/CaznicOS

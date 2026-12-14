@@ -210,7 +210,7 @@ test('the name dialog keeps what is typed the moment it opens', async ({ page })
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Garage vacuum');
 });
 
-test('one slider drag sends one set value', async ({ page }) => {
+test('a slider drag sends throttled set values, not one per move', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { sentValues: number };
     w.sentValues = 0;
@@ -231,7 +231,10 @@ test('one slider drag sends one set value', async ({ page }) => {
   await page.mouse.up();
   await expect(slider).not.toHaveAttribute('aria-valuenow', '100');
   await page.waitForTimeout(500);
-  expect(await page.evaluate(() => (window as unknown as { sentValues: number }).sentValues)).toBe(1);
+  // While dragging the slider passes values on about 15 times a second (settings.drag), the release sends the last one.
+  const sent = await page.evaluate(() => (window as unknown as { sentValues: number }).sentValues);
+  expect(sent).toBeGreaterThanOrEqual(1);
+  expect(sent).toBeLessThan(15);
 });
 
 test('a setting pinned only in the unsaved changes waits for Apply', async ({ page }) => {

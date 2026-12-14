@@ -18,7 +18,8 @@ for arg in "$@"; do
 done
 
 cmake -S . -B "$build_dir" "${cmake_args[@]}" > /dev/null
-cmake --build "$build_dir"
+# -k 0: report every file that does not compile, not only the first.
+cmake --build "$build_dir" -- -k 0
 if [[ $run_tests == 1 ]]; then
   ctest --test-dir "$build_dir" --output-on-failure
 fi

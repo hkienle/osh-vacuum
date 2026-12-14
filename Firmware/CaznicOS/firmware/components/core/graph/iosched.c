@@ -92,7 +92,12 @@ static void trapped( node_ctx_t * t_n, uint32_t t_now ) {
   if ( ++t_n->ioTraps >= kIoMaxTraps ) {
 
     char why[sizeof e->msg];
-    snprintf( why, sizeof why, "%s: %s, %d times in a row", e->op[0] ? e->op : e->seq, e->msg, (int)kIoMaxTraps );
+    // A long op path and message are cut to fit; checking the length tells GCC the cut is expected.
+    if ( snprintf( why, sizeof why, "%s: %s, %d times in a row", e->op[0] ? e->op : e->seq, e->msg, (int)kIoMaxTraps ) >=
+         (int)sizeof why ) {
+
+      why[sizeof why - 1] = '\0';
+    }
     strCopy( e->code, sizeof e->code, "stopped" );
     strCopy( e->msg, sizeof e->msg, why );
     t_n->ioOff = true;
