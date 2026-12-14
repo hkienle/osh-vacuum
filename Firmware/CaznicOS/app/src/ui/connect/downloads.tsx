@@ -4,7 +4,10 @@
  * resolves to the newest one. The Apple and Ubuntu marks are from Simple Icons (CC0); the Windows mark is drawn here.
  */
 import type { ReactNode } from 'react';
+import { Bot, Cpu, HardDrive } from 'lucide-react';
 import s from './connect.module.css';
+
+const POINT_ICON = { size: 16, strokeWidth: 1.75, 'aria-hidden': true, className: s.downloadPointIcon } as const;
 
 /** Where the desktop app and the firmware are published. */
 export const RELEASES_URL = 'https://github.com/hkienle/osh-vacuum/releases';
@@ -46,9 +49,31 @@ const DOWNLOADS = [
 export function Downloads() {
   return (
     <section className={s.downloads} aria-labelledby="downloads-heading">
-      <p id="downloads-heading" className="muted">
-        Desktop app, with the firmware built in:
-      </p>
+      <h2 id="downloads-heading" className={s.downloadsTitle}>
+        Get the desktop app
+      </h2>
+      <ul className={s.downloadPoints}>
+        <li>
+          <Bot {...POINT_ICON} />
+          <span>
+            <b>Your AI tools build the setup.</b> Claude, Codex, Gemini and other MCP clients connect to the app and can
+            do everything it can, live on the device.
+          </span>
+        </li>
+        <li>
+          <HardDrive {...POINT_ICON} />
+          <span>
+            <b>Configurations that last.</b> They are stored on the controller and stay after power-off; export any of
+            them as a file to keep a copy.
+          </span>
+        </li>
+        <li>
+          <Cpu {...POINT_ICON} />
+          <span>
+            <b>Firmware built in.</b> Set up a new board over USB, no Chrome needed.
+          </span>
+        </li>
+      </ul>
       <div className={s.downloadRow}>
         {DOWNLOADS.map((d) => (
           <a key={d.file} className={s.download} href={`${LATEST}/${d.file}`} download title={`Download for ${d.label}`}>

@@ -631,3 +631,36 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+.downloadsTitle {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
+.downloadPoints {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0 0 var(--s2);
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+}
+
+.downloadPoints li {
+  display: flex;
+  gap: var(--s2);
+  align-items: flex-start;
+}
+
+.downloadPoints b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.downloadPointIcon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--accent-text);
+}
