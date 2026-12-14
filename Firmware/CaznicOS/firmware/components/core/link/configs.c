@@ -325,8 +325,12 @@ void configsBoot( bool t_safeMode ) {
     return;
   }
   char why[kBootNoteMax];
-  snprintf( why, sizeof why, "The stored configuration \"%s\" did not start (%s); the built-in default runs instead", id,
-            problems.count ? items[0].msg : "it could not be read" );
+  // A long problem text is cut to fit; checking the length tells GCC the cut is expected.
+  if ( snprintf( why, sizeof why, "The stored configuration \"%s\" did not start (%s); the built-in default runs instead",
+                 id, problems.count ? items[0].msg : "it could not be read" ) >= (int)sizeof why ) {
+
+    why[sizeof why - 1] = '\0';
+  }
   configsLoadFallback( why );
 }
 

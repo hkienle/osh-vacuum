@@ -182,7 +182,7 @@ static bool mayTestMux( uint8_t t_addr ) {
 // configuration that uses its channels must add `i2c.mux`).
 static void addMux( cJSON * t_r, int t_mux ) {
 
-  char addr[8];
+  char addr[12];  // "0x" and up to 8 hex digits, so GCC sees room for any value
   if ( t_mux < 0 ) {
 
     cJSON_AddNullToObject( t_r, "mux" );

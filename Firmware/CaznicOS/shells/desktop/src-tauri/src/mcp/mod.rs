@@ -318,7 +318,8 @@ async fn endpoint(state: &McpState) -> Option<Result<String, String>> {
     ready.ok().and_then(|value| value.ok().and_then(|v| v.clone()))
 }
 
-#[cfg(test)]
+// Its only test needs symlinks (unix); on Windows the whole module would be unused.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use crate::mcp::install::tests::launch;
@@ -327,7 +328,6 @@ mod tests {
     const SETTINGS: &str = "{\n  \"mcpServers\": {\n    \"caznicos\": {\"command\": \"/x/caznicos\", \"args\": [\"mcp-stdio\"]},\n    \"files\": {\"command\": \"npx\"}\n  },\n  \"zoom\": 1.50,\n  \"big\": 12345678901234567890\n}\n";
     const CLEANED: &str = "{\n  \"mcpServers\": {\n    \"files\": {\"command\": \"npx\"}\n  },\n  \"zoom\": 1.50,\n  \"big\": 12345678901234567890\n}\n";
 
-    #[cfg(unix)]
     #[test]
     fn retires_the_old_claude_entry_in_place_once_per_start() {
         let home = tempfile::tempdir().unwrap();

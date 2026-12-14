@@ -168,7 +168,12 @@ static void trapf( wasm_exec_env_t t_env, const char * t_fmt, ... ) {
   va_start( ap, t_fmt );
   vsnprintf( why, sizeof why, t_fmt, ap );
   va_end( ap );
-  snprintf( msg, sizeof msg, "%s: %s", (const char *)wasm_runtime_get_function_attachment( t_env ), why );
+  // A long reason is cut to fit; checking the length tells GCC the cut is expected.
+  if ( snprintf( msg, sizeof msg, "%s: %s", (const char *)wasm_runtime_get_function_attachment( t_env ), why ) >=
+       (int)sizeof msg ) {
+
+    msg[sizeof msg - 1] = '\0';
+  }
   wasm_runtime_set_exception( wasm_runtime_get_module_inst( t_env ), msg );
 }
 
