@@ -1,4 +1,5 @@
-/* Connect screen (PLAN §9.5 "Connect"): three equal tiles, the simulator link, and on desktop the MCP block. */
+/* Connect screen (PLAN §9.5 "Connect"): the first choice, connecting (Configure), the guided setup, the simulator link
+   and on desktop the MCP block. */
 
 .screen {
   height: 100%;
@@ -15,6 +16,21 @@
   gap: var(--s6);
 }
 
+/* One view (start, configure, setup): it fades up a few pixels when the view changes. */
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s6);
+  animation: viewIn var(--t-enter) backwards;
+}
+
+@keyframes viewIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
 .brand {
   font-family: var(--font-label);
   font-size: 13px;
@@ -27,23 +43,48 @@
   font-weight: 500;
 }
 
-.tiles {
+.lead,
+.viewTitle {
+  margin: 0;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: 500;
+}
+
+.paths,
+.transportTiles {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: var(--s3);
 }
 
 @media (max-width: 640px) {
-  .tiles {
+  .paths,
+  .transportTiles {
     grid-template-columns: 1fr;
   }
+}
+
+.viewHead {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.viewHead button {
+  gap: var(--s1);
+}
+
+.intro {
+  margin: calc(-1 * var(--s3)) 0 0;
 }
 
 .tile {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: var(--s2);
   min-height: 168px;
   padding: var(--s4);
   border: 1px solid var(--frame);
@@ -73,10 +114,9 @@
   cursor: progress;
 }
 
-.tileHead {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+.tileIcon {
+  display: inline-flex;
+  margin-bottom: auto;
 }
 
 .tileName {
@@ -88,7 +128,14 @@
 }
 
 .tileVerb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
   color: var(--text-muted);
+}
+
+.tile[data-busy='true'] .tileVerb {
+  color: var(--accent-text);
 }
 
 .tileInfo {
@@ -97,32 +144,11 @@
   right: var(--s3);
 }
 
-.steps {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
-
-.step[data-state='done'] {
-  color: var(--text-muted);
-}
-
-.step[data-state='active'] {
-  color: var(--accent-text);
-}
-
-.step[data-state='todo'] {
-  color: var(--text-muted);
-}
-
 .devices {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-  background: var(--raised);
+  border-top: 1px solid var(--line);
+  margin: 0 calc(-1 * var(--s3)) calc(-1 * var(--s3));
 }
 
 .device {
@@ -141,8 +167,28 @@
   border-bottom: none;
 }
 
-.device:hover {
+.device:hover:not(:disabled) {
   background: var(--bg);
+}
+
+.device:disabled {
+  color: var(--text-faint);
+}
+
+.device[data-active='true'] {
+  background: var(--accent-soft);
+  cursor: progress;
+}
+
+.deviceAction {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--text-muted);
+}
+
+.device[data-active='true'] .deviceAction {
+  color: var(--accent-text);
 }
 
 .deviceName {
@@ -172,27 +218,115 @@
   text-decoration-color: var(--focus-line);
 }
 
-.error {
+/* Panels: device list, connecting steps, errors */
+
+.panel {
   display: flex;
-  align-items: center;
-  gap: var(--s3);
+  flex-direction: column;
+  gap: var(--s2);
   padding: var(--s3);
-  border: 1px solid var(--error);
+  border: 1px solid var(--line);
   border-radius: var(--radius-l);
+  background: var(--raised);
+}
+
+.panel[data-tone='error'] {
+  border-color: var(--error);
   background: var(--error-soft);
 }
 
-.errorText {
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--control-h-s);
+}
+
+.panelTitle {
   flex: 1;
+  font-weight: 500;
+}
+
+.panelText {
+  margin: 0;
+}
+
+.panelActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  padding-top: var(--s1);
+}
+
+.errorIcon {
+  color: var(--error-text);
+  flex: none;
 }
 
 .errorHint {
   display: block;
   color: var(--text-muted);
-  font-size: 12px;
 }
 
-/* MCP block (desktop) */
+.spinner {
+  flex: none;
+  color: var(--accent-text);
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}
+
+.stepList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stepItem {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 22px;
+}
+
+.stepItem[data-state='todo'] {
+  color: var(--text-muted);
+}
+
+.stepItem[data-state='active'] .stepLabel {
+  font-weight: 500;
+}
+
+.stepItem[data-state='done'] .stepIcon {
+  color: var(--ok-text);
+}
+
+.stepIcon {
+  display: inline-flex;
+  justify-content: center;
+  width: 14px;
+  flex: none;
+}
+
+.stepLabel {
+  flex: 1;
+}
+
+
+/* MCP block (desktop): the address, then one calm list per kind of client with a fixed status and action column */
 
 .mcp {
   display: flex;
@@ -200,56 +334,134 @@
   gap: var(--s3);
   padding-top: var(--s4);
   border-top: 1px solid var(--line);
+  container-type: inline-size;
+}
+
+.mcpHead {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.mcpHead > :last-child {
+  margin-left: auto;
 }
 
 .mcpUrl {
-  font-family: var(--font-mono);
-  padding: 0 var(--s2);
-  height: var(--control-h);
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 2px 0 var(--s3);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--raised);
+}
+
+.mcpUrlText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   user-select: all;
 }
 
+.clientGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.clientGroupTitle {
+  color: var(--text-muted);
+}
+
 .clients {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  overflow: hidden;
 }
 
 .client {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) 7.5rem auto;
   align-items: center;
-  gap: 2px var(--s2);
-  min-height: 40px;
-  padding: var(--s1) var(--s2) var(--s1) var(--s3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-  background: var(--surface);
+  gap: var(--s1) var(--s3);
+  min-height: 44px;
+  padding: var(--s2) var(--s2) var(--s2) var(--s3);
+}
+
+.client + .client {
+  border-top: 1px solid var(--line);
+}
+
+.clientName {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.clientName[data-inline] {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.clientNameText {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.clientNote {
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.clientStatus {
+  display: flex;
+  white-space: nowrap;
+  font-size: 12px;
 }
 
 .clientActions {
   display: inline-flex;
-  gap: var(--s1);
-}
-
-.clientNote {
-  grid-column: 1 / -1;
-  padding-bottom: 2px;
-  font-size: 11px;
-  line-height: 14px;
-}
-
-.clientName {
-  display: inline-flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+/* One width for every action, so the column stays straight whatever a row says ("Connecting…" included) */
+.clientAction {
+  min-width: 7.5rem;
+  justify-content: center;
   gap: var(--s1);
-  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Narrow (the Settings drawer): the status moves under the name */
+@container (max-width: 440px) {
+  .client {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .clientStatus {
+    grid-row: 2;
+    grid-column: 1;
+  }
+
+  .clientActions {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
 }
 
 /* Flash flow */

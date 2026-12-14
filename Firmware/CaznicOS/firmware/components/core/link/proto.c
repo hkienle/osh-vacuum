@@ -30,7 +30,7 @@ typedef struct {
 
 typedef struct {
   bool     active;
-  bool     lapsed;  // ended by silence while the link stayed up: the app may not know yet
+  bool     lapsed;  // ended (silence or a transport blip): the app may not know yet
   uint32_t lastMs;
 } session_t;
 
@@ -150,12 +150,10 @@ static void checkSessions( void ) {
     bool connected = halLinkConnected( (hal_link_t)l );
     if ( s->active && ( !connected || now - s->lastMs > kSessionTimeoutMs ) ) {
 
+      // Also after a disconnect: USB reports one for a few missing start-of-frame packets while the host keeps the
+      // port open, so the app may never notice. A real new connection starts with hello and gets no notice.
       endSession( (hal_link_t)l );
-      s->lapsed = connected;
-    }
-    else if ( !connected ) {
-
-      s->lapsed = false;  // a new connection starts with hello anyway
+      s->lapsed = true;
     }
   }
 }
@@ -250,7 +248,7 @@ void protoHandleLine( hal_link_t t_link, const char * t_line, size_t t_len ) {
   req.link     = t_link;
   cJSON * args = jsonParse( t_line, t_len );
   req.args     = args;
-  // A request on a link whose session ended by silence: the app still thinks it holds control and telemetry, which
+  // A request on a link whose session ended (silence or a disconnect): the app still thinks it holds control and telemetry, which
   // it does not any more. Tell it before the answer, so it says hello again before the unsaved preview reverts.
   bool lapsed = m_sessions[t_link].lapsed && !m_sessions[t_link].active;
   m_sessions[t_link].lapsed = false;

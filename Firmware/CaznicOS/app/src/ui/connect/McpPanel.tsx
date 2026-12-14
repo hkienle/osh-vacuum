@@ -1,12 +1,14 @@
 /**
- * AI access (desktop only, PLAN §8.5): the MCP address and one row per known client with Copy and, where the client
- * has an official way to add a server, Connect. Each row says what the client already has; the list is read again
+ * AI access (desktop only, PLAN §8.5): the MCP address and one row per known client. Clients with an official way to
+ * add a server come first, each with one action (Connect, Update or Reconnect) and a copy button; the others follow
+ * with their setup to copy and where it goes. Each row says what the client already has; the list is read again
  * after Connect and whenever the window comes back to the front (a client confirms in its own window).
  * This block is the only visible difference between the web and the desktop app.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { Copy } from 'lucide-react';
 import s from './connect.module.css';
-import { Badge, Button, InfoDot } from '../components';
+import { Badge, Button, IconButton, InfoDot } from '../components';
 import { useStore } from '../../state/store';
 import { usePlatform } from '../platform-context';
 import { toast } from '../../state/toast';
@@ -51,48 +53,89 @@ export function McpPanel() {
     }
   };
 
+  const oneClick = clients.filter((c) => c.install);
+  const manual = clients.filter((c) => !c.install);
+  const copy = (client: McpClientSetup) => void copyText(client.snippet, `${client.name} setup`);
+
   return (
     <section className={s.mcp} aria-label="AI access">
-      <div className={s.row}>
+      <div className={s.mcpHead}>
         <span className="label">AI access (MCP)</span>
         <InfoDot text={INFO.mcp} />
         <Badge tone={status.running ? 'ok' : 'error'} dot>
           {status.running ? (status.clients ? `${status.clients} connected` : 'Running') : 'Stopped'}
         </Badge>
       </div>
-      <div className={s.row}>
-        <span className={s.mcpUrl}>{url || '…'}</span>
-        <Button mono disabled={!url} onClick={() => void copyText(url, 'Address')}>
-          Copy
-        </Button>
+
+      <div className={s.mcpUrl}>
+        <span className={s.mcpUrlText}>{url || '…'}</span>
+        <IconButton size="s" label="Copy address" icon={<Copy size={14} />} disabled={!url} onClick={() => void copyText(url, 'Address')} />
       </div>
-      <div className={s.clients}>
-        {clients.map((client) => (
-          <div key={client.id} className={s.client}>
-            <span className={s.clientName}>
-              {client.name}
-              {client.state && <Badge tone={STATE[client.state].tone}>{STATE[client.state].label}</Badge>}
-            </span>
-            <span className={s.clientActions}>
-              {client.install && (
-                <Button
-                  size="s"
-                  mono
-                  variant={client.state === 'connected' ? 'default' : 'primary'}
-                  disabled={busy !== null}
-                  onClick={() => void install(client)}
-                >
-                  {busy === client.id ? 'Connecting…' : client.state ? STATE[client.state].action : 'Connect'}
-                </Button>
-              )}
-              <Button size="s" mono onClick={() => void copyText(client.snippet, `${client.name} setup`)}>
-                Copy
-              </Button>
-            </span>
-            {client.note && <span className={`muted ${s.clientNote}`}>{client.note}</span>}
-          </div>
-        ))}
-      </div>
+
+      {oneClick.length > 0 && (
+        <div className={s.clientGroup}>
+          <span className={`label ${s.clientGroupTitle}`}>Connect with one click</span>
+          <ul className={s.clients}>
+            {oneClick.map((client) => (
+              <li key={client.id} className={s.client}>
+                <span className={s.clientName} data-inline>
+                  <span className={s.clientNameText}>{client.name}</span>
+                  {client.note && <InfoDot text={client.note} />}
+                </span>
+                <ClientStatus state={client.state} />
+                <span className={s.clientActions}>
+                  <Button
+                    size="s"
+                    variant={client.state === 'connected' ? 'quiet' : 'default'}
+                    className={s.clientAction}
+                    disabled={busy !== null}
+                    onClick={() => void install(client)}
+                  >
+                    {busy === client.id ? 'Connecting…' : client.state ? STATE[client.state].action : 'Connect'}
+                  </Button>
+                  <IconButton size="s" label="Copy setup" icon={<Copy size={14} />} onClick={() => copy(client)} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {manual.length > 0 && (
+        <div className={s.clientGroup}>
+          <span className={`label ${s.clientGroupTitle}`}>Add by hand</span>
+          <ul className={s.clients}>
+            {manual.map((client) => (
+              <li key={client.id} className={s.client}>
+                <span className={s.clientName}>
+                  <span className={s.clientNameText}>{client.name}</span>
+                  {client.note && <span className={`muted ${s.clientNote}`}>{client.note}</span>}
+                </span>
+                <ClientStatus state={client.state} />
+                <span className={s.clientActions}>
+                  <Button size="s" className={s.clientAction} onClick={() => copy(client)}>
+                    <Copy size={13} aria-hidden /> Copy setup
+                  </Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
+  );
+}
+
+function ClientStatus({ state }: { state: McpClientSetup['state'] }) {
+  return (
+    <span className={s.clientStatus}>
+      {state ? (
+        <Badge tone={STATE[state].tone} dot>
+          {STATE[state].label}
+        </Badge>
+      ) : (
+        <span className="muted">Not added</span>
+      )}
+    </span>
   );
 }

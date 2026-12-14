@@ -39,6 +39,28 @@
   border-right: 1px solid var(--line);
 }
 
+.nameBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s4) var(--s4) var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+
+.deviceName {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.deviceMeta {
+  font-size: 12px;
+}
+
 .block {
   display: flex;
   flex-direction: column;

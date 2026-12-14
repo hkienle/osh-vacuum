@@ -10,7 +10,8 @@
 #include "caznic/core.h"
 
 typedef enum {
-  FAULT_OVERCURRENT = 0,   // INA237 alert or software limit: hard cut, latched until safety.reset
+  FAULT_OVERCURRENT = 0,   // over the peak limit (INA237 alert) or over the current limit for too long: hard cut,
+                           // latched until safety.reset
   FAULT_UNDERVOLTAGE,      // below cells × cell_min_v for 1 s: soft stop, clears 0.3 V per cell higher
   FAULT_OVERTEMP,          // NTC above ntc_max_c: soft stop, clears 10 K lower
   FAULT_OVERTEMP_BOARD,    // INA237 die > 100 °C or chip > 95 °C: soft stop, clears 10 K lower
@@ -29,19 +30,31 @@ enum {
   kSafetyNoSenseMs    = 500,
   kSafetyStopHoldMs   = 1000,  // TRIG + PLUS + MINUS held this long = stop latch
   kSafetyProbeMs      = 20,    // time per rail while looking for a faulty load switch
+  kSafetyPeakMsMax    = 2000,  // longest time the current limit may be exceeded
 };
 
+// The highest peak limit: the current sense reads up to 40.96 A, and the 25 A fuse carries 140 % for much longer
+// than kSafetyPeakMsMax.
+#define kSafetyPeakAMax 35.0f
+
+// Current: above peakA the INA237 alert cuts at once (every 1 ms conversion is compared). Between currentA and peakA
+// the motor may run for up to peakMs (a motor starting draws more than it runs on), judged by the averaged reading
+// (50 ms); longer is an over-current too. peakMs 0: above currentA cuts at the next reading.
 typedef struct {
-  float   currentA;  // protect.current_a, 1–24 A (fuse 25 A)
-  uint8_t cells;     // protect.cells, 0 = detected from the resting voltage, else 3–7
-  float   cellMinV;  // protect.cell_min_v
-  float   ntcMaxC;   // protect.ntc_max_c
+  float    currentA;  // protect.current_a, 1–24 A (fuse 25 A)
+  float    peakA;     // protect.peak_a, currentA–35 A
+  uint16_t peakMs;    // protect.peak_ms, 0–2000 ms
+  uint8_t  cells;     // protect.cells, 0 = detected from the resting voltage, else 3–7
+  float    cellMinV;  // protect.cell_min_v
+  float    ntcMaxC;   // protect.ntc_max_c
 } safety_limits_t;
 
-// Default limits (20 A, auto, 3.0 V, 80 °C), no faults, boot inhibit on, fault handler installed.
+// Default limits (20 A, peaks to 30 A for 500 ms, auto, 3.0 V, 80 °C), no faults, boot inhibit on, fault handler
+// installed.
 void safetyInit( void );
 
-// Protection limits (sys.set). Values out of range are clamped. The current limit goes to the INA237 alert.
+// Protection limits (sys.set). Values out of range are clamped (the peak limit to at least the current limit). The
+// peak limit goes to the INA237 alert.
 void safetySetLimits( const safety_limits_t * t_limits );
 void safetyGetLimits( safety_limits_t * t_out );
 

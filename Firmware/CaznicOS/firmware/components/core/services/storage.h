@@ -22,6 +22,8 @@ enum { kSettingsNameMax = 24 };
 typedef struct {
   char     name[kSettingsNameMax + 1];  // Bluetooth name and the name the app shows
   float    currentA;                    // protect.current_a, 1–24 A
+  float    peakA;                       // protect.peak_a, 1–35 A, not below current_a
+  uint16_t peakMs;                      // protect.peak_ms, 0–2000 ms
   uint8_t  cells;                       // protect.cells, 0 = auto, else 3–7
   float    cellMinV;                    // protect.cell_min_v, 2.5–3.7 V
   float    ntcMaxC;                     // protect.ntc_max_c, 40–120 °C

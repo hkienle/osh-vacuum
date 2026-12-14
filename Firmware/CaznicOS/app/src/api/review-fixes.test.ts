@@ -147,6 +147,13 @@ describe('device settings (R5-5, finding 14)', () => {
     expect(asked[0]!.body).toMatch(/^A current limit of 24 A goes past the default/);
     expect(getState().device.settings?.protect.current_a).toBe(24);
 
+    await run('device.set_settings', { protect: { peak_a: 28, peak_ms: 300 } });  // within the defaults: no question
+    expect(titles()).toEqual(['Protect less than the default?']);
+    expect(getState().device.settings?.protect).toMatchObject({ peak_a: 28, peak_ms: 300 });
+    await run('device.set_settings', { protect: { peak_a: 32, peak_ms: 800 } });
+    expect(asked[1]!.body).toMatch(/^A peak limit of 32 A and peaks for up to 800 ms go past the default/);
+    await expect(run('device.set_settings', { protect: { peak_a: 20 } })).rejects.toMatchObject({ code: 'bad_args' });  // below 24 A
+
     answer = false;
     await expect(run('device.set_settings', { protect: { cell_min_v: 2.8 } })).rejects.toMatchObject({ code: 'cancelled' });
     expect(getState().device.settings?.protect.cell_min_v).toBe(3);

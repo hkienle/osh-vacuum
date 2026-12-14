@@ -42,9 +42,13 @@ static void test_settings_defaults_and_patch( void ) {
   storageSettingsDefaults( &s );
   TEST_ASSERT_EQUAL_STRING( "Caznic-CA21", s.name );
   TEST_ASSERT_EQUAL_FLOAT( 20.0f, s.currentA );
+  TEST_ASSERT_EQUAL_FLOAT( 30.0f, s.peakA );
+  TEST_ASSERT_EQUAL( 500, s.peakMs );
   TEST_ASSERT_EQUAL( BLE_MODE_ALWAYS, s.bleMode );
   const char * const bad[] = { "{\"name\":\"\"}", "{\"name\":\"a name that is far too long\"}", "{\"name\":\"tab\\tname\"}",
                                "{\"protect\":{\"current_a\":0.5}}", "{\"protect\":{\"cells\":8}}", "{\"protect\":{\"cells\":\"two\"}}",
+                               "{\"protect\":{\"peak_a\":36}}", "{\"protect\":{\"peak_ms\":2500}}",
+                               "{\"protect\":{\"peak_a\":15}}",  // below the current limit of 20 A
                                "{\"protect\":{\"cell_min_v\":4}}", "{\"protect\":{\"ntc_max_c\":130}}",
                                "{\"power\":{\"sleep_after_min\":300}}", "{\"ble\":{\"mode\":\"maybe\"}}", "{\"protect\":5}",
                                "{\"ble\":{\"mode\":1}}", "{\"power\":[1]}", "[1]" };
@@ -69,7 +73,7 @@ static void test_settings_defaults_and_patch( void ) {
 static void test_settings_persist_and_apply( void ) {
 
   char         msg[96];
-  const char * patch = "{\"protect\":{\"current_a\":10,\"cells\":6}}";
+  const char * patch = "{\"protect\":{\"current_a\":10,\"peak_a\":25,\"peak_ms\":800,\"cells\":6}}";
   cJSON *      p     = jsonParse( patch, strlen( patch ) );
   TEST_ASSERT_EQUAL( ERR_OK, deviceUpdateSettings( p, msg, sizeof msg ) );
   cJSON_Delete( p );
@@ -79,6 +83,8 @@ static void test_settings_persist_and_apply( void ) {
   rebootAfter( 21000 );
   safetyGetLimits( &l );
   TEST_ASSERT_EQUAL_FLOAT( 10.0f, l.currentA );
+  TEST_ASSERT_EQUAL_FLOAT( 25.0f, l.peakA );
+  TEST_ASSERT_EQUAL( 800, l.peakMs );
   TEST_ASSERT_EQUAL( 6, l.cells );
   writeFile( "/sys/settings.json", "{\"protect\":{\"current_a\":99}}" );  // damaged: factory settings
   rebootAfter( 21000 );

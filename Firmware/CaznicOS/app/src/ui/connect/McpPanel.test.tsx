@@ -55,8 +55,10 @@ describe('AI access panel', () => {
     expect(screen.getByRole('button', { name: 'Reconnect' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Update' })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Connect' })).toHaveLength(1);
-    // Goose has no official route: Copy only.
-    expect(screen.getAllByRole('button', { name: 'Copy' })).toHaveLength(5);
+    // Every client has its setup to copy; Goose has no official route, so that is its only action, under "Add by hand".
+    expect(screen.getAllByRole('button', { name: 'Copy setup' })).toHaveLength(4);
+    expect(screen.getByText('Add by hand')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy address' })).toBeTruthy();
   });
 
   it('connects, then reads the list again; and again when the window comes back', async () => {

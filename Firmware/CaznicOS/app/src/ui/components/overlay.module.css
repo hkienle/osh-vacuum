@@ -10,7 +10,8 @@
   font-size: 12px;
   line-height: 16px;
   white-space: pre-line;
-  animation: fadeIn var(--t-fast);
+  transform-origin: var(--radix-popper-transform-origin);
+  animation: popIn var(--t-pop);
 }
 
 .infoDot {
@@ -46,7 +47,8 @@
   border: 1px solid var(--frame);
   border-radius: var(--radius-l);
   box-shadow: var(--shadow-float);
-  animation: fadeIn var(--t-fast);
+  transform-origin: var(--radix-popper-transform-origin);
+  animation: popIn var(--t-pop);
 }
 
 /* Dialog. Its scrim covers everything but STOP (z-index 45, shell.module.css), menus, tooltips and toasts. */
@@ -56,7 +58,7 @@
   inset: 0;
   z-index: 40;
   background: var(--scrim);
-  animation: fadeIn var(--t-fast);
+  animation: fadeIn var(--t-enter);
 }
 
 .dialog {
@@ -77,7 +79,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--s4);
-  animation: fadeIn var(--t-fast);
+  animation: dialogIn var(--t-enter);
 }
 
 .dialog.wide {
@@ -117,7 +119,7 @@
   box-shadow: var(--shadow-float);
   display: flex;
   flex-direction: column;
-  animation: slideIn var(--t-fast);
+  animation: slideIn var(--t-enter);
 }
 
 /* only scopes the panel's own header (see Drawer.tsx); the layout is the drawer's */
@@ -153,7 +155,7 @@
   border-left-width: 3px;
   border-radius: var(--radius-l);
   box-shadow: var(--shadow-float);
-  animation: fadeIn var(--t-fast);
+  animation: toastIn var(--t-enter);
 }
 
 .toast[data-kind='error'] {
@@ -189,7 +191,30 @@
 
 @keyframes slideIn {
   from {
-    transform: translateX(24px);
+    transform: translateX(32px);
+    opacity: 0;
+  }
+}
+
+/* Menus and tooltips grow a little out of where they are anchored. */
+@keyframes popIn {
+  from {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+}
+
+/* The dialog keeps its centring transform while it rises into place. */
+@keyframes dialogIn {
+  from {
+    transform: translate(-50%, calc(-50% + 8px)) scale(0.98);
+    opacity: 0;
+  }
+}
+
+@keyframes toastIn {
+  from {
+    transform: translateY(8px);
     opacity: 0;
   }
 }

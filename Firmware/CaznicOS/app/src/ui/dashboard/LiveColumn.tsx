@@ -1,6 +1,6 @@
 /**
- * The fixed vitals on the left of the dashboard: battery, motor, temperature, state (PLAN §9.5). Always the same four
- * blocks in the same place, so the eye learns where to look.
+ * The fixed vitals on the left of the dashboard: the board's name on top, then battery, motor, temperature, state
+ * (PLAN §9.5). Always the same blocks in the same place, so the eye learns where to look.
  */
 import type { ReactNode } from 'react';
 import s from './dashboard.module.css';
@@ -11,12 +11,14 @@ import { useExpert } from '../hooks';
 import { batteryEstimate } from '../battery';
 import { faultLabel } from '../faults';
 import { formatNumber } from '../format';
+import { LABEL } from '../strings';
 import { MOTOR_ACTIVE } from './board/usage';
 import type { SysFrame } from '../../protocol/messages';
 
 export function LiveColumn() {
   return (
     <aside className={s.live} aria-label="Live values">
+      <NameBlock />
       <BatteryBlock />
       <MotorBlock />
       <TemperatureBlock />
@@ -41,6 +43,22 @@ const num = (value: number | null | undefined, decimals: number): string | null 
   value === null || value === undefined || !Number.isFinite(value) ? null : formatNumber(value, decimals);
 
 // ---------------------------------------------------------------------------------------------------------------------
+
+/** Which board this is, large enough to tell two boards apart at a glance. */
+function NameBlock() {
+  const name = useStore((st) => st.device.settings?.name ?? st.device.hello?.name ?? null);
+  const fw = useStore((st) => st.device.hello?.fw);
+  const kind = useStore((st) => st.connection.kind);
+  if (!name) return null;
+  return (
+    <section className={s.nameBlock} aria-label="Device">
+      <h1 className={s.deviceName}>{name}</h1>
+      <span className={`muted ${s.deviceMeta}`}>
+        {[kind && LABEL.transports[kind], fw && `CaznicOS ${fw}`].filter(Boolean).join(' · ')}
+      </span>
+    </section>
+  );
+}
 
 function BatteryBlock() {
   const expert = useExpert();

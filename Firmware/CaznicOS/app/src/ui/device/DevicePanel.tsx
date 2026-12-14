@@ -8,9 +8,11 @@ import { X } from 'lucide-react';
 import s from './device.module.css';
 import { act } from '../../api';
 import { useStore, type DevicePanelTab } from '../../state/store';
+import { askUser } from '../../state/confirm';
+import { showView } from '../../state/connect-flow';
 import type { TransportKind } from '../../platform';
-import { useExpert } from '../hooks';
-import { Drawer, IconButton } from '../components';
+import { useExpert, useUnsaved } from '../hooks';
+import { Button, Drawer, IconButton } from '../components';
 import { ConfigurationsTab } from './ConfigurationsTab';
 import { DriversTab } from './DriversTab';
 import { FirmwareTab } from './FirmwareTab';
@@ -50,7 +52,10 @@ export default function DevicePanel() {
       <header className={s.head}>
         <div className={s.titleRow}>
           <DeviceTitle />
-          <IconButton label="Close" shortcut="Esc" icon={<X size={16} strokeWidth={1.5} />} onClick={close} />
+          <div className={s.titleActions}>
+            <DisconnectButton />
+            <IconButton label="Close" shortcut="Esc" icon={<X size={16} strokeWidth={1.5} />} onClick={close} />
+          </div>
         </div>
         <nav className={s.tabs} role="tablist" aria-label="Device panel">
           {tabs.map((t) => (
@@ -78,5 +83,31 @@ function DeviceTitle() {
       <h2 className="title">{hello?.name ?? 'Device'}</h2>
       <p className={s.subtitle}>{hello ? `${link} · CaznicOS ${hello.fw}` : link}</p>
     </div>
+  );
+}
+
+/**
+ * Ends the connection and returns to the Connect screen (Configure, to connect again in one click). With unsaved edits
+ * it asks first: the device drops its preview 10 s later, the app keeps the edits as a draft (device/drafts.ts).
+ */
+function DisconnectButton() {
+  const unsaved = useUnsaved();
+  const preview = useStore((st) => Boolean(st.device.sys?.preview));
+  const disconnect = async () => {
+    if (unsaved || preview) {
+      const ok = await askUser({
+        title: 'Disconnect with unsaved changes?',
+        body: 'The device runs your changes as a preview and goes back to the stored configuration 10 s after you disconnect. The app keeps them as a draft for the next connection. Apply them first to keep them on the device.',
+        confirm: 'Disconnect',
+      });
+      if (!ok) return;
+    }
+    showView('configure');
+    await act('connection.disconnect', {});
+  };
+  return (
+    <Button size="s" onClick={() => void disconnect()}>
+      Disconnect
+    </Button>
   );
 }

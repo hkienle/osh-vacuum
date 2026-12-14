@@ -16,7 +16,9 @@ export const INFO = {
   connectFlash: 'Installs CaznicOS on an ESP32-S3 over USB. Stored configurations are kept unless you choose to erase.',
   simulator: 'Runs the real CaznicOS core in the app, with a virtual board and fake Qwiic devices.',
 
-  protectCurrent: 'The motor is switched off above this current. The board measures it with the power monitor.',
+  protectCurrent: 'The motor is switched off when the current stays above this limit for longer than "Peaks allowed for". The board measures it with the power monitor.',
+  protectPeak: 'Above this current the motor is switched off at once: the power monitor checks every millisecond. Starting motors draw more for a moment; short circuits draw far more.',
+  protectPeakMs: 'How long the current may stay between the current limit and the peak limit, e.g. while the motor starts. 0 switches off at the current limit at once.',
   protectCells: 'Number of battery cells in series. Auto detects it from the voltage at power-on.',
   protectCellMin: 'The motor stops when a cell falls below this voltage, to protect the battery.',
   protectTemp: 'The motor stops when the temperature probe reads above this value.',

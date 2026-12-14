@@ -517,8 +517,9 @@ to find the source, records the fault, puts the motor state machine into `FAULT`
 
 | Limit | Default | Setting | Reaction |
 |---|---|---|---|
-| Over-current (hardware, INA237 `SOVL`) | 20 A | `protect.current_a` (1–24; fuse is 25 A) | Hard cut via (a), fault `overcurrent` |
-| Over-current (software, same threshold, covers the case PWR_FLT_N is already low) | same | same | Immediate cut |
+| Over-current peak (hardware, INA237 `SOVL`, every 1 ms conversion compared) | 30 A | `protect.peak_a` (1–35, not below `protect.current_a`; the 25 A fuse carries 140 % far longer than 2 s) | Hard cut via (a), fault `overcurrent` |
+| Over-current peak (software, averaged reading, covers the case PWR_FLT_N is already low) | same | same | Immediate cut |
+| Over-current (software, averaged reading every 50 ms): above the current limit for longer than the peak time, so a starting motor may draw more for a moment | 20 A for 500 ms | `protect.current_a` (1–24), `protect.peak_ms` (0–2000; 0 = cut at the next reading) | Hard cut, fault `overcurrent` |
 | Under-voltage | 3.0 V per cell, cell count auto-detected at boot from the resting voltage (3S–7S) or fixed | `protect.cells`, `protect.cell_min_v` | Soft stop, fault `undervoltage`; latched until voltage recovers by 0.3 V per cell and the run request is released |
 | Over-temperature NTC | 80 °C (only if an NTC is connected: reading valid) | `protect.ntc_max_c` | Soft stop, fault `overtemp`, re-enable below limit − 10 K |
 | Over-temperature INA237 die / ESP32 chip | 100 °C / 95 °C | fixed | Soft stop |
@@ -1643,7 +1644,7 @@ raised/cleared, stop, reset, inhibit, armed), `motor` (state change), `button` (
 |---|---|---|
 | `hello` | `client` ("web 1.0.0"), `control` bool | `proto` 1 · `fw` · `build` · `board` "main-pcb-v2" · `name` · `mac` · `caps` (["ble", "values"], "sim" after "ble" in the simulator, "code" at the end with the code-block VM) · `code?` {abi, budgets} with "code" · `cfg_formats` [1] · `drv_caps` 2 · `catalog_hash` · `limits` {line, chunk, nodes, links, …} · `safe_mode` · `boot_note` · `control` |
 | `ping` | – | `{ms}` |
-| `sys.get` | – | Settings `{name, protect:{current_a, cells, cell_min_v, ntc_max_c}, power:{sleep_after_min}, ble:{mode}}` + chip info, flash/PSRAM size, reset reason, storage usage |
+| `sys.get` | – | Settings `{name, protect:{current_a, peak_a, peak_ms, cells, cell_min_v, ntc_max_c}, power:{sleep_after_min}, ble:{mode}}` + chip info, flash/PSRAM size, reset reason, storage usage |
 | `sys.set` C | any subset of the settings | applied + stored |
 | `sys.reboot` C | `mode`: `normal` \| `bootloader` \| `safe` | reboots after the response |
 | `sys.sleep` C | – | deep sleep after the response |
@@ -2080,7 +2081,8 @@ MCP client ──HTTP (streamable)──▶ rmcp server (127.0.0.1:47821/mcp)
   graph commands, check `problems` after each edit, read live values to verify, and ask the user before `configs_save`
   if they did not request persistence.
 - `mcp-stdio` sub-command of the app binary: a stdio ↔ HTTP proxy for clients that can only launch local commands
-  (Claude Desktop). It starts the app if it is not running. When the app quits or restarts while the client stays
+  (Claude Desktop). It starts the app if it is not running, in the background (`--background`: no window, no Dock
+  icon); opening the app by hand shows it. When the app quits or restarts while the client stays
   connected, a request that found nobody at the address or a server that does not know the session (404) has not run:
   the proxy reads the address again (starting the app when it is closed), replays the client's `initialize` and
   `notifications/initialized` for a new session and sends the request once more. A request whose connection broke

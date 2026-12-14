@@ -199,14 +199,22 @@ static void test_lapsed_session_is_told( void ) {
   harnessRun( 20 );
   TEST_ASSERT_EQUAL( 0, linkEnvCount( USB, "\"what\":\"expired\"" ) );
 
-  // Nor after a disconnect: a new connection starts with hello anyway.
-  harnessRun( 3500 );
+  // A new connection starts with hello: no notice.
+  linkEnvClose( USB );
+  harnessRun( 20 );
+  linkEnvOpen( USB );
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'hello','control':true}" ) );
+  harnessRun( 20 );
+  TEST_ASSERT_EQUAL( 0, linkEnvCount( USB, "\"what\":\"expired\"" ) );
+
+  // A short USB blip the app did not notice (its port stayed open): the next request is told, as after a silence.
+  cJSON_Delete( linkEnvOk( USB, "{'cmd':'sub.set','ports':'*','hz':10}" ) );
   linkEnvClose( USB );
   harnessRun( 20 );
   linkEnvOpen( USB );
   cJSON_Delete( linkEnvOk( USB, "{'cmd':'ping'}" ) );
   harnessRun( 20 );
-  TEST_ASSERT_EQUAL( 0, linkEnvCount( USB, "\"what\":\"expired\"" ) );
+  TEST_ASSERT_EQUAL( 1, linkEnvCount( USB, "\"what\":\"expired\"" ) );
 }
 
 static void test_disconnect_ends_session( void ) {
@@ -500,7 +508,14 @@ static void test_sys_settings( void ) {
   cJSON * r = linkEnvOk( USB, "{'cmd':'sys.set','name':'Bench','protect':{'current_a':12,'cells':4},'ble':{'mode':'button'}}" );
   TEST_ASSERT_EQUAL_STRING( "Bench", str( r, "name" ) );
   TEST_ASSERT_EQUAL( 12, num( cJSON_GetObjectItem( r, "protect" ), "current_a" ) );
+  TEST_ASSERT_EQUAL( 30, num( cJSON_GetObjectItem( r, "protect" ), "peak_a" ) );
+  TEST_ASSERT_EQUAL( 500, num( cJSON_GetObjectItem( r, "protect" ), "peak_ms" ) );
   cJSON_Delete( r );
+  r = linkEnvOk( USB, "{'cmd':'sys.set','protect':{'peak_a':26,'peak_ms':1200}}" );
+  TEST_ASSERT_EQUAL( 26, num( cJSON_GetObjectItem( r, "protect" ), "peak_a" ) );
+  TEST_ASSERT_EQUAL( 1200, num( cJSON_GetObjectItem( r, "protect" ), "peak_ms" ) );
+  cJSON_Delete( r );
+  TEST_ASSERT_EQUAL_STRING( "bad_args", linkEnvErr( USB, "{'cmd':'sys.set','protect':{'peak_a':10}}" ) );
   TEST_ASSERT_EQUAL_STRING( "bad_args", linkEnvErr( USB, "{'cmd':'sys.set','protect':{'current_a':30}}" ) );
   TEST_ASSERT_EQUAL_STRING( "bad_args", linkEnvErr( USB, "{'cmd':'sys.set','ble':{'mode':'sometimes'}}" ) );
   simDeviceReboot();

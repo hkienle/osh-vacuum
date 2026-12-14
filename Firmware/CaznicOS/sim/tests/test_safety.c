@@ -98,6 +98,73 @@ static void test_lower_current_limit( void ) {
   TEST_ASSERT_FALSE( halHostBoard()->motorEn );
 }
 
+static void setCurrentLimits( float t_currentA, float t_peakA, uint16_t t_peakMs ) {
+
+  safety_limits_t lim;
+  safetyGetLimits( &lim );
+  lim.currentA = t_currentA;
+  lim.peakA    = t_peakA;
+  lim.peakMs   = t_peakMs;
+  safetySetLimits( &lim );
+  harnessRun( 20 );  // the io task writes the peak limit to the INA237
+}
+
+// The rig draws about 9 A (motor 7.7 A at 80 %, brush 1.5 A); doubling the motor's current gives about 17 A.
+static void test_short_overload_is_tolerated( void ) {
+
+  loadRig();
+  setCurrentLimits( 12.0f, 30.0f, 500 );
+  runMotor();
+  plantCfg()->motorA = 24.0f;
+  harnessRun( 350 );
+  plantCfg()->motorA = 12.0f;
+  harnessRun( 1000 );
+  TEST_ASSERT_FALSE( hasFault( FAULT_OVERCURRENT ) );
+  TEST_ASSERT_TRUE( isRunning() );
+  plantCfg()->motorA = 24.0f;  // now for longer than allowed
+  harnessRun( 300 );
+  TEST_ASSERT_FALSE( hasFault( FAULT_OVERCURRENT ) );
+  harnessRun( 400 );
+  TEST_ASSERT_TRUE( hasFault( FAULT_OVERCURRENT ) );
+  TEST_ASSERT_FALSE( halHostBoard()->motorEn );
+  TEST_ASSERT_TRUE( logHas( "Current above the limit of 12 A for" ) );
+}
+
+static void test_peak_limit_cuts_at_once( void ) {
+
+  loadRig();
+  setCurrentLimits( 12.0f, 15.0f, 2000 );
+  runMotor();
+  plantCfg()->motorA = 24.0f;
+  harnessRun( 5 );  // the INA237 compares every conversion: the alert cuts at once, long before 2 s
+  TEST_ASSERT_FALSE( halHostBoard()->motorEn );
+  harnessRun( 20 );
+  TEST_ASSERT_TRUE( hasFault( FAULT_OVERCURRENT ) );
+  TEST_ASSERT_TRUE( logHas( "Current above the peak limit of 15 A" ) );
+}
+
+static void test_no_peak_time_cuts_at_the_next_reading( void ) {
+
+  loadRig();
+  setCurrentLimits( 12.0f, 30.0f, 0 );
+  runMotor();
+  plantCfg()->motorA = 24.0f;
+  harnessRun( 120 );  // within two readings (50 ms each)
+  TEST_ASSERT_TRUE( hasFault( FAULT_OVERCURRENT ) );
+}
+
+static void test_peak_limit_not_below_the_current_limit( void ) {
+
+  setCurrentLimits( 20.0f, 10.0f, 9000 );
+  safety_limits_t lim;
+  safetyGetLimits( &lim );
+  TEST_ASSERT_EQUAL_FLOAT( 20.0f, lim.peakA );
+  TEST_ASSERT_EQUAL( kSafetyPeakMsMax, lim.peakMs );
+  setCurrentLimits( 20.0f, 50.0f, 500 );
+  safetyGetLimits( &lim );
+  TEST_ASSERT_EQUAL_FLOAT( kSafetyPeakAMax, lim.peakA );
+}
+
 static void test_rail_3v3_fault_is_named_and_recovers( void ) {
 
   loadRig();
@@ -338,6 +405,10 @@ int main( void ) {
   UNITY_BEGIN();
   RUN_TEST( test_overcurrent_hard_cut_and_reset );
   RUN_TEST( test_lower_current_limit );
+  RUN_TEST( test_short_overload_is_tolerated );
+  RUN_TEST( test_peak_limit_cuts_at_once );
+  RUN_TEST( test_no_peak_time_cuts_at_the_next_reading );
+  RUN_TEST( test_peak_limit_not_below_the_current_limit );
   RUN_TEST( test_rail_3v3_fault_is_named_and_recovers );
   RUN_TEST( test_rail_5v_fault );
   RUN_TEST( test_motor_switch_fault_is_not_blamed_on_a_rail );

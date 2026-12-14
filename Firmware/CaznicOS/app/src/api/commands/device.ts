@@ -16,14 +16,16 @@ import { armSentence, commandsSentence, configReach, reachesBeyond } from '../..
 const Ok = z.looseObject({});
 
 /** The defaults the board was designed for (PLAN §5.3); past them the person confirms. */
-export const SAFE_LIMITS = { current_a: 20, cell_min_v: 3.0, ntc_max_c: 80 } as const;
+export const SAFE_LIMITS = { current_a: 20, peak_a: 30, peak_ms: 500, cell_min_v: 3.0, ntc_max_c: 80 } as const;
 
 const SettingsInput = z
   .object({
     name: z.string().min(1).max(24).optional().describe('Device name, also the Bluetooth name (applies at once)'),
     protect: z
       .object({
-        current_a: z.number().min(1).max(24).optional().describe('Motor current limit in A'),
+        current_a: z.number().min(1).max(24).optional().describe('Motor current limit in A: above it for longer than peak_ms cuts the motor'),
+        peak_a: z.number().min(1).max(35).optional().describe('Peak limit in A: above it the motor is cut at once (checked every millisecond); not below current_a'),
+        peak_ms: z.number().int().min(0).max(2000).optional().describe('How long the current may stay above current_a in ms, e.g. while a motor starts; 0 = cut at once'),
         cells: z.union([z.literal('auto'), z.number().int().min(3).max(7)]).optional().describe('Battery cells in series, or "auto"'),
         cell_min_v: z.number().min(2.5).max(3.7).optional().describe('Undervoltage cut-off per cell in V'),
         ntc_max_c: z.number().min(40).max(120).optional().describe('Over-temperature cut-off in °C'),
@@ -49,6 +51,8 @@ async function confirmLimits(ctx: CommandContext, protect: Protect | undefined):
   }
   const past: string[] = [];
   if (protect.current_a !== undefined && protect.current_a > SAFE_LIMITS.current_a) past.push(`a current limit of ${protect.current_a} A`);
+  if (protect.peak_a !== undefined && protect.peak_a > SAFE_LIMITS.peak_a) past.push(`a peak limit of ${protect.peak_a} A`);
+  if (protect.peak_ms !== undefined && protect.peak_ms > SAFE_LIMITS.peak_ms) past.push(`peaks for up to ${protect.peak_ms} ms`);
   if (protect.cell_min_v !== undefined && protect.cell_min_v < SAFE_LIMITS.cell_min_v) past.push(`a cut-off of ${protect.cell_min_v} V per cell`);
   if (protect.ntc_max_c !== undefined && protect.ntc_max_c > SAFE_LIMITS.ntc_max_c) past.push(`a temperature limit of ${protect.ntc_max_c} °C`);
   if (!past.length) return;
@@ -271,6 +275,8 @@ export const deviceCommands = {
 /** The labels of the Settings screen, for activity lines in Simple mode. */
 const SETTING_LABEL: Record<string, string> = {
   'protect.current_a': 'Current limit',
+  'protect.peak_a': 'Peak limit',
+  'protect.peak_ms': 'Peaks allowed for',
   'protect.cells': 'Battery cells',
   'protect.cell_min_v': 'Stop below',
   'protect.ntc_max_c': 'Temperature limit',
@@ -279,6 +285,8 @@ const SETTING_LABEL: Record<string, string> = {
 };
 const SETTING_UNIT: Record<string, string> = {
   'protect.current_a': ' A',
+  'protect.peak_a': ' A',
+  'protect.peak_ms': ' ms',
   'protect.cell_min_v': ' V per cell',
   'protect.ntc_max_c': ' °C',
   'power.sleep_after_min': ' min',

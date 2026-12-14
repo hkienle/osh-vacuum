@@ -17,7 +17,7 @@ import type { SysGetResult } from '../../protocol/messages';
 type Change = Parameters<typeof act<'device.set_settings'>>[1];
 
 /** The board takes 3 to 7 cells (its battery input is rated 30 V); the firmware refuses anything else. */
-const CELL_OPTIONS = [
+export const CELL_OPTIONS = [
   { value: 'auto', label: 'Auto' },
   ...[3, 4, 5, 6, 7].map((n) => ({ value: String(n), label: `${n}S` })),
 ];
@@ -33,7 +33,7 @@ export function deviceNameProblem(name: string): string | null {
 /** The firmware's defaults (services/storage.c); going past them protects less, and device.set_settings asks first. */
 const SAFE = SAFE_LIMITS;
 
-const BLE_OPTIONS = [
+export const BLE_OPTIONS = [
   { value: 'always', label: 'Visible always' },
   { value: 'button', label: 'Visible for 2 minutes after PLUS + MINUS' },
   { value: 'off', label: 'Never (USB only)' },
@@ -77,6 +77,50 @@ export function useSafetySection(): SectionView {
 }
 
 function safetyRows(protect: SysGetResult['protect'], disabled: boolean): SettingRow[] {
+  // Firmware before the peak limit has neither setting: its current limit cut at once.
+  const peak: SettingRow[] =
+    protect.peak_a === undefined || protect.peak_ms === undefined
+      ? []
+      : [
+          {
+            key: 'protect.peak_a',
+            label: 'Peak limit',
+            words: 'motor amps overcurrent peak start inrush short circuit',
+            element: (
+              <Field label="Peak limit" info={INFO.protectPeak} note={`Default ${SAFE.peak_a} A · not below the current limit`}>
+                <NumberField
+                  disabled={disabled}
+                  value={protect.peak_a}
+                  min={Math.max(1, protect.current_a)}
+                  max={35}
+                  step={0.5}
+                  unit="A"
+                  onChange={(v) => set({ protect: { peak_a: v } })}
+                  aria-label="Peak limit"
+                />
+              </Field>
+            ),
+          },
+          {
+            key: 'protect.peak_ms',
+            label: 'Peaks allowed for',
+            words: 'motor overcurrent start time delay',
+            element: (
+              <Field label="Peaks allowed for" info={INFO.protectPeakMs} note={`Default ${SAFE.peak_ms} ms · between the current limit and the peak limit`}>
+                <NumberField
+                  disabled={disabled}
+                  value={protect.peak_ms}
+                  min={0}
+                  max={2000}
+                  step={50}
+                  unit="ms"
+                  onChange={(v) => set({ protect: { peak_ms: v } })}
+                  aria-label="Peaks allowed for"
+                />
+              </Field>
+            ),
+          },
+        ];
   return [
     {
       key: 'protect.current_a',
@@ -97,6 +141,7 @@ function safetyRows(protect: SysGetResult['protect'], disabled: boolean): Settin
         </Field>
       ),
     },
+    ...peak,
     {
       key: 'protect.cells',
       label: 'Battery cells',

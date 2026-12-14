@@ -14,17 +14,34 @@ use tauri::Manager;
 /// The bundle identifier, also used for the app's data folder. Kept equal to `identifier` in tauri.conf.json.
 pub const IDENTIFIER: &str = "xyz.caznic.os";
 
+/// Starts the app without showing its window: how `caznicos mcp-stdio` starts it for an AI client. The app then serves
+/// MCP in the background (no window, no Dock icon on macOS) until the person opens it.
+pub const BACKGROUND_ARG: &str = "--background";
+
 /// Builds and runs the app until its window closes.
 pub fn run() {
-    tauri::Builder::default()
-        // Must come first: a second launch focuses the running window instead of opening another one.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main_window(app)))
+    let background = std::env::args().any(|arg| arg == BACKGROUND_ARG);
+    let app = tauri::Builder::default()
+        // Must come first: a second launch shows the running window instead of opening another one. Another
+        // background start (two AI clients at once) leaves it as it is.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|arg| arg == BACKGROUND_ARG) {
+                show_main_window(app);
+            }
+        }))
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(transport::Links::default())
         .manage(transport::ble::Central::default())
-        .setup(|app| {
+        .setup(move |app| {
+            // The window starts hidden (tauri.conf.json): shown at once when the person started the app.
+            if background {
+                #[cfg(target_os = "macos")]
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            } else {
+                show_main_window(app.handle());
+            }
             mcp::start(app.handle());
             Ok(())
         })
@@ -46,11 +63,22 @@ pub fn run() {
             mcp::mcp_clients,
             mcp::mcp_install,
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("CaznicOS could not start");
+
+    app.run(|_app, _event| {
+        // Opening the app again from the Finder, the Dock or Spotlight while it runs in the background shows it.
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = _event {
+            show_main_window(_app);
+        }
+    });
 }
 
 fn show_main_window(app: &tauri::AppHandle) {
+    // A background start has no Dock icon: it gets one with its window.
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();

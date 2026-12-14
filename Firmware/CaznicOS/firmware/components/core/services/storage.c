@@ -9,6 +9,7 @@
 #include "base/json.h"
 #include "base/mem.h"
 #include "hal/hal.h"
+#include "services/safety.h"
 
 enum { kPathMax = 64, kSettingsMax = 2048 };
 
@@ -26,6 +27,8 @@ void storageSettingsDefaults( settings_t * t_out ) {
   size_t n = strlen( info.mac );  // "AA:BB:CC:DD:EE:FF" → "Caznic-EEFF"
   snprintf( t_out->name, sizeof t_out->name, "Caznic-%.2s%.2s", n >= 17 ? info.mac + 12 : "00", n >= 17 ? info.mac + 15 : "00" );
   t_out->currentA      = 20.0f;
+  t_out->peakA         = 30.0f;
+  t_out->peakMs        = 500;
   t_out->cells         = 0;
   t_out->cellMinV      = 3.0f;
   t_out->ntcMaxC       = 80.0f;
@@ -39,6 +42,8 @@ cJSON * storageSettingsJson( const settings_t * t_s ) {
   cJSON * protect = cJSON_AddObjectToObject( root, "protect" );
   cJSON_AddStringToObject( root, "name", t_s->name );
   jsonAddFloat( protect, "current_a", t_s->currentA );
+  jsonAddFloat( protect, "peak_a", t_s->peakA );
+  cJSON_AddNumberToObject( protect, "peak_ms", t_s->peakMs );
   if ( t_s->cells ) {
 
     cJSON_AddNumberToObject( protect, "cells", t_s->cells );
@@ -163,8 +168,11 @@ err_t storageSettingsPatch( settings_t * t_s, const cJSON * t_patch, char * t_ms
   const cJSON * protect = cJSON_GetObjectItemCaseSensitive( t_patch, "protect" );
   const cJSON * power   = cJSON_GetObjectItemCaseSensitive( t_patch, "power" );
   float         sleep   = s.sleepAfterMin;
+  float         peakMs  = s.peakMs;
   bool ok = cJSON_IsObject( t_patch ) && groupsOk( t_patch, t_msg, t_size ) && patchName( &s, t_patch, t_msg, t_size ) &&
             patchNum( protect, "current_a", 1, 24, &s.currentA, t_msg, t_size, "protect.current_a" ) &&
+            patchNum( protect, "peak_a", 1, kSafetyPeakAMax, &s.peakA, t_msg, t_size, "protect.peak_a" ) &&
+            patchNum( protect, "peak_ms", 0, kSafetyPeakMsMax, &peakMs, t_msg, t_size, "protect.peak_ms" ) &&
             patchCells( &s, protect, t_msg, t_size ) &&
             patchNum( protect, "cell_min_v", 2.5f, 3.7f, &s.cellMinV, t_msg, t_size, "protect.cell_min_v" ) &&
             patchNum( protect, "ntc_max_c", 40, 120, &s.ntcMaxC, t_msg, t_size, "protect.ntc_max_c" ) &&
@@ -178,7 +186,14 @@ err_t storageSettingsPatch( settings_t * t_s, const cJSON * t_patch, char * t_ms
     }
     return ERR_BAD_ARGS;
   }
+  if ( s.peakA < s.currentA ) {
+
+    snprintf( t_msg, t_size, "protect.peak_a (%.1f A) must not be below protect.current_a (%.1f A)", (double)s.peakA,
+              (double)s.currentA );
+    return ERR_BAD_ARGS;
+  }
   s.sleepAfterMin = (uint16_t)lroundf( sleep );
+  s.peakMs        = (uint16_t)lroundf( peakMs );
   *t_s            = s;
   return ERR_OK;
 }

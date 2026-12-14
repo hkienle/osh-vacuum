@@ -1,6 +1,7 @@
 //! `caznicos mcp-stdio` (PLAN §8.3): a stdio ↔ HTTP proxy for MCP clients that can only launch local commands
 //! (Claude Desktop). It reads JSON-RPC lines from stdin, posts each to the running app's MCP server and writes every
-//! reply line to stdout. When the app is not running it starts it and waits for the server.
+//! reply line to stdout. When the app is not running it starts it in the background, without a window, and waits for
+//! the server.
 //!
 //! The client stays connected to the proxy while the app quits or restarts. A request that finds nobody at the
 //! address, or a server that does not know the session (404), has not run: the proxy finds the app again (starting
@@ -304,10 +305,12 @@ async fn running_app() -> Option<String> {
     matches!(reachable, Ok(Ok(_))).then_some(endpoint.url)
 }
 
-/// Starts the app (this binary without arguments), detached from the client's stdio.
+/// Starts the app (this binary) in the background, without its window, detached from the client's stdio. A new AI
+/// session must not open a window; the person opens the app when they want to see it.
 fn launch_app() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     Command::new(exe)
+        .arg(crate::BACKGROUND_ARG)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

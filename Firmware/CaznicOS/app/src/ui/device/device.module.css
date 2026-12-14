@@ -17,6 +17,12 @@
   margin: 0;
 }
 
+.titleActions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
 .subtitle {
   margin: 2px 0 0;
   font-family: var(--font-mono);

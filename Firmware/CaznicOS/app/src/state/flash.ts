@@ -11,9 +11,11 @@ interface FlashState {
   running: boolean;
   progress: FlashProgress | null;
   error: string | null;
+  /** The guided setup shows the run itself, so the dialog stays closed while it is open. */
+  inline: boolean;
 }
 
-export const useFlash = create<FlashState>()(() => ({ dialog: false, running: false, progress: null, error: null }));
+export const useFlash = create<FlashState>()(() => ({ dialog: false, running: false, progress: null, error: null, inline: false }));
 
 export function openFlashDialog(): void {
   useFlash.setState({ dialog: true });

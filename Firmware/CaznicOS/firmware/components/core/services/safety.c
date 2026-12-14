@@ -4,6 +4,7 @@
 #include "services/safety.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "base/events.h"
@@ -42,6 +43,7 @@ static volatile bool     m_shutdown;
 static bool              m_lineLow;
 static safety_limits_t   m_limits;
 static uint32_t          m_underSinceMs;
+static uint32_t          m_overSinceMs;  // averaged current above the current limit since (0 = not above)
 static uint32_t          m_poweredAtMs;  // last switch-on of the motor: the sense timeout starts no earlier
 static bool              m_wasPowered;
 static uint32_t          m_heldSinceMs;
@@ -123,12 +125,14 @@ void safetyInit( void ) {
   m_shutdown    = false;
   m_lineLow     = false;
   m_underSinceMs = 0;
+  m_overSinceMs  = 0;
   m_poweredAtMs  = 0;
   m_wasPowered   = false;
   m_heldSinceMs = 0;
   m_heldFired   = false;
   m_probe       = PROBE_IDLE;
-  m_limits      = ( safety_limits_t ){ .currentA = 20.0f, .cells = 0, .cellMinV = 3.0f, .ntcMaxC = 80.0f };
+  m_limits      = ( safety_limits_t ){
+    .currentA = 20.0f, .peakA = 30.0f, .peakMs = 500, .cells = 0, .cellMinV = 3.0f, .ntcMaxC = 80.0f };
   halFaultSetHandler( onFaultIsr );
 }
 
@@ -137,10 +141,12 @@ static float clampf( float t_v, float t_lo, float t_hi ) { return t_v < t_lo ? t
 void safetySetLimits( const safety_limits_t * t_limits ) {
 
   m_limits.currentA = clampf( t_limits->currentA, 1.0f, 24.0f );
+  m_limits.peakA    = clampf( t_limits->peakA, m_limits.currentA, kSafetyPeakAMax );
+  m_limits.peakMs   = t_limits->peakMs < kSafetyPeakMsMax ? t_limits->peakMs : kSafetyPeakMsMax;
   m_limits.cells    = t_limits->cells >= 3 && t_limits->cells <= 7 ? t_limits->cells : 0;
   m_limits.cellMinV = clampf( t_limits->cellMinV, 2.5f, 3.7f );
   m_limits.ntcMaxC  = clampf( t_limits->ntcMaxC, 40.0f, 120.0f );
-  batterySetOcp( m_limits.currentA );
+  batterySetOcp( m_limits.peakA );
   batterySetPack( m_limits.cells, m_limits.cellMinV );
 }
 
@@ -150,6 +156,23 @@ void safetyControlAlive( void ) {
 
   m_aliveMs   = halNowMs();
   m_aliveSeen = true;
+}
+
+// A hard cut for over-current, with one log line that says which limit it was (only for the cut that raises it).
+static void overcurrent( const char * t_why ) {
+
+  if ( !( m_faults & FAULT_BIT( FAULT_OVERCURRENT ) ) ) {
+
+    logWrite( HAL_LOG_WARN, "%s", t_why );
+  }
+  raise( FAULT_OVERCURRENT );
+}
+
+static void overPeak( void ) {
+
+  char why[48];
+  snprintf( why, sizeof why, "Current above the peak limit of %.0f A", (double)m_limits.peakA );
+  overcurrent( why );
 }
 
 // ---------------------------------------------------------------- fault line and load-switch probing
@@ -235,7 +258,7 @@ static void checkFaultLine( uint32_t t_now ) {
     logFaultLine( isr, isrLow, low, ina, diag );
     if ( ina && ( diag & kInaDiagShuntOver ) ) {
 
-      raise( FAULT_OVERCURRENT );
+      overPeak();
     }
     else if ( ina && ( diag & kInaDiagTempOver ) ) {
 
@@ -250,6 +273,36 @@ static void checkFaultLine( uint32_t t_now ) {
 }
 
 // ---------------------------------------------------------------- supervised limits
+
+// The averaged current: above the peak limit cuts at once (also covers an alert while the fault line was already
+// low); above the current limit only once it lasted longer than peakMs, so a motor may draw more while it starts.
+static void checkCurrent( uint32_t t_now, const battery_t * t_b ) {
+
+  if ( !t_b->valid ) {
+
+    return;  // a silent sensor is FAULT_NO_CURRENT_SENSE; the time above the limit keeps counting
+  }
+  if ( t_b->current > m_limits.peakA ) {
+
+    overPeak();
+  }
+  else if ( t_b->current <= m_limits.currentA ) {
+
+    m_overSinceMs = 0;
+  }
+  else if ( !m_overSinceMs ) {
+
+    m_overSinceMs = t_now ? t_now : 1;
+  }
+  if ( m_overSinceMs && t_now - m_overSinceMs >= m_limits.peakMs ) {
+
+    char why[64];
+    snprintf( why, sizeof why, "Current above the limit of %.0f A for %lu ms", (double)m_limits.currentA,
+              (unsigned long)( t_now - m_overSinceMs ) );
+    overcurrent( why );
+    m_overSinceMs = 0;
+  }
+}
 
 // The motor must not run without current sense: silent for kSafetyNoSenseMs while powered (counted from the later of
 // the last reading and the switch-on, so a start right after boot waits for the first reading).
@@ -273,10 +326,7 @@ static void checkBattery( uint32_t t_now ) {
 
   battery_t b;
   batteryGet( &b );
-  if ( b.valid && b.current > m_limits.currentA ) {
-
-    raise( FAULT_OVERCURRENT );  // also covers an alert while the fault line was already low
-  }
+  checkCurrent( t_now, &b );
   checkSense( t_now, &b );
   uint8_t cells = m_limits.cells ? m_limits.cells : b.cells;
   if ( !b.valid || !b.onBattery || !cells ) {

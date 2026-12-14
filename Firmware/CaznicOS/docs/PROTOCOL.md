@@ -70,9 +70,10 @@ fit are lost.
 - When a session ends, the device drops that link's subscription and its queued input and output, releases all
   virtual button presses and **all** overrides (of every link), and logs `USB link lost` / `Bluetooth link lost`. If
   the link held control, or no other session remains, an unsaved preview reverts after 10 s (see [Preview](#preview)).
-- A session that ended by silence while the link stayed connected is **told so at its next request**: before that
-  request's response the link receives `{"t":"evt","k":"session","what":"expired"}` (once; not when the next request is
-  `hello`, and not after a disconnect). The new session has no control and no subscription: the app answers with
+- A session that ended, by silence or by a disconnect, is **told so at its next request**: before that request's
+  response the link receives `{"t":"evt","k":"session","what":"expired"}` (once; not when the next request is
+  `hello`). After a disconnect this matters because USB reports one for a few missing start-of-frame packets while the
+  host keeps the port open, so the app may not have noticed it; a real new connection starts with `hello` anyway. The new session has no control and no subscription: the app answers with
   `hello` (with control, if it held it) and `sub.set`; within the 10 s an unsaved preview stays.
 - **Control.** `hello` with `"control": true` gives the link control; the previous holder receives
   `{"t":"evt","k":"session","what":"control_lost"}`. A `hello` without `control` (or with `false`) leaves control
@@ -121,8 +122,8 @@ content of `r`.
 |---|---|---|---|
 | `hello` | | `control?` bool (false); `client?` text, ignored | `{proto: 1, fw, build, board, name, mac, caps, code?, cfg_formats: [1], drv_caps: 2, catalog_hash, limits, safe_mode, boot_note, control}`. `caps` is `["ble", "values"]`, with `"sim"` after `"ble"` in the simulator and `"code"` at the end when the firmware runs code blocks in its VM; `"values"`: the device has set values and a hardware profile (`values.*`, `hw.*`). `code` comes with `"code"`: `{abi: 1, budgets: {"drv_detect": [2000000, 150], "drv_init": [20000000, 2000], "drv_poll": [2000000, 150], "drv_write": [2000000, 150], "drv_stop": [500000, 100], "drv_safe": [500000, 100]}}`, instructions and import-time milliseconds per call. `catalog_hash` is 8 hex digits. `boot_note` is text or `null`. `control`: this link holds control now. |
 | `ping` | | – | `{ms}` (device uptime). |
-| `sys.get` | | – | `{name, protect: {current_a, cells, cell_min_v, ntc_max_c}, power: {sleep_after_min}, ble: {mode}, chip: {model, mac, cpu_mhz}, flash_mb, psram_mb, reset_reason, fw, storage?: {total, used}}`; `cells` is a number or `"auto"`. |
-| `sys.set` | C | Any subset of the settings, beside `cmd`: `name` (1–24 printable ASCII), `protect.current_a` 1–24, `protect.cells` `"auto"` or 3–7, `protect.cell_min_v` 2.5–3.7, `protect.ntc_max_c` 40–120, `power.sleep_after_min` 0–240 (0 = never), `ble.mode` `always` \| `button` \| `off` | `{name, protect, power, ble}` as in `sys.get`. Every field is checked before anything changes (`bad_args`). `storage` = applied but not stored. |
+| `sys.get` | | – | `{name, protect: {current_a, peak_a, peak_ms, cells, cell_min_v, ntc_max_c}, power: {sleep_after_min}, ble: {mode}, chip: {model, mac, cpu_mhz}, flash_mb, psram_mb, reset_reason, fw, storage?: {total, used}}`; `cells` is a number or `"auto"`. |
+| `sys.set` | C | Any subset of the settings, beside `cmd`: `name` (1–24 printable ASCII), `protect.current_a` 1–24 (the motor may stay above it for `peak_ms`), `protect.peak_a` 1–35 (above it the motor is cut at once; not below `current_a`), `protect.peak_ms` 0–2000, `protect.cells` `"auto"` or 3–7, `protect.cell_min_v` 2.5–3.7, `protect.ntc_max_c` 40–120, `power.sleep_after_min` 0–240 (0 = never), `ble.mode` `always` \| `button` \| `off` | `{name, protect, power, ble}` as in `sys.get`. Every field is checked before anything changes (`bad_args`). `storage` = applied but not stored. |
 | `sys.reboot` | C | `mode?` `normal` \| `bootloader` \| `safe` (`normal`) | `{}`; reboots once the response has left (at most 500 ms later). |
 | `sys.sleep` | C | – | `{}`; deep sleep after the response; TRIG, PLUS or MINUS wakes the device (a normal boot). |
 | `sys.factory_reset` | C | `confirm` = `"erase"` | `{}`; erases all stored files (configurations, drivers, settings, kept and set values), then reboots; nothing pending is written back before the reboot. |

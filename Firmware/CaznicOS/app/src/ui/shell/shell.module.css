@@ -4,6 +4,26 @@
   display: grid;
   grid-template-rows: var(--header-h) 1fr var(--footer-h);
   height: 100%;
+  animation: frameIn var(--t-enter) backwards;
+}
+
+/* One tab's screen: it fades up a few pixels when the tab changes (only the content, the header stays still). */
+.page {
+  height: 100%;
+  animation: pageIn var(--t-enter) backwards;
+}
+
+@keyframes frameIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pageIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 .content {

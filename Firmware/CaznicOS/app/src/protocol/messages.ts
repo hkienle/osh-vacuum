@@ -351,6 +351,9 @@ export const DeviceSettings = z.looseObject({
   name: z.string(),
   protect: z.looseObject({
     current_a: z.number(),
+    /** Firmware before the peak limit sends neither: its current limit cut at once. */
+    peak_a: z.number().optional(),
+    peak_ms: z.number().optional(),
     cells: z.union([z.literal('auto'), z.number()]),
     cell_min_v: z.number(),
     ntc_max_c: z.number(),

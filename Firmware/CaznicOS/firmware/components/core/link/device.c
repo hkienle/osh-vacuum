@@ -66,6 +66,8 @@ const settings_t * deviceSettings( void ) { return &m_settings; }
 static void applySettings( void ) {
 
   safety_limits_t l = { .currentA = m_settings.currentA,
+                        .peakA    = m_settings.peakA,
+                        .peakMs   = m_settings.peakMs,
                         .cells    = m_settings.cells,
                         .cellMinV = m_settings.cellMinV,
                         .ntcMaxC  = m_settings.ntcMaxC };

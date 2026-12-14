@@ -14,7 +14,7 @@ import { usePlatform } from '../platform-context';
 import { toAppError } from '../../protocol/errors';
 import type { DeviceHint, FirmwareManifest, FlashProgress } from '../../platform';
 
-const STAGE_LABEL: Record<FlashProgress['stage'], string> = {
+export const STAGE_LABEL: Record<FlashProgress['stage'], string> = {
   connect: 'Connecting to the chip',
   detect: 'Checking the chip',
   erase: 'Erasing',
@@ -26,7 +26,7 @@ const STAGE_LABEL: Record<FlashProgress['stage'], string> = {
 
 /** The flash dialog, mounted once for the whole app; opened with `openFlashDialog()` or by a flash an AI started. */
 export function FlashHost() {
-  const open = useFlash((st) => st.dialog || st.running);
+  const open = useFlash((st) => (st.dialog || st.running) && !st.inline);
   return <FlashFlow open={open} onOpenChange={(next) => useFlash.setState({ dialog: next })} />;
 }
 
@@ -179,7 +179,7 @@ function PortPicker({ found, chosen, choose, refresh }: Ports) {
 
 /** "ESP32-S3 · usbmodem2101": the kind and the port, without the serial number (the MAC), which tells nobody which
  *  board it is. macOS's /dev/cu. prefix is the same for every board and dropped too. */
-function boardLabel(board: DeviceHint): string {
+export function boardLabel(board: DeviceHint): string {
   return `${board.label} · ${board.id.replace(/^\/dev\/cu\./, '')}`;
 }
 

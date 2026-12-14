@@ -1,0 +1,705 @@
+/* The guided setup (New device): stepper, the two-column step card with the board stage, and its moments. */
+
+/* ---- Stepper: numbered steps on one track that fills up to the current one ---- */
+
+.stepper {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stepperItem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding-top: 0;
+  color: var(--text-muted);
+  font-family: var(--font-label);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+/* The track between this step and the next */
+.stepperItem::after {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 30px;
+  right: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--line) var(--fill, 0%));
+}
+
+.stepperItem:last-child::after {
+  display: none;
+}
+
+.stepperItem[data-state='done']::after {
+  --fill: 100%;
+}
+
+.stepperItem[data-state='active'] {
+  color: var(--text);
+}
+
+.stepperMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0;
+  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
+}
+
+.stepperItem[data-state='active'] .stepperMark {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.stepperItem[data-state='done'] .stepperMark {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+@media (max-width: 640px) {
+  .stepperLabel {
+    display: none;
+  }
+
+  .stepperItem[data-state='active'] .stepperLabel {
+    display: inline;
+    white-space: nowrap;
+  }
+}
+
+/* ---- The step card: stage left, words right ---- */
+
+.card {
+  display: grid;
+  flex: none; /* the screen scrolls; the card never shrinks under its content */
+  grid-template-columns: minmax(240px, 5fr) minmax(0, 6fr);
+  min-height: 400px;
+  border: 1px solid var(--frame);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+@media (max-width: 720px) {
+  .card {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cardStage {
+  position: relative;
+  min-height: 0;
+  border-right: 1px solid var(--frame);
+  background: #0b0b0d;
+}
+
+@media (max-width: 720px) {
+  .cardStage {
+    border-right: none;
+    border-bottom: 1px solid var(--frame);
+  }
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  padding: var(--s8) var(--s6) var(--s6);
+  animation: enter 280ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.eyebrow {
+  color: var(--accent-text);
+}
+
+.title {
+  margin: calc(-1 * var(--s2)) 0 0;
+  font-family: var(--font-label);
+  font-size: 26px;
+  line-height: 32px;
+  letter-spacing: 0.02em;
+  font-weight: 400;
+  text-transform: uppercase;
+}
+
+.lead {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2);
+  margin-top: auto;
+  padding-top: var(--s4);
+}
+
+.actions > :first-child:not(:only-child) {
+  margin-right: auto;
+}
+
+.big {
+  height: 36px;
+  padding: 0 var(--s6);
+  font-size: 14px;
+}
+
+/* ---- Status lines ---- */
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 40px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+}
+
+.status[data-tone='ok'] {
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 8%, var(--raised));
+}
+
+.status[data-tone='ok'] svg {
+  color: var(--ok-text);
+}
+
+.status > span {
+  flex: 1;
+}
+
+.searchDot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+
+/* ---- Help: putting the board into download mode, shown on the stage ---- */
+
+.help {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.helpToggle {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line);
+}
+
+.helpToggle:hover {
+  color: var(--text);
+}
+
+.helpSteps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: help;
+}
+
+.helpSteps li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  counter-increment: help;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+
+.helpSteps li::before {
+  content: counter(help);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.helpSteps li[data-now='true'] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.helpSteps li[data-now='true']::before {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* ---- Install: choice, the big number ---- */
+
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s2);
+}
+
+@media (max-width: 480px) {
+  .choices {
+    grid-template-columns: 1fr;
+  }
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+  text-align: left;
+  transition: border-color var(--t-fast), box-shadow var(--t-fast);
+}
+
+.choice:hover {
+  border-color: var(--focus-line);
+}
+
+.choice[data-selected='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.choiceTitle {
+  color: var(--text);
+}
+
+.readout {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+}
+
+.percent {
+  font-family: var(--font-mono);
+  font-size: var(--fs-readout-xl);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.percent small {
+  font-size: 24px;
+  color: var(--text-muted);
+}
+
+.stageName {
+  color: var(--text-muted);
+}
+
+.bar {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.barFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 300ms ease-out;
+}
+
+/* A light that runs along the filled part while writing */
+.barFill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.45) 50%, transparent 100%);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: sheen 1.4s linear infinite;
+}
+
+.bar[data-done='true'] .barFill {
+  background: var(--ok);
+}
+
+.bar[data-done='true'] .barFill::after {
+  display: none;
+}
+
+@keyframes sheen {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.chip[data-state='active'] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.chip[data-state='done'] {
+  color: var(--text);
+}
+
+.chip[data-state='done'] svg {
+  color: var(--ok-text);
+}
+
+/* ---- Name and basics ---- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.readonly {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+}
+
+/* ---- Done ---- */
+
+.summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s2) var(--s4);
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+}
+
+.summary dt {
+  color: var(--text-muted);
+}
+
+.summary dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+/* ---- The stage: the board on a dark backdrop, a camera that moves ---- */
+
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(90% 70% at 50% 40%, rgb(255 255 255 / 0.07) 0%, transparent 70%),
+    #0b0b0d;
+  container-type: size;
+  /* The camera centres in a square: a stage wider than high centres that square vertically */
+  --pad-y: calc((100cqh - 100cqmin) / 2);
+}
+
+@media (max-width: 720px) {
+  .cardStage {
+    height: min(320px, 80vw);
+  }
+}
+
+/* The board box is as wide as the stage's shorter side and is moved by the camera transform. */
+.board {
+  position: absolute;
+  top: var(--pad-y);
+  left: calc(50% - 50cqmin);
+  width: 100cqmin;
+  aspect-ratio: 68 / 90;
+  transform-origin: 0 0;
+  transition: transform 900ms cubic-bezier(0.65, 0, 0.25, 1);
+  will-change: transform;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 18px 30px rgb(0 0 0 / 0.6));
+  user-select: none;
+}
+
+.marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.shade {
+  fill: rgb(0 0 0 / 0.55);
+  opacity: 0;
+  transition: opacity 600ms ease-out;
+}
+
+.shade[data-on='true'] {
+  opacity: 1;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--spot);
+  stroke-width: 0.45;
+  transition: stroke 300ms;
+}
+
+.pulse {
+  fill: none;
+  stroke: var(--spot);
+  stroke-width: 0.45;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse 1.8s ease-out infinite;
+}
+
+.spot {
+  --spot: #ff5a14;
+}
+
+:root[data-design='modern'] .spot {
+  --spot: #a78bfa;
+}
+
+.spot[data-tone='ok'] {
+  --spot: #35c46f;
+}
+
+.spot[data-tone='quiet'] {
+  --spot: rgb(255 255 255 / 0.7);
+}
+
+.spot[data-tone='ok'] .pulse,
+.spot[data-tone='quiet'] .pulse {
+  animation: none;
+  opacity: 0;
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+.spotLabel {
+  fill: #fff;
+  font-family: var(--font-mono);
+  letter-spacing: 0.06em;
+  paint-order: stroke;
+  stroke: rgb(0 0 0 / 0.8);
+  stroke-width: 0.5;
+}
+
+.flow {
+  fill: none;
+  stroke: var(--spot, #ff5a14);
+  stroke-width: 0.7;
+  stroke-linecap: round;
+  stroke-dasharray: 3 5;
+  animation: flow 0.7s linear infinite;
+  filter: drop-shadow(0 0 0.6px #ff5a14);
+}
+
+:root[data-design='modern'] .flow {
+  stroke: #a78bfa;
+  filter: drop-shadow(0 0 0.6px #a78bfa);
+}
+
+@keyframes flow {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+
+.led circle {
+  fill: #35c46f;
+  opacity: 0;
+  transition: opacity 400ms;
+}
+
+.led[data-state='on'] circle {
+  opacity: 1;
+}
+
+.led[data-state='blink'] circle {
+  animation: blink 1s steps(2, jump-none) infinite;
+}
+
+.led:nth-child(2n)[data-state='blink'] circle {
+  animation-delay: 0.33s;
+}
+
+@keyframes blink {
+  0% {
+    opacity: 0.1;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.caption {
+  position: absolute;
+  left: var(--s3);
+  right: var(--s3);
+  bottom: var(--s3);
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 32px;
+  padding: 0 var(--s3);
+  border-radius: var(--radius-l);
+  background: rgb(0 0 0 / 0.6);
+  backdrop-filter: blur(8px);
+  color: #f2f2ee;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.caption svg {
+  flex: none;
+}
+
+.confetti {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  pointer-events: none;
+}
+
+.confetti span {
+  position: absolute;
+  width: 6px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0;
+  animation: burst 1400ms cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+}
+
+.confetti span[data-tone='1'] {
+  background: #35c46f;
+}
+
+.confetti span[data-tone='2'] {
+  background: #f2f2ee;
+}
+
+@keyframes burst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), calc(var(--dy) + 60px)) rotate(var(--spin));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board {
+    transition: none;
+  }
+
+  .pulse,
+  .flow,
+  .searchDot,
+  .barFill::after,
+  .cardBody {
+    animation: none;
+  }
+
+  .confetti {
+    display: none;
+  }
+}

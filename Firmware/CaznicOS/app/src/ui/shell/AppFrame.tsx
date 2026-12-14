@@ -5,6 +5,7 @@
 import { lazy, Suspense } from 'react';
 import s from './shell.module.css';
 import { useStore } from '../../state/store';
+import { useConnectFlow } from '../../state/connect-flow';
 import { ConfirmHost, EmptyState, Toaster, TooltipProvider } from '../components';
 import { ConnectScreen } from '../connect/ConnectScreen';
 import { FlashHost } from '../connect/FlashFlow';
@@ -39,7 +40,9 @@ export function App({ platform }: { platform: Platform }) {
 function Screens({ version }: { version: string }) {
   const status = useStore((st) => st.connection.status);
   const connected = status === 'ready' || status === 'reconnecting' || status === 'lost';
-  return connected ? <Frame version={version} /> : <ConnectScreen />;
+  // The guided setup keeps the Connect screen after its first connection, for its last steps.
+  const setup = useConnectFlow((st) => st.view === 'setup');
+  return connected && !setup ? <Frame version={version} /> : <ConnectScreen />;
 }
 
 function Frame({ version }: { version: string }) {
@@ -54,9 +57,11 @@ function Frame({ version }: { version: string }) {
       <Header />
       <main className={s.content} data-dimmed={status !== 'ready'}>
         <Suspense fallback={<EmptyState text="Loading…" />}>
-          {tab === 'dashboard' && <Dashboard />}
-          {tab === 'configuration' && <Configuration />}
-          {tab === 'settings' && <Settings />}
+          <div key={tab} className={s.page}>
+            {tab === 'dashboard' && <Dashboard />}
+            {tab === 'configuration' && <Configuration />}
+            {tab === 'settings' && <Settings />}
+          </div>
         </Suspense>
       </main>
       <Footer version={version} />

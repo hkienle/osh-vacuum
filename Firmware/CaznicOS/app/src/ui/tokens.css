@@ -96,9 +96,12 @@
   --header-h: 56px;
   --footer-h: 32px;
 
-  /* Motion */
+  /* Motion: short and quiet. Things that appear ease out of a slight offset; nothing bounces. */
   --t-fast: 120ms ease-out;
   --t-value: 80ms linear;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-enter: 240ms var(--ease-out);
+  --t-pop: 160ms var(--ease-out);
 
   color-scheme: light;
 }
@@ -217,5 +220,7 @@
   :root {
     --t-fast: 0ms linear;
     --t-value: 0ms linear;
+    --t-enter: 0ms linear;
+    --t-pop: 0ms linear;
   }
 }

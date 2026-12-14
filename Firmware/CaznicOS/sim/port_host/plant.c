@@ -135,7 +135,8 @@ static void stepElectrical( host_board_t * t_b ) {
   float speed = m_cfg.maxRpm > 0 ? m_rpm / m_cfg.maxRpm : 0;
   m_currentA  = t_b->motorEn && m_cfg.batteryV > 0 ? m_cfg.motorA * speed * speed : 0;
   m_currentA += t_b->brushEn && m_cfg.batteryV > 0 ? m_cfg.brushA : 0;
-  m_currentA += PLANT_FAULT_OVERCURRENT == m_cfg.fault && ( t_b->motorEn || t_b->brushEn ) ? 30.0f : 0;
+  // A short: past the highest peak limit (35 A) and still within what the INA237 reads (40.96 A).
+  m_currentA += PLANT_FAULT_OVERCURRENT == m_cfg.fault && ( t_b->motorEn || t_b->brushEn ) ? 38.0f : 0;
   m_busV      = m_cfg.batteryV > 0 ? fmaxf( 0, m_cfg.batteryV - m_currentA * m_cfg.batteryOhm ) : 0.05f;
   if ( isnan( m_cfg.ntcC ) ) {
 

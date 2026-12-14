@@ -477,8 +477,8 @@ export class DeviceSession {
   }
 
   /**
-   * The device ended this app's session after 3 s without a request (the app was stalled or throttled) and says so at
-   * the next one. The link is still up, so no reconnect: hello again, with control if the app had it, and subscribe
+   * The device ended this app's session after 3 s without a request (the app was stalled or throttled) or after a USB
+   * blip the app's port never saw, and says so at the next request. The link is still up, so no reconnect: hello again, with control if the app had it, and subscribe
    * again, before the unsaved preview reverts (10 s after the session ended).
    */
   private async resumeSession(): Promise<void> {
