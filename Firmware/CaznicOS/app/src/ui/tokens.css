@@ -1,8 +1,8 @@
 /*
  * Design tokens (PLAN §9.3). Every colour, size and duration in the UI comes from here; components never contain
- * literal colours. Two designs share every component: Classic (the default: hard lines, mono labels, one orange
- * accent) and Modern (soft lines, rounded shapes, Jost, the caznic purple). Each comes light and dark; ui/shell/theme.ts
- * sets <html data-design data-theme>. Dark follows the system on first start; both choices live in the footer.
+ * literal colours. Two designs share every component: Classic (hard lines, mono labels, one orange
+ * accent) and Modern (the default: the caznic connect look, dashed soft cards, pills, Jost, the caznic purple). Each
+ * comes light and dark; ui/shell/theme.ts sets <html data-design data-theme>. Dark follows the system on first start; both choices live in the footer.
  */
 
 :root {
@@ -91,6 +91,12 @@
   --s8: 32px;
   --radius: 2px; /* controls */
   --radius-l: 2px; /* cards, menus, dialogs */
+  --radius-button: var(--radius); /* buttons and segmented controls: pills in Modern */
+  --radius-icon: var(--radius); /* icon-only buttons: circles in Modern */
+  --button-px: var(--s3); /* a text button's side padding */
+  --button-px-s: var(--s2);
+  /* The outline of cards and tiles that sit in the page (not floating layers): dashed in Modern */
+  --card-border-style: solid;
   --control-h: 28px;
   --control-h-s: 24px;
   --header-h: 56px;
@@ -141,13 +147,17 @@
   color-scheme: dark;
 }
 
-/* Modern: the caznic.xyz look. Thin, low-contrast lines; depth from soft shadows; purple for what is chosen. */
+/*
+ * Modern: the caznic connect look (Firmware/v1/ui). Calm and soft: near-black blue-tinted pages, cards a step lighter
+ * with a thin dashed outline and a large radius, pill buttons, round icon buttons, Jost. Purple only for the primary
+ * action and for what is chosen; STOP, faults and warnings keep their own colours.
+ */
 :root[data-design='modern'] {
-  --bg: #f3f4f9;
-  --surface: #fafafc;
+  --bg: #f7f7f9;
+  --surface: #fbfbfc;
   --raised: #ffffff;
-  --line: #e0e2eb;
-  --line-strong: #11131d;
+  --line: #e1e1e8; /* about black at 12 % on the light surfaces, as in caznic connect */
+  --line-strong: #0a0a0f;
 
   --rule: var(--line);
   --frame: var(--line);
@@ -155,57 +165,66 @@
   --ink: var(--accent);
   --ink-text: var(--accent-ink);
 
-  --text: #11131d;
-  --text-muted: #5a5e72;
-  --text-faint: #a9adbc;
+  --text: #0a0a0f;
+  --text-muted: #5f5f6b; /* ≥ 4.5:1 on the soft accent fill too */
+  --text-faint: #a1a1aa;
 
-  /* hsl(259 48% 52%): the caznic purple, a step darker so white text on it and it as text stay readable */
-  --accent: #6f4abf;
+  /* violet-600, caznic connect's light primary: white on it is 5.7:1 */
+  --accent: #7c3aed;
   --accent-ink: #ffffff;
-  --accent-soft: rgb(111 74 191 / 0.1);
-  --accent-text: var(--accent);
+  --accent-soft: rgb(124 58 237 / 0.1);
+  --accent-text: #6d28d9;
   --warn-text: #8a5f00;
 
-  --port-num: #11131d;
+  --port-num: #0a0a0f;
 
-  --shadow-float: 0 12px 32px rgb(17 19 29 / 0.12), 0 2px 6px rgb(17 19 29 / 0.06);
-  --shadow-card: 0 1px 2px rgb(17 19 29 / 0.04), 0 2px 10px rgb(17 19 29 / 0.04);
-  --glow: 0 4px 16px rgb(111 74 191 / 0.3);
-  --scrim: rgb(17 19 29 / 0.3);
+  --shadow-float: 0 12px 32px rgb(10 10 15 / 0.12), 0 2px 6px rgb(10 10 15 / 0.06);
+  --shadow-card: none;
+  --glow: none;
+  --scrim: rgb(10 10 15 / 0.3);
 
   --font-ui: 'Jost', ui-sans-serif, system-ui, sans-serif;
   --font-label: var(--font-ui);
   --fs-label: 11px;
   --tracking-label: 0.12em;
 
-  --radius: 8px;
-  --radius-l: 14px;
+  --radius: 10px;
+  --radius-l: 18px;
+  --radius-button: 999px;
+  --radius-icon: 50%;
+  --button-px: var(--s4);
+  --button-px-s: var(--s3);
+  --card-border-style: dashed;
 }
 
 /* Every colour the Modern light set changes is set again here: this block must win over it, not merge with it. */
 :root[data-design='modern'][data-theme='dark'] {
-  --bg: #08080d;
-  --surface: #0d0e14;
-  --raised: #13151d;
-  --line: #212430;
-  --line-strong: #f8fafc;
+  --bg: #0a0a0f;
+  --surface: #0e0e15;
+  --raised: #12121a;
+  --line: #2a2a34; /* about white at 12 % on the dark surfaces */
+  --line-strong: #fafafa;
 
-  --text: #f8fafc;
-  --text-muted: #9498a8;
-  --text-faint: #4f525f;
+  --text: #fafafa;
+  --text-muted: #a1a1aa;
+  --text-faint: #52525b;
 
-  /* The caznic neon, hsl(259 52% 64%), with dark text on it */
-  --accent: #9172d3;
-  --accent-ink: #08080d;
-  --accent-soft: rgb(145 114 211 / 0.16);
+  /*
+   * caznic connect's violet-500 (#8b5cf6), a hair deeper so white text on it keeps 4.5:1; as text and outlines the
+   * lighter violet-400.
+   */
+  --accent: #8655f0;
+  --accent-ink: #ffffff;
+  --accent-soft: rgb(139 92 246 / 0.16);
+  --accent-text: #a78bfa;
   --warn-text: #f0b429;
-  --error-text: #ff5247;
+  --error-text: #ff6b61;
 
-  --port-num: #f8fafc;
+  --port-num: #fafafa;
 
   --shadow-float: 0 16px 40px rgb(0 0 0 / 0.6);
   --shadow-card: none;
-  --glow: 0 0 24px rgb(145 114 211 / 0.35);
+  --glow: none;
   --scrim: rgb(0 0 0 / 0.55);
 }
 

@@ -213,7 +213,7 @@
   gap: var(--s3);
   padding: var(--s3);
   background: var(--raised);
-  border: 1px solid var(--line);
+  border: 1px var(--card-border-style) var(--line);
   border-radius: var(--radius-l);
   min-width: 0;
   box-shadow: var(--shadow-card);

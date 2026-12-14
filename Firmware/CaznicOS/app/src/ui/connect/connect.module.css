@@ -43,6 +43,39 @@
   font-weight: 500;
 }
 
+/* Modern: the caznic connect wordmark, "caznic" bold and lower case, "OS" light and wide; the dot stays for readers */
+:global(:root[data-design='modern']) .brand {
+  position: relative;
+  font-family: var(--font-ui);
+  letter-spacing: normal;
+}
+
+:global(:root[data-design='modern']) .brandName {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-transform: lowercase;
+  line-height: 1;
+}
+
+:global(:root[data-design='modern']) .brand b {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:global(:root[data-design='modern']) .brandSuffix {
+  margin-left: 0.3em;
+  font-size: 17px;
+  font-weight: 300;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
 .lead,
 .viewTitle {
   margin: 0;
@@ -87,7 +120,7 @@
   gap: var(--s2);
   min-height: 168px;
   padding: var(--s4);
-  border: 1px solid var(--frame);
+  border: 1px var(--card-border-style) var(--frame);
   border-radius: var(--radius-l);
   background: var(--surface);
   text-align: left;
@@ -125,6 +158,20 @@
   letter-spacing: 0.04em;
   font-weight: 400;
   text-transform: uppercase;
+}
+
+/* Modern: headings in caznic connect's voice, bold and in sentence case */
+:global(:root[data-design='modern']) .tileName {
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  text-transform: none;
+}
+
+:global(:root[data-design='modern']) .lead,
+:global(:root[data-design='modern']) .viewTitle {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
 }
 
 .tileVerb {
@@ -225,7 +272,7 @@
   flex-direction: column;
   gap: var(--s2);
   padding: var(--s3);
-  border: 1px solid var(--line);
+  border: 1px var(--card-border-style) var(--line);
   border-radius: var(--radius-l);
   background: var(--raised);
 }
@@ -233,6 +280,7 @@
 .panel[data-tone='error'] {
   border-color: var(--error);
   background: var(--error-soft);
+  border-style: solid;
 }
 
 .panelHead {
@@ -383,7 +431,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--line);
+  border: 1px var(--card-border-style) var(--line);
   border-radius: var(--radius-l);
   background: var(--surface);
   overflow: hidden;
@@ -477,7 +525,7 @@
   flex-direction: column;
   gap: var(--s1);
   padding: var(--s3);
-  border: 1px solid var(--line);
+  border: 1px var(--card-border-style) var(--line);
   border-radius: var(--radius-l);
   background: var(--raised);
   text-align: left;
@@ -486,6 +534,7 @@
 .choice[data-selected='true'] {
   border-color: var(--focus-line);
   box-shadow: inset 0 0 0 1px var(--focus-line);
+  border-style: solid;
 }
 
 .port {

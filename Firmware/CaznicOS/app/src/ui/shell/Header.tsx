@@ -24,7 +24,9 @@ export function Header() {
   return (
     <header className={s.header} data-app-header>
       <span className={s.brand}>
-        CAZNIC<b>·</b>OS
+        <span className={s.brandName}>CAZNIC</span>
+        <b>·</b>
+        <span className={s.brandSuffix}>OS</span>
       </span>
       <Tabs />
       <span className={s.spacer} />

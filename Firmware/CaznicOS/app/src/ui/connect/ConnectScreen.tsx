@@ -34,7 +34,9 @@ export function ConnectScreen() {
     <div className={s.screen}>
       <div className={s.column}>
         <span className={s.brand}>
-          CAZNIC<b>·</b>OS
+          <span className={s.brandName}>CAZNIC</span>
+          <b>·</b>
+          <span className={s.brandSuffix}>OS</span>
         </span>
         <div key={view} className={s.view}>
           {view === 'start' && <Start />}
@@ -44,7 +46,7 @@ export function ConnectScreen() {
         </div>
         {platform.kind === 'web' && (
           <p className={`${s.releases} muted`}>
-            Desktop app for macOS and Windows, firmware files and release notes:{' '}
+            Desktop app for macOS, Windows and Ubuntu, firmware files and release notes:{' '}
             <a href={RELEASES_URL} target="_blank" rel="noreferrer">
               GitHub Releases
             </a>

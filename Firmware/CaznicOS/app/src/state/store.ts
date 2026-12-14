@@ -25,7 +25,11 @@ export type ConnectionStatus = 'idle' | 'connecting' | 'ready' | 'reconnecting' 
 export type Tab = 'dashboard' | 'configuration' | 'settings';
 export type Mode = 'simple' | 'expert';
 export type ThemeChoice = 'light' | 'dark' | 'system';
-/** Classic: hard lines, mono labels, orange. Modern: soft lines, rounded, Jost, the caznic purple. */
+/**
+ * Modern (the default): the caznic connect look, soft dashed cards, pills, Jost, the caznic purple. Classic: hard lines,
+ * mono labels, orange. Only a design the person chose is stored (ui.set_design), so a new person gets Modern and a
+ * stored choice stays.
+ */
 export type Design = 'classic' | 'modern';
 export type DevicePanelTab = 'configurations' | 'drivers' | 'bus' | 'firmware' | 'log' | 'simulator';
 export type ActivitySource = 'you' | 'ai' | 'device' | 'app';
@@ -158,7 +162,7 @@ export const initialState = (): AppState => ({
     tab: 'dashboard',
     mode: 'simple',
     theme: 'system',
-    design: 'classic',
+    design: 'modern',
     devicePanel: null,
     followAi: true,
     focusNode: null,

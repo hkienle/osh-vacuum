@@ -8,9 +8,9 @@
   justify-content: center;
   gap: var(--s1);
   height: var(--control-h);
-  padding: 0 var(--s3);
+  padding: 0 var(--button-px);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-button);
   background: var(--raised);
   color: var(--text);
   font-weight: 500;
@@ -33,7 +33,7 @@
 
 .small {
   height: var(--control-h-s);
-  padding: 0 var(--s2);
+  padding: 0 var(--button-px-s);
   font-size: 12px;
 }
 
@@ -80,6 +80,7 @@
 .icon {
   width: var(--control-h);
   padding: 0;
+  border-radius: var(--radius-icon);
 }
 
 .icon.small {
@@ -99,7 +100,7 @@
   display: inline-flex;
   height: var(--control-h);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-button);
   background: var(--raised);
   padding: 1px;
 }
@@ -115,7 +116,7 @@
   padding: 0 var(--s2);
   min-width: 28px;
   white-space: nowrap; /* "3.3 V" is one option: a choice that does not fit becomes a dropdown (ParamField) */
-  border-radius: calc(var(--radius) - 1px);
+  border-radius: max(1px, calc(var(--radius-button) - 1px));
   font-family: var(--font-label);
   font-size: var(--fs-label);
   letter-spacing: var(--tracking-label);
