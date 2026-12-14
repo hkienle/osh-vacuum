@@ -136,7 +136,10 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      # Only CaznicOS: Windows cannot check out Hardware/VAC_Printed_Parts/Aux (a reserved file name there).
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Firmware/CaznicOS
 
       - uses: dtolnay/rust-toolchain@stable
 

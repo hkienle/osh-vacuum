@@ -709,7 +709,7 @@ err_t codeRunResult( vm_fn_t t_fn, const vm_result_t * t_res, node_err_t * t_err
 
   err_t err;
   char  msg[sizeof t_err->msg];
-  snprintf( msg, sizeof msg, "%s", t_res->msg );
+  snprintf( msg, sizeof msg, "%.*s", (int) ( sizeof msg - 1 ), t_res->msg );
   switch ( t_res->status ) {
 
     case VM_OK:
