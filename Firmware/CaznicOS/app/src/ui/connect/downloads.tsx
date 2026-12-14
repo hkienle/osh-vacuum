@@ -56,21 +56,19 @@ export function Downloads() {
         <li>
           <Bot {...POINT_ICON} />
           <span>
-            <b>Your AI tools build the setup.</b> Claude, Codex, Gemini and other MCP clients connect to the app and can
-            do everything it can, live on the device.
+            <b>AI builds your setup.</b> Claude, Codex & co. control the app over MCP.
           </span>
         </li>
         <li>
           <HardDrive {...POINT_ICON} />
           <span>
-            <b>Configurations that last.</b> They are stored on the controller and stay after power-off; export any of
-            them as a file to keep a copy.
+            <b>Configurations that last.</b> Saved on the controller, even after power-off.
           </span>
         </li>
         <li>
           <Cpu {...POINT_ICON} />
           <span>
-            <b>Firmware built in.</b> Set up a new board over USB, no Chrome needed.
+            <b>Firmware built in.</b> Set up new boards over USB.
           </span>
         </li>
       </ul>
