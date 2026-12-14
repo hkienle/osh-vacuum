@@ -230,7 +230,7 @@ static void test_slots_run_out( void ) {
   int          k      = 0;
   for ( ; k < kKvStores - before; ++k ) {
 
-    snprintf( id, sizeof id, "p%d", k );
+    snprintf( id, sizeof id, "p%u", (unsigned)k % 1000u );  // bounded, so GCC sees it fits
     s[k] = kvstoreOpen( id );
     TEST_ASSERT_NOT_NULL( s[k] );
   }

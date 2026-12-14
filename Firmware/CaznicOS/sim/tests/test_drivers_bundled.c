@@ -309,7 +309,7 @@ static void test_driver_the_catalog_refuses_is_not_recorded( void ) {
   static node_type_t fill[kMaxCatalogTypes];
   for ( int k = 0; catalogCount() < kMaxCatalogTypes - 1; ++k ) {
 
-    snprintf( names[k], sizeof names[k], "fill%d", k );
+    snprintf( names[k], sizeof names[k], "fill%u", (unsigned)k % 1000u );  // bounded, so GCC sees it fits
     fill[k] = ( node_type_t ){ .type = names[k], .rev = 1, .descriptor = "{\"name\":\"F\",\"category\":\"math\",\"summary\":\"S\"}" };
     TEST_ASSERT_EQUAL_STRING( "ok", errName( catalogAddNative( &fill[k], NULL ) ) );
   }
