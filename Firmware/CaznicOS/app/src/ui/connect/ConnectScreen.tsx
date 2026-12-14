@@ -21,9 +21,7 @@ import type { DeviceHint, TransportKind } from '../../platform';
 import { McpPanel } from './McpPanel';
 import { ConnectSteps, ErrorPanel, Spinner, ViewHead, connectTo, explainConnectError } from './ConnectProgress';
 import { SetupFlow } from './SetupFlow';
-
-/** Where the desktop app and the firmware are published (.github/workflows/caznicos-release.yml). */
-export const RELEASES_URL = 'https://github.com/hkienle/osh-vacuum/releases';
+import { Downloads } from './downloads';
 
 export function ConnectScreen() {
   const platform = usePlatform();
@@ -44,14 +42,7 @@ export function ConnectScreen() {
           {view === 'setup' && <SetupFlow />}
           {view !== 'setup' && platform.mcp && <McpPanel />}
         </div>
-        {platform.kind === 'web' && (
-          <p className={`${s.releases} muted`}>
-            Desktop app for macOS, Windows and Ubuntu, firmware files and release notes:{' '}
-            <a href={RELEASES_URL} target="_blank" rel="noreferrer">
-              GitHub Releases
-            </a>
-          </p>
-        )}
+        {platform.kind === 'web' && view !== 'setup' && <Downloads />}
       </div>
     </div>
   );

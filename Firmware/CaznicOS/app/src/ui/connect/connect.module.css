@@ -573,14 +573,60 @@
   color: var(--error-text);
 }
 
-/* Web only: where the desktop app and the firmware are published */
-.releases {
-  margin: var(--s4) 0 0;
+/* Web only: direct downloads of the desktop app (downloads.tsx) */
+.downloads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin-top: var(--s8);
   font-size: var(--fs-body);
-  text-align: left;
 }
 
-.releases a {
+.downloads p {
+  margin: 0;
+}
+
+.downloadRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.download {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 36px;
+  padding: 0 var(--button-px) 0 calc(var(--button-px) - 2px);
+  border: 1px solid var(--frame);
+  border-radius: var(--radius-button);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-body);
+  text-decoration: none;
+  transition: border-color var(--t-fast), background var(--t-fast);
+}
+
+.download:hover {
+  border-color: var(--accent);
+}
+
+.download:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.downloadMark {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.downloadNote {
+  color: var(--text-muted);
+}
+
+.downloadsMore a {
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;

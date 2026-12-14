@@ -3,7 +3,8 @@
 #   caznicos-firmware-<version>.zip   images + manifest.json (flash with esptool, the web app or the desktop app)
 #   caznicos-web-<version>.zip        the static web app for caznic.xyz, firmware and simulator included
 #   *.dmg, *-setup.exe, *.deb         desktop app for macOS (Apple Silicon), Windows and Ubuntu 26.04, firmware and
-#                                     simulator included
+#                                     simulator included; also as CaznicOS-macos-arm64.dmg, CaznicOS-windows-x64-setup.exe
+#                                     and CaznicOS-ubuntu-amd64.deb for releases/latest/download links
 # Started by hand (workflow_dispatch) it builds the same files as artifacts without publishing a release.
 name: CaznicOS release
 
@@ -204,12 +205,23 @@ jobs:
           path: out
           merge-multiple: true
 
+      # The same installers under names without the version, so caznic.xyz and the web app can link to
+      # https://github.com/hkienle/osh-vacuum/releases/latest/download/<name> and always get the newest release.
+      - name: Download names without the version
+        working-directory: .
+        run: |
+          mkdir -p out/latest
+          cp out/dmg/*.dmg out/latest/CaznicOS-macos-arm64.dmg
+          cp out/nsis/*-setup.exe out/latest/CaznicOS-windows-x64-setup.exe
+          cp out/deb/*.deb out/latest/CaznicOS-ubuntu-amd64.deb
+
       - uses: softprops/action-gh-release@v2
         with:
           name: CaznicOS ${{ needs.version.outputs.version }}
           files: |
             out/*.zip
-            out/**/*.dmg
-            out/**/*.exe
-            out/**/*.deb
+            out/dmg/*.dmg
+            out/nsis/*.exe
+            out/deb/*.deb
+            out/latest/*
           fail_on_unmatched_files: true
