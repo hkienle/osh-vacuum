@@ -59,7 +59,7 @@ uint16_t drvAddString( drv_build_t * t_b, const char * t_s ) {
       drvFail( t_b, "", 0, "out of memory" );
       return 0;
     }
-    memcpy( next, t_b->m->strings, t_b->strLen );
+    if ( t_b->strLen ) memcpy( next, t_b->m->strings, t_b->strLen );  // strings is NULL before the first one
     memFree( t_b->m->strings );
     t_b->m->strings = next;
     t_b->strCap     = cap;

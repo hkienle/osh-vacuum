@@ -66,7 +66,7 @@ static void logXfer( uint8_t t_addr, int t_ch, const uint8_t * t_w, size_t t_wn,
   e->wn    = (uint8_t)t_wn;
   e->rn    = (uint8_t)t_rn;
   e->acked = t_acked;
-  memcpy( e->w, t_w, t_wn < sizeof e->w ? t_wn : sizeof e->w );
+  if ( t_w ) memcpy( e->w, t_w, t_wn < sizeof e->w ? t_wn : sizeof e->w );  // a read-only transfer has no bytes
   m_count++;
 }
 
