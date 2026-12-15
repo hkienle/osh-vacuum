@@ -158,7 +158,8 @@ pub fn connect(cli: &Path, client: &str, launch: &Launch, has_entry: bool) -> Re
         run(cli, &install::remove_args(client, &launch.name))
             .map_err(|said| format!("{name} kept its old entry, so nothing was added: {said}"))?;
     }
-    run(cli, &install::add_args(client, launch)).map_err(|said| format!("{name} did not add caznic connect: {said}"))?;
+    run(cli, &install::add_args(client, launch))
+        .map_err(|said| format!("{name} did not add caznic connect: {said}"))?;
     Ok(format!("Added to {name}. Start a new {name} session to use caznic connect."))
 }
 

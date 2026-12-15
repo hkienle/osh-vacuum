@@ -153,7 +153,11 @@ impl Bridge {
         self.pending().insert(call_id, sender);
         if let Err(error) = self.webview.call(&CallRequest { call_id, name: name.into(), args }) {
             self.pending().remove(&call_id);
-            return Err(ToolError::new("not_ready", format!("Could not reach the caznic connect window: {error}"), None));
+            return Err(ToolError::new(
+                "not_ready",
+                format!("Could not reach the caznic connect window: {error}"),
+                None,
+            ));
         }
 
         match tokio::time::timeout(timeout_for(name), receiver).await {

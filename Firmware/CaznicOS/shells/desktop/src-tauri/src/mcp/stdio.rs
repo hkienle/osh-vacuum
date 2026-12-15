@@ -231,7 +231,8 @@ impl Proxy {
             .get(CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| v.starts_with("text/event-stream"));
-        let body = response.text().await.map_err(|e| Failure::Failed(format!("caznic connect stopped answering: {e}")))?;
+        let body =
+            response.text().await.map_err(|e| Failure::Failed(format!("caznic connect stopped answering: {e}")))?;
         if status == StatusCode::NOT_FOUND && session.id.is_some() {
             return Err(Failure::Gone(format!("caznic connect no longer knows this session ({status})")));
         }
