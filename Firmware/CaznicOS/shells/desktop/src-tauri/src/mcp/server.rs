@@ -28,9 +28,9 @@ use super::bridge::{Bridge, ToolEntry};
 pub const PORT_ATTEMPTS: u16 = 20;
 pub const PATH: &str = "/mcp";
 
-/// How a model should work with CaznicOS; sent to the client as the server instructions.
+/// How a model should work with caznic connect; sent to the client as the server instructions.
 pub const INSTRUCTIONS: &str = "\
-CaznicOS configures a vacuum controller board. Everything you do is visible to the user in the CaznicOS app.
+caznic connect configures a caznic vacuum's controller board, which runs CaznicOS. Everything you do is visible to the user in caznic connect.
 - Start with device_status and graph_get (with problems) to see what is connected and what runs.
 - Edit the working graph with small commands (graph_add_node, graph_connect, graph_set_params) instead of graph_set.
 - After each edit, check the problems graph_get or graph_validate reports and fix them before moving on.
@@ -48,7 +48,7 @@ pub struct CaznicServer {
 impl ServerHandler for CaznicServer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("caznicos", env!("CARGO_PKG_VERSION")).with_title("CaznicOS"))
+            .with_server_info(Implementation::new("caznicos", env!("CARGO_PKG_VERSION")).with_title("caznic connect"))
             .with_instructions(INSTRUCTIONS)
     }
 

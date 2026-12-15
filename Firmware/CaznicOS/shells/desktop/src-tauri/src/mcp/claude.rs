@@ -38,11 +38,11 @@ pub fn manifest(launch: &Launch, version: &str) -> Value {
     json!({
         "manifest_version": "0.3",
         "name": launch.name,
-        "display_name": if launch.is_dev() { "CaznicOS (dev)" } else { "CaznicOS" },
+        "display_name": if launch.is_dev() { "caznic connect (dev)" } else { "caznic connect" },
         "version": version,
-        "description": "Set up and control a CaznicOS vacuum in the CaznicOS app: devices, live values, configurations, drivers and firmware.",
-        "long_description": "Connects Claude to the CaznicOS app on this computer. CaznicOS has to be installed; when it is closed, Claude starts it. Every change shows up in the app, and its STOP button always wins.",
-        "author": { "name": "CaznicOS" },
+        "description": "Set up and control a caznic vacuum in caznic connect: devices, live values, configurations, drivers and CaznicOS firmware.",
+        "long_description": "Connects Claude to caznic connect on this computer. caznic connect has to be installed; when it is closed, Claude starts it. Every change shows up in the app, and its STOP button always wins.",
+        "author": { "name": "caznic" },
         "icon": "icon.png",
         "server": {
             "type": "binary",
@@ -114,7 +114,7 @@ mod tests {
         assert_eq!(manifest["manifest_version"], "0.3");
         assert_eq!(
             (manifest["name"].as_str(), manifest["display_name"].as_str()),
-            (Some("caznicos"), Some("CaznicOS"))
+            (Some("caznicos"), Some("caznic connect"))
         );
         assert_eq!(manifest["version"], "0.1.1");
         assert_eq!(manifest["server"]["type"], "binary");
@@ -131,7 +131,7 @@ mod tests {
         let manifest = manifest(&dev, "0.1.0");
         assert_eq!(
             (manifest["name"].as_str(), manifest["display_name"].as_str()),
-            (Some("caznicos-dev"), Some("CaznicOS (dev)"))
+            (Some("caznicos-dev"), Some("caznic connect (dev)"))
         );
         assert_eq!(file_name(&dev), "CaznicOS dev.mcpb");
     }

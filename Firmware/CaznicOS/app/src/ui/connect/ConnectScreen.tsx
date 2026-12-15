@@ -34,7 +34,7 @@ export function ConnectScreen() {
         <span className={s.brand}>
           <span className={s.brandName}>CAZNIC</span>
           <b>·</b>
-          <span className={s.brandSuffix}>OS</span>
+          <span className={s.brandSuffix}>CONNECT</span>
         </span>
         <div key={view} className={s.view}>
           {view === 'start' && <Start />}

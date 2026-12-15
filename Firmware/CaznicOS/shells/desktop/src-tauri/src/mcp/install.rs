@@ -69,7 +69,7 @@ pub fn entry_name(dev: bool) -> &'static str {
 /// or macOS's quarantine copy (App Translocation).
 pub fn check_installed(exe: &Path) -> Result<(), String> {
     if exe.to_string_lossy().contains("/AppTranslocation/") || on_read_only_volume(exe) {
-        return Err("CaznicOS runs from a temporary place (the disk image or a quarantine copy). Move it to \
+        return Err("caznic connect runs from a temporary place (the disk image or a quarantine copy). Move it to \
                     Applications, open it from there and connect again."
             .into());
     }
@@ -160,7 +160,7 @@ pub fn clients(launch: &Launch, state: impl Fn(&str) -> Option<State>) -> Vec<Cl
             "claude-desktop",
             pretty(&json!({ "mcpServers": { launch.name.clone(): launch.entry() } })),
             Some("extension"),
-            "Opens Claude, which asks you to install the CaznicOS extension.".into(),
+            "Opens Claude, which asks you to install the caznic connect extension.".into(),
         ));
     }
     rows.extend([
@@ -168,18 +168,18 @@ pub fn clients(launch: &Launch, state: impl Fn(&str) -> Option<State>) -> Vec<Cl
             "claude-code",
             cli("claude-code"),
             Some("cli"),
-            "Adds CaznicOS for every project with Claude Code's own command.".into(),
+            "Adds caznic connect for every project with Claude Code's own command.".into(),
         ),
-        row("codex", cli("codex"), Some("cli"), "Adds CaznicOS with Codex's own command.".into()),
-        row("gemini", cli("gemini"), Some("cli"), "Adds CaznicOS for every project with Gemini CLI's own command.".into()),
-        row("cursor", pretty(&json!({ "mcpServers": { launch.name.clone(): launch.entry() } })), Some("link"), "Opens Cursor, which asks you to add CaznicOS.".into()),
+        row("codex", cli("codex"), Some("cli"), "Adds caznic connect with Codex's own command.".into()),
+        row("gemini", cli("gemini"), Some("cli"), "Adds caznic connect for every project with Gemini CLI's own command.".into()),
+        row("cursor", pretty(&json!({ "mcpServers": { launch.name.clone(): launch.entry() } })), Some("link"), "Opens Cursor, which asks you to add caznic connect.".into()),
         row(
             "vscode",
             shell_line("code", &["--add-mcp".into(), vscode_entry(launch).to_string()]),
             Some("link"),
-            "Opens VS Code, which asks you to install CaznicOS.".into(),
+            "Opens VS Code, which asks you to install caznic connect.".into(),
         ),
-        row("lmstudio", pretty(&json!({ "mcpServers": { launch.name.clone(): launch.entry() } })), Some("link"), "Opens LM Studio, which asks you to add CaznicOS.".into()),
+        row("lmstudio", pretty(&json!({ "mcpServers": { launch.name.clone(): launch.entry() } })), Some("link"), "Opens LM Studio, which asks you to add caznic connect.".into()),
         row(
             "goose",
             goose_yaml(launch),
@@ -255,7 +255,7 @@ fn opencode_entry(launch: &Launch) -> Value {
 }
 
 fn goose_yaml(launch: &Launch) -> String {
-    let display = if launch.is_dev() { "CaznicOS (dev)" } else { "CaznicOS" };
+    let display = if launch.is_dev() { "caznic connect (dev)" } else { "caznic connect" };
     format!(
         "extensions:\n  {name}:\n    name: {display}\n    type: stdio\n    cmd: {cmd}\n    args: [{args}]\n    enabled: true\n    timeout: 300\n",
         name = launch.name,
@@ -398,7 +398,7 @@ pub(crate) mod tests {
         let dev = Launch { name: entry_name(true).into(), ..launch() };
         assert!(cursor_link(&dev).contains("?name=caznicos-dev&"));
         assert!(add_args("codex", &dev).contains(&"caznicos-dev".to_owned()));
-        assert!(goose_yaml(&dev).contains("CaznicOS (dev)"));
+        assert!(goose_yaml(&dev).contains("caznic connect (dev)"));
     }
 
     #[test]

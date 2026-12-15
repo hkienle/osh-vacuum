@@ -177,7 +177,7 @@ pub async fn mcp_install(client: String, app: AppHandle) -> Result<InstallReply,
     match install::install_for(&client, &launch) {
         None => Ok(InstallReply::new(false, format!("{name} has no one-click setup. Copy the setup instead."))),
         Some(Install::Link(link)) => Ok(if open(&app, &link) {
-            InstallReply::new(true, format!("{name} opened. Confirm there to add CaznicOS."))
+            InstallReply::new(true, format!("{name} opened. Confirm there to add caznic connect."))
         } else {
             InstallReply::new(false, format!("{name} does not seem to be installed. Copy the setup instead."))
         }),
@@ -186,7 +186,7 @@ pub async fn mcp_install(client: String, app: AppHandle) -> Result<InstallReply,
             let existing = entries::state(&places, &client, &launch);
             if existing == Some(EntryState::Foreign) {
                 let question = format!(
-                    "{name} already has a server named “{}” that does not start CaznicOS. Replace it with CaznicOS?",
+                    "{name} already has a server named “{}” that does not start caznic connect. Replace it with caznic connect?",
                     launch.name
                 );
                 if !confirm(&app, &format!("Replace the entry in {name}?"), question, "Replace").await {
@@ -231,7 +231,7 @@ fn connect_claude(app: &AppHandle, places: &Places, launch: &Launch) -> Result<I
     }
     .to_owned();
     if entries::old_claude_entry(places, launch).is_some() {
-        message.push_str(" CaznicOS then removes the entry it wrote into Claude's settings earlier.");
+        message.push_str(" caznic connect then removes the entry it wrote into Claude's settings earlier.");
     }
     Ok(InstallReply::new(true, message))
 }
@@ -249,8 +249,8 @@ fn retire_old_claude_entry(places: &Places, launch: &Launch, done: &AtomicBool) 
     let Some(cleaned) = entries::without_entry(&text, &launch.name) else { return };
     let written = fs::write(file.with_extension("json.bak"), &text).and_then(|()| replace_file(&file, &cleaned));
     match written {
-        Ok(()) => log::info!("removed the earlier CaznicOS entry from {}", file.display()),
-        Err(error) => log::warn!("could not remove the earlier CaznicOS entry from {}: {error}", file.display()),
+        Ok(()) => log::info!("removed the earlier caznic connect entry from {}", file.display()),
+        Err(error) => log::warn!("could not remove the earlier caznic connect entry from {}: {error}", file.display()),
     }
 }
 

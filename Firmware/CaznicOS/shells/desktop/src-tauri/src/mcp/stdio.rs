@@ -221,7 +221,7 @@ impl Proxy {
             request = request.header(PROTOCOL_HEADER, version);
         }
         let response = request.send().await.map_err(|e| {
-            let message = format!("CaznicOS is not reachable: {e}");
+            let message = format!("caznic connect is not reachable: {e}");
             if e.is_connect() { Failure::Gone(message) } else { Failure::Failed(message) }
         })?;
         let id = response.headers().get(SESSION_HEADER).and_then(|v| v.to_str().ok()).map(str::to_owned);
@@ -231,12 +231,12 @@ impl Proxy {
             .get(CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| v.starts_with("text/event-stream"));
-        let body = response.text().await.map_err(|e| Failure::Failed(format!("CaznicOS stopped answering: {e}")))?;
+        let body = response.text().await.map_err(|e| Failure::Failed(format!("caznic connect stopped answering: {e}")))?;
         if status == StatusCode::NOT_FOUND && session.id.is_some() {
-            return Err(Failure::Gone(format!("CaznicOS no longer knows this session ({status})")));
+            return Err(Failure::Gone(format!("caznic connect no longer knows this session ({status})")));
         }
         if !status.is_success() {
-            return Err(Failure::Failed(format!("CaznicOS refused the request ({status}): {}", body.trim())));
+            return Err(Failure::Failed(format!("caznic connect refused the request ({status}): {}", body.trim())));
         }
         Ok(Reply { messages: if is_stream { sse_data(&body) } else { non_empty(body) }, session: id })
     }
@@ -296,7 +296,7 @@ async fn reach_app() -> Result<String, String> {
             return Ok(url);
         }
     }
-    Err("CaznicOS did not start. Open the CaznicOS app, then try again.".into())
+    Err("caznic connect did not start. Open caznic connect, then try again.".into())
 }
 
 async fn running_app() -> Option<String> {
@@ -316,7 +316,7 @@ fn launch_app() -> Result<(), String> {
         .stderr(Stdio::null())
         .spawn()
         .map(drop)
-        .map_err(|e| format!("Could not start CaznicOS: {e}"))
+        .map_err(|e| format!("Could not start caznic connect: {e}"))
 }
 
 #[cfg(test)]
@@ -430,8 +430,8 @@ mod tests {
     #[tokio::test]
     async fn says_so_when_the_app_cannot_be_started() {
         let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        let reach: Reach = Box::new(|| Box::pin(async { Err("CaznicOS did not start.".to_owned()) }));
+        let reach: Reach = Box::new(|| Box::pin(async { Err("caznic connect did not start.".to_owned()) }));
         let proxy = Proxy::new(server::url(closed), reach);
-        assert_eq!(proxy.send(&initialize()).await.unwrap_err(), "CaznicOS did not start.");
+        assert_eq!(proxy.send(&initialize()).await.unwrap_err(), "caznic connect did not start.");
     }
 }

@@ -263,7 +263,7 @@ function PlugStep() {
         step="plug"
         stage={<BoardStage view="usb" spots={[{ id: 'J1', label: 'USB-C', tone: 'quiet' }]} />}
         title="This browser cannot install firmware"
-        lead={`${availability.reason}. Installing needs Web Serial: use Chrome, Edge or Opera on a computer, or the CaznicOS desktop app, which has the firmware built in.`}
+        lead={`${availability.reason}. Installing needs Web Serial: use Chrome, Edge or Opera on a computer, or the caznic connect desktop app, which has the firmware built in.`}
         actions={
           <>
             <Button variant="quiet" onClick={() => void connectTo({ transport: 'sim', label: 'the simulator' })}>

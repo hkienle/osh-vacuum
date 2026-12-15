@@ -64,7 +64,7 @@ pub fn run() {
             mcp::mcp_install,
         ])
         .build(tauri::generate_context!())
-        .expect("CaznicOS could not start");
+        .expect("caznic connect could not start");
 
     app.run(|_app, _event| {
         // Opening the app again from the Finder, the Dock or Spotlight while it runs in the background shows it.

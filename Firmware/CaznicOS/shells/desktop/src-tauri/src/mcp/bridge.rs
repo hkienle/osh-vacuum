@@ -130,8 +130,8 @@ impl Bridge {
             Ok(Ok(tools)) => Ok(Arc::clone(tools.as_ref().expect("checked by wait_for"))),
             _ => Err(ToolError::new(
                 "not_ready",
-                "The CaznicOS window is not ready yet.",
-                Some("Open the CaznicOS app and try again."),
+                "The caznic connect window is not ready yet.",
+                Some("Open caznic connect and try again."),
             )),
         }
     }
@@ -153,12 +153,12 @@ impl Bridge {
         self.pending().insert(call_id, sender);
         if let Err(error) = self.webview.call(&CallRequest { call_id, name: name.into(), args }) {
             self.pending().remove(&call_id);
-            return Err(ToolError::new("not_ready", format!("Could not reach the CaznicOS window: {error}"), None));
+            return Err(ToolError::new("not_ready", format!("Could not reach the caznic connect window: {error}"), None));
         }
 
         match tokio::time::timeout(timeout_for(name), receiver).await {
             Ok(Ok(outcome)) => outcome,
-            Ok(Err(_)) => Err(ToolError::new("not_ready", "The CaznicOS window closed during the call.", None)),
+            Ok(Err(_)) => Err(ToolError::new("not_ready", "The caznic connect window closed during the call.", None)),
             Err(_) => {
                 self.pending().remove(&call_id);
                 self.webview.cancel(call_id);

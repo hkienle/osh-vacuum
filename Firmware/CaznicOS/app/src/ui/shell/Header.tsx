@@ -26,7 +26,7 @@ export function Header() {
       <span className={s.brand}>
         <span className={s.brandName}>CAZNIC</span>
         <b>·</b>
-        <span className={s.brandSuffix}>OS</span>
+        <span className={s.brandSuffix}>CONNECT</span>
       </span>
       <Tabs />
       <span className={s.spacer} />
