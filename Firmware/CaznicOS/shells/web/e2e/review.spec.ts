@@ -118,15 +118,15 @@ for (const design of ['classic', 'modern']) {
     await openTab(page, 'Settings');
     await page.getByRole('button', { name: 'STOP', exact: true }).click();
     await expect(page.getByRole('button', { name: 'STOPPED · RESET' })).toBeVisible();
-    for (const width of [1280, 1100, 1000, 900, 800, 700, 390, 320]) {
+    for (const width of [1440, 1280, 1279, 1240, 1201, 1100, 1001, 1000, 900, 800, 700, 390, 320]) {
       await page.setViewportSize({ width, height: 800 });
       await expect.poll(() => tabsShown(page), `${width} px`).toEqual({ Dashboard: 1, Configuration: 1, Settings: 1 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width} px`).toBeLessThanOrEqual(width);
       await expect(page.getByRole('button', { name: 'STOPPED · RESET' })).toBeInViewport({ ratio: 1 });
-      // below 1200 px Revert and Apply are icons; they keep their names (and the icon is drawn, not squeezed)
+      // below 1280 px Revert and Apply are icons; they keep their names (and the icon is drawn, not squeezed)
       const apply = page.getByRole('banner').getByRole('button', { name: 'Apply', exact: true });
       await expect(apply).toBeInViewport({ ratio: 1 });
-      if (width < 1200) expect((await apply.locator('svg').boundingBox())?.width, `${width} px`).toBeGreaterThanOrEqual(12);
+      if (width < 1280) expect((await apply.locator('svg').boundingBox())?.width, `${width} px`).toBeGreaterThanOrEqual(12);
     }
   });
 }

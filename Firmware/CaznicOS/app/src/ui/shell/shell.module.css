@@ -73,9 +73,19 @@
   font-weight: 500;
 }
 
-/* Modern: the caznic connect wordmark, "caznic" bold and lower case, "OS" light and wide; the dot stays for readers */
+/*
+ * Modern: the caznic connect wordmark, "caznic" bold and lower case, "connect" light and wide; the dot stays for readers.
+ * When the row is too short, "connect" gives way before anything else: it wraps to a second line, which is cut off.
+ */
 :global(:root[data-design='modern']) .brand {
   position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  flex-shrink: 1000000;
+  min-width: min-content;
+  height: 20px;
+  overflow: hidden;
   font-family: var(--font-ui);
   letter-spacing: normal;
 }
@@ -363,7 +373,7 @@
  * details that a tooltip still shows: PREVIEW becomes its dot, Revert and Apply icons, the latched STOP two short
  * lines; then the battery voltage and cells, the wordmark and the device name. Only below that do the tabs scroll.
  */
-@media (max-width: 1200px) {
+@media (max-width: 1279px) {
   /* the badge's dot says it; the info dot next to it explains */
   .badgeText,
   .actionText {
@@ -442,7 +452,8 @@
 }
 
 @media (max-width: 1000px) {
-  .brand {
+  .brand,
+  :global(:root[data-design='modern']) .brand {
     display: none;
   }
 }
