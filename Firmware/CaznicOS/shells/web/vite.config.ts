@@ -18,9 +18,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       manifest: {
-        name: 'CaznicOS',
-        short_name: 'CaznicOS',
-        description: 'Configure, monitor and flash the CaznicOS vacuum controller.',
+        name: 'caznic connect',
+        short_name: 'caznic connect',
+        description: 'Flash CaznicOS onto your caznic, then configure and monitor it.',
         theme_color: '#ECECE7',
         background_color: '#ECECE7',
         display: 'standalone',
