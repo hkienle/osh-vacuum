@@ -1,6 +1,6 @@
 {
   "name": "@caznic/sdk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "CaznicOS code blocks: caznic_driver.h, the wasm32 build (clang and lld as WebAssembly), bundles and module rules.",
   "type": "module",

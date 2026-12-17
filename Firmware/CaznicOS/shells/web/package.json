@@ -1,6 +1,6 @@
 {
   "name": "@caznic/web",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "CaznicOS web shell for caznic.xyz: Web Serial, Web Bluetooth, browser flashing, offline PWA.",
   "license": "MIT",

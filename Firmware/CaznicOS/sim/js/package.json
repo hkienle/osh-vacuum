@@ -1,6 +1,6 @@
 {
   "name": "@caznic/sim",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "CaznicOS simulator: the real firmware core compiled to WebAssembly, offered to the app as a byte transport; and the device's display screens for the app's mirror (./gfx).",
   "license": "MIT",

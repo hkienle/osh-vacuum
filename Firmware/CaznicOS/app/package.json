@@ -1,6 +1,6 @@
 {
   "name": "@caznic/app",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "CaznicOS app: protocol, device client, model, state, App API and the whole UI. Shared by the web and the desktop shell.",
   "license": "MIT",
