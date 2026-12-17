@@ -68,13 +68,21 @@
   user-select: none;
 }
 
+.brandLogo {
+  flex-shrink: 0;
+  height: 12px;
+  width: auto;
+  margin-right: 0.14em;
+  vertical-align: baseline;
+}
+
 .brand b {
   color: var(--accent);
   font-weight: 500;
 }
 
 /*
- * Modern: the caznic connect wordmark, "caznic" bold and lower case, "connect" light and wide; the dot stays for readers.
+ * Modern: the caznic logo, then "connect" light and wide; the dot stays for readers.
  * When the row is too short, "connect" gives way before anything else: it wraps to a second line, which is cut off.
  */
 :global(:root[data-design='modern']) .brand {
@@ -90,12 +98,9 @@
   letter-spacing: normal;
 }
 
-:global(:root[data-design='modern']) .brandName {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  text-transform: lowercase;
-  line-height: 1;
+:global(:root[data-design='modern']) .brandLogo {
+  height: 16px;
+  margin-right: 0;
 }
 
 :global(:root[data-design='modern']) .brand b {

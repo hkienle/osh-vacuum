@@ -3,8 +3,8 @@
 #   caznicos-firmware-<version>.zip   images + manifest.json (flash with esptool, the web app or the desktop app)
 #   caznicos-web-<version>.zip        the static web app for caznic.xyz, firmware and simulator included
 #   *.dmg, *-setup.exe, *.deb         desktop app for macOS (Apple Silicon), Windows and Ubuntu 26.04, firmware and
-#                                     simulator included; also as CaznicOS-macos-arm64.dmg, CaznicOS-windows-x64-setup.exe
-#                                     and CaznicOS-ubuntu-amd64.deb for releases/latest/download links
+#                                     simulator included; also as caznic-connect-macos-arm64.dmg, caznic-connect-windows-x64-setup.exe
+#                                     and caznic-connect-ubuntu-amd64.deb for releases/latest/download links
 # Started by hand (workflow_dispatch) it builds the same files as artifacts without publishing a release.
 name: CaznicOS release
 
@@ -183,6 +183,11 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Linux ]; then npm run build:desktop -- --bundles deb; else npm run build:desktop; fi
 
+      # Without a signature over the whole app, macOS calls a downloaded copy damaged and offers no way to open it.
+      - name: The macOS app is signed as a whole
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict --verbose=2 shells/desktop/src-tauri/target/release/bundle/macos/*.app
+
       - uses: actions/upload-artifact@v4
         with:
           name: release-desktop-${{ matrix.os }}
@@ -210,10 +215,12 @@ jobs:
       - name: Download names without the version
         working-directory: .
         run: |
+          # Tauri names the installers after the app ("caznic connect_..."); GitHub would turn the space into a dot.
+          for f in out/*/*' '*; do mv "$f" "${f// /-}"; done
           mkdir -p out/latest
-          cp out/dmg/*.dmg out/latest/CaznicOS-macos-arm64.dmg
-          cp out/nsis/*-setup.exe out/latest/CaznicOS-windows-x64-setup.exe
-          cp out/deb/*.deb out/latest/CaznicOS-ubuntu-amd64.deb
+          cp out/dmg/*.dmg out/latest/caznic-connect-macos-arm64.dmg
+          cp out/nsis/*-setup.exe out/latest/caznic-connect-windows-x64-setup.exe
+          cp out/deb/*.deb out/latest/caznic-connect-ubuntu-amd64.deb
 
       - uses: softprops/action-gh-release@v2
         with:

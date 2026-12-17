@@ -14,7 +14,7 @@ import { openFlashDialog } from '../../state/flash';
 import { showView, useConnectFlow } from '../../state/connect-flow';
 import { getProvider } from '../../device/transports';
 import { LAST_DEVICE_KEY } from '../../api/commands/connection';
-import { Button, InfoDot } from '../components';
+import { Button, CaznicLogo, InfoDot } from '../components';
 import { INFO, LABEL } from '../strings';
 import { usePlatform } from '../platform-context';
 import type { DeviceHint, TransportKind } from '../../platform';
@@ -32,7 +32,7 @@ export function ConnectScreen() {
     <div className={s.screen}>
       <div className={s.column}>
         <span className={s.brand}>
-          <span className={s.brandName}>CAZNIC</span>
+          <CaznicLogo className={s.brandLogo} />
           <b>·</b>
           <span className={s.brandSuffix}>CONNECT</span>
         </span>

@@ -328,7 +328,10 @@ pub(crate) mod tests {
     use super::*;
 
     pub(crate) fn launch() -> Launch {
-        Launch { name: SERVER_NAME.into(), exe: PathBuf::from("/Applications/CaznicOS.app/Contents/MacOS/caznicos") }
+        Launch {
+            name: SERVER_NAME.into(),
+            exe: PathBuf::from("/Applications/caznic connect.app/Contents/MacOS/caznicos"),
+        }
     }
 
     pub(crate) fn percent_decode(text: &str) -> String {
@@ -352,7 +355,11 @@ pub(crate) mod tests {
         let launch = launch();
         for client in clients(&launch, |_| None) {
             assert!(client.snippet.contains(SERVER_NAME), "{}", client.id);
-            assert!(client.snippet.contains("/Applications/CaznicOS.app/Contents/MacOS/caznicos"), "{}", client.id);
+            assert!(
+                client.snippet.contains("/Applications/caznic connect.app/Contents/MacOS/caznicos"),
+                "{}",
+                client.id
+            );
             assert!(client.snippet.contains(STDIO_COMMAND), "{}", client.id);
             assert!(!client.snippet.contains("http"), "{} carries no address", client.id);
         }
@@ -371,7 +378,8 @@ pub(crate) mod tests {
     #[test]
     fn install_links_carry_the_stdio_entry() {
         let launch = launch();
-        let entry = json!({ "command": "/Applications/CaznicOS.app/Contents/MacOS/caznicos", "args": ["mcp-stdio"] });
+        let entry =
+            json!({ "command": "/Applications/caznic connect.app/Contents/MacOS/caznicos", "args": ["mcp-stdio"] });
         let cursor = cursor_link(&launch);
         assert!(cursor.starts_with("cursor://anysphere.cursor-deeplink/mcp/install?name=caznicos&config="));
         let config = cursor.split("config=").nth(1).unwrap();
@@ -416,14 +424,14 @@ pub(crate) mod tests {
     #[test]
     fn the_terminal_snippet_removes_an_entry_the_client_has_first() {
         let launch =
-            Launch { exe: PathBuf::from("/Users/me/My Apps/CaznicOS.app/Contents/MacOS/caznicos"), ..launch() };
+            Launch { exe: PathBuf::from("/Users/me/My Apps/caznic connect.app/Contents/MacOS/caznicos"), ..launch() };
         let fresh = clients(&launch, |_| None);
         let claude = fresh.iter().find(|c| c.id == "claude-code").unwrap();
         // The snippet quotes for the platform's terminal: single quotes on macOS, double quotes on Windows.
         let path = if cfg!(windows) {
-            "\"/Users/me/My Apps/CaznicOS.app/Contents/MacOS/caznicos\""
+            "\"/Users/me/My Apps/caznic connect.app/Contents/MacOS/caznicos\""
         } else {
-            "'/Users/me/My Apps/CaznicOS.app/Contents/MacOS/caznicos'"
+            "'/Users/me/My Apps/caznic connect.app/Contents/MacOS/caznicos'"
         };
         assert_eq!(claude.snippet, format!("claude mcp add --scope user caznicos -- {path} mcp-stdio"));
         let having = clients(&launch, |id| (id == "claude-code").then_some(State::Outdated));
@@ -441,7 +449,7 @@ pub(crate) mod tests {
     fn a_disk_image_or_quarantine_copy_is_refused() {
         assert!(
             check_installed(Path::new(
-                "/private/var/folders/x/AppTranslocation/1/d/CaznicOS.app/Contents/MacOS/caznicos"
+                "/private/var/folders/x/AppTranslocation/1/d/caznic connect.app/Contents/MacOS/caznicos"
             ))
             .is_err()
         );

@@ -1,4 +1,5 @@
 /** The component library (PLAN §9.4). Screens import from here. */
+export { CaznicLogo } from './CaznicLogo';
 export { Button, IconButton, type ButtonVariant } from './Button';
 export { Segmented, type SegmentedOption } from './Segmented';
 export { Toggle } from './Toggle';

@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSBluetoothAlwaysUsageDescription</key>
-  <string>CaznicOS connects to your vacuum controller over Bluetooth.</string>
+  <string>caznic connect uses Bluetooth to reach your vacuum controller.</string>
 </dict>
 </plist>

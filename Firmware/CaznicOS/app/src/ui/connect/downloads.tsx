@@ -40,9 +40,9 @@ const UBUNTU = (
 );
 
 const DOWNLOADS = [
-  { label: 'macOS', note: 'Apple Silicon', file: 'CaznicOS-macos-arm64.dmg', mark: APPLE },
-  { label: 'Windows', note: '64-bit', file: 'CaznicOS-windows-x64-setup.exe', mark: WINDOWS },
-  { label: 'Ubuntu', note: '26.04, .deb', file: 'CaznicOS-ubuntu-amd64.deb', mark: UBUNTU },
+  { label: 'macOS', note: 'Apple Silicon', file: 'caznic-connect-macos-arm64.dmg', mark: APPLE },
+  { label: 'Windows', note: '64-bit', file: 'caznic-connect-windows-x64-setup.exe', mark: WINDOWS },
+  { label: 'Ubuntu', note: '26.04, .deb', file: 'caznic-connect-ubuntu-amd64.deb', mark: UBUNTU },
 ] as const;
 
 /** Web only: the desktop app for each system, and the release page for firmware files and notes. */

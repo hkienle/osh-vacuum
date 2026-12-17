@@ -11,7 +11,7 @@ import s from './shell.module.css';
 import { useStore, type Tab } from '../../state/store';
 import { act } from '../../api';
 import { LABEL, INFO } from '../strings';
-import { Badge, Button, InfoDot, Tooltip } from '../components';
+import { Badge, Button, CaznicLogo, InfoDot, Tooltip } from '../components';
 import { applyBlocker, useHasControl, useHasErrors, useOnline, useUnsaved } from '../hooks';
 import { ConfigSwitcher } from './ConfigSwitcher';
 import { BatteryChip } from './BatteryChip';
@@ -24,7 +24,7 @@ export function Header() {
   return (
     <header className={s.header} data-app-header>
       <span className={s.brand}>
-        <span className={s.brandName}>CAZNIC</span>
+        <CaznicLogo className={s.brandLogo} />
         <b>·</b>
         <span className={s.brandSuffix}>CONNECT</span>
       </span>

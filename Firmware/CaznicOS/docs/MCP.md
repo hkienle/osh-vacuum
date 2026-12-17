@@ -1,6 +1,6 @@
 # AI access (MCP)
 
-The CaznicOS desktop app runs a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI client
+The caznic connect desktop app runs a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI client
 (Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, VS Code, LM Studio, …) can do everything the app can do: connect a
 device, read live values, edit the node graph, write and test drivers for Qwiic and J40 modules, flash firmware. Every call goes through
 the same App API commands as a click, appears in the app's activity feed, and the STOP button always wins.
@@ -45,7 +45,7 @@ folders (`~/.local/bin`, nvm, fnm, Homebrew …), then in the copies inside apps
 inside Claude Desktop.
 
 Each row says what the client already has under the name, read from its own settings file: **Connected** (this app),
-**Needs update** (another copy of CaznicOS, for example after the app moved, or the HTTP address an earlier version
+**Needs update** (another copy of caznic connect, for example after the app moved, or the HTTP address an earlier version
 wrote) or **Name in use** (something else). Connect replaces a command-line client's entry of another program only
 after asking. The app refuses to connect while it runs from the disk image or a quarantine copy (App Translocation):
 every client would start a binary that goes away.

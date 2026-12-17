@@ -38,24 +38,29 @@
   font-weight: 500;
 }
 
+.brandLogo {
+  flex-shrink: 0;
+  height: 13px;
+  width: auto;
+  margin-right: 0.14em;
+  vertical-align: baseline;
+}
+
 .brand b {
   color: var(--accent);
   font-weight: 500;
 }
 
-/* Modern: the caznic connect wordmark, "caznic" bold and lower case, "OS" light and wide; the dot stays for readers */
+/* Modern: the caznic logo, then "connect" light and wide; the dot stays for readers */
 :global(:root[data-design='modern']) .brand {
   position: relative;
   font-family: var(--font-ui);
   letter-spacing: normal;
 }
 
-:global(:root[data-design='modern']) .brandName {
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  text-transform: lowercase;
-  line-height: 1;
+:global(:root[data-design='modern']) .brandLogo {
+  height: 23px;
+  margin-right: 0;
 }
 
 :global(:root[data-design='modern']) .brand b {

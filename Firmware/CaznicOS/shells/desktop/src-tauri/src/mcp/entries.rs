@@ -413,7 +413,7 @@ mod tests {
         }
     }
 
-    const EXE: &str = "/Applications/CaznicOS.app/Contents/MacOS/caznicos";
+    const EXE: &str = "/Applications/caznic connect.app/Contents/MacOS/caznicos";
 
     #[test]
     fn entries_are_ours_by_what_they_start_never_by_name_alone() {

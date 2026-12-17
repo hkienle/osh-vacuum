@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "CaznicOS",
+  "productName": "caznic connect",
   "version": "../../../package.json",
   "identifier": "xyz.caznic.os",
   "build": {
@@ -39,6 +39,9 @@
     "macOS": {
       "minimumSystemVersion": "12.0",
       "hardenedRuntime": true
+    },
+    "linux": {
+      "deb": { "conflicts": ["caznic-os"], "replaces": ["caznic-os"] }
     },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },

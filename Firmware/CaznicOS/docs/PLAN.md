@@ -2185,8 +2185,9 @@ with the web shell (§7.8).
 
 ### 8.7 Packaging
 
-- macOS: universal binary (arm64 + x86_64), `.dmg`, hardened runtime; signing and notarisation need an Apple
-  Developer ID (Q6). Unsigned builds work for development only.
+- macOS: universal binary (arm64 + x86_64), `.dmg`, hardened runtime; signed ad hoc (`signingIdentity` "-"), so a
+  downloaded copy is not reported as damaged but has to be allowed once in System Settings → Privacy & Security. Opening
+  without a warning needs an Apple Developer ID and notarisation (Q6); `APPLE_SIGNING_IDENTITY` overrides the identity.
 - Windows: x64 NSIS installer with the WebView2 bootstrapper; code signing optional (SmartScreen warning without it).
 - Version = firmware version = app version (one number for the whole project, from the root `package.json`).
 
