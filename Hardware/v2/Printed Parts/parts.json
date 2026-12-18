@@ -1024,8 +1024,9 @@
   },
   {
    "id": "core-filter-tray",
-   "name": "Filter tray",
+   "name": "Fleece filter tray",
    "assembly": "3-core",
+   "when": "fleece",
    "copies": 2,
    "version": 1,
    "updated": "2026-12-07",
@@ -1065,7 +1066,11 @@
      "version": 2,
      "updated": "2026-12-02"
     },
-    "print": null
+    "print": {
+     "file": "cad/library/prints/core-filter-tray.glb",
+     "version": 1,
+     "updated": "2026-12-07"
+    }
    },
    "check": {
     "volume": 7636.0,
@@ -1083,8 +1088,9 @@
   },
   {
    "id": "core-filter-cover",
-   "name": "Filter cover",
+   "name": "Fleece filter cover",
    "assembly": "3-core",
+   "when": "fleece",
    "copies": 2,
    "version": 1,
    "updated": "2026-12-07",
@@ -1124,7 +1130,11 @@
      "version": 2,
      "updated": "2026-12-02"
     },
-    "print": null
+    "print": {
+     "file": "cad/library/prints/core-filter-cover.glb",
+     "version": 1,
+     "updated": "2026-12-07"
+    }
    },
    "check": {
     "volume": 5372.5,
@@ -1138,6 +1148,134 @@
     "orientP95": 8.0,
     "vsRenderP95": 0.023,
     "vsRenderMax": 0.032
+   }
+  },
+  {
+   "id": "core-hepa-filter-tray",
+   "name": "HEPA filter tray",
+   "assembly": "3-core",
+   "when": "hepa",
+   "copies": 2,
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "1f565ee60e8aad73e986126d701dec0212af6d23f7c2c61b604ac53962ee3d4f",
+   "files": {
+    "step": {
+     "path": "3-core/core-hepa-filter-tray.step",
+     "sha256": "7c9a3d279260bba168641da8d321923b92ccc230d728e366c10137533dbd54b4",
+     "bytes": 1395641
+    },
+    "3mf": {
+     "path": "3-core/core-hepa-filter-tray.3mf",
+     "sha256": "da26b14f3e4cbd4652e528a962b3109df0e59bb7476f8b3c9bad2ef0e0247777",
+     "bytes": 415522
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/filter-hepa-2026-12-07.step",
+     "sha256": "0c671c50f3fc1b96b23a6025f96f4a582edb2d0ee1c00a6be7199b80ce2f50fd",
+     "modified": "2026-12-07"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "FilterInsertHEPA",
+     "part": "core-hepa-filter-tray",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/fdc71f3db8c5a26fa198a19c",
+     "partId": "RXBD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "core-hepa-filter-tray",
+     "part": "core-hepa-filter-tray",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/4901487e10270c17ab4543c9",
+     "partId": "RnBD"
+    }
+   },
+   "render": {
+    "assembly": null,
+    "print": {
+     "file": "cad/library/prints/core-hepa-filter-tray.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 8218.5,
+    "bbox": [
+     49.72,
+     115.84,
+     6.0
+    ],
+    "watertight": true,
+    "orientedLike": "op:core-hepa-filter-tray.step",
+    "orientP95": 0.042
+   }
+  },
+  {
+   "id": "core-hepa-filter-cover",
+   "name": "HEPA filter cover",
+   "assembly": "3-core",
+   "when": "hepa",
+   "copies": 2,
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "fd1d6a7e29ca383cb9f69422ebe3ecb0fe0772b81654258238932e813da6dcd8",
+   "files": {
+    "step": {
+     "path": "3-core/core-hepa-filter-cover.step",
+     "sha256": "116530d35018e1459df81b9d72e6b631ac52e91556acb5d6eb9b0c9e8160858b",
+     "bytes": 1491277
+    },
+    "3mf": {
+     "path": "3-core/core-hepa-filter-cover.3mf",
+     "sha256": "30c7e62e3f447d3f38322e05565ed2b80885577b09e75ab1dca5260958d4b1c7",
+     "bytes": 495392
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/filter-hepa-2026-12-07.step",
+     "sha256": "0c671c50f3fc1b96b23a6025f96f4a582edb2d0ee1c00a6be7199b80ce2f50fd",
+     "modified": "2026-12-07"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "FilterInsertHEPA",
+     "part": "core-hepa-filter-cover",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/fdc71f3db8c5a26fa198a19c",
+     "partId": "RXBH"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "core-hepa-filter-cover",
+     "part": "core-hepa-filter-cover",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/11a5f9dcba8ecf048ef34733",
+     "partId": "RnBD"
+    }
+   },
+   "render": {
+    "assembly": null,
+    "print": {
+     "file": "cad/library/prints/core-hepa-filter-cover.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 17988.5,
+    "bbox": [
+     49.6,
+     108.37,
+     11.0
+    ],
+    "watertight": true,
+    "orientedLike": "op:core-hepa-filter-cover.step",
+    "orientP95": 0.001
    }
   },
   {
@@ -1182,7 +1320,11 @@
      "version": 2,
      "updated": "2026-12-02"
     },
-    "print": null
+    "print": {
+     "file": "cad/library/prints/core-motormount-xiaomi-dreame.glb",
+     "version": 1,
+     "updated": "2026-12-07"
+    }
    },
    "check": {
     "volume": 65539.0,
@@ -2253,7 +2395,11 @@
      "version": 1,
      "updated": "2026-11-23"
     },
-    "print": null
+    "print": {
+     "file": "cad/library/prints/lid-insert-handlebase.glb",
+     "version": 1,
+     "updated": "2026-12-07"
+    }
    },
    "check": {
     "volume": 34513.3,
@@ -2318,7 +2464,11 @@
      "version": 4,
      "updated": "2026-12-04"
     },
-    "print": null
+    "print": {
+     "file": "cad/library/prints/lid-insert-fronthandle-left.glb",
+     "version": 1,
+     "updated": "2026-12-07"
+    }
    },
    "check": {
     "volume": 63325.4,
@@ -2383,7 +2533,11 @@
      "version": 4,
      "updated": "2026-12-04"
     },
-    "print": null
+    "print": {
+     "file": "cad/library/prints/lid-insert-fronthandle-right.glb",
+     "version": 1,
+     "updated": "2026-12-07"
+    }
    },
    "check": {
     "volume": 62787.5,
@@ -2448,7 +2602,11 @@
      "version": 4,
      "updated": "2026-12-04"
     },
-    "print": null
+    "print": {
+     "file": "cad/library/prints/lid-insert-fronthandle-cover.glb",
+     "version": 1,
+     "updated": "2026-12-07"
+    }
    },
    "check": {
     "volume": 20464.4,
@@ -2636,7 +2794,11 @@
      "version": 1,
      "updated": "2026-11-23"
     },
-    "print": null
+    "print": {
+     "file": "cad/library/prints/lid-insert-backhandle-cover.glb",
+     "version": 1,
+     "updated": "2026-12-07"
+    }
    },
    "check": {
     "volume": 20234.0,
@@ -3156,7 +3318,11 @@
      "version": 1,
      "updated": "2026-11-23"
     },
-    "print": null
+    "print": {
+     "file": "cad/library/prints/dustbin-adapter-generic-32.glb",
+     "version": 1,
+     "updated": "2026-12-07"
+    }
    },
    "check": {
     "volume": 78538.6,
