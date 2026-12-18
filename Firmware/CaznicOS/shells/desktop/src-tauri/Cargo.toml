@@ -1,7 +1,7 @@
 [package]
 name = "caznicos"
 # Keep equal to the root package.json (one version for firmware and apps; tauri.conf.json reads it from there).
-version = "0.1.1"
+version = "0.1.2"
 description = "CaznicOS desktop app: native USB and Bluetooth links, flashing and the MCP server"
 license = "MIT"
 edition = "2024"

@@ -1,6 +1,6 @@
 {
   "name": "@caznic/desktop",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "CaznicOS desktop app (Tauri v2): native USB and Bluetooth, native flashing, MCP server for AI clients.",
   "license": "MIT",

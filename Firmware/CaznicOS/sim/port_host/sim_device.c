@@ -25,7 +25,7 @@ static void boot( void ) {
   core_platform_t p = { .drivers       = g_embeddedDrivers,
                         .driverCount   = g_embeddedDriverCount,
                         .defaultConfig = &g_embeddedDefaultConfig,
-                        .fwVersion     = "0.1.1",
+                        .fwVersion     = "0.1.2",
                         .build         = "host",
                         .board         = "main-pcb-v2",
                         .sim           = true };

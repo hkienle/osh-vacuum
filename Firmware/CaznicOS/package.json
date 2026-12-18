@@ -1,6 +1,6 @@
 {
   "name": "caznicos",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "CaznicOS – firmware and configuration app for the open-source vacuum controller (Main PCB V2)",
   "license": "MIT",
