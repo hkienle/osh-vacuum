@@ -7319,7 +7319,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -7415,7 +7416,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -7443,7 +7445,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -7539,7 +7542,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -7567,7 +7571,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -7663,7 +7668,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -7691,7 +7697,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -7787,7 +7794,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -7822,7 +7830,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -7955,6 +7964,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "lines"
@@ -7984,7 +7997,7 @@
         "id": "icon1",
         "name": "Icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -8013,13 +8026,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen1",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -8080,6 +8234,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -8097,7 +8255,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -8126,7 +8285,7 @@
         "id": "icon2",
         "name": "Screen 2 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -8155,13 +8314,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen2",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -8222,6 +8522,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -8239,7 +8543,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -8268,7 +8573,7 @@
         "id": "icon3",
         "name": "Screen 3 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -8297,13 +8602,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen3",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -8364,6 +8810,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -8381,7 +8831,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -8410,7 +8861,7 @@
         "id": "icon4",
         "name": "Screen 4 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -8439,13 +8890,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen4",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -8645,7 +9237,8 @@
             "number_bar",
             "two",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -8713,7 +9306,8 @@
             "lines",
             "number_bar",
             "bar",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -8735,7 +9329,8 @@
             "number_bar",
             "two",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -8803,7 +9398,8 @@
             "lines",
             "number_bar",
             "bar",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -8825,7 +9421,8 @@
             "number_bar",
             "two",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -8893,7 +9490,8 @@
             "lines",
             "number_bar",
             "bar",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -8915,7 +9513,8 @@
             "number_bar",
             "two",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -8983,7 +9582,8 @@
             "lines",
             "number_bar",
             "bar",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -9012,7 +9612,8 @@
             "bar",
             "two",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -9121,6 +9722,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "lines"
@@ -9145,7 +9750,7 @@
         "id": "icon1",
         "name": "Icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -9174,13 +9779,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen1",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -9221,6 +9967,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -9233,7 +9983,8 @@
             "bar",
             "two",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -9257,7 +10008,7 @@
         "id": "icon2",
         "name": "Screen 2 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -9286,13 +10037,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen2",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -9333,6 +10225,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -9345,7 +10241,8 @@
             "bar",
             "two",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -9369,7 +10266,7 @@
         "id": "icon3",
         "name": "Screen 3 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -9398,13 +10295,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen3",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -9445,6 +10483,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -9457,7 +10499,8 @@
             "bar",
             "two",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -9481,7 +10524,7 @@
         "id": "icon4",
         "name": "Screen 4 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -9510,13 +10553,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen4",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -9619,7 +10803,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -9703,7 +10888,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -9730,7 +10916,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -9814,7 +11001,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -9841,7 +11029,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -9925,7 +11114,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -9952,7 +11142,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -10036,7 +11227,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -10070,7 +11262,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -10199,6 +11392,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "lines"
@@ -10227,7 +11424,7 @@
         "id": "icon1",
         "name": "Icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -10256,13 +11453,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen1",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -10319,6 +11657,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -10335,7 +11677,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -10363,7 +11706,7 @@
         "id": "icon2",
         "name": "Screen 2 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -10392,13 +11735,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen2",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -10455,6 +11939,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -10471,7 +11959,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -10499,7 +11988,7 @@
         "id": "icon3",
         "name": "Screen 3 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -10528,13 +12017,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen3",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -10591,6 +12221,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -10607,7 +12241,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -10635,7 +12270,7 @@
         "id": "icon4",
         "name": "Screen 4 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -10664,13 +12299,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen4",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -10779,7 +12555,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -10863,7 +12640,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -10890,7 +12668,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -10974,7 +12753,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -11001,7 +12781,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -11085,7 +12866,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -11112,7 +12894,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -11196,7 +12979,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -11230,7 +13014,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -11310,6 +13095,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "lines"
@@ -11338,7 +13127,7 @@
         "id": "icon1",
         "name": "Icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -11367,13 +13156,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen1",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -11430,6 +13360,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -11446,7 +13380,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -11474,7 +13409,7 @@
         "id": "icon2",
         "name": "Screen 2 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -11503,13 +13438,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen2",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -11566,6 +13642,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -11582,7 +13662,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -11610,7 +13691,7 @@
         "id": "icon3",
         "name": "Screen 3 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -11639,13 +13720,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen3",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -11702,6 +13924,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -11718,7 +13944,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -11746,7 +13973,7 @@
         "id": "icon4",
         "name": "Screen 4 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -11775,13 +14002,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen4",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -11984,7 +14352,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -12080,7 +14449,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -12108,7 +14478,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -12204,7 +14575,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -12232,7 +14604,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -12328,7 +14701,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -12356,7 +14730,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -12452,7 +14827,8 @@
             "number_bar",
             "bar",
             "gauge",
-            "battery"
+            "battery",
+            "fill"
           ]
         },
         "names": {
@@ -12487,7 +14863,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -12560,6 +14937,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "lines"
@@ -12589,7 +14970,7 @@
         "id": "icon1",
         "name": "Icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -12618,13 +14999,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen1",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -12685,6 +15207,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -12702,7 +15228,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -12731,7 +15258,7 @@
         "id": "icon2",
         "name": "Screen 2 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -12760,13 +15287,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen2",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -12827,6 +15495,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -12844,7 +15516,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -12873,7 +15546,7 @@
         "id": "icon3",
         "name": "Screen 3 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -12902,13 +15575,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen3",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
@@ -12969,6 +15783,10 @@
           {
             "v": "battery",
             "label": "Battery"
+          },
+          {
+            "v": "fill",
+            "label": "Number + fill"
           }
         ],
         "default": "none",
@@ -12986,7 +15804,8 @@
             "gauge",
             "trend",
             "icon",
-            "battery"
+            "battery",
+            "fill"
           ]
         }
       },
@@ -13015,7 +15834,7 @@
         "id": "icon4",
         "name": "Screen 4 icon",
         "type": "enum",
-        "info": "The symbol beside the text.",
+        "info": "The symbol of Icon + text and Number + fill.",
         "options": [
           {
             "v": "battery",
@@ -13044,13 +15863,154 @@
           {
             "v": "lock",
             "label": "Lock"
+          },
+          {
+            "v": "unlock",
+            "label": "Unlocked"
+          },
+          {
+            "v": "power",
+            "label": "Power"
+          },
+          {
+            "v": "charge",
+            "label": "Charge"
+          },
+          {
+            "v": "battery_low",
+            "label": "Battery low"
+          },
+          {
+            "v": "charging",
+            "label": "Charging"
+          },
+          {
+            "v": "wind",
+            "label": "Air flow"
+          },
+          {
+            "v": "gauge",
+            "label": "Gauge"
+          },
+          {
+            "v": "timer",
+            "label": "Timer"
+          },
+          {
+            "v": "clock",
+            "label": "Clock"
+          },
+          {
+            "v": "wifi",
+            "label": "Wi-Fi"
+          },
+          {
+            "v": "bluetooth",
+            "label": "Bluetooth"
+          },
+          {
+            "v": "nfc",
+            "label": "NFC"
+          },
+          {
+            "v": "key",
+            "label": "Key"
+          },
+          {
+            "v": "user",
+            "label": "User"
+          },
+          {
+            "v": "home",
+            "label": "Home"
+          },
+          {
+            "v": "settings",
+            "label": "Settings"
+          },
+          {
+            "v": "info",
+            "label": "Info"
+          },
+          {
+            "v": "error",
+            "label": "Error"
+          },
+          {
+            "v": "ok",
+            "label": "OK"
+          },
+          {
+            "v": "bell",
+            "label": "Bell"
+          },
+          {
+            "v": "heart",
+            "label": "Heart"
+          },
+          {
+            "v": "star",
+            "label": "Star"
+          },
+          {
+            "v": "sparkles",
+            "label": "Sparkles"
+          },
+          {
+            "v": "droplet",
+            "label": "Droplet"
+          },
+          {
+            "v": "filter",
+            "label": "Filter"
+          },
+          {
+            "v": "bin",
+            "label": "Bin"
+          },
+          {
+            "v": "brush",
+            "label": "Brush"
+          },
+          {
+            "v": "sun",
+            "label": "Sun"
+          },
+          {
+            "v": "moon",
+            "label": "Moon"
+          },
+          {
+            "v": "play",
+            "label": "Play"
+          },
+          {
+            "v": "pause",
+            "label": "Pause"
+          },
+          {
+            "v": "plus",
+            "label": "Plus"
+          },
+          {
+            "v": "minus",
+            "label": "Minus"
+          },
+          {
+            "v": "refresh",
+            "label": "Refresh"
+          },
+          {
+            "v": "volume",
+            "label": "Volume"
           }
         ],
         "default": "warning",
         "show_if": {
           "param": "screen4",
           "is": [
-            "icon"
+            "icon",
+            "fill"
           ]
         }
       },
