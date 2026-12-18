@@ -33,6 +33,7 @@ typedef enum {
   SCR_TREND,       // Trend: the last 30 s as a line
   SCR_ICON,        // Icon + text
   SCR_BATTERY,     // Battery
+  SCR_FILL,        // Number + fill: icon and number, the whole screen filling up as the bar
   SCR_TYPE_COUNT
 } scr_type_t;
 
@@ -48,7 +49,7 @@ typedef struct {
 
 typedef struct {
   uint8_t type;      // scr_type_t
-  uint8_t icon;      // gfx_icon_t of Icon + text
+  uint8_t icon;      // gfx_icon_t of Icon + text and Number + fill
   int8_t  decimals;  // decimals of numbers, -1 = as the wired output sends them
   float   bar;       // percent, NAN = not wired
   char    slots[kScrSlots][kTextMax + 1];  // internal text form
@@ -84,8 +85,10 @@ typedef struct {
 const scr_info_t * scrInfo( uint8_t t_type );
 int                scrTypeById( const char * t_id );  // -1 when unknown
 const char *       scrIconId( uint8_t t_icon );       // NULL past the icons a screen offers
+const char *       scrIconLabel( uint8_t t_icon );    // its name in the app ("Battery"), NULL past them
 int                scrIconById( const char * t_id );  // -1 when unknown
 bool               scrFits( uint8_t t_type, uint16_t t_height );
+bool               scrHasIcon( uint8_t t_type );  // the type shows the screen's icon
 
 // The title of the menu, saying that motor and actuators are off while it is open.
 extern const char * const kScrMenuTitle;

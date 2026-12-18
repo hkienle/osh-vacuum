@@ -1,5 +1,5 @@
 // value.h – Port value type (num, bool, color, text) with a valid flag, and the implicit link conversions.
-// Conversion rules are those of PLAN §4.1; text values are ASCII with one extension, the degree sign (kTextDegree).
+// Conversion rules are those of PLAN §4.1; text values are UTF-8 up to U+017F, with the degree sign as one byte.
 #pragma once
 
 #include <stdbool.h>
@@ -10,8 +10,10 @@
 
 typedef enum { VAL_NUM = 0, VAL_BOOL, VAL_COLOR, VAL_TEXT, VAL_TYPE_COUNT } val_type_t;
 
-// Inside text values the byte 0x7F stands for "°" so a display can draw it with one glyph. Text crossing the
-// protocol is UTF-8; valueTextFromUtf8 / valueTextToUtf8 translate at the boundary.
+// Internal text is UTF-8 limited to what the display fonts draw: printable ASCII, Latin-1 (U+00A0–U+00FF) and Latin
+// Extended-A (U+0100–U+017F), so "János", "Łódź" or "Dvořák" keep their letters. The degree sign is the one byte
+// 0x7F (kTextDegree), which saves a byte in units; "°" as UTF-8 draws too. Text crossing the protocol is plain UTF-8;
+// valueTextFromUtf8 / valueTextToUtf8 translate at the boundary. kTextMax counts bytes: an accented letter takes two.
 enum { kTextDegree = 0x7F };
 
 typedef struct {
@@ -58,11 +60,11 @@ void valueColorFormat( uint32_t t_rgb, char t_buf[8] );
 // Exact equality including the valid flag (text compares contents).
 bool valueEqual( const value_t * t_a, const value_t * t_b );
 
-// UTF-8 → internal text: "°" → kTextDegree, "µ" → 'u', other non-ASCII and control characters → '?'.
-// Truncates to t_size - 1 bytes. Returns the number of bytes written.
+// UTF-8 → internal text: "°" → kTextDegree, greek mu → "µ", characters above U+017F, control characters and
+// broken sequences → '?'. Truncates to t_size - 1 bytes, never inside a character. Returns the bytes written.
 size_t valueTextFromUtf8( const char * t_in, char * t_out, size_t t_size );
 
-// Internal text → UTF-8 (kTextDegree → "°"). Returns the number of bytes written.
+// Internal text → UTF-8 (kTextDegree → "°", a cut sequence → '?'). Returns the number of bytes written.
 size_t valueTextToUtf8( const char * t_in, char * t_out, size_t t_size );
 
 // Entry t_k (from 0) of a comma-separated list such as "Eco, Normal, Turbo", trimmed, into t_out ("" when there is

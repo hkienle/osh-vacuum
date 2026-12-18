@@ -132,7 +132,7 @@ static cJSON * showIf( const char * t_param, const drv_model_t * t_m, bool ( *t_
 static bool anyType( uint8_t t_type, int t_arg ) { return (void)t_type, (void)t_arg, true; }
 static bool usesSlot( uint8_t t_type, int t_slot ) { return NULL != slotName( t_type, (uint8_t)t_slot ); }
 static bool hasLabels( uint8_t t_type, int t_arg ) { return (void)t_arg, scrInfo( t_type )->labels > 0; }
-static bool isType( uint8_t t_type, int t_want ) { return t_type == t_want; }
+static bool hasIcon( uint8_t t_type, int t_arg ) { return (void)t_arg, scrHasIcon( t_type ); }
 
 static void addScreenParams( cJSON * t_params, const drv_model_t * t_m, uint8_t t_k ) {
 
@@ -176,15 +176,14 @@ static void addScreenParams( cJSON * t_params, const drv_model_t * t_m, uint8_t 
 
     snprintf( name, sizeof name, "Screen %u icon", (unsigned)t_k + 1 );
   }
-  p    = param( t_params, id, name, "enum", "The symbol beside the text." );
+  p    = param( t_params, id, name, "enum", "The symbol of Icon + text and Number + fill." );
   opts = cJSON_AddArrayToObject( p, "options" );
-  static const char * const kLabels[] = { "Battery", "Temperature", "Warning", "Fan", "Light", "Check", "Lock" };
   for ( uint8_t k = 0; scrIconId( k ); ++k ) {
 
-    option( opts, cJSON_CreateString( scrIconId( k ) ), kLabels[k] );
+    option( opts, cJSON_CreateString( scrIconId( k ) ), scrIconLabel( k ) );
   }
   cJSON_AddStringToObject( p, "default", "warning" );
-  jsonAdd( p, "show_if", showIf( prev, t_m, isType, SCR_ICON ) );
+  jsonAdd( p, "show_if", showIf( prev, t_m, hasIcon, 0 ) );
 }
 
 static void addDisplayParams( cJSON * t_params, const drv_model_t * t_m ) {

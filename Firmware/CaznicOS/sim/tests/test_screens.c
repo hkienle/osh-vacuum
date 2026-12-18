@@ -134,6 +134,7 @@ static scr_view_t sample( uint8_t t_type ) {
       break;
     case SCR_ICON: strcpy( s->slots[0], "Too hot" ); s->icon = (uint8_t)scrIconById( "warning" ); break;
     case SCR_BATTERY: strcpy( s->slots[0], "ON" ); s->bar = 64; break;
+    case SCR_FILL: strcpy( s->slots[0], "850 W" ); s->bar = 40; s->icon = (uint8_t)scrIconById( "power" ); break;
     default: break;
   }
   return v;
@@ -270,6 +271,36 @@ static void test_notes_wrap_and_centre( void ) {
   TEST_ASSERT_TRUE( bottom - top > 10 );  // more than one line
 }
 
+static void test_number_and_fill_inverts_what_the_fill_covers( void ) {
+
+  gfx_fb_t   fb = fbOf( 128, 64 );
+  scr_view_t v  = sample( SCR_FILL );
+  v.screen.bar  = 50;
+  scrRender( &fb, &v );
+  int left = lit( &fb, 0, 0, 64, 64 ), right = lit( &fb, 64, 0, 64, 64 );
+  TEST_ASSERT_TRUE( left > 64 * 64 / 2 && left < 64 * 64 - 100 );  // filled, the icon dark in it
+  TEST_ASSERT_TRUE( right > 40 && right < 64 * 64 / 4 );            // the digits lit on dark
+  TEST_ASSERT_TRUE( gfxGetPixel( &fb, 0, 0 ) && gfxGetPixel( &fb, 63, 63 ) );
+  TEST_ASSERT_FALSE( gfxGetPixel( &fb, 64, 0 ) || gfxGetPixel( &fb, 127, 63 ) );
+  // Not wired: no fill. Full: all of it, the picture inverted.
+  v.screen.bar = NAN;
+  scrRender( &fb, &v );
+  int plain = lit( &fb, 0, 0, 128, 64 );
+  TEST_ASSERT_TRUE( plain > 100 && plain < 128 * 64 / 4 );
+  v.screen.bar = 250;
+  scrRender( &fb, &v );
+  TEST_ASSERT_EQUAL_INT( 128 * 64 - plain, lit( &fb, 0, 0, 128, 64 ) );
+  // Without a number it shows the bar's percent.
+  v.screen.slots[0][0] = '\0';
+  v.screen.bar         = 0;
+  scrRender( &fb, &v );
+  int zero = lit( &fb, 0, 0, 128, 64 );
+  v.screen.bar = NAN;
+  scrRender( &fb, &v );
+  TEST_ASSERT_TRUE( zero > lit( &fb, 0, 0, 128, 64 ) );  // "0%" against "--"
+  TEST_ASSERT_TRUE( scrHasIcon( SCR_FILL ) && scrHasIcon( SCR_ICON ) && !scrHasIcon( SCR_BIG ) );
+}
+
 static void test_a_view_survives_the_mirror_json( void ) {
 
   for ( uint8_t t = SCR_LINES; t < SCR_TYPE_COUNT; ++t ) {
@@ -317,6 +348,7 @@ int main( void ) {
   RUN_TEST( test_four_lines_is_todays_panel );
   RUN_TEST( test_the_menu_marks_the_cursor_and_the_edited_value );
   RUN_TEST( test_notes_wrap_and_centre );
+  RUN_TEST( test_number_and_fill_inverts_what_the_fill_covers );
   RUN_TEST( test_a_view_survives_the_mirror_json );
   RUN_TEST( test_types_and_icons_by_id );
   return UNITY_END();

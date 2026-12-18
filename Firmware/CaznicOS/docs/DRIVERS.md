@@ -194,9 +194,14 @@ A driver with a `display` block drives a display, on I2C or on SPI with a D/C li
 - The node shows up to four **screens** (proposal §3), drawn by the native screens service: `screen1`…`screen4`
   choose a type each (`lines` Four lines, `big` Big number, `number_bar` Number + bar, `bar` Bar, `two` Two numbers,
   `big_two` Big + two small, `rows` Three rows, `tiles` Four tiles, `gauge` Gauge, `trend` Trend, `icon` Icon + text,
-  `battery` Battery; the list offers only the types that fit the display's height; `screen2`…`screen4` default to
-  `none`). `labels<n>` gives a screen's labels (comma-separated), `icon<n>` the icon of Icon + text, `decimals`
-  rounds numbers (−1: as wired), `text_size` is the text size of Four lines.
+  `battery` Battery, `fill` Number + fill; the list offers only the types that fit the display's height;
+  `screen2`…`screen4` default to `none`). `labels<n>` gives a screen's labels (comma-separated), `icon<n>` the icon
+  of Icon + text and Number + fill, `decimals` rounds numbers (−1: as wired), `text_size` is the text size of Four
+  lines.
+- Number + fill shows the icon and the number as big as they fit (the icon's lines drawn bolder), and instead of a
+  bar the whole screen fills up from the left with `bar` %: everything under the fill is drawn inverted, dark on
+  light. It is meant for values with a bottom and a top, such as the charge, the motor power or the suction level,
+  not for readings like humidity or temperature. Without `bar` nothing fills; without a number it shows the percent.
 - The node gets the standard display inputs (do not declare `inputs`): per screen four text slots and a bar (%):
   screen 1 `line1`…`line4` and `bar` (as before screens existed), screens 2–4 `s<n>_1`…`s<n>_4` and `s<n>_bar`;
   then `show` (the screen shown, 1–4; a screen that is not used shows screen 1) and `on` (default true). Each slot
@@ -206,17 +211,19 @@ A driver with a `display` block drives a display, on I2C or on SPI with a D/C li
   named like a display input or parameter.
 - The device menu (PLUS + MINUS held 2 s) opens on a display node, see CONFIG-FORMAT.md `menu`.
 
-Four lines layout (rendered by the native `gfx` service with a 5×7 font in 6 × 8 pixel cells):
+Four lines layout (rendered by the native `gfx` service in bitmap fonts drawn at their own pixel sizes, no scaling):
 
 | Rule | Small (`text_size` 1) | Large (`text_size` 2) |
 |---|---|---|
-| Line *k* (1–4) starts at row | 8 · (*k* − 1) | 16 · (*k* − 1) |
-| Characters per line | width / 6 (21 on 128 px) | width / 12 (10 on 128 px) |
+| Font | 5×7 in 6 × 8 pixel cells | proportional pixel font, 10-pixel capitals, 16-pixel lines |
+| Line *k* (1–4) starts at row | 8 · (*k* − 1) | 16 · (*k* − 1); taller displays: a quarter of the height above the bar |
+| Characters per line | width / 6 (21 on 128 px) | about 17 on 128 px (proportional) |
 | Lines visible on 128×32 | 4 | 2 (`line1`, `line2`) |
 | Lines visible on 128×64 | 4 (rows 32–63 free) | 4 |
-| Lines visible on 128×128 | 4 (rows 32–127 free) | 4 (rows 64–127 free) |
+| Lines visible on 128×128 | 4 (rows 32–127 free) | 4 rows of 32 pixels, in the biggest font in which every line fits (20- or 15-pixel capitals) |
 
-- Text is left-aligned and clipped at the right edge; characters outside ASCII 0x20–0x7E show as `?`; `°` is supported.
+- Text is left-aligned and clipped at the right edge. Latin-1 and Latin Extended-A (U+0020–U+017F: ä, á, ł, ő, ç, ß,
+  µ …) are drawn with their accents; other characters show as `?`; `°` is supported.
 - While `bar` is connected, a framed bar of `bar` % (clamped to 0–100) fills the bottom 6 pixel rows and covers
   whatever text is there (on 128×32 small text: the lower part of `line4`).
 - `on` false blanks the display (the framebuffer is cleared and flushed; `deinit` usually switches the panel off).

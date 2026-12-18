@@ -101,7 +101,7 @@ returns the same descriptors). Parameter values are checked against the descript
 | `bool` | `true` / `false` | |
 | `enum` | string or number | One of the option values (`options: [{v, label}]`). |
 | `color` | `"#RRGGBB"` | Six hex digits, either case. |
-| `text` | string | At most 32 characters (or the descriptor's limit). On the device `°` is kept, `µ` becomes `u`, other non-ASCII characters `?`. |
+| `text` | string | At most 32 bytes in UTF-8 (or the descriptor's limit; an accented letter takes two). On the device Latin-1 and Latin Extended-A (up to U+017F, `°` and `µ` included) are kept, the greek `μ` becomes `µ`, other characters `?`. |
 | `num_list` | array | 1–8 numbers, each within `min` / `max`. |
 | `addr` | `"0x44"` | One of the driver's addresses. `"0x44"`, `"0X44"`, the decimal string `"68"` and the number 68 are accepted; the device writes `"0x44"`. |
 | `expr` | string | At most 160 characters; must compile with the identifiers the node offers (rule `expr`, with a column). |

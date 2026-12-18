@@ -1,5 +1,6 @@
 // screens.c – Layouts of the display screens, the device menu and notes (proposal §3.1–3.5). Every layout adapts to
-// the display's size: numbers take the biggest digits that fit, labels stay in the 5×7 font.
+// the display's size: numbers take the biggest digits that fit, text the biggest font, labels the 5×7 font (Inter
+// 11 px on displays 96 pixels and taller).
 #include "services/screens.h"
 
 #include <ctype.h>
@@ -28,10 +29,8 @@ static const scr_info_t kInfo[SCR_TYPE_COUNT] = {
   [SCR_TREND]      = { "trend", "Trend", 64, 1, { "Number" }, NULL, 1 },
   [SCR_ICON]       = { "icon", "Icon + text", 8, 1, { "Text" }, NULL, 0 },
   [SCR_BATTERY]    = { "battery", "Battery", 8, 1, { "Charging" }, "Percent", 0 },
+  [SCR_FILL]       = { "fill", "Number + fill", 8, 1, { "Number" }, "Bar", 0 },
 };
-
-// The icons a screen offers (the bolt is the Battery screen's own).
-static const char * const kIcons[] = { "battery", "temperature", "warning", "fan", "light", "check", "lock" };
 
 const scr_info_t * scrInfo( uint8_t t_type ) { return t_type < SCR_TYPE_COUNT ? &kInfo[t_type] : NULL; }
 
@@ -47,19 +46,23 @@ int scrTypeById( const char * t_id ) {
   return -1;
 }
 
-const char * scrIconId( uint8_t t_icon ) { return t_icon < sizeof kIcons / sizeof kIcons[0] ? kIcons[t_icon] : NULL; }
+const char * scrIconId( uint8_t t_icon ) { return t_icon < kGfxIconOffered ? g_gfxIconId[t_icon] : NULL; }
+
+const char * scrIconLabel( uint8_t t_icon ) { return t_icon < kGfxIconOffered ? g_gfxIconLabel[t_icon] : NULL; }
 
 int scrIconById( const char * t_id ) {
 
-  for ( size_t k = 0; t_id && k < sizeof kIcons / sizeof kIcons[0]; ++k ) {
+  for ( int k = 0; t_id && k < kGfxIconOffered; ++k ) {
 
-    if ( 0 == strcmp( kIcons[k], t_id ) ) {
+    if ( 0 == strcmp( g_gfxIconId[k], t_id ) ) {
 
       return (int)k;
     }
   }
   return -1;
 }
+
+bool scrHasIcon( uint8_t t_type ) { return SCR_ICON == t_type || SCR_FILL == t_type; }
 
 bool scrFits( uint8_t t_type, uint16_t t_height ) { return t_type < SCR_TYPE_COUNT && t_height >= kInfo[t_type].minHeight; }
 
@@ -146,22 +149,69 @@ static bool splitNumber( const char * t_text, int8_t t_decimals, char * t_num, c
   return true;
 }
 
-// Text in the 5×7 font, as big as fits (scale 1–t_max), in the box; clipped at scale 1 when even that is too wide.
+// True when a line of text size t_scale fits t_h pixels: the 5×7 font needs its 7 rows, the others their capitals,
+// accents and descenders (all but the last two rows of the line box).
+static bool lineFits( uint8_t t_scale, int t_h ) { return t_scale <= 1 ? t_h >= 7 : gfxFont( t_scale )->lineH - 2 <= t_h; }
+
+// Text as big as fits (text size 1–t_max) in the box, its capitals centred; clipped at size 1 when even that is too
+// wide.
 static void textFit( const gfx_fb_t * t_fb, int t_x, int t_y, int t_w, int t_h, const char * t_text, align_t t_align,
                      uint8_t t_max, bool t_on ) {
 
   uint8_t scale = t_max;
-  while ( scale > 1 && ( gfxTextWidth( t_text, scale ) > t_w || 7 * scale > t_h ) ) {
+  while ( scale > 1 && ( gfxTextWidth( t_text, scale ) > t_w || !lineFits( scale, t_h ) ) ) {
 
     --scale;
   }
-  int width = gfxTextWidth( t_text, scale );
-  int x     = width > t_w ? t_x : aligned( t_x, t_w, width, t_align );
-  gfxTextOn( t_fb, x, t_y + ( t_h - 7 * scale ) / 2, t_text, scale, t_on );
+  const gfx_font_t * f      = gfxFont( scale );
+  int                width  = gfxTextWidth( t_text, scale );
+  int                x      = width > t_w ? t_x : aligned( t_x, t_w, width, t_align );
+  int                capTop = f->baseline - f->capH;
+  gfxTextOn( t_fb, x, t_y + ( t_h - f->capH ) / 2 - capTop, t_text, scale, t_on );
 }
 
-// A value as big as fits in the box: a number in big digits with its unit in the 5×7 font at their bottom right,
-// other text in the 5×7 font.
+// The text size of a unit beside digits t_h high.
+static uint8_t unitScale( int t_h ) { return t_h >= 44 ? 3 : t_h >= 24 ? 2 : 1; }
+
+// The height of the biggest digits of t_num that fit the box with t_unit beside them (its text size, gap and width
+// with the gap in the pointers).
+static int digitsFit( const char * t_num, const char * t_unit, int t_w, int t_h, uint8_t * t_us, int * t_gap,
+                      int * t_uw ) {
+
+  int digits = gfxDigitsHeight( t_h );
+  for ( ;; ) {
+
+    *t_us  = t_unit[0] ? unitScale( digits ) : 0;
+    *t_gap = t_unit[0] ? ( digits >= 30 ? digits / 10 : 2 ) : 0;
+    *t_uw  = t_unit[0] ? gfxTextWidth( t_unit, *t_us ) + *t_gap : 0;
+    if ( digits <= 10 || gfxDigitsWidth( t_num, digits ) + *t_uw <= t_w ) {
+
+      return digits;
+    }
+    digits = gfxDigitsHeight( digits - 1 );
+  }
+}
+
+// The height of a value drawn as big as fits the box (drawValue): its digits, or the capitals of its text.
+static int valueHeight( const char * t_text, int8_t t_decimals, int t_w, int t_h ) {
+
+  char    num[kTextMax + 1], unit[kTextMax + 1];
+  uint8_t us;
+  int     gap, uw;
+  if ( t_h >= 10 && splitNumber( t_text, t_decimals, num, unit ) ) {
+
+    return digitsFit( num, unit, t_w, t_h, &us, &gap, &uw );
+  }
+  uint8_t scale = 4;
+  while ( scale > 1 && ( gfxTextWidth( t_text, scale ) > t_w || !lineFits( scale, t_h ) ) ) {
+
+    --scale;
+  }
+  return gfxFont( scale )->capH;
+}
+
+// A value as big as fits in the box: a number in big digits with its unit at their baseline, other text as big as
+// fits.
 static void drawValue( const gfx_fb_t * t_fb, int t_x, int t_y, int t_w, int t_h, const char * t_text, int8_t t_decimals,
                        align_t t_align ) {
 
@@ -175,36 +225,22 @@ static void drawValue( const gfx_fb_t * t_fb, int t_x, int t_y, int t_w, int t_h
     textFit( t_fb, t_x, t_y, t_w, t_h, t_text, t_align, 4, true );
     return;
   }
-  int digits = t_h;
-  uint8_t us = unit[0] ? ( digits >= 40 ? 2 : 1 ) : 0;
-  int     uw = unit[0] ? gfxTextWidth( unit, us ) + 3 * us : 0;
-  while ( digits > 10 && gfxDigitsWidth( num, digits ) + uw > t_w ) {
-
-    --digits;
-    us = unit[0] ? ( digits >= 40 ? 2 : 1 ) : 0;
-    uw = unit[0] ? gfxTextWidth( unit, us ) + 3 * us : 0;
-  }
-  int total = gfxDigitsWidth( num, digits ) + uw;
+  uint8_t us;
+  int     gap, uw;
+  int     digits = digitsFit( num, unit, t_w, t_h, &us, &gap, &uw );
+  int     total = gfxDigitsWidth( num, digits ) + uw;
   int x     = total > t_w ? t_x : aligned( t_x, t_w, total, t_align );
   int y     = t_y + ( t_h - digits ) / 2;
   gfxDigits( t_fb, x, y, num, digits );
   if ( unit[0] ) {
 
-    gfxText( t_fb, x + gfxDigitsWidth( num, digits ) + 3 * us, y + digits - 7 * us, unit, us );
+    gfxText( t_fb, x + gfxDigitsWidth( num, digits ) + gap, y + digits - gfxFont( us )->baseline, unit, us );
   }
 }
 
 static void drawBar( const gfx_fb_t * t_fb, int t_x, int t_y, int t_w, int t_h, float t_pct ) {
 
-  gfxFrame( t_fb, t_x, t_y, t_w, t_h, true );
-  if ( isnan( t_pct ) ) {
-
-    return;
-  }
-  int   margin = t_h >= 8 ? 2 : 1;
-  float pct    = t_pct < 0 ? 0 : t_pct > 100 ? 100 : t_pct;
-  int   fill   = (int)lroundf( pct / 100.0f * (float)( t_w - 2 * margin ) );
-  gfxFillRect( t_fb, t_x + margin, t_y + margin, fill, t_h - 2 * margin, true );
+  gfxBar( t_fb, t_x, t_y, t_w, t_h, t_pct );
 }
 
 static void dottedH( const gfx_fb_t * t_fb, int t_x, int t_y, int t_w ) {
@@ -223,13 +259,28 @@ static void dottedV( const gfx_fb_t * t_fb, int t_x, int t_y, int t_h ) {
   }
 }
 
-// A label in the 5×7 font, cut to the box width.
+// The font of labels: the 5×7 font, a 10 px pixel font on a display 96 pixels or taller.
+static const gfx_font_t * labelFont( const gfx_fb_t * t_fb ) {
+
+  return t_fb->height >= 96 ? &g_gfxFontLabel : &g_gfxFontSmall;
+}
+
+// The top of the capitals of a label at the top of the display: the 10 px font keeps three rows for the marks of
+// its capitals (Ä, Á), the 5×7 font draws them in its seven rows.
+static int labelTop( const gfx_fb_t * t_fb ) { return t_fb->height >= 96 ? 3 : 0; }
+
+// Rows a label takes above a value.
+static int labelRoom( const gfx_fb_t * t_fb ) { return t_fb->height >= 96 ? 14 : 10; }
+
+// A label, cut to the box width, its capitals from t_y.
 static void drawLabel( const gfx_fb_t * t_fb, int t_x, int t_y, int t_w, const char * t_text, align_t t_align ) {
 
-  char   cut[kTextMax + 1];
-  size_t max = (size_t)( ( t_w + 1 ) / kGfxCharW );
-  snprintf( cut, sizeof cut, "%.*s", (int)( max < kTextMax ? max : kTextMax ), t_text );
-  gfxText( t_fb, aligned( t_x, t_w, gfxTextWidth( cut, 1 ), t_align ), t_y, cut, 1 );
+  const gfx_font_t * f = labelFont( t_fb );
+  char               cut[kTextMax + 1];
+  size_t             n = gfxFontTextFit( t_text, f, t_w );
+  snprintf( cut, sizeof cut, "%.*s", (int)( n < kTextMax ? n : kTextMax ), t_text );
+  int y = t_y - ( f->baseline - f->capH );
+  gfxFontTextOn( t_fb, aligned( t_x, t_w, gfxFontTextWidth( cut, f ), t_align ), y, cut, f, true );
 }
 
 static bool truthy( const char * t_text ) {
@@ -261,8 +312,8 @@ static void screenBig( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
   int top = 0;
   if ( label[0] ) {
 
-    drawLabel( t_fb, 0, 0, t_fb->width, label, ALIGN_LEFT );
-    top = 10;
+    drawLabel( t_fb, 0, labelTop( t_fb ), t_fb->width, label, ALIGN_LEFT );
+    top = labelRoom( t_fb );
   }
   drawValue( t_fb, 0, top, t_fb->width, t_fb->height - top, t_s->slots[0], t_s->decimals, ALIGN_CENTER );
 }
@@ -270,14 +321,14 @@ static void screenBig( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
 static void screenNumberBar( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
 
   int  h     = t_fb->height;
-  int  barH  = h >= 64 ? h / 5 : 7;
+  int  barH  = h >= 96 ? 14 : h >= 64 ? 12 : 7;
   char label[kTextMax + 1];
   labelOf( t_s, 0, label, sizeof label );
   int top = 0;
   if ( label[0] && h >= 64 ) {
 
-    drawLabel( t_fb, 0, 0, t_fb->width, label, ALIGN_LEFT );
-    top = 10;
+    drawLabel( t_fb, 0, labelTop( t_fb ), t_fb->width, label, ALIGN_LEFT );
+    top = labelRoom( t_fb );
   }
   drawValue( t_fb, 0, top, t_fb->width, h - barH - 2 - top, t_s->slots[0], t_s->decimals, ALIGN_CENTER );
   drawBar( t_fb, 0, h - barH, t_fb->width, barH, t_s->bar );
@@ -309,12 +360,12 @@ static void screenBar( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
   }
   int rowH = 8 * scale + 2;
   int barH = h - rowH;
-  barH     = barH > 40 ? 40 : barH;  // a tall display gets a bar, not a block
+  barH     = barH > 24 ? 24 : barH;  // a tall display gets a bar, not a block
   int y0   = ( h - rowH - barH ) / 2;
   int pw   = gfxTextWidth( pct, scale );
   gfxText( t_fb, w - pw, y0, pct, scale );
   char   cut[kTextMax + 1];
-  size_t max = (size_t)( ( w - pw - kGfxCharW * scale + scale ) / ( kGfxCharW * scale ) );  // the last one needs no gap
+  size_t max = gfxFontTextFit( label, gfxFont( scale ), w - pw - kGfxCharW * scale );
   snprintf( cut, sizeof cut, "%.*s", (int)( max < kTextMax ? max : kTextMax ), label );
   gfxText( t_fb, 0, y0, cut, scale );
   drawBar( t_fb, 0, y0 + rowH, w, barH, t_s->bar );
@@ -329,8 +380,8 @@ static void cell( const gfx_fb_t * t_fb, const scr_screen_t * t_s, int t_slot, i
   int top = 0;
   if ( label[0] ) {
 
-    drawLabel( t_fb, t_x + 1, t_y + 1, t_w - 2, label, ALIGN_CENTER );
-    top = 10;
+    drawLabel( t_fb, t_x + 1, t_y + 1 + labelTop( t_fb ), t_w - 2, label, ALIGN_CENTER );
+    top = labelRoom( t_fb );
   }
   drawValue( t_fb, t_x + 2, t_y + top, t_w - 4, t_h - top, t_s->slots[t_slot], t_s->decimals, ALIGN_CENTER );
 }
@@ -352,8 +403,8 @@ static void screenBigTwo( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
   int y0 = 0;
   if ( label[0] ) {
 
-    drawLabel( t_fb, 0, 0, w, label, ALIGN_LEFT );
-    y0 = 10;
+    drawLabel( t_fb, 0, labelTop( t_fb ), w, label, ALIGN_LEFT );
+    y0 = labelRoom( t_fb );
   }
   drawValue( t_fb, 0, y0, w, topH - y0 - 2, t_s->slots[0], t_s->decimals, ALIGN_CENTER );
   dottedH( t_fb, 0, topH, w );
@@ -373,8 +424,8 @@ static void screenRows( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
     int lx = 0;
     if ( label[0] ) {
 
-      drawLabel( t_fb, 0, y + ( rowH - 7 ) / 2, w / 2, label, ALIGN_LEFT );
-      lx = gfxTextWidth( label, 1 ) + 4;
+      drawLabel( t_fb, 0, y + ( rowH - labelFont( t_fb )->capH ) / 2, w / 2, label, ALIGN_LEFT );
+      lx = gfxFontTextWidth( label, labelFont( t_fb ) ) + 4;
       lx = lx < w / 2 ? lx : w / 2;
     }
     drawValue( t_fb, lx, y + 2, w - lx, rowH - 4, t_s->slots[k], t_s->decimals, ALIGN_RIGHT );
@@ -404,8 +455,8 @@ static void screenGauge( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
   int top = 0;
   if ( label[0] ) {
 
-    drawLabel( t_fb, 0, 0, w, label, ALIGN_LEFT );
-    top = 10;
+    drawLabel( t_fb, 0, labelTop( t_fb ), w, label, ALIGN_LEFT );
+    top = labelRoom( t_fb );
   }
   int r  = w / 2 - 2 < h - top - 2 ? w / 2 - 2 : h - top - 2;
   int cx = w / 2, cy = top + ( h - top - r ) / 2 + r;  // the half circle in the middle of the room under the label
@@ -446,7 +497,7 @@ static void screenTrend( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
   int  topH = h >= 96 ? 20 : 12;
   char label[kTextMax + 1];
   labelOf( t_s, 0, label, sizeof label );
-  drawLabel( t_fb, 0, ( topH - 7 ) / 2, w / 2, label, ALIGN_LEFT );
+  drawLabel( t_fb, 0, ( topH - labelFont( t_fb )->capH ) / 2, w / 2, label, ALIGN_LEFT );
   drawValue( t_fb, w / 2, 0, w / 2, topH - 1, t_s->slots[0], t_s->decimals, ALIGN_RIGHT );
   int y0 = topH + 1, ph = h - y0;
   dottedH( t_fb, 0, h - 1, w );
@@ -501,31 +552,91 @@ static void screenIcon( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
   int w = t_fb->width, h = t_fb->height;
   if ( h >= 96 ) {
 
-    uint8_t scale = (uint8_t)( h / 2 / kGfxIconSize );
-    gfxIcon( t_fb, ( w - kGfxIconSize * scale ) / 2, 4, t_s->icon, scale, true );
-    int top = 8 + kGfxIconSize * scale;
-    textFit( t_fb, 0, top, w, h - top, t_s->slots[0], ALIGN_CENTER, 2, true );
+    int size = gfxIconPxSize( h / 2 );
+    gfxIconPx( t_fb, ( w - size ) / 2, h / 12, t_s->icon, size, true );
+    int top = h / 12 + size + 4;
+    textFit( t_fb, 2, top, w - 4, h - top - 2, t_s->slots[0], ALIGN_CENTER, 4, true );
     return;
   }
   // Side by side: the text as big as possible first, then the icon as big as the room left beside it.
-  uint8_t best = 1, bestText = 0;
-  for ( uint8_t scale = (uint8_t)( h / kGfxIconSize < 3 ? h / kGfxIconSize : 3 ); scale >= 1; --scale ) {
+  int     best = 16;
+  uint8_t bestText = 0;
+  for ( int k = kGfxIconSizes - 1; k >= 0; --k ) {
 
-    int     room = w - kGfxIconSize * scale - 8;
-    uint8_t ts   = 2;
-    while ( ts > 1 && gfxTextWidth( t_s->slots[0], ts ) > room ) {
+    int size = g_gfxIconSize[k];
+    if ( size > h - 4 && size > 16 ) {
+
+      continue;
+    }
+    int     room = w - size - 8;
+    uint8_t ts   = h >= 48 ? 3 : 2;
+    while ( ts > 1 && ( gfxTextWidth( t_s->slots[0], ts ) > room || !lineFits( ts, h ) ) ) {
 
       --ts;
     }
     if ( ts > bestText ) {
 
-      best     = scale;
+      best     = size;
       bestText = ts;
     }
   }
-  int size = kGfxIconSize * best;
-  gfxIcon( t_fb, 2, ( h - size ) / 2, t_s->icon, best, true );
-  textFit( t_fb, size + 8, 0, w - size - 8, h, t_s->slots[0], ALIGN_LEFT, 2, true );
+  gfxIconPx( t_fb, 2, ( h - best ) / 2, t_s->icon, best, true );
+  textFit( t_fb, best + 8, 0, w - best - 8, h, t_s->slots[0], ALIGN_LEFT, h >= 48 ? 3 : 2, true );
+}
+
+// Bold lines for the icons of Number + fill, to stand beside the big digits: 1 pixel more on each side from 32
+// pixels, 2 from 64 (the 24-pixel ones fill up).
+static int fillGrow( int t_size ) { return t_size >= 64 ? 2 : t_size >= 32 ? 1 : 0; }
+
+// Number + fill: the icon and the number as big as they fit, and instead of a bar the whole screen fills up from
+// the left; everything under the fill is drawn inverted. Without a number it shows the bar's percent.
+static void screenFill( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
+
+  int          w = t_fb->width, h = t_fb->height;
+  char         pct[12];
+  const char * value = t_s->slots[0];
+  if ( !value[0] ) {
+
+    percentText( t_s->bar, pct, sizeof pct );
+    value = pct;
+  }
+  if ( h >= 96 ) {
+
+    int size = gfxIconPxSize( h / 2 );
+    int y    = h / 16 + 1;
+    gfxIconBold( t_fb, ( w - size ) / 2, y, t_s->icon, size, fillGrow( size ) );
+    int top = y + size + 4;
+    drawValue( t_fb, 4, top, w - 8, h - top - 4, value, t_s->decimals, ALIGN_CENTER );
+  } else {
+
+    // Side by side: the icon size that leaves both biggest: the number, or three quarters of the icon (an icon
+    // looks as big as digits three quarters its height), whichever is smaller.
+    int best = 16, bestScore = -1;
+    for ( int k = 0; k < kGfxIconSizes; ++k ) {
+
+      int size = g_gfxIconSize[k];
+      if ( size > h - 8 && size > 16 ) {
+
+        continue;
+      }
+      int text  = valueHeight( value, t_s->decimals, w - size - 14, h - 4 );
+      int score = size * 3 / 4 < text ? size * 3 / 4 : text;
+      if ( score >= bestScore ) {
+
+        best      = size;
+        bestScore = score;
+      }
+    }
+    int g = fillGrow( best );
+    gfxIconBold( t_fb, 4 + g, ( h - best ) / 2, t_s->icon, best, g );
+    int x = best + 2 * g + 10;
+    drawValue( t_fb, x, 2, w - x - 2, h - 4, value, t_s->decimals, ALIGN_CENTER );
+  }
+  if ( !isnan( t_s->bar ) ) {
+
+    float p = t_s->bar < 0 ? 0 : t_s->bar > 100 ? 100 : t_s->bar;
+    gfxInvertRect( t_fb, 0, 0, (int)lroundf( p / 100.0f * (float)w ), h );
+  }
 }
 
 static void screenBattery( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
@@ -537,20 +648,27 @@ static void screenBattery( const gfx_fb_t * t_fb, const scr_screen_t * t_s ) {
   int  bh = stacked ? h * 30 / 100 : h >= 64 ? h * 45 / 100 : h - 8;
   int  nw = bw / 16 < 3 ? 3 : bw / 16;
   int  bx = stacked ? ( w - bw - nw ) / 2 : 2, by = stacked ? h / 8 : ( h - bh ) / 2;
-  gfxFrame( t_fb, bx, by, bw, bh, true );
-  gfxFrame( t_fb, bx + 1, by + 1, bw - 2, bh - 2, true );
-  gfxFillRect( t_fb, bx + bw, by + bh / 4, nw, bh - 2 * ( bh / 4 ), true );
+  // A rounded body with a 2-pixel outline, a rounded nub, and a rounded fill.
+  int r = bh / 5 < 2 ? 2 : bh / 5;
+  gfxFrameRound( t_fb, bx, by, bw, bh, r, true );
+  gfxFrameRound( t_fb, bx + 1, by + 1, bw - 2, bh - 2, r - 1, true );
+  int nh = bh - 2 * ( bh / 4 );
+  gfxFillRound( t_fb, bx + bw + 1, by + bh / 4, nw, nh, nw / 2, true );
+  gfxFillRect( t_fb, bx + bw, by + bh / 4 + 1, 2, nh - 2, true );
   if ( !isnan( t_s->bar ) ) {
 
-    float pct = t_s->bar < 0 ? 0 : t_s->bar > 100 ? 100 : t_s->bar;
-    gfxFillRect( t_fb, bx + 4, by + 4, (int)lroundf( pct / 100.0f * (float)( bw - 8 ) ), bh - 8, true );
+    float pct  = t_s->bar < 0 ? 0 : t_s->bar > 100 ? 100 : t_s->bar;
+    int   fill = (int)lroundf( pct / 100.0f * (float)( bw - 8 ) );
+    if ( fill > 0 ) {
+
+      gfxFillRound( t_fb, bx + 4, by + 4, fill, bh - 8, r - 3, true );
+    }
   }
   if ( truthy( t_s->slots[0] ) ) {
 
     // The charging bolt, inverted wherever the fill is under it.
-    int scale = ( bh - 6 ) / kGfxIconSize < 1 ? 1 : ( bh - 6 ) / kGfxIconSize;
-    int size  = kGfxIconSize * scale;
-    gfxIconXor( t_fb, bx + ( bw - size ) / 2, by + ( bh - size ) / 2 + scale, GFX_ICON_BOLT, (uint8_t)scale );
+    int size = gfxIconPxSize( bh - 6 < 16 ? 16 : bh - 6 );
+    gfxIconXor( t_fb, bx + ( bw - size ) / 2, by + ( bh - size ) / 2, GFX_ICON_BOLT, size );
   }
   char pct[12];
   percentText( t_s->bar, pct, sizeof pct );
@@ -585,6 +703,7 @@ static void renderScreen( const gfx_fb_t * t_fb, const scr_view_t * t_view ) {
     case SCR_TREND: screenTrend( t_fb, s ); break;
     case SCR_ICON: screenIcon( t_fb, s ); break;
     case SCR_BATTERY: screenBattery( t_fb, s ); break;
+    case SCR_FILL: screenFill( t_fb, s ); break;
     default: break;
   }
 }
@@ -620,7 +739,7 @@ static void renderMenu( const gfx_fb_t * t_fb, const scr_menu_t * t_m ) {
     }
     char   label[kTextMax + 1];
     int    room = vx - 4;  // negative when the value alone is wider than the display: then no label
-    size_t max  = room > 0 ? (size_t)( room / kGfxCharW ) : 0;
+    size_t max  = room > 0 ? gfxFontTextFit( row->label, gfxFont( 1 ), room ) : 0;
     snprintf( label, sizeof label, "%.*s", (int)( max < kTextMax ? max : kTextMax ), row->label );
     gfxTextOn( t_fb, 2, ty, label, 1, !( selected && !t_m->editing ) );
     if ( selected && t_m->editing ) {
@@ -631,17 +750,18 @@ static void renderMenu( const gfx_fb_t * t_fb, const scr_menu_t * t_m ) {
   }
 }
 
-// A note, wrapped at spaces, centred, in the 5×7 font (twice the size when it fits that way).
+// A note, wrapped at spaces, centred, in the biggest text size (up to 3) in which it fits.
 static void renderNote( const gfx_fb_t * t_fb, const char * t_note ) {
 
-  for ( uint8_t scale = 2; scale >= 1; --scale ) {
+  for ( uint8_t scale = t_fb->height >= 96 ? 3 : 2; scale >= 1; --scale ) {
 
-    int  perLine = t_fb->width / ( kGfxCharW * scale );
-    int  maxRows = t_fb->height / ( 9 * scale );
-    char lines[8][kScrNoteMax + 1];
-    int  rows = 0;
-    const char * p = t_note;
-    bool fits = perLine > 0;
+    const gfx_font_t * f       = gfxFont( scale );
+    int                pitch   = f->lineH + ( scale > 1 ? 0 : 1 );
+    int                maxRows = t_fb->height / pitch;
+    char               lines[8][kScrNoteMax + 1];
+    int                rows = 0;
+    const char *       p    = t_note;
+    bool               fits = true;
     while ( fits && *p ) {
 
       while ( *p == ' ' ) {
@@ -652,15 +772,21 @@ static void renderNote( const gfx_fb_t * t_fb, const char * t_note ) {
 
         break;
       }
-      int n = (int)strlen( p );
-      if ( n > perLine ) {
+      int n   = (int)strlen( p );
+      int fit = (int)gfxFontTextFit( p, f, t_fb->width );
+      if ( n > fit ) {
 
-        n = perLine;
-        while ( n > 0 && p[n] != ' ' ) {
+        int cut = fit;
+        while ( cut > 0 && p[cut] != ' ' ) {
 
-          --n;
+          --cut;
         }
-        n = n > 0 ? n : perLine;  // one word longer than a line is cut
+        if ( cut == 0 && scale > 1 ) {
+
+          fits = false;  // one word longer than a line: a smaller size
+          break;
+        }
+        n = cut > 0 ? cut : fit > 0 ? fit : 1;  // at the smallest size a long word is cut
       }
       if ( rows >= maxRows || rows >= 8 ) {
 
@@ -674,10 +800,12 @@ static void renderNote( const gfx_fb_t * t_fb, const char * t_note ) {
 
       continue;
     }
-    int top = ( t_fb->height - rows * 9 * scale + 2 * scale ) / 2;
+    int capTop = f->baseline - f->capH;
+    int inkH   = ( rows - 1 ) * pitch + f->capH;  // from the first capital to the last baseline
+    int top    = ( t_fb->height - inkH ) / 2 - capTop;
     for ( int k = 0; k < rows; ++k ) {
 
-      gfxText( t_fb, ( t_fb->width - gfxTextWidth( lines[k], scale ) ) / 2, top + k * 9 * scale, lines[k], scale );
+      gfxFontTextOn( t_fb, ( t_fb->width - gfxFontTextWidth( lines[k], f ) ) / 2, top + k * pitch, lines[k], f, true );
     }
     return;
   }
@@ -763,7 +891,7 @@ cJSON * scrViewToJson( const scr_view_t * t_view ) {
 
       cJSON_AddItemToObject( screen, "labels", utf8( s->labels ) );
     }
-    if ( s->type == SCR_ICON && scrIconId( s->icon ) ) {
+    if ( scrHasIcon( s->type ) && scrIconId( s->icon ) ) {
 
       cJSON_AddStringToObject( screen, "icon", scrIconId( s->icon ) );
     }

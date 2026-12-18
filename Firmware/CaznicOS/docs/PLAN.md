@@ -145,7 +145,7 @@ Firmware/CaznicOS/
 │       │   │   ├── leds.c/.h         Pixel buffer, ranges, brightness and current limit
 │       │   │   ├── statled.c/.h      STAT LED: node-driven or system blink codes
 │       │   │   ├── i2cbus.c/.h       Bus access with mux, per-address guard, error counters, scan
-│       │   │   ├── gfx.c/.h, font5x7.c  Monochrome framebuffer, text and bar rendering for displays
+│       │   │   ├── gfx.c/.h, font5x7.c, fonts.c, icons.c  Monochrome framebuffer, text, digits, icons, bars
 │       │   │   └── storage.c/.h      Configurations, drivers and settings on the file system
 │       │   ├── graph/
 │       │   │   ├── node.h            Node type descriptor and vtable (§4.4)
@@ -650,7 +650,7 @@ Four types. Fewer types mean fewer dead ends when wiring.
 | `num` | float32 | ink | Carries a `unit` and a nominal `range` in the descriptor (display and mapping hints only; values are not clamped by the type). |
 | `bool` | bool | blue | A port may be flagged `pulse`: true for exactly one tick (button `pressed`, `edge` outputs). A pulse is still a `bool`; the flag only changes how the UI draws it. There is no separate event type. |
 | `color` | RGB888 | magenta | |
-| `text` | pointer to a node-owned buffer, ≤ 32 characters, ASCII 0x20–0x7E | green | For displays. |
+| `text` | pointer to a node-owned buffer, ≤ 32 bytes of UTF-8 up to U+017F (Latin-1, Latin Extended-A) | green | For displays. |
 
 Every value has a **valid** flag. Invalid means "no trustworthy value right now" (sensor missing, stale, out of range).
 

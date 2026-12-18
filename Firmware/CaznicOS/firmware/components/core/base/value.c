@@ -1,5 +1,5 @@
 // value.c – Port value type (num, bool, color, text) with a valid flag, and the implicit link conversions.
-// Conversion rules are those of PLAN §4.1; text values are ASCII with one extension, the degree sign (kTextDegree).
+// Conversion rules are those of PLAN §4.1; text values are UTF-8 up to U+017F, with the degree sign as one byte.
 #include "base/value.h"
 
 #include <math.h>
@@ -190,43 +190,62 @@ bool valueEqual( const value_t * t_a, const value_t * t_b ) {
   }
 }
 
+// Length of the UTF-8 sequence at t_s and its code point (0xFFFD for a broken one, whose length then covers its
+// lead byte and continuation bytes).
+static size_t utf8Next( const unsigned char * t_s, uint32_t * t_cp ) {
+
+  unsigned char c = t_s[0];
+  if ( c < 0x80 ) {
+
+    *t_cp = c;
+    return 1;
+  }
+  size_t   more = c >= 0xF0 && c < 0xF8 ? 3 : c >= 0xE0 ? 2 : c >= 0xC2 ? 1 : 0;
+  uint32_t cp   = c & ( 0x3Fu >> more );
+  size_t   k    = 1;
+  for ( ; k <= more && ( t_s[k] & 0xC0 ) == 0x80; ++k ) {
+
+    cp = ( cp << 6 ) | ( t_s[k] & 0x3Fu );
+  }
+  if ( !more || k <= more ) {
+
+    while ( ( t_s[k] & 0xC0 ) == 0x80 ) {
+
+      ++k;
+    }
+    cp = 0xFFFD;
+  }
+  *t_cp = cp;
+  return k;
+}
+
 size_t valueTextFromUtf8( const char * t_in, char * t_out, size_t t_size ) {
 
   size_t n = 0;
   const unsigned char * s = (const unsigned char *)( t_in ? t_in : "" );
   while ( *s && n + 1 < t_size ) {
 
-    unsigned char c = *s;
-    if ( 0xC2 == c && 0xB0 == s[1] ) {  // U+00B0 degree sign
+    uint32_t cp;
+    s += utf8Next( s, &cp );
+    cp = 0x03BC == cp ? 0xB5 : cp;  // greek mu: the micro sign
+    if ( 0xB0 == cp ) {
 
       t_out[n++] = (char)kTextDegree;
-      s += 2;
-      continue;
-    }
-    if ( 0xC2 == c && 0xB5 == s[1] ) {  // U+00B5 micro sign
+    } else if ( ( cp >= 0x20 && cp < 0x7F ) ) {
 
-      t_out[n++] = 'u';
-      s += 2;
-      continue;
-    }
-    if ( 0xCE == c && 0xBC == s[1] ) {  // U+03BC greek mu
+      t_out[n++] = (char)cp;
+    } else if ( cp >= 0xA0 && cp < 0x180 ) {
 
-      t_out[n++] = 'u';
-      s += 2;
-      continue;
-    }
-    if ( c >= 0x80 ) {  // skip the rest of an unknown multi-byte sequence
+      if ( n + 2 >= t_size ) {
 
-      s++;
-      while ( ( *s & 0xC0 ) == 0x80 ) {
-
-        s++;
+        break;  // never half a character
       }
+      t_out[n++] = (char)( 0xC0 | ( cp >> 6 ) );
+      t_out[n++] = (char)( 0x80 | ( cp & 0x3F ) );
+    } else {
+
       t_out[n++] = '?';
-      continue;
     }
-    t_out[n++] = ( c < 0x20 || c == kTextDegree ) ? '?' : (char)c;
-    s++;
   }
   if ( t_size ) {
 
@@ -238,9 +257,11 @@ size_t valueTextFromUtf8( const char * t_in, char * t_out, size_t t_size ) {
 size_t valueTextToUtf8( const char * t_in, char * t_out, size_t t_size ) {
 
   size_t n = 0;
-  for ( const char * s = t_in ? t_in : ""; *s; ++s ) {
+  for ( const unsigned char * s = (const unsigned char *)( t_in ? t_in : "" ); *s; ) {
 
-    if ( kTextDegree == (unsigned char)*s ) {
+    uint32_t cp;
+    size_t   len = utf8Next( s, &cp );
+    if ( kTextDegree == *s ) {
 
       if ( n + 3 > t_size ) {
 
@@ -248,13 +269,23 @@ size_t valueTextToUtf8( const char * t_in, char * t_out, size_t t_size ) {
       }
       t_out[n++] = (char)0xC2;
       t_out[n++] = (char)0xB0;
-      continue;
-    }
-    if ( n + 2 > t_size ) {
+    } else if ( 0xFFFD == cp ) {  // a cut sequence (internal text is cut by bytes in places): '?'
 
-      break;
+      if ( n + 2 > t_size ) {
+
+        break;
+      }
+      t_out[n++] = '?';
+    } else {
+
+      if ( n + len + 1 > t_size ) {
+
+        break;
+      }
+      memcpy( t_out + n, s, len );
+      n += len;
     }
-    t_out[n++] = *s;
+    s += len;
   }
   if ( t_size ) {
 

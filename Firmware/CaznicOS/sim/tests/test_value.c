@@ -66,7 +66,7 @@ static void test_format_num( void ) {
   valueFormatNum( 1840, 0, "rpm", buf, sizeof buf );
   TEST_ASSERT_EQUAL_STRING( "1840 rpm", buf );
   valueFormatNum( 12.0f, 0, "µT", buf, sizeof buf );
-  TEST_ASSERT_EQUAL_STRING( "12 uT", buf );
+  TEST_ASSERT_EQUAL_STRING( "12 \xC2\xB5T", buf );  // the micro sign stays (Latin-1)
 }
 
 static void test_colors_and_text( void ) {
@@ -84,6 +84,22 @@ static void test_colors_and_text( void ) {
   TEST_ASSERT_EQUAL_STRING( "21 \x7F" "C ?", internal );
   valueTextToUtf8( internal, utf8, sizeof utf8 );
   TEST_ASSERT_EQUAL_STRING( "21 °C ?", utf8 );
+  // Latin-1 and Latin Extended-A stay (UTF-8 inside), greek mu becomes the micro sign, control characters '?'.
+  valueTextFromUtf8( "János Łódź", internal, sizeof internal );
+  TEST_ASSERT_EQUAL_STRING( "János Łódź", internal );
+  valueTextToUtf8( internal, utf8, sizeof utf8 );
+  TEST_ASSERT_EQUAL_STRING( "János Łódź", utf8 );
+  valueTextFromUtf8( "3 μm\t", internal, sizeof internal );
+  TEST_ASSERT_EQUAL_STRING( "3 µm?", internal );
+  valueTextFromUtf8( "\xC3", internal, sizeof internal );  // a cut sequence
+  TEST_ASSERT_EQUAL_STRING( "?", internal );
+  // Truncation never cuts a character: 4 bytes of room hold "Já" (3 bytes), not half of the "á" of "Jáá".
+  char small[5];
+  TEST_ASSERT_EQUAL_UINT( 3, valueTextFromUtf8( "Jáá", small, sizeof small ) );
+  TEST_ASSERT_EQUAL_STRING( "Já", small );
+  // Internal text cut by bytes elsewhere: the broken end goes out as '?'.
+  valueTextToUtf8( "J\xC3", utf8, sizeof utf8 );
+  TEST_ASSERT_EQUAL_STRING( "J?", utf8 );
 }
 
 static void test_json_values( void ) {
