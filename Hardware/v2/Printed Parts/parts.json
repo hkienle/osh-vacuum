@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "generated": "2026-12-08",
+ "generated": "2026-12-22",
  "parts": [
   {
    "id": "dustbin-top",
@@ -74,26 +74,26 @@
    "id": "dustbin-latch",
    "name": "Dust bin latch",
    "assembly": "1-upper-dust-bin",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "abcf8d74ac55452a512afa6f186761ba37882e81da53af6e50fec5eec43f5657",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "db5ce9e03981d0489a5bda50069335ed9cc5a3beea534b3a1f51c297415d8985",
    "files": {
     "step": {
      "path": "1-upper-dust-bin/dustbin-latch.step",
-     "sha256": "70bcecff77630841477ec43f9adff5c79e1662ea5a9299f638bd90be361f7814",
-     "bytes": 170413
+     "sha256": "55711dca0bf52af5a3118c0303fe0a9cb6240584f4059cb15c065a7bae256597",
+     "bytes": 299909
     },
     "3mf": {
      "path": "1-upper-dust-bin/dustbin-latch.3mf",
-     "sha256": "a4dd8c31bf01c1f1250d2c8841b2c03d56c574e2add51994322d5d80570af01a",
-     "bytes": 157660
+     "sha256": "46fbe21c9bf9f971225410b858dd89adc3859f54d38a1f329b00502ce3ca3332",
+     "bytes": 146108
     }
    },
    "source": [
     {
-     "file": "src:step/main.step",
-     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
-     "modified": "2026-12-02"
+     "file": "op:dustbin-latch.step",
+     "sha256": "b8107771e13523b73eae3d24d40b525609dbee44abbf002135a6f11300ee14ac",
+     "modified": "2026-12-18"
     }
    ],
    "onshape": {
@@ -125,17 +125,17 @@
     }
    },
    "check": {
-    "volume": 4261.7,
+    "volume": 4557.3,
     "bbox": [
-     24.17,
-     41.64,
-     41.0
+     29.55,
+     41.66,
+     40.96
     ],
     "watertight": false,
-    "orientedLike": "op:dustbin-latch.step",
-    "orientP95": 8.931,
-    "vsRenderP95": 0.003,
-    "vsRenderMax": 0.032
+    "orientedLike": "down",
+    "orientP95": null,
+    "vsRenderP95": 7.823,
+    "vsRenderMax": 17.562
    }
   },
   {
@@ -476,6 +476,68 @@
     "orientP95": 0.024,
     "vsRenderP95": 0.0,
     "vsRenderMax": 0.0
+   }
+  },
+  {
+   "id": "core-cyclone",
+   "name": "Cyclone",
+   "assembly": "1-upper-dust-bin",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "837ba5902aa5e9d6e963c5ebbdd8d60816130782b5134ad987dcf8eac6876f37",
+   "files": {
+    "step": {
+     "path": "1-upper-dust-bin/core-cyclone.step",
+     "sha256": "6057c12f4a52cb97af3e978eadc3770ce17882696601ea3a4638ab091d2add0f",
+     "bytes": 4111216
+    },
+    "3mf": {
+     "path": "1-upper-dust-bin/core-cyclone.3mf",
+     "sha256": "12e8f32f3ecf4f270be078ba8f420a0bed41beb4ff454c9742987aa53806007a",
+     "bytes": 12705215
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/main.step",
+     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Cyclobev2",
+     "part": "core-cyclone",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/0d23ac2135c53a72f80607f1",
+     "partId": "JHD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/core-cyclone.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/core-cyclone.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 486481.5,
+    "bbox": [
+     106.0,
+     106.0,
+     95.0
+    ],
+    "watertight": true,
+    "orientedLike": "down",
+    "orientP95": null,
+    "vsRenderP95": 0.028,
+    "vsRenderMax": 0.382
    }
   },
   {
@@ -822,19 +884,19 @@
    "id": "dustbin-hinge-bottom-left",
    "name": "Hinge half, lower left",
    "assembly": "2-lower-dust-bin",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "7b921f270d41621e29de6292269c76086d7f38f75aa938dde8868ad753156129",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "419ef418b10b6801c17735dbc6fd00e319018c0f406a024073315b8298b40657",
    "files": {
     "step": {
      "path": "2-lower-dust-bin/dustbin-hinge-bottom-left.step",
-     "sha256": "cfdd3e0df91fe61e462c9f4f3f98dd001fc32cf6ce2c48f8bf8678800202e476",
-     "bytes": 180071
+     "sha256": "0082bee7c64768579b0fcf4cac5764937e31208c500d059677fda26cd0522761",
+     "bytes": 170515
     },
     "3mf": {
      "path": "2-lower-dust-bin/dustbin-hinge-bottom-left.3mf",
-     "sha256": "5832db2417876d24fb7372fee96fe47cb12c3a18f9e1e07ed269d4b78999c6cf",
-     "bytes": 240208
+     "sha256": "759df34fbacec0c138d4e3b2667e12eae3ef3c8564a824355d6f67f315105be3",
+     "bytes": 225485
     }
    },
    "source": [
@@ -875,13 +937,13 @@
    "check": {
     "volume": 1762.0,
     "bbox": [
-     9.01,
      27.4,
+     9.0,
      14.9
     ],
     "watertight": true,
-    "orientedLike": "op:dustbin-hinge-bottom-right.step",
-    "orientP95": 2.163,
+    "orientedLike": "down",
+    "orientP95": null,
     "vsRenderP95": 0.0,
     "vsRenderMax": 0.001
    }
@@ -952,6 +1014,258 @@
     "orientP95": 0.011,
     "vsRenderP95": 0.0,
     "vsRenderMax": 0.001
+   }
+  },
+  {
+   "id": "dustbin-adapter-stick-xiaomi-shell",
+   "name": "Stick adapter shell",
+   "assembly": "2-lower-dust-bin",
+   "when": "stick-xiaomi",
+   "version": 1,
+   "updated": "2026-12-07",
+   "geometry": "4ef136f3ebd6860c7395b33c97a9b0576262762922a894aceeefe726afb5392f",
+   "files": {
+    "step": {
+     "path": "2-lower-dust-bin/dustbin-adapter-stick-xiaomi-shell.step",
+     "sha256": "cc438fd593beb46b2e53f9de925eba14f2750a012a0a5204bce7f4248ead77fd",
+     "bytes": 729615
+    },
+    "3mf": {
+     "path": "2-lower-dust-bin/dustbin-adapter-stick-xiaomi-shell.3mf",
+     "sha256": "b07c2fc6c3dae3d0f9c528648a313a2d36e342ab8011583ffdc6571b185e5be8",
+     "bytes": 178828
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/pogo-adapter.step",
+     "sha256": "4e543bb65a9d9a8a6ecb52cf7e008944aa3e49edf50b45c32a80e6edf3e8ff2b",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "PogopinAdapter",
+     "part": "dustbin-adapter-stick-xiaomi-shell",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/9cf5b66849537ef3e54c3c5d",
+     "partId": "RQcD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-adapter-stick-xiaomi-shell.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-adapter-stick-xiaomi-shell.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 66367.3,
+    "bbox": [
+     79.0,
+     79.0,
+     48.51
+    ],
+    "watertight": true,
+    "orientedLike": "flat",
+    "orientP95": null,
+    "vsRenderP95": 2.951,
+    "vsRenderMax": 9.015
+   }
+  },
+  {
+   "id": "dustbin-adapter-stick-xiaomi-insert",
+   "name": "Stick adapter (Xiaomi)",
+   "assembly": "2-lower-dust-bin",
+   "when": "stick-xiaomi",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "42f49c41d16f7a00b9d63546ba6d151410c55ed7b071e26683a017deb977cf64",
+   "files": {
+    "step": {
+     "path": "2-lower-dust-bin/dustbin-adapter-stick-xiaomi-insert.step",
+     "sha256": "50c7cc794e3b86f0ed1d677f5ce03703802f79244dce41a5074bbbe6417f7481",
+     "bytes": 288311
+    },
+    "3mf": {
+     "path": "2-lower-dust-bin/dustbin-adapter-stick-xiaomi-insert.3mf",
+     "sha256": "eda2eefa58545985b65f30c5386bb380144bee47d22f8854146eea28af46b0c1",
+     "bytes": 207941
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/pogo-adapter.step",
+     "sha256": "4e543bb65a9d9a8a6ecb52cf7e008944aa3e49edf50b45c32a80e6edf3e8ff2b",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "PogopinAdapter",
+     "part": "dustbin-adapter-stick-xiaomi-insert",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/9cf5b66849537ef3e54c3c5d",
+     "partId": "JHD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-adapter-stick-xiaomi-insert.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-adapter-stick-xiaomi-insert.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 102366.8,
+    "bbox": [
+     85.0,
+     85.0,
+     78.67
+    ],
+    "watertight": true,
+    "orientedLike": "down",
+    "orientP95": null,
+    "vsRenderP95": 1.223,
+    "vsRenderMax": 6.017
+   }
+  },
+  {
+   "id": "dustbin-adapter-hose-siemens",
+   "name": "Hose adapter (Siemens)",
+   "assembly": "2-lower-dust-bin",
+   "when": "hose-siemens",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "5446ea4949d73585c8268868062c12dfc1a6621e53952caa93e53cf51b628bcf",
+   "files": {
+    "step": {
+     "path": "2-lower-dust-bin/dustbin-adapter-hose-siemens.step",
+     "sha256": "fe68bbbe0cb802cb262f301dd3901b0a9df7f11df59655c61852adeb442f5b7e",
+     "bytes": 114988
+    },
+    "3mf": {
+     "path": "2-lower-dust-bin/dustbin-adapter-hose-siemens.3mf",
+     "sha256": "4d000e27638e6d8253056cdeb2fe5b49ca53c9a80f4dcd93460316d6c20bb824",
+     "bytes": 256153
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/hose-siemens.step",
+     "sha256": "659aae1c7987d7a14f2c00e2499174833d2b45b93b053926ae1aa17044d00a9d",
+     "modified": "2026-12-02"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "HoseAdapterSiemens",
+     "part": "dustbin-adapter-hose-siemens",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/71bc74c91ef93fe28b84afc0",
+     "partId": "JHD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/dustbin-adapter-hose-siemens.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-adapter-hose-siemens.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    }
+   },
+   "check": {
+    "volume": 79651.8,
+    "bbox": [
+     66.5,
+     66.49,
+     83.04
+    ],
+    "watertight": true,
+    "orientedLike": "down",
+    "orientP95": null,
+    "vsRenderP95": 0.053,
+    "vsRenderMax": 2.849
+   }
+  },
+  {
+   "id": "dustbin-adapter-generic-32",
+   "name": "Generic adapter (32 mm)",
+   "assembly": "2-lower-dust-bin",
+   "when": "generic-32",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "90eda586996f6d14b4d630f7598b0c2a0b5a45cf92e251ce8593802713dd78c7",
+   "files": {
+    "step": {
+     "path": "2-lower-dust-bin/dustbin-adapter-generic-32.step",
+     "sha256": "a6c69e32070c4ba9069e1c1f067b1da08fc9e49d68e1928eda5d9a721bcb44ff",
+     "bytes": 100931
+    },
+    "3mf": {
+     "path": "2-lower-dust-bin/dustbin-adapter-generic-32.3mf",
+     "sha256": "c992707552869bf34e1681c52c3fdb7e2f592ffa65b88a90e776a0152b5d0435",
+     "bytes": 345169
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/generic-32-2026-12-07.step",
+     "sha256": "17b3d08d581f550d88d26a2cf80185b32252250cbf6b4a5a7121fc4f49030085",
+     "modified": "2026-12-18"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "HoseAdapterGenericv2",
+     "part": "dustbin-adapter-generic-32",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/a882e2821aac4afb25416d11",
+     "partId": "JHD"
+    },
+    "print": null
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/preview/dustbin-adapter-generic-32.glb",
+     "version": 1,
+     "updated": "2026-11-23"
+    },
+    "print": {
+     "file": "cad/library/prints/dustbin-adapter-generic-32.glb",
+     "version": 1,
+     "updated": "2026-12-07"
+    }
+   },
+   "check": {
+    "volume": 78538.6,
+    "bbox": [
+     55.0,
+     55.0,
+     82.67
+    ],
+    "watertight": true,
+    "orientedLike": "down",
+    "orientP95": null,
+    "vsRenderP95": 0.04,
+    "vsRenderMax": 2.159
    }
   },
   {
@@ -1092,19 +1406,19 @@
    "assembly": "3-core",
    "when": "fleece",
    "copies": 2,
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "679ee1097f6866b6f620401dfb0fffcd62adeafb4e2303fedbcd14e13e8f4508",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "5401baca495746684ed108083c1cfa63d30b237281c36bc31ed816dbef73c172",
    "files": {
     "step": {
      "path": "3-core/core-filter-cover.step",
-     "sha256": "1194f2f99ae4bd8b6b6dc322f84e5b8dbd95d540ba765b207ab5fefea7b2a296",
-     "bytes": 1398352
+     "sha256": "7fe491f5b9273dcc9884bb5994472b8f7b6b21c2d956ed66beaee2b89b813fa6",
+     "bytes": 1317164
     },
     "3mf": {
      "path": "3-core/core-filter-cover.3mf",
-     "sha256": "172f11f44127e37cf2142bc4594091b6fb6785dd5e5017e8ac02da9ca678b731",
-     "bytes": 1026414
+     "sha256": "a3e303d48ef6dfe0c30493749398af558d154ec82e8d5dd65979aab8ccd087dd",
+     "bytes": 1071809
     }
    },
    "source": [
@@ -1139,15 +1453,15 @@
    "check": {
     "volume": 5372.5,
     "bbox": [
-     49.66,
-     108.52,
+     111.69,
+     56.73,
      3.0
     ],
     "watertight": false,
-    "orientedLike": "op:core-hepa-filter-cover.step",
-    "orientP95": 8.0,
-    "vsRenderP95": 0.023,
-    "vsRenderMax": 0.032
+    "orientedLike": "down",
+    "orientP95": null,
+    "vsRenderP95": 0.011,
+    "vsRenderMax": 0.019
    }
   },
   {
@@ -1345,19 +1659,19 @@
    "name": "Parkside battery adapter base",
    "assembly": "3-core",
    "when": "battery-adapter",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "5419b71383a3a0fcb2fb3f62d36e799137d7aaee1a79a4f6b8b63e1863e808bb",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "42c9999818acf865175ecd6ff50dce2a18dec2d1032afed8495a11c304e48569",
    "files": {
     "step": {
      "path": "3-core/core-batteryadapter-base.step",
-     "sha256": "0e15255943d493b3cdf6829bd78cba6d44c5eb021e565f8cd5d462998afb37cf",
-     "bytes": 227618
+     "sha256": "883adff6c477235c747f65b1a2f49e833681ab00081d010ce6a449d64de88e3f",
+     "bytes": 220757
     },
     "3mf": {
      "path": "3-core/core-batteryadapter-base.3mf",
-     "sha256": "0434c0013b4f8480a06790b66fd7ada757ed81c5e4b419906fdf3fa941ffff05",
-     "bytes": 97826
+     "sha256": "242d54910bea4ea9fb5b7fc8404c68c9d5e60625499decbeeafe443f81f29cfc",
+     "bytes": 88591
     }
    },
    "source": [
@@ -1398,15 +1712,15 @@
    "check": {
     "volume": 13713.2,
     "bbox": [
-     84.83,
-     88.58,
+     84.0,
+     87.0,
      3.6
     ],
     "watertight": true,
-    "orientedLike": "op:core-batteryadapter-base.step",
-    "orientP95": 1.213,
-    "vsRenderP95": 0.229,
-    "vsRenderMax": 0.537
+    "orientedLike": "down",
+    "orientP95": null,
+    "vsRenderP95": 0.162,
+    "vsRenderMax": 0.424
    }
   },
   {
@@ -1824,19 +2138,19 @@
    "name": "Lid centre insert",
    "assembly": "4-lid",
    "when": "center-insert",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "d0d5433cccf9ecde78fa2f5d197e53c44f1ea0fc21b24661674a572678088db8",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "9391ce56fd46a7a9904e1281ad0e55626b5fb9714b3d4ccbcfb6babbeccb7f77",
    "files": {
     "step": {
      "path": "4-lid/lid-center-insert.step",
-     "sha256": "9eaf38740155308be78f27aefe7672a978f8a43fb97c147b5d5c33b4edd2287e",
-     "bytes": 181793
+     "sha256": "19809bd95140cbdb3e3d2ab186f7653a96c366c4238fc4f7dc9bb30536953e6e",
+     "bytes": 163319
     },
     "3mf": {
      "path": "4-lid/lid-center-insert.3mf",
-     "sha256": "cf4533ff1b1c266433fddb904f4af8c8e6c82e79218f108e51dc9df607049b48",
-     "bytes": 108921
+     "sha256": "cbe005541eab3417b7a2d932e00e16be575f989d5748bdb4c2f6fde2822e86f0",
+     "bytes": 93542
     }
    },
    "source": [
@@ -1877,13 +2191,13 @@
    "check": {
     "volume": 13699.3,
     "bbox": [
-     52.64,
-     52.64,
+     52.6,
+     52.6,
      9.0
     ],
     "watertight": true,
-    "orientedLike": "op:lid-center-insert.step",
-    "orientP95": 3.688,
+    "orientedLike": "down",
+    "orientP95": null,
     "vsRenderP95": 0.0,
     "vsRenderMax": 0.0
    }
@@ -1894,19 +2208,19 @@
    "assembly": "4-lid",
    "when": "led",
    "colour": "dual",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "cd127d31242f7f9a7700446084f56925edc8025314a59d385dda7f7e68155c24",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "3dfd348463940058033610de5ebb0927693e1c1aca52d4f2140dd279a8f3336c-1obj",
    "files": {
     "step": {
      "path": "4-lid/lid-insert-led.step",
-     "sha256": "1b749cf607f0eea34c351cf5270fb3982b5165d1f6d21420abb78ca95af339bf",
-     "bytes": 1131543
+     "sha256": "7e9ffe48b1c71ddb5beeefff9ad4cfac6f0422082930d59e8a328a461f3da13d",
+     "bytes": 1131273
     },
     "3mf": {
      "path": "4-lid/lid-insert-led.3mf",
-     "sha256": "a2844790d7664c6d892c0c6968125d01f6e75ef9147b46bf80b8badfb2726ef3",
-     "bytes": 340873
+     "sha256": "5c3ef0cd7d6e5249d9a74d3190fb765cb727da61eb2d6da3846ceb80be46eab5",
+     "bytes": 339240
     }
    },
    "source": [
@@ -1953,8 +2267,8 @@
     ],
     "watertight": true,
     "orientedLike": "ref:druck/LidInsert-LED-v2_B_5050.3mf",
-    "orientP95": 0.008,
-    "vsRenderP95": 0.362,
+    "orientP95": 0.014,
+    "vsRenderP95": 0.358,
     "vsRenderMax": 2.196
    }
   },
@@ -2034,19 +2348,19 @@
    "assembly": "4-lid",
    "when": "buttons",
    "colour": "dual",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "3c9fb893c485f94a48b99fc35da524264ca8bcad89de6b8129f37967b78b8d22",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "41f4ce48249ebc88fef9be33f2dd2e51eb724228a4d085d1860993ae13f597dd-1obj",
    "files": {
     "step": {
      "path": "4-lid/lid-insert-buttons.step",
-     "sha256": "c8760148a8ffde75a24abae49d93d032ff02eb19a6d92dc6b270cfa408b81c8f",
-     "bytes": 1837298
+     "sha256": "0b8c4945e99046c41742a680e267ce88506ec9922cf7828fb5b1aac65148d3a6",
+     "bytes": 1837612
     },
     "3mf": {
      "path": "4-lid/lid-insert-buttons.3mf",
-     "sha256": "dba3018b9dce950dc3813537f630b0aa6a16539f3c9485f729fd4b65bfe17d9e",
-     "bytes": 548430
+     "sha256": "ae77548d4831b63484628d37bf8db59a6b68b3929e1c6201340081e998d736bf",
+     "bytes": 541290
     }
    },
    "source": [
@@ -2093,9 +2407,9 @@
     ],
     "watertight": true,
     "orientedLike": "ref:druck/LidInsert-Buttons-v2.3mf",
-    "orientP95": 0.017,
-    "vsRenderP95": 0.076,
-    "vsRenderMax": 0.105
+    "orientP95": 0.021,
+    "vsRenderP95": 0.047,
+    "vsRenderMax": 0.077
    }
   },
   {
@@ -2174,19 +2488,19 @@
    "assembly": "4-lid",
    "when": "buttons-dual",
    "colour": "dual",
-   "version": 1,
-   "updated": "2026-12-08",
-   "geometry": "5f64546bdf1c6d41f13210b14ca1bd0c8e9528014f0c5538008970f1591fc40d",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "64fecddc2705ae50dcdf8f35efab3ac564db50a5452f6713f730ea9d409c8401-1obj",
    "files": {
     "step": {
      "path": "4-lid/lid-insert-buttons-dual.step",
-     "sha256": "518620898639c9369682ad38ed786f6d9631356af789d90563bce9892d1bef4e",
-     "bytes": 1469914
+     "sha256": "26174c27f51462ecd1f25df95be4a6015bdb80835050c83918993ebbe2baeccd",
+     "bytes": 1469782
     },
     "3mf": {
      "path": "4-lid/lid-insert-buttons-dual.3mf",
-     "sha256": "76e593fd6f133dcbf764257ead9fbf077a1692d256d7845b69c178e238880c7e",
-     "bytes": 448827
+     "sha256": "eb9e61224cddd3b5e5af2bb582bdfb61ec58c120408969b599eab24ba85cebba",
+     "bytes": 443571
     }
    },
    "source": [
@@ -2211,7 +2525,11 @@
      "version": 1,
      "updated": "2026-12-08"
     },
-    "print": null
+    "print": {
+     "file": "cad/library/prints/lid-insert-buttons-dual.glb",
+     "version": 1,
+     "updated": "2026-12-08"
+    }
    },
    "check": {
     "volume": 28664.4,
@@ -2222,9 +2540,9 @@
     ],
     "watertight": true,
     "orientedLike": "ref:druck/LidInsert-Buttons-Dual-v2.3mf",
-    "orientP95": 0.007,
-    "vsRenderP95": 0.03,
-    "vsRenderMax": 0.042
+    "orientP95": 0.012,
+    "vsRenderP95": 0.026,
+    "vsRenderMax": 0.036
    }
   },
   {
@@ -2291,19 +2609,19 @@
    "name": "Blank insert",
    "assembly": "4-lid",
    "when": "blank",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "8dfedf0ce5cd6ba88609328f8ac591524a1917d0697fa6044dfc88e7d8351bda",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "1739781a91d547016a0881d22b8d868a2bc60ae9771f85d88d4a8061fb64b5a0",
    "files": {
     "step": {
      "path": "4-lid/lid-insert-blank.step",
-     "sha256": "47f616eee578818ff8792c3f84787c69d0e616ecd885adc7c284d4f6d92c1e72",
-     "bytes": 274072
+     "sha256": "4351a5136da71670c99d7b42762ca3f05d785830d62cfc6e78e8867c09a1005e",
+     "bytes": 292982
     },
     "3mf": {
      "path": "4-lid/lid-insert-blank.3mf",
-     "sha256": "c7621ed56da58af8b6ec9aec72ddbb96f12f1323982c27c70ce117f709bec397",
-     "bytes": 142973
+     "sha256": "8f2b0bf2843d8de20ce7960833f03fe398b43e18ff6ce8acbea26dce2869c6f6",
+     "bytes": 120429
     }
    },
    "source": [
@@ -2343,9 +2661,9 @@
      20.0
     ],
     "watertight": true,
-    "orientedLike": "glb:lib:prints/lid-insert-blank.glb",
-    "orientP95": 0.08,
-    "vsRenderP95": 0.034,
+    "orientedLike": "down",
+    "orientP95": null,
+    "vsRenderP95": 0.038,
     "vsRenderMax": 0.078
    }
   },
@@ -2554,30 +2872,111 @@
    }
   },
   {
-   "id": "lid-insert-fronthandle-cover",
+   "id": "lid-insert-fronthandle-cover-dual",
    "name": "Front handle, top cover",
    "assembly": "4-lid",
    "when": "fronthandle",
+   "colour": "dual",
    "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "1231bbc9cd7644292b6e256a841cb6d9ff14de455db5a5e316145e8ccdd65d9f",
+   "updated": "2026-12-22",
+   "geometry": "6030f722185beabf9f802d3d75834f5610a406c01ec8710c2bdf8f84ae3c0200-1obj",
    "files": {
     "step": {
-     "path": "4-lid/lid-insert-fronthandle-cover.step",
-     "sha256": "3edb365ec305fb792b2f32c4762210ea17afe316249cb676633566b15d9412d9",
-     "bytes": 699633
+     "path": "4-lid/lid-insert-fronthandle-cover-dual.step",
+     "sha256": "68b72fa630625c302c83e95af3b6f36a585cb79fe47829da793efd6365a745c3",
+     "bytes": 739049
     },
     "3mf": {
-     "path": "4-lid/lid-insert-fronthandle-cover.3mf",
-     "sha256": "ffacbe27825d430651d364d98c26438d33dbf3ef97235dc890f75958e0e07a7c",
-     "bytes": 414202
+     "path": "4-lid/lid-insert-fronthandle-cover-dual.3mf",
+     "sha256": "04648d1cf73b30f4c16360cb906d3589ca22f6dd79172da1dfb5dac8b2fe392e",
+     "bytes": 435420
     }
    },
    "source": [
     {
      "file": "src:step/frontgrip-2026-12-04.step",
      "sha256": "f6a53528e110f185d5178261039eee195ce3f37f731049c2baf31fcc65d4d0da",
-     "modified": "2026-12-07"
+     "modified": "2026-12-18"
+    },
+    {
+     "file": "src:step/frontgrip-2026-12-04.step",
+     "sha256": "f6a53528e110f185d5178261039eee195ce3f37f731049c2baf31fcc65d4d0da",
+     "modified": "2026-12-18"
+    },
+    {
+     "file": "src:step/frontgrip-2026-12-04.step",
+     "sha256": "f6a53528e110f185d5178261039eee195ce3f37f731049c2baf31fcc65d4d0da",
+     "modified": "2026-12-18"
+    }
+   ],
+   "onshape": {
+    "development": {
+     "document": "Caznic_Development",
+     "element": "Frontgrip",
+     "part": "lid-insert-fronthandle-cover",
+     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/036ebff26496e41458545a63",
+     "partId": "R2hD"
+    },
+    "print": {
+     "document": "Caznic_Print",
+     "element": "lid-insert-fronthandle-cover",
+     "part": "lid-insert-fronthandle-cover",
+     "url": "https://cad.onshape.com/documents/ceca6002fd6e43c80f3fcc3d/w/207831e7a527f27dda45c158/e/4d46a652001223e54210dbfc",
+     "partId": "RqhD"
+    }
+   },
+   "render": {
+    "assembly": {
+     "file": "cad/library/parts/preview/lid-insert-fronthandle-cover.glb",
+     "version": 4,
+     "updated": "2026-12-04"
+    },
+    "print": {
+     "file": "cad/library/prints/lid-insert-fronthandle-cover-dual.glb",
+     "version": 1,
+     "updated": "2026-12-22"
+    }
+   },
+   "check": {
+    "volume": 20476.4,
+    "bbox": [
+     32.0,
+     143.63,
+     6.0
+    ],
+    "watertight": false,
+    "orientedLike": "flat",
+    "orientP95": null,
+    "vsRenderP95": 0.066,
+    "vsRenderMax": 0.12
+   }
+  },
+  {
+   "id": "lid-insert-fronthandle-cover",
+   "name": "Front handle, top cover",
+   "assembly": "4-lid",
+   "when": "fronthandle",
+   "colour": "single",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "0894af353ee28a78b5eb244428384db49edb58494bbbc2e382defed3bdf90c82",
+   "files": {
+    "step": {
+     "path": "4-lid/lid-insert-fronthandle-cover.step",
+     "sha256": "b29c96635115c2a8d5190d5a819f152ccdd70a3ce07e330f797b7acbf2ffae3a",
+     "bytes": 694595
+    },
+    "3mf": {
+     "path": "4-lid/lid-insert-fronthandle-cover.3mf",
+     "sha256": "5c127802be1ce62ec67085485addbdf7fe99f1cffa281119251d26bc0415f6e5",
+     "bytes": 421922
+    }
+   },
+   "source": [
+    {
+     "file": "src:step/frontgrip-2026-12-04.step",
+     "sha256": "f6a53528e110f185d5178261039eee195ce3f37f731049c2baf31fcc65d4d0da",
+     "modified": "2026-12-18"
     }
    ],
    "onshape": {
@@ -2604,8 +3003,8 @@
     },
     "print": {
      "file": "cad/library/prints/lid-insert-fronthandle-cover.glb",
-     "version": 1,
-     "updated": "2026-12-07"
+     "version": 2,
+     "updated": "2026-12-22"
     }
    },
    "check": {
@@ -2616,10 +3015,10 @@
      6.0
     ],
     "watertight": false,
-    "orientedLike": "stable",
+    "orientedLike": "flat",
     "orientP95": null,
-    "vsRenderP95": 0.057,
-    "vsRenderMax": 0.101
+    "vsRenderP95": 0.066,
+    "vsRenderMax": 0.12
    }
   },
   {
@@ -2691,19 +3090,19 @@
    "name": "Back handle, right half",
    "assembly": "4-lid",
    "when": "backhandle",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "3f4698689b9ce84974f6e434c832ef492b1018729d91ca4239d7933c6c984127",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "dd5163ec0f95956a0f41dcff335a6e3c47d7f6ab17084828cfc173e85d3e2e46",
    "files": {
     "step": {
      "path": "4-lid/lid-insert-backhandle-right.step",
-     "sha256": "ede8cf08c1251134a36a7d0805e360473ea8f31c800803ccf49ae116036090cb",
-     "bytes": 1631942
+     "sha256": "3d24e3b8872fbe8f4f9ba7120992227bd4d7ecf96fa861564b892fc8d8e70a11",
+     "bytes": 1631770
     },
     "3mf": {
      "path": "4-lid/lid-insert-backhandle-right.3mf",
-     "sha256": "379532de5533a6cdaae7772e28957ef6b6c1c7cd4202b2c20bd5a01e21ba174a",
-     "bytes": 471964
+     "sha256": "d59086de3d691fedeb7e1e4a7f1282cb7f508003fcfe421f9d3ba91868cecb8b",
+     "bytes": 477443
     }
    },
    "source": [
@@ -2744,10 +3143,10 @@
      23.01
     ],
     "watertight": false,
-    "orientedLike": "flat",
+    "orientedLike": "down",
     "orientP95": null,
-    "vsRenderP95": 0.037,
-    "vsRenderMax": 0.095
+    "vsRenderP95": 0.038,
+    "vsRenderMax": 0.097
    }
   },
   {
@@ -2755,19 +3154,19 @@
    "name": "Back handle, top cover",
    "assembly": "4-lid",
    "when": "backhandle",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "e5b7b69f3f36be9f9ed09a045d1286c288c83381379b6d9b9b910fa53820fe05",
+   "version": 2,
+   "updated": "2026-12-22",
+   "geometry": "5b45bf672280fb81a3db34f8caf59885c7e6fbd1c01b8ef7be73e27f41d06fae",
    "files": {
     "step": {
      "path": "4-lid/lid-insert-backhandle-cover.step",
-     "sha256": "6d0960663505bf33a95edd215a1c7103d7f355c3d047c35d9c610ab3e08b1b3d",
-     "bytes": 729592
+     "sha256": "13bcf1c27a9e710142d98884026e24937cb92189574a0e5d386cf80a3b73727c",
+     "bytes": 728533
     },
     "3mf": {
      "path": "4-lid/lid-insert-backhandle-cover.3mf",
-     "sha256": "bb17bc565e75aa66997ed922f15fbf92ca7c221747eecc1f4c419d79e4311d99",
-     "bytes": 378601
+     "sha256": "f9cf0db19532a3ad633a06c108870bccfec9f9b57097c2dda8c9e9abbb65dc3c",
+     "bytes": 368151
     }
    },
    "source": [
@@ -2796,8 +3195,8 @@
     },
     "print": {
      "file": "cad/library/prints/lid-insert-backhandle-cover.glb",
-     "version": 1,
-     "updated": "2026-12-07"
+     "version": 2,
+     "updated": "2026-12-22"
     }
    },
    "check": {
@@ -2808,10 +3207,10 @@
      6.0
     ],
     "watertight": false,
-    "orientedLike": "stable",
+    "orientedLike": "flat",
     "orientP95": null,
-    "vsRenderP95": 0.089,
-    "vsRenderMax": 0.184
+    "vsRenderP95": 0.068,
+    "vsRenderMax": 0.149
    }
   },
   {
@@ -3022,318 +3421,6 @@
     "orientP95": 0.046,
     "vsRenderP95": 0.155,
     "vsRenderMax": 3.663
-   }
-  },
-  {
-   "id": "core-cyclone",
-   "name": "Cyclone",
-   "assembly": "5-final-assembly",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "0304e2c68ef43b8590a5848028021d7b3248f6136389cc266493aa83397743fd",
-   "files": {
-    "step": {
-     "path": "5-final-assembly/core-cyclone.step",
-     "sha256": "0651f3fc3eb22fcde6b740263397e63e2589d64be229626046479f3cdafcca7f",
-     "bytes": 4173112
-    },
-    "3mf": {
-     "path": "5-final-assembly/core-cyclone.3mf",
-     "sha256": "2c78d28a518c9947c973f3bd2da501bb84139b1dddb8b361f693ec1d903f823b",
-     "bytes": 12839523
-    }
-   },
-   "source": [
-    {
-     "file": "src:step/main.step",
-     "sha256": "d185c7d0a8c64a9331e92ab53b6d072bb59a6552020947a525677805f3dfd7cb",
-     "modified": "2026-12-02"
-    }
-   ],
-   "onshape": {
-    "development": {
-     "document": "Caznic_Development",
-     "element": "Cyclobev2",
-     "part": "core-cyclone",
-     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/0d23ac2135c53a72f80607f1",
-     "partId": "JHD"
-    },
-    "print": null
-   },
-   "render": {
-    "assembly": {
-     "file": "cad/library/parts/core-cyclone.glb",
-     "version": 1,
-     "updated": "2026-11-23"
-    },
-    "print": {
-     "file": "cad/library/prints/core-cyclone.glb",
-     "version": 1,
-     "updated": "2026-11-23"
-    }
-   },
-   "check": {
-    "volume": 486481.5,
-    "bbox": [
-     106.0,
-     106.0,
-     95.0
-    ],
-    "watertight": true,
-    "orientedLike": "glb:lib:prints/core-cyclone.glb",
-    "orientP95": 0.149,
-    "vsRenderP95": 0.027,
-    "vsRenderMax": 0.374
-   }
-  },
-  {
-   "id": "dustbin-adapter-stick-xiaomi-shell",
-   "name": "Stick adapter shell",
-   "assembly": "5-final-assembly",
-   "when": "stick-xiaomi",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "4ef136f3ebd6860c7395b33c97a9b0576262762922a894aceeefe726afb5392f",
-   "files": {
-    "step": {
-     "path": "5-final-assembly/dustbin-adapter-stick-xiaomi-shell.step",
-     "sha256": "cc438fd593beb46b2e53f9de925eba14f2750a012a0a5204bce7f4248ead77fd",
-     "bytes": 729615
-    },
-    "3mf": {
-     "path": "5-final-assembly/dustbin-adapter-stick-xiaomi-shell.3mf",
-     "sha256": "b07c2fc6c3dae3d0f9c528648a313a2d36e342ab8011583ffdc6571b185e5be8",
-     "bytes": 178828
-    }
-   },
-   "source": [
-    {
-     "file": "src:step/pogo-adapter.step",
-     "sha256": "4e543bb65a9d9a8a6ecb52cf7e008944aa3e49edf50b45c32a80e6edf3e8ff2b",
-     "modified": "2026-12-02"
-    }
-   ],
-   "onshape": {
-    "development": {
-     "document": "Caznic_Development",
-     "element": "PogopinAdapter",
-     "part": "dustbin-adapter-stick-xiaomi-shell",
-     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/9cf5b66849537ef3e54c3c5d",
-     "partId": "RQcD"
-    },
-    "print": null
-   },
-   "render": {
-    "assembly": {
-     "file": "cad/library/parts/dustbin-adapter-stick-xiaomi-shell.glb",
-     "version": 1,
-     "updated": "2026-11-23"
-    },
-    "print": {
-     "file": "cad/library/prints/dustbin-adapter-stick-xiaomi-shell.glb",
-     "version": 1,
-     "updated": "2026-11-23"
-    }
-   },
-   "check": {
-    "volume": 66367.3,
-    "bbox": [
-     79.0,
-     79.0,
-     48.51
-    ],
-    "watertight": true,
-    "orientedLike": "flat",
-    "orientP95": null,
-    "vsRenderP95": 2.951,
-    "vsRenderMax": 9.015
-   }
-  },
-  {
-   "id": "dustbin-adapter-stick-xiaomi-insert",
-   "name": "Stick adapter (Xiaomi)",
-   "assembly": "5-final-assembly",
-   "when": "stick-xiaomi",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "7687bc8e371cca85ea4ea45dcf27a6451807485424d0782dae7b413d34124d36",
-   "files": {
-    "step": {
-     "path": "5-final-assembly/dustbin-adapter-stick-xiaomi-insert.step",
-     "sha256": "414ab76b1eb7c9a23845b59aa062d219eca4a3875269fcc1a220bf4b035c05fa",
-     "bytes": 314745
-    },
-    "3mf": {
-     "path": "5-final-assembly/dustbin-adapter-stick-xiaomi-insert.3mf",
-     "sha256": "bcdbe34bb36efd6acfe6397c4e00375871f85363f18c99f05e65ffc68c1830ab",
-     "bytes": 254689
-    }
-   },
-   "source": [
-    {
-     "file": "src:step/pogo-adapter.step",
-     "sha256": "4e543bb65a9d9a8a6ecb52cf7e008944aa3e49edf50b45c32a80e6edf3e8ff2b",
-     "modified": "2026-12-02"
-    }
-   ],
-   "onshape": {
-    "development": {
-     "document": "Caznic_Development",
-     "element": "PogopinAdapter",
-     "part": "dustbin-adapter-stick-xiaomi-insert",
-     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/9cf5b66849537ef3e54c3c5d",
-     "partId": "JHD"
-    },
-    "print": null
-   },
-   "render": {
-    "assembly": {
-     "file": "cad/library/parts/dustbin-adapter-stick-xiaomi-insert.glb",
-     "version": 1,
-     "updated": "2026-11-23"
-    },
-    "print": {
-     "file": "cad/library/prints/dustbin-adapter-stick-xiaomi-insert.glb",
-     "version": 1,
-     "updated": "2026-11-23"
-    }
-   },
-   "check": {
-    "volume": 102366.8,
-    "bbox": [
-     85.0,
-     85.0,
-     78.67
-    ],
-    "watertight": true,
-    "orientedLike": "glb:lib:prints/dustbin-adapter-stick-xiaomi-insert.glb",
-    "orientP95": 1.199,
-    "vsRenderP95": 1.083,
-    "vsRenderMax": 5.856
-   }
-  },
-  {
-   "id": "dustbin-adapter-hose-siemens",
-   "name": "Hose adapter (Siemens)",
-   "assembly": "5-final-assembly",
-   "when": "hose-siemens",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "217d075c03df8786296536ebb37d54a08c2ed3705d3acfa5df62ba5501ec0151",
-   "files": {
-    "step": {
-     "path": "5-final-assembly/dustbin-adapter-hose-siemens.step",
-     "sha256": "8337c27cc2df51a3e714450571fd5bbedebfc73e7cd376d3d919d4c117a7d586",
-     "bytes": 131827
-    },
-    "3mf": {
-     "path": "5-final-assembly/dustbin-adapter-hose-siemens.3mf",
-     "sha256": "c2213fc16d458272b0f7fdb526ed4c094d0e297d3e52eb9fe06c1b5f3377e9a6",
-     "bytes": 309627
-    }
-   },
-   "source": [
-    {
-     "file": "src:step/hose-siemens.step",
-     "sha256": "659aae1c7987d7a14f2c00e2499174833d2b45b93b053926ae1aa17044d00a9d",
-     "modified": "2026-12-02"
-    }
-   ],
-   "onshape": {
-    "development": {
-     "document": "Caznic_Development",
-     "element": "HoseAdapterSiemens",
-     "part": "dustbin-adapter-hose-siemens",
-     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/71bc74c91ef93fe28b84afc0",
-     "partId": "JHD"
-    },
-    "print": null
-   },
-   "render": {
-    "assembly": {
-     "file": "cad/library/parts/dustbin-adapter-hose-siemens.glb",
-     "version": 1,
-     "updated": "2026-11-23"
-    },
-    "print": {
-     "file": "cad/library/prints/dustbin-adapter-hose-siemens.glb",
-     "version": 1,
-     "updated": "2026-11-23"
-    }
-   },
-   "check": {
-    "volume": 79651.8,
-    "bbox": [
-     66.5,
-     66.5,
-     83.04
-    ],
-    "watertight": true,
-    "orientedLike": "glb:lib:prints/dustbin-adapter-hose-siemens.glb",
-    "orientP95": 0.162,
-    "vsRenderP95": 0.067,
-    "vsRenderMax": 2.895
-   }
-  },
-  {
-   "id": "dustbin-adapter-generic-32",
-   "name": "Generic adapter (32 mm)",
-   "assembly": "5-final-assembly",
-   "when": "generic-32",
-   "version": 1,
-   "updated": "2026-12-07",
-   "geometry": "f6e298d8c712b0e55c6e869f9c46570352f2bd98089fffb6166fe4d192a0a1b5",
-   "files": {
-    "step": {
-     "path": "5-final-assembly/dustbin-adapter-generic-32.step",
-     "sha256": "26328cc402d07edf64f3c6c94e8e1b799ccee8faea01cc9ffb079b926c8deaf2",
-     "bytes": 98096
-    },
-    "3mf": {
-     "path": "5-final-assembly/dustbin-adapter-generic-32.3mf",
-     "sha256": "8ac7c61322d897fb301b1a4abb37c0c2a2d63af0c6bb5e91d61c581565dd23a2",
-     "bytes": 339594
-    }
-   },
-   "source": [
-    {
-     "file": "src:step/generic-32-2026-12-07.step",
-     "sha256": "17b3d08d581f550d88d26a2cf80185b32252250cbf6b4a5a7121fc4f49030085",
-     "modified": "2026-12-07"
-    }
-   ],
-   "onshape": {
-    "development": {
-     "document": "Caznic_Development",
-     "element": "HoseAdapterGenericv2",
-     "part": "dustbin-adapter-generic-32",
-     "url": "https://cad.onshape.com/documents/101e464f448affa4bb1bde1a/w/eb1901aaca5de5097db4c360/e/a882e2821aac4afb25416d11",
-     "partId": "JHD"
-    },
-    "print": null
-   },
-   "render": {
-    "assembly": {
-     "file": "cad/library/parts/preview/dustbin-adapter-generic-32.glb",
-     "version": 1,
-     "updated": "2026-11-23"
-    },
-    "print": {
-     "file": "cad/library/prints/dustbin-adapter-generic-32.glb",
-     "version": 1,
-     "updated": "2026-12-07"
-    }
-   },
-   "check": {
-    "volume": 78538.6,
-    "bbox": [
-     55.0,
-     55.0,
-     82.67
-    ],
-    "watertight": true,
-    "vsRenderP95": 0.05,
-    "vsRenderMax": 2.814
    }
   }
  ]
